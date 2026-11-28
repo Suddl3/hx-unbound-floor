@@ -20,6 +20,7 @@ usage: nam_floor5.py [--check] [--bench]
 import inspect
 import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -230,6 +231,129 @@ n_hgo:
 """ + src[b:]
 
 
+# Light captures (LAYERS): a capture distilled to its first P layers is stored as a full A2 Lite whose
+# layers P..22 are all zero (bit for bit the same output: a zero layer adds exactly 0 to x and to the
+# head's sum). The converter writes P / 32 into the User IR's header word 7 (0 in every older IR: all
+# 23 layers). The model check keeps S_LW + P in the slot (S_LEND); a layer at or past P is not computed,
+# and its far jobs (taps, write-back) are counted done without running (pump), so the queue's order,
+# thresholds and buffers stay as for 23 while the DMA skips them. A far layer still waits for the queue
+# to pass it and copies (fwait, fcopy: OUTBUF is not written back), and every layer bumps EVENTS.
+# Block 3 is full beside 2 NAM + the pedal: 23 instructions in all, no cold code; Block 3's room comes from LAYER_TRIM,
+# LAYER_COLD_END and place_all. Simulator, 2026-11-28 (builder settings + pedal, steady mean a call): 33,032 without
+# NAM_LAYERS; with it 33,220 for a full capture, 27,444 for 16 layers (-17%), 25,329 for 14 (-23%); without pump's
+# check, 30,097 for 16 (the skipped far layers' DMA is half the saving).
+LAYER_PATCHES = [
+    # where a near layer (its rings written: harmless, never read) and a far one (its taps' wait and copy done)
+    # meet, before the layer's computation
+    ("""n_conv:
+""", """n_conv:
+      R0 = DM(T_LW, I4);                // (LAYERS) S_LW + this layer's index: at or past the
+      R1 = DM(S_LEND, I6);              // capture's last layer, not computed
+      COMP(R0, R1);
+      IF GE JUMP n_lev;
+"""),
+    ("""      I4 = R15;
+      L0 = 0;
+      L1 = 0;
+      L2 = 0;
+""", """      I4 = R15;
+n_lev:
+      L0 = 0;
+      L1 = 0;
+      L2 = 0;
+"""),
+    # the queue: a far layer's taps (job type 0) or write-back (1) from the capture's last layer on is done at once,
+    # never run (its row: FTAB's copy of the layer row's first fields, T_LW among them); the weights (2) always run
+    ("""    R0 = DM(J_TYPE, I5);
+    R0 = R0 - 1;
+    IF EQ JUMP p_w;
+    IF GT JUMP p_f;
+""", """    R0 = DM(J_TYPE, I5);
+    R0 = R0 - 1;
+    IF GT JUMP p_f;
+    I3 = DM(J_ROW, I5);                 // (LAYERS) a far job of an empty layer: done
+    R1 = DM(T_LW, I3);
+    R2 = DM(S_LEND, I6);
+    COMP(R1, R2);
+    IF GE JUMP p_fin;
+    R0 = PASS R0;
+    IF EQ JUMP p_w;
+"""),
+    ("""    R0 = 0;
+    DM(J_BUSY) = R0;
+    R0 = DM(J_DONE);
+""", """p_fin:
+    R0 = 0;
+    DM(J_BUSY) = R0;
+    R0 = DM(J_DONE);
+"""),
+    # the model check (every SIGCHK_N calls and before every load; I0 the instance, I3 the IR's top word, R1 kept):
+    # word 7 x 32 = P; P - 1's low 5 bits (an older IR's 0: 31, past every layer). A capture with more layers than its
+    # block runs is refused as no capture (silence), so a block never runs above the DSP cost its model declares: the
+    # block's limit is instance word P_LIM = LIM_TAG | n, a constant every NAM model's graph sets at creation (n = 0:
+    # none; the pedal's 0xFE: none). P - 1 > n - 1, unsigned (n = 0: the largest). Then S_LEND = S_LW + P.
+    # (Anchored after the model check, whose word-4 test NAM_PEDAL rewrites, and before the slot's use of R1.)
+    ("""    IF NE JUMP n_none;
+    R8 = R1;
+    I3 = R8;
+""", """    IF NE JUMP n_none;
+    F2 = DM(-7, I3);                    // (LAYERS) the capture's layers P: word 7 x 32
+    R3 = 5;
+    R2 = FIX F2 BY R3;
+    R2 = R2 - 1;
+    R2 = FEXT R2 BY 0:5;                // P - 1, 0..31 (0, all: 31)
+    R0 = DM(P_LIM, I0);                 // the block's limit n - 1 (LIM_TAG | n; n = 0: none)
+    R0 = FEXT R0 BY 0:8;
+    R0 = R0 - 1;
+    COMPU(R2, R0);
+    IF GT JUMP n_none;                  // more layers than the block runs
+    R3 = S_LW + 1;
+    R2 = R2 + R3;
+    DM(S_LEND, I6) = R2;                // the first layer not computed
+    R8 = R1;
+    I3 = R8;
+"""),
+]
+P_LIM, LIM_TAG = npd.P_LIM, npd.LIM_TAG  # the block's layer limit: instance word P_LIM = LIM_TAG | the most layers it runs (as nam_pedal's)
+# (LAYERS) room in Block 3: the kernel never writes B3, so its save and restore go; the exit zeroes only the L registers
+# the kernel sets (L3, L10, L11: zeroed at the entry, never written); the cold code ends 2 words below Block 3's end (the
+# prof images' stamps, nam_multi.PROF_A/B), not 16
+LAYER_TRIM = (("    DM(SAVE + 36) = B3;\n", ""), ("    B3 = DM(SAVE + 36);\n", ""),
+              ("    L0 = 0; L1 = 0; L2 = 0; L3 = 0; L4 = 0; L5 = 0;\n    L8 = 0; L9 = 0; L10 = 0; L11 = 0;\n",
+               "    L0 = 0; L1 = 0; L2 = 0; L4 = 0; L5 = 0;\n    L8 = 0; L9 = 0;\n"))
+LAYER_COLD_END = nm.B3_END - 2
+assert (nm.PROF_A, nm.PROF_B) == (LAYER_COLD_END, LAYER_COLD_END + 1)
+# the NAM Lite n models (stage_model adds each after NAM A2 Lite and the pedal; its graph sets P_LIM = LIM_TAG | n; stage_main
+# gives it helix-lt-nam's preset id and its cost): (internal name, display name, n). NAM Lite 14 ("HD2_AmpNAMLite14",
+# preset id 572) is the next one, once the ARM tables' cave has room for its rows.
+LAYER_MODELS = (("HD2_AmpNAMLite16", "NAM Lite 16", 16),)
+
+
+
+def place_all(items, orders, free):
+    """(LAYERS) A region for each (name, words) in items, in order: depth first through each one's regions in
+    orders (so the greedy placement when it fits), with the greedy rule (more than the words spare; a slot on an
+    even address). None if nothing fits."""
+    free = {r: list(v) for r, v in free.items()}
+
+    def go(k):
+        if k == len(items):
+            return []
+        name, n = items[k]
+        for r in (r for r in orders[k] if r != "RX"):       # (RX: the simulator's overflow only)
+            a = free[r][0]
+            a += (a & 1) if name.startswith("SLOT") else 0
+            if free[r][1] - free[r][0] >= n + 1 and a + n <= free[r][1]:
+                old = free[r][0]
+                free[r][0] = a + n
+                rest = go(k + 1)
+                free[r][0] = old
+                if rest is not None:
+                    return [r] + rest
+        return None
+    return go(0)
+
+
 def kernel_src():
     src = nf.kernel_src()
     if WB == "sb":                       # the newest taps stay in SB (tap K-1); the write-back reads them there
@@ -293,6 +417,14 @@ def kernel_src():
         src = src.replace(a, MP_SUB + a)
     if PEDAL:
         src = npd.kernel_src(src)
+    if LAYERS:
+        for a, b in LAYER_PATCHES:
+            assert src.count(a) == 1, a[:70]
+            src = src.replace(a, b)
+        for a, b in LAYER_TRIM:
+            assert src.count(a) == 1, a
+            src = src.replace(a, b)
+        assert not re.search(r"\bL(3|10|11) = (?!0;)", src), "the kernel sets L3, L10 or L11: the exit must zero it"
     if P9_SHARE and not KEEP_POLLS:      # room for it: the wait-poll count (REP R_POLLS /
         n = src.count(POLL_INC)          # R_MAXPOLLS) only fed the simulator's bench and the meters
         src = src.replace(POLL_INC, "")
@@ -566,6 +698,7 @@ mpump:
 # 6c + t = tap t of channel c (t = 5: the next window, overwritten by fcopy), + a 1-word tap-list
 # sentinel. 192 -> 24 TCBs a call for the tap jobs.
 GATHER = os.environ.get("NAM_GATHER") == "1"
+LAYERS = os.environ.get("NAM_LAYERS") == "1"   # skip the layers a light capture leaves empty (IR word 7)
 PRB_WORDS = 0                       # (nam_floor5t: the tap-list probe's buffer)
 PEDAL = npd.PEDAL                   # the NAM Pedal block (NAM_PEDAL=1; nam_pedal.py)
 TLEN = 0x200
@@ -1086,7 +1219,7 @@ def queue_pair(far):
 def names():
     return nf.names() + ["HFLAG", "HDR_RECH", "T_NXN", "T_NXO", "T_NXB", "T_NXR", "W_OFF", "HDR", "SIL_N",
                          "N_WEIGHTS", "LBROW0", "LBSUM", "LBF0", "LBF1", "DIAG", "DCNT", "DCAUSE", "FT_SIZE",
-                         "S_PMB", "INST_DM_SPAN", "INST_PM_SPAN"] + \
+                         "S_PMB", "INST_DM_SPAN", "INST_PM_SPAN"] + (["S_LEND", "LIM_TAG"] + ([] if PEDAL else ["P_LIM"]) if LAYERS else []) + \
         (["MSKD"] if P9_SHARE and P9_MODE != "nomask" else []) + (["MPS", "MP_INNER", "MP_OUTER"] if MID_PUMP else []) +         (["TLEN", "GTCB"] if GATHER else []) + (["DONEM", "WBFLAG"] if NOSENT else []) + (["T_P"] if PAIR else []) + (["LBF2"] if LB3 else []) + (["J_CHK2", "J_TMP"] if LINK else []) + (npd.NAMES if PEDAL else [])
 
 
@@ -1190,7 +1323,7 @@ class Layout(n2.Layout):
         code_nw = nm.NW3 + (pm - nm.NW3) * 3 // 2
         rg.free["R1"][0] = code_nw + nf.nw(self.n_code)
         cw = nf.nw(self.n_cold)
-        cpm = nm.NW3 + (nm.COLD_END - cw - nm.NW3) * 2 // 3
+        cpm = nm.NW3 + ((LAYER_COLD_END if LAYERS else nm.COLD_END) - cw - nm.NW3) * 2 // 3
         self.cold_pm = cpm - (cpm & 1)
         self.cold_nw = nm.NW3 + (self.cold_pm - nm.NW3) * 3 // 2
         rg.free["R1"][1] = self.cold_nw
@@ -1206,6 +1339,10 @@ class Layout(n2.Layout):
         o += o & 1
         self.s_ped = o                   # (PEDAL) 1 in the NAM Pedal block's own slot, 0 in a NAM slot
         o += 2 if PEDAL else 0
+        # (LAYERS) how many trailing layers the slot's capture leaves empty: the pedal pair's spare word when the pedal
+        # is in (S_PED uses one word of its two; the Floor's Block 3 has no word to spare beside 2 NAM + pedal), else a pair
+        self.s_lend = self.s_ped + 1 if PEDAL else o
+        o += 2 if LAYERS and not PEDAL else 0
         self.slot_size = o
         self.near_at, off = {}, {1: 0, 2: 0}
         for sel, layers in ((1, nf.DM_LAYERS), (2, nf.PM_LAYERS)):
@@ -1230,10 +1367,14 @@ class Layout(n2.Layout):
         else:
             sizes["WCH0"] = (self.gmax + 1) * GTCB + 3 * self.gmax + 1 if GATHER_W else (3 * self.gmax + 1 - NOSENT) * nm.TCB
         self.nclr = C + C * len(near)
-        for name, n in sorted(sizes.items(), key=lambda x: -x[1]):
+        items = sorted(sizes.items(), key=lambda x: -x[1])
+        orders = [tuple(PLACE[name]) if name in PLACE else ("R1", "R3", "R2", "RX") for name, _ in items]
+        # (LAYERS) Block 3 has no word to spare: the first placement in each buffer's PLACE order that fits them all
+        # (the greedy one below whenever that fits), not only the greedy one
+        plan = place_all(items, orders, rg.free) if LAYERS else None
+        for k, (name, n) in enumerate(items):
             even = name.startswith("SLOT")
-            order = tuple(PLACE[name]) if name in PLACE else ("R1", "R3", "R2", "RX")
-            r = next((r for r in order if rg.spare()[r] >= n + 1), None)
+            r = plan[k] if plan else next((r for r in orders[k] if rg.spare()[r] >= n + 1), None)
             if r is None:
                 raise SystemExit(f"no room for {name} ({n} words): {rg.spare()}")
             alloc[name] = rg.take(r, n, even=even)
@@ -1308,6 +1449,9 @@ class Layout(n2.Layout):
             assert nf.INST_PM + 1 + npd.PED_H <= self.inst_pm_need, "the pedal histories do not fit"
             assert npd.PED_TAG & 0xFFFFFF00 == npd.LIM_TAG
             assert self.slot_size % 2 == 0 and all(n % 2 == 0 for n in npd.PED_FIR), "the SIMD loops need even addresses"
+        if LAYERS:
+            v.update(S_LEND=self.s_lend, P_LIM=P_LIM, LIM_TAG=LIM_TAG)
+            assert self.s_lend < self.slot_size
         self.v = v
         self.b3_to = None
 

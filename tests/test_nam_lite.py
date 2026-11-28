@@ -108,3 +108,17 @@ def test_problems_none_for_a2_lite(nam_file):
 ])
 def test_problems_found(nam_file, layer, says):
     assert any(says in p for p in nam2ir.problems(str(nam_file(**layer))))
+
+
+def test_layer_count_and_word_7(weights):
+    """A light capture (layers P..22 all zero) says P / 32 in IR word 7; a full one 0, as every older IR."""
+    assert nam_lite.layer_count(weights) == len(nam_lite.nam_pack.KERNEL)
+    assert floats(nam_lite.ir_samples(weights))[7] == 0.0
+    blocks = nam_lite.layer_weights(weights)[0]
+    w, o = list(weights), nam_lite.C
+    for i, b in enumerate(blocks):
+        if i >= 16:
+            w[o:o + len(b)] = [0.0] * len(b)
+        o += len(b)
+    assert nam_lite.layer_count(w) == 16
+    assert floats(nam_lite.ir_samples(w))[7] == 0.5

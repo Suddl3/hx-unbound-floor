@@ -3,7 +3,8 @@
 // in Node (module.exports) for the check against the Python tool.
 //
 // The .wav is 2,048 samples, 48 kHz, mono, 32-bit float: a header (0.5, -0.5,
-// 3.0, a scale 2^e, 1871 / 1024, the input level, 0, 0), then the capture's 1,871 weights
+// 3.0, a scale 2^e, 1871 / 1024, the input level, 0, the layer count / 32 or 0 for all 23),
+// then the capture's 1,871 weights
 // in the order the kernel loads them, then their silence state (72 words), all
 // divided by 2^e so that every sample is within HX Edit's +-15.8 limit, then zeros.
 (function (root) {
@@ -147,6 +148,17 @@
     return out.concat(s.hs.map(function (v) { return v / 16; }));
   }
 
+  // How many leading layers the model uses (tools/sharc/nam_lite.py layer_count()): a light capture
+  // (nam_refine --layers P) is an A2 Lite whose layers P..22 are all zero. Header word 7 is P / 32, 0 for
+  // all 23 (a firmware built with NAM_LAYERS computes only the first P).
+  function layerCount(w) {
+    var p = 0;
+    layerWeights(w).blocks.forEach(function (b, n) {
+      if (b.some(function (x) { return x !== 0; })) p = n + 1;
+    });
+    return p;
+  }
+
   // The 2,048 IR samples as a Float32Array, and the scale exponent.
   function irSamples(w, dbu) {
     var st = stream(w);
@@ -155,7 +167,8 @@
     var e = 0;
     while (peak / Math.pow(2, e) > 15.5) e++;
     var s = Math.pow(2, e);
-    var vals = [0.5, -0.5, C, s, N_WEIGHTS / 1024, levelWord(dbu === undefined ? null : dbu), 0, 0].concat(st.map(function (x) { return x / s; }));
+    var vals = [0.5, -0.5, C, s, N_WEIGHTS / 1024, levelWord(dbu === undefined ? null : dbu), 0,
+      layerCount(w) === KERNEL.length ? 0 : layerCount(w) / 32].concat(st.map(function (x) { return x / s; }));
     if (vals.length >= IR_SAMPLES) throw new Error("Too many weights for one IR slot.");
     vals.forEach(function (v) {
       if (!(Math.abs(v) < IR_LIMIT)) throw new Error("A sample HX Edit would refuse (" + v + ").");
