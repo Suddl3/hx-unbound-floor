@@ -56,15 +56,16 @@ PEDAL = nam_pedal.PEDAL
 PEDAL_NAME, PEDAL_DISPLAY, PEDAL_COST, PEDAL_PID = 'HD2_AmpNAMPedal', 'NAM Pedal', int(os.environ.get("NAM_PEDAL_COST", "750")), 768
 # NAM_LAYERS=1 (nam_floor5.LAYER_PATCHES, stage_model adds them): the NAM Lite n blocks, with helix-lt-nam's symbols and
 # preset ids (lt_port.py --layers; the editor's catalog, nam_catalog.NAM_LAYER_MODELS, already has them).
-# NAM Lite 16's cost: the simulator's instructions a call against NAM A2 Lite's (2026-11-28, builder settings + pedal:
-# steady mean 27,444 / 33,032 = 0.83, worst 33,956 / 40,382 = 0.84; the Helix LT measured 0.81) x 3250 = ~2730, set to
-# 2750 until a meter build measures it on the unit (NAM_LITE16_COST). (A full capture costs 0.6% more with the layer
-# checks: within NAM A2 Lite's margin.)
+# The NAM Lite n blocks' costs are measured on the unit (2026-11-29, meter v4 image 88762000, nam_floor5m with
+# NAM_LAYERS, one NAM block on the owner's Floor, one capture's Original / Light / Lighter versions on one preset):
+# cycles a call, median of 5 s each: NAM A2 Lite + full capture 47,430 (31.6% of the 150,000-cycle block, twice, as
+# PROFILE2_PAIR's 47,168 on 2026-11-11), NAM Lite 16 + 16 layers 40,665 (0.857), NAM Lite 14 + 14 layers 37,340
+# (0.787). Each cost is 3250 x its ratio, rounded up to 25: 2786 -> 2800, 2559 -> 2575. (The simulator said 0.83 / 0.77:
+# the per-call work outside the layers, waits included, does not shrink with them.) NAM_LITE16_COST / NAM_LITE14_COST
+# override them. (A full capture costs 0.6% more with the layer checks: within NAM A2 Lite's margin.)
 LAYERS = os.environ.get("NAM_LAYERS") == "1"
-# NAM Lite 14 the same way: 25,329 / 33,032 = 0.77, worst 31,494 / 40,382 = 0.78 (the LT: 0.76) x 3250 = ~2530, set to
-# 2550 (NAM_LITE14_COST).
-LITE_MODELS = (('HD2_AmpNAMLite16', 'NAM Lite 16', 516, int(os.environ.get("NAM_LITE16_COST", "2750"))),
-               ('HD2_AmpNAMLite14', 'NAM Lite 14', 572, int(os.environ.get("NAM_LITE14_COST", "2550"))))
+LITE_MODELS = (('HD2_AmpNAMLite16', 'NAM Lite 16', 516, int(os.environ.get("NAM_LITE16_COST", "2800"))),
+               ('HD2_AmpNAMLite14', 'NAM Lite 14', 572, int(os.environ.get("NAM_LITE14_COST", "2575"))))
 # the models beside NAM A2 Lite, in stage_model's order: (internal name, display name, preset id, DSP cost). Their preset
 # ids are fixed (the editor's catalog and saved presets name them) and must be Thumb-2 immediates.
 EXTRAS = ([(PEDAL_NAME, PEDAL_DISPLAY, PEDAL_PID, PEDAL_COST)] if PEDAL else []) + (list(LITE_MODELS) if LAYERS else [])
