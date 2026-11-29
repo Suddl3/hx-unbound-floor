@@ -50,22 +50,18 @@ def test_data_files_listed():
 
 
 def test_every_toggle_mix_has_a_reference():
-    letters = ("S", "P", "M", "N", "L")
-    mixes = {"".join(c) for n in range(6) for c in itertools.combinations(letters, n)}
-    mixes = {m for m in mixes if "L" not in m or "P" in m}   # (NAM Lite 16 / 14 only with the NAM Pedal block)
+    letters = ("S", "P", "M", "N")
+    mixes = {"".join(c) for n in range(5) for c in itertools.combinations(letters, n)}
     table = WORKER.split("var REFERENCE")[1].split("};")[0]
-    assert set(re.findall(r'"([SPMNL]*)": "[0-9a-f]{32}"', table)) == mixes
+    assert set(re.findall(r'"([SPMN]*)": "[0-9a-f]{32}"', table)) == mixes
 
 
 def test_page_toggles_match_the_worker():
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
     assert re.findall(r'data-opt="(\w+)" checked', page) == ["splash", "pedal", "meter", "names"]
-    # NAM Lite 16 / 14 is offered but off: a released editor without Lite support cannot put a capture on those blocks
-    assert re.findall(r'data-opt="(\w+)"', page) == ["splash", "pedal", "meter", "names", "layers"]
-    assert 'layers: { NAM_LAYERS: "1" }' in WORKER and '(o.layers ? "L" : "")' in WORKER
-    assert "if (options.layers && !options.pedal) throw" in WORKER
-    assert "if (optEl.layers.checked) optEl.pedal.checked = true;" in page
-    assert "if (!optEl.pedal.checked) optEl.layers.checked = false;" in page
+    # one toggle builds the NAM Pedal and the NAM Lite 16 / 14 blocks together (layer code laid out for the pedal kernel)
+    assert 'pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" }' in WORKER
+    assert "NAM_LAYERS" not in WORKER.split("var BASE_ENV")[1].split("};")[0]
 
 
 def test_developer_file_is_handed_out():
@@ -89,6 +85,6 @@ def test_dma_abort_fix_stays_on():
 
 def test_tested_mixes_are_their_reference_build():
     """A mix marked as run on a Floor must be the exact file the page builds for it (its reference MD5)."""
-    ref = dict(re.findall(r'"([SPMNL]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))
-    tested = dict(re.findall(r'"([SPMNL]*)": "([0-9a-f]{32})"', WORKER.split("var TESTED")[1].split("};")[0]))
+    ref = dict(re.findall(r'"([SPMN]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))
+    tested = dict(re.findall(r'"([SPMN]*)": "([0-9a-f]{32})"', WORKER.split("var TESTED")[1].split("};")[0]))
     assert all(ref.get(mix) == md5 for mix, md5 in tested.items()), tested
