@@ -17,9 +17,22 @@ We keep the firmware here and desktop workflow there. That lets Suddl3 and saved
 
 The setup guide gives the clone, dependency and launch commands. Launch with `--floor-library`; generic upstream mode is different. Use your own TONE3000 account/publishable key. There is no new one-click Floor installer in this cleanup.
 
-**Do not pair this preview with `NAM_555` / `--e555`, shortened-layer or NAM Pedal experiments without a separately verified editor change.** Kernel layout, model naming and mirror options do not by themselves change the normal eight-parameter model contract, but a matching contract is not proof that every build combination is hardware-tested.
+**Do not pair this preview with `NAM_555` / `--e555`, shortened-layer or NAM Pedal experiments without a separately verified editor change** (for `NAM_LAYERS=1`, see the section below). Kernel layout, model naming and mirror options do not by themselves change the normal eight-parameter model contract, but a matching contract is not proof that every build combination is hardware-tested.
 
 The development Candidate 53 lineage has owner-tested workflow results. The published reconciled source also has offline test/build evidence; it was not retested as every exact firmware/editor pairing. New navigation Candidates 54–57 are withdrawn and are not installation targets. See the editor guide's verification section for the distinction.
+
+## NAM Lite 16 / NAM Lite 14 (`NAM_LAYERS=1`) — November 29, 2026
+
+A build with `NAM_LAYERS=1` skips the layers a light capture leaves empty (IR word 7 = layers / 32) and adds two blocks beside NAM A2 Lite. Without the flag the build is unchanged (the all-on mix stays byte-identical to `main`).
+
+| Block | Symbol | Preset ID | DSP cost | Plays |
+| --- | --- | --- | --- | --- |
+| NAM Lite 16 | `HD2_AmpNAMLite16` | 516 | 2800 | captures distilled to 16 layers (`nam_refine --layers 16`) |
+| NAM Lite 14 | `HD2_AmpNAMLite14` | 572 | 2575 | captures distilled to 14 layers |
+
+A full capture on either block plays silence, by design. The costs are measured on a unit: one call takes 0.857 / 0.787 of NAM A2 Lite's cycles (meter build, 47.4K / 40.7K / 37.3K cycles), times 3250.
+
+Pair it with HX Edit Unbound [PR #28](https://github.com/Suddl3/hx-edit-unbound/pull/28) (branch `floor-lite16`) or later. It reads the blocks and their costs from the Floor's 0x4f reply and offers each capture's **Light** (16) and **Lighter** (14) versions, putting each on its matching block. An older editor does not know blocks 516 / 572.
 
 ## Updating and cooperating
 
