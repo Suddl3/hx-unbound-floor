@@ -84,6 +84,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
       <label><input type="checkbox" data-opt="pedal" checked><div><b>NAM Pedal block</b><span>A second, much lighter NAM block for pedal captures.</span></div></label>
       <label><input type="checkbox" data-opt="meter" checked><div><b>DSP meter and Focus View</b><span>DSP load on screen and a large view of one block. Focus View's pictures are loaded separately from a PC.</span></div></label>
       <label><input type="checkbox" data-opt="names" checked><div><b>Real-gear names</b><span>Amps, cabs and effects named after the real gear. Text only.</span></div></label>
+      <label><input type="checkbox" data-opt="layers"><div><b>NAM Lite 16 and Lite 14 blocks</b><span>Two lighter NAM blocks (37% and 34% of a DSP instead of 43%) for captures trained to 16 or 14 layers: the Light and Lighter versions in HX Edit Unbound, which needs its Lite support (PR #28) to use them. A full capture on them plays silence. Needs the NAM Pedal block (turned on with it).</span></div></label>
     </div>
     <div class="row noprint"><input type="file" id="stock" accept=".hxf" aria-label="Stock firmware file"></div>
     <label class="noprint"><input type="checkbox" id="agree"> I know the recovery (footswitches <b>6 + 12</b> at power-on) and accept the risk.</label>
@@ -152,6 +153,10 @@ var worker = null, busy = false;
 function ready() { buildBtn.disabled = busy || !stock.files.length || !agree.checked; [stock, agree].concat(toggles).forEach(function (e) { e.disabled = busy; }); }
 stock.addEventListener("change", ready); agree.addEventListener("change", ready);
 toggles.forEach(function (t) { t.addEventListener("change", function () { document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true; bst.textContent = ""; }); });
+// NAM Lite 16 / 14 only builds with the NAM Pedal block (its layer code is laid out for the pedal kernel)
+var optEl = {}; toggles.forEach(function (t) { optEl[t.getAttribute("data-opt")] = t; });
+optEl.layers.addEventListener("change", function () { if (optEl.layers.checked) optEl.pedal.checked = true; });
+optEl.pedal.addEventListener("change", function () { if (!optEl.pedal.checked) optEl.layers.checked = false; });
 buildBtn.addEventListener("click", async function () {
   busy = true; ready(); prog.hidden = false; prog.value = 0; logEl.textContent = "";
   document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true;

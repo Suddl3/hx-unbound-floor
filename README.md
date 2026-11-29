@@ -48,7 +48,8 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 ## Build
 
 **In the browser:** the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) builds the firmware from your own
-stock file, with toggles for the boot screen, NAM Pedal, DSP meter and Focus View, and real-gear names, and converts
+stock file, with toggles for the boot screen, NAM Pedal, DSP meter and Focus View, real-gear names, and the NAM Lite 16 / 14
+blocks (off by default), and converts
 `.nam` captures. Its source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow.
 
 **On a PC:** you need Python 3.10+, `capstone`, and your own Line 6 stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf` (MD5 `805caa03e8a30fd6ff7892f32ed5a9f4`):
