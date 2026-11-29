@@ -61,7 +61,10 @@ PEDAL_NAME, PEDAL_DISPLAY, PEDAL_COST, PEDAL_PID = 'HD2_AmpNAMPedal', 'NAM Pedal
 # 2750 until a meter build measures it on the unit (NAM_LITE16_COST). (A full capture costs 0.6% more with the layer
 # checks: within NAM A2 Lite's margin.)
 LAYERS = os.environ.get("NAM_LAYERS") == "1"
-LITE_MODELS = (('HD2_AmpNAMLite16', 'NAM Lite 16', 516, int(os.environ.get("NAM_LITE16_COST", "2750"))),)
+# NAM Lite 14 the same way: 25,329 / 33,032 = 0.77, worst 31,494 / 40,382 = 0.78 (the LT: 0.76) x 3250 = ~2530, set to
+# 2550 (NAM_LITE14_COST).
+LITE_MODELS = (('HD2_AmpNAMLite16', 'NAM Lite 16', 516, int(os.environ.get("NAM_LITE16_COST", "2750"))),
+               ('HD2_AmpNAMLite14', 'NAM Lite 14', 572, int(os.environ.get("NAM_LITE14_COST", "2550"))))
 # the models beside NAM A2 Lite, in stage_model's order: (internal name, display name, preset id, DSP cost). Their preset
 # ids are fixed (the editor's catalog and saved presets name them) and must be Thumb-2 immediates.
 EXTRAS = ([(PEDAL_NAME, PEDAL_DISPLAY, PEDAL_PID, PEDAL_COST)] if PEDAL else []) + (list(LITE_MODELS) if LAYERS else [])

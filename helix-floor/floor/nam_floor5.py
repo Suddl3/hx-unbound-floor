@@ -324,9 +324,8 @@ LAYER_TRIM = (("    DM(SAVE + 36) = B3;\n", ""), ("    B3 = DM(SAVE + 36);\n", "
 LAYER_COLD_END = nm.B3_END - 2
 assert (nm.PROF_A, nm.PROF_B) == (LAYER_COLD_END, LAYER_COLD_END + 1)
 # the NAM Lite n models (stage_model adds each after NAM A2 Lite and the pedal; its graph sets P_LIM = LIM_TAG | n; stage_main
-# gives it helix-lt-nam's preset id and its cost): (internal name, display name, n). NAM Lite 14 ("HD2_AmpNAMLite14",
-# preset id 572) is the next one, once the ARM tables' cave has room for its rows.
-LAYER_MODELS = (("HD2_AmpNAMLite16", "NAM Lite 16", 16),)
+# gives it helix-lt-nam's preset id and its cost): (internal name, display name, n).
+LAYER_MODELS = (("HD2_AmpNAMLite16", "NAM Lite 16", 16), ("HD2_AmpNAMLite14", "NAM Lite 14", 14))
 
 
 
