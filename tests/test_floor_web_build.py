@@ -59,6 +59,9 @@ def test_every_toggle_mix_has_a_reference():
 def test_page_toggles_match_the_worker():
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
     assert re.findall(r'data-opt="(\w+)" checked', page) == ["splash", "pedal", "meter", "names"]
+    # one toggle builds the NAM Pedal and the NAM Lite 16 / 14 blocks together (layer code laid out for the pedal kernel)
+    assert 'pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" }' in WORKER
+    assert "NAM_LAYERS" not in WORKER.split("var BASE_ENV")[1].split("};")[0]
 
 
 def test_developer_file_is_handed_out():

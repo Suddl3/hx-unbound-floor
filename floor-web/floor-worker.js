@@ -14,27 +14,29 @@ var STOCK_MD5 = "805caa03e8a30fd6ff7892f32ed5a9f4";   // Helix_Floor_v3.80.0_0x7
 var NAMES_CSV = "helix-floor/names/real_names.csv";
 var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 
-// A mix is a letter per toggle that is on: S boot screen, P NAM Pedal, M meter and Focus View, N real-gear names.
+// A mix is a letter per toggle that is on: S boot screen, P NAM Pedal + NAM Lite 16 / 14, M meter and Focus View,
+// N real-gear names. (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
 var REFERENCE = {        // mix -> MD5 of the PC build of the same mix (build_floor2.py, same environment)
   "": "bdcdd0a4102283bedfce12d15c597426",
   "S": "63d72d4cbde76457e6551b3e3db0be97",
-  "P": "7053caec3d2cd6265f585eed03351440",
+  "P": "6c581f99fa64ee91a9a17a8268c0f502",
   "M": "c4ceb17be76784ce4a22dc79f970847b",
-  "SP": "2e5b8e950a6c2473c6327cbda0f44a0d",
+  "SP": "431760371e32de45d38b74cea490da52",
   "SM": "3fad37d1feda6ed020b472cab1dfaaf7",
-  "PM": "07b07a7556e15b298ac046b6e50c6dcf",
-  "SPM": "9571c6bc005295e1a9783d6d95d6b928",
+  "PM": "423a755971f39f0a96eac4ae9721abf7",
+  "SPM": "7b8f4af2848baa4afa5aec5d5d54acdb",
   "N": "ce258672b0bdfcb6669496aa5e08a0ef",
   "SN": "397376c8433e946648c99f24d5f51b42",
-  "PN": "934cea189a107c8aee83eaa45c52a690",
+  "PN": "55d627a57e75f79b0960453c71260146",
   "MN": "142697c334d77c802ebbeefa8e1ad539",
-  "SPN": "f7844e4f9a39108831d72c1b21b8b328",
+  "SPN": "5d32378e86e59a73eb89e25312b6792d",
   "SMN": "c6cb44b54e434fffcf3b7d047715c765",
-  "PMN": "1e0ccffcd8cb35efe773d601de239126",
-  "SPMN": "aee26983163fa5ad9c96ca635bcfe40d",
+  "PMN": "4e20d8ffc093a51a35d7ab3415047741",
+  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
-  "SPMN": "aee26983163fa5ad9c96ca635bcfe40d",   // 2026-11-27: hands-on play test on one Floor (no unattended soak)
+  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",   // 2026-11-29: hands-on play test on one Floor: full, Light and Lighter
+                                                // captures (no unattended soak). (Before P had Lite: aee26983, 2026-11-27.)
 };
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix.
@@ -44,7 +46,7 @@ var BASE_ENV = {
   NAM_SCREEN_MIRROR: "1", NAM_CLK_STOP: "1",
 };
 var TOGGLE_ENV = {
-  pedal: { NAM_PEDAL: "1" },
+  pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" },        // NAM Pedal, NAM Lite 16 and NAM Lite 14
   meter: { NAM_DSP_METER: "1", NAM_FOCUS_VIEW: "1", NAM_EMMC_ART: "1" },
   names: { NAM_NAMES: "/work/names.csv" },
 };

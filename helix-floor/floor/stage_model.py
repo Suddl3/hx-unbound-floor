@@ -146,8 +146,13 @@ if GR_METER:
 # as stock blobs set their members' constants); the kernel takes that block to the pedal model.
 # (internal name, display name, P_LIM's low byte); the first is the plain build's NAM block, presets keep it.
 PEDAL = bool(getattr(nam_floor, "PEDAL", False))
-NAM_MODELS = [("HD2_AmpNAMLite", "NAM A2 Lite", 0)] + ([("HD2_AmpNAMPedal", "NAM Pedal", 0xFE)] if PEDAL else [])
-assert not (PEDAL and (GR_METER or os.environ.get("NAM_555"))), "NAM_PEDAL excludes NAM_GR_METER and NAM_555"
+# NAM_LAYERS=1 (nam_floor5.LAYER_PATCHES): the NAM Lite n blocks the same way, each graph setting P_LIM = LIM_TAG | n (the
+# most layers the block runs; the kernel refuses a capture with more). Every NAM model sets it then (A2 Lite: 0, none).
+LAYERS = bool(getattr(nam_floor, "LAYERS", False))
+NAM_MODELS = [("HD2_AmpNAMLite", "NAM A2 Lite", 0)] + ([("HD2_AmpNAMPedal", "NAM Pedal", 0xFE)] if PEDAL else []) + \
+    (list(nam_floor.LAYER_MODELS) if LAYERS else [])
+MULTI = PEDAL or LAYERS                    # the models through add_model_entry3/4 with member inits, not upstream's one
+assert not (MULTI and (GR_METER or os.environ.get("NAM_555"))), "NAM_PEDAL and NAM_LAYERS exclude NAM_GR_METER and NAM_555"
 _CONSTS = []                               # (pid, word): what the next nam_host_blob adds as member inits
 
 
@@ -206,7 +211,7 @@ def nam_host_blob(comp_id, params):
 
 
 _upstream_blob = pa.nam_host_blob
-if PEDAL:
+if MULTI:
     pa.nam_host_blob = nam_host_blob
 add_model_entry3 = _floor_copy(pa.add_model_entry3)
 add_model_entry4 = _floor_copy(pa.add_model_entry4)
@@ -252,7 +257,7 @@ def main():
         nam = spec555.nam_params(e_db, info)
     else:
         nam = pa.nam_params(e_db, info)
-    if PEDAL:
+    if MULTI:
         import nam_pedal
         _CONSTS.clear()
         assert nam_host_blob(0x600123, nam) == _upstream_blob(0x600123, nam), "nam_host_blob differs from upstream's"
@@ -268,7 +273,7 @@ def main():
     # 555 "fx" variant: the model DB record (category distortion, its group lists) is Xenomorph's, as
     # upstream's add-fx-model; the composite stays Clarity's copy (amp-size instance memory)
     db_src = pa.find_model(info, 'HD2_DistXenomorphFuzzMono') if os.environ.get("NAM_555_VARIANT") == "fx" else clarity
-    if not PEDAL:
+    if not MULTI:
         new_db, model_id, lists = add_model_entry3(e_db, db_src, 'HD2_AmpNAMLite', 'NAM A2 Lite', blob_idx, nam)
     e2 = data[ents[E_E2]['payload_off']: ents[E_E2]['payload_off'] + ents[E_E2]['payload_len']]
     new_e2, rep = expand_blob0(e2)
@@ -285,10 +290,11 @@ def main():
         [(a['name'], a['model_id'], a['blob_index']) for a in chk['models'][:N_MODELS]], "a stock model changed"
     img, _, _ = l6ia.rebuild_archive(data, {E_E2: l6ia.swap32(new_e2), E_DB: new_db, E_GL: new_gl})
     open(out, 'wb').write(img)
-    if PEDAL:
+    if MULTI:
         for disp, mid, bidx, cmp_ in added:
             print(f"model DB: '{disp}' = model {mid} on blob {bidx}, host composite {cmp_:#x}")
-        print(f"NAM Pedal: P_LIM (instance word {nam_pedal.P_LIM}) = {nam_pedal.PED_TAG:#x} set by its graph")
+        for name, disp, lim in NAM_MODELS:
+            print(f"{disp}: P_LIM (instance word {nam_pedal.P_LIM}) = {nam_pedal.LIM_TAG | lim:#x} set by its graph")
     else:
         print(f"model DB: 'NAM A2 Lite' = model {model_id} on blob {blob_idx}, in browser groups {lists}")
     print(f"graph library: host composite {comp:#x} (a copy of 0x6001aa), member 1 = primitive {HOOK_ID:#x}; "

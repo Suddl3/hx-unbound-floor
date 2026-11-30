@@ -98,3 +98,23 @@ def test_both_refuse_wrong_weight_count(tmp_path, weights):
     src.write_text(nam_json(weights[:-1]))
     assert py_convert(src, tmp_path / "py.wav").returncode != 0
     assert js_convert(src, tmp_path / "js.wav")["ok"] is False
+
+
+@pytest.mark.parametrize("p", [16, 14, 1])
+def test_same_bytes_light_capture(tmp_path, nam_file, weights, p):
+    # a light capture (nam_refine --layers P: layers P..22 all zero): both write P / 32 into word 7
+    import nam_lite
+    import nam_pack
+    w, o = list(weights), nam_lite.C
+    for i, k in enumerate(nam_pack.KERNEL):
+        n = 3 * nam_lite.C + nam_lite.C * nam_lite.C * (k + 1)
+        if i >= p:
+            w[o:o + n] = [0.0] * n
+        o += n
+    src = nam_file(w)
+    r = py_convert(src, tmp_path / "py.wav")
+    assert r.returncode == 0, r.stderr
+    assert js_convert(src, tmp_path / "js.wav") == {"ok": True}
+    py = (tmp_path / "py.wav").read_bytes()
+    assert (tmp_path / "js.wav").read_bytes() == py
+    assert struct.unpack("<2048f", py[44:])[7] == p / 32

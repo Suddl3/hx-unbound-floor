@@ -54,6 +54,21 @@ NAME, DISPLAY, SHORT, FOLDER = 'HD2_AmpNAMLite', 'NAM A2 Lite', 'NAM A2 Lite', (
 # 56,656 at cost 3250, so 680-710 by ratio; 750 leaves a margin.
 PEDAL = nam_pedal.PEDAL
 PEDAL_NAME, PEDAL_DISPLAY, PEDAL_COST, PEDAL_PID = 'HD2_AmpNAMPedal', 'NAM Pedal', int(os.environ.get("NAM_PEDAL_COST", "750")), 768
+# NAM_LAYERS=1 (nam_floor5.LAYER_PATCHES, stage_model adds them): the NAM Lite n blocks, with helix-lt-nam's symbols and
+# preset ids (lt_port.py --layers; the editor's catalog, nam_catalog.NAM_LAYER_MODELS, already has them).
+# The NAM Lite n blocks' costs are measured on the unit (2026-11-29, meter v4 image 88762000, nam_floor5m with
+# NAM_LAYERS, one NAM block on the owner's Floor, one capture's Original / Light / Lighter versions on one preset):
+# cycles a call, median of 5 s each: NAM A2 Lite + full capture 47,430 (31.6% of the 150,000-cycle block, twice, as
+# PROFILE2_PAIR's 47,168 on 2026-11-11), NAM Lite 16 + 16 layers 40,665 (0.857), NAM Lite 14 + 14 layers 37,340
+# (0.787). Each cost is 3250 x its ratio, rounded up to 25: 2786 -> 2800, 2559 -> 2575. (The simulator said 0.83 / 0.77:
+# the per-call work outside the layers, waits included, does not shrink with them.) NAM_LITE16_COST / NAM_LITE14_COST
+# override them. (A full capture costs 0.6% more with the layer checks: within NAM A2 Lite's margin.)
+LAYERS = os.environ.get("NAM_LAYERS") == "1"
+LITE_MODELS = (('HD2_AmpNAMLite16', 'NAM Lite 16', 516, int(os.environ.get("NAM_LITE16_COST", "2800"))),
+               ('HD2_AmpNAMLite14', 'NAM Lite 14', 572, int(os.environ.get("NAM_LITE14_COST", "2575"))))
+# the models beside NAM A2 Lite, in stage_model's order: (internal name, display name, preset id, DSP cost). Their preset
+# ids are fixed (the editor's catalog and saved presets name them) and must be Thumb-2 immediates.
+EXTRAS = ([(PEDAL_NAME, PEDAL_DISPLAY, PEDAL_PID, PEDAL_COST)] if PEDAL else []) + (list(LITE_MODELS) if LAYERS else [])
 E555 = bool(os.environ.get("NAM_555"))     # EXPERIMENT build/EXPERIMENT-555: preset id 555, a Distortion-type item
 XENO, XENO_PID = 'HD2_DistXenomorphFuzzMono', 555
 # 555 variants (stock never pairs browser btype 1 with Table 2 class 2/3; hybrid did, and the unit dropped it):
@@ -98,8 +113,9 @@ class Image:
         return struct.unpack('<I', self.rd(va, 4))[0]
 
 
-def tables(im, src_ni, new_ni, n_params, xeno_ni=None, ped_ni=None):
-    """The new Table 1, Table 2 and browser lists (upstream add_model_entry0's steps 1-3)."""
+def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=()):
+    """The new Table 1, Table 2 and browser lists (upstream add_model_entry0's steps 1-3). extras: (name index, display
+    name, preset id, DSP cost) of each model beside NAM A2 Lite (EXTRAS'), after it in each table and list."""
     log = []
     tab1 = im.u32(TAB1_BASE_PTRS[0])
     assert all(im.u32(p) == tab1 for p in TAB1_BASE_PTRS)
@@ -120,15 +136,14 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, ped_ni=None):
         n1 -= 1
     t1 += struct.pack('<IHHI', new_ni, pid, 0, DSP_COST)
     pids = [pid]
-    if ped_ni is not None:                    # NAM Pedal: preset id 768 (a Thumb-2 immediate) if free, else the next valid one
+    for xni, xdisp, xpid, xcost in extras:    # NAM Pedal 768, NAM Lite 16 516: fixed preset ids (Thumb-2 immediates)
         assert not E555
-        # the editor's catalog and saved presets assume id 768: no fallback to another id
-        assert PEDAL_PID in free and pa._thumb_modimm(PEDAL_PID) is not None, f"preset id {PEDAL_PID} is not free on this firmware (free: {free[:12]}...)"
-        ppid = PEDAL_PID
-        t1 += struct.pack('<IHHI', ped_ni, ppid, 0, PEDAL_COST)
-        pids.append(ppid)
+        # the editor's catalog and saved presets assume these ids: no fallback to another id
+        assert xpid in free and xpid != pid and pa._thumb_modimm(xpid) is not None, f"preset id {xpid} is not free on this firmware (free: {free[:12]}...)"
+        t1 += struct.pack('<IHHI', xni, xpid, 0, xcost)
+        pids.append(xpid)
         n1 += 1
-        log.append(f"Table 1: NAM Pedal preset id {ppid}, DSP cost {PEDAL_COST}")
+        log.append(f"Table 1: {xdisp} preset id {xpid}, DSP cost {xcost}")
     log.append(f"Table 1: {n1} -> {n1 + 1} rows; NAM preset id {pid} (free: {free[:8]}...), DSP cost {DSP_COST} "
                f"(Clarity {src[3]})")
     tab2 = im.u32(TAB2_BASE_PTR)
@@ -144,12 +159,12 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, ped_ni=None):
     struct.pack_into('<3I', row, 24, n_params, n_params, n_params)
     t2 += row
     n2x = 1
-    if ped_ni is not None:
+    for xni, xdisp, _, _ in extras:
         prow = bytearray(row)
-        struct.pack_into('<I', prow, 0, ped_ni)
-        prow[4:20] = PEDAL_DISPLAY.encode('latin1')[:16].ljust(16, b'\0')
+        struct.pack_into('<I', prow, 0, xni)
+        prow[4:20] = xdisp.encode('latin1')[:16].ljust(16, b'\0')
         t2 += prow
-        n2x = 2
+        n2x += 1
     log.append(f"Table 2: {n2} -> {n2 + n2x} rows (row from model {row_ni}: category {row[21]}, class {row[22]})")
     dname = DISPLAY.encode('latin1')[:25].ljust(26, b'\0')
     lists, folder_item = [], None
@@ -178,10 +193,10 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, ped_ni=None):
                 struct.pack_into('<IIiH', item, 0, bt, new_ni, ci, pid if ci == -1 else u12)
                 item[14:40] = dname
                 struct.pack_into('<2I', item, 40, 1, 0)
-                if ped_ni is not None:          # NAM Pedal's item beside it (its own model and preset id)
-                    pitem = bytearray(item)
-                    struct.pack_into('<IIiH', pitem, 0, bt, ped_ni, ci, pids[1] if ci == -1 else u12)
-                    pitem[14:40] = PEDAL_DISPLAY.encode('latin1')[:25].ljust(26, b'\0')
+                for j, (xni, xdisp, _, _) in enumerate(extras):     # each extra model's item beside it (its own model
+                    pitem = bytearray(item[:48])                     # and preset id)
+                    struct.pack_into('<IIiH', pitem, 0, bt, xni, ci, pids[1 + j] if ci == -1 else u12)
+                    pitem[14:40] = xdisp.encode('latin1')[:25].ljust(26, b'\0')
                     item += pitem
                 break
         if item is None:
@@ -273,11 +288,11 @@ def cost_labels(im, t1, t2, lists):
     return f"cost labels: {n} browser items, {n2} Table 2 rows"
 
 
-def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, ped_ni=None):
+def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     im = Image(e0)
     name_log = rename(im, names) if names else None
     assert (im.segs[0][3], im.segs[0][2]) == SEG0, "seg0 is not the stock one"
-    pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log = tables(im, src_ni, new_ni, n_params, xeno_ni, ped_ni)
+    pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log = tables(im, src_ni, new_ni, n_params, xeno_ni, extras)
     pid = pids[0]
     if name_log:
         log.append(name_log)
@@ -310,7 +325,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, ped_ni=None
         # NAM_PEDAL: the cave is full (the pedal's rows need ~210 bytes): the mirror module (position-independent;
         # only the trampoline at REGALL names it) goes after segment 1's bytes instead, behind the Focus View reader
         # and the clock-stop wrappers
-        mirror = (None if PEDAL else put(mcode), mcode, msyms)
+        mirror = (None if extras else put(mcode), mcode, msyms)
     meter = None
     if dsp_meter.ENABLED:                              # NAM_DSP_METER=1: block costs on the home view (dsp_meter.py)
         dcode, dsyms = dsp_meter.load()
@@ -336,7 +351,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, ped_ni=None
     if unbound_info.ENABLED:                           # NAM_UNBOUND_INFO=1: editor command 0x53, which firmware this is
         # after segment 1 too (the seg0 cave is full with the mirror and the meter), behind the reader and the wrappers
         ubase = tail_end
-        ublocks = [(pids[0], DSP_COST)] + ([(pids[1], PEDAL_COST)] if ped_ni is not None else [])
+        ublocks = [(pids[0], DSP_COST)] + [(pids[1 + j], x[3]) for j, x in enumerate(extras)]
         ucode = unbound_info.build(ubase, ublocks, (mirror[0] + mirror[2]["fm_regall"]) if mirror else None)
         assert ubase + len(ucode) <= focus_emmc.END, "the unbound info module does not fit after segment 1"
         ui = (ubase, ucode, ublocks)
@@ -428,11 +443,12 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, ped_ni=None
     return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui)
 
 
-def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, ped_ni=None):
+def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     """Read the result back: segments chain, pointers and counts, the new rows, and the guard
     code in the cave run through the guard tests' interpreter."""
-    n_t1 = 823 if E555 else 824 + (ped_ni is not None)
-    last_ni = ped_ni if ped_ni is not None else new_ni
+    nx = len(extras)
+    n_t1 = 823 if E555 else 824 + nx
+    ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
     a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui = addrs
     if fe:
@@ -461,19 +477,16 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, ped_ni=None):
             assert im.rd(va, len(b)) == b, f"clock-stop site {va:#x}"
     assert all(im.u32(p) == a1 for p in TAB1_BASE_PTRS)
     assert pa._decode_thumb_movw(im.rd(TAB1_CNT_INSN, 4))[1] == n_t1 and im.u32(TAB1_END_PTR) == a1 + 12 * n_t1
-    assert im.u32(TAB2_BASE_PTR) == a2 and pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1] == 824 + (ped_ni is not None)
-    assert struct.unpack_from('<I', im.rd(a1 + 12 * (n_t1 - 1), 12))[0] == last_ni
-    assert struct.unpack_from('<I', im.rd(a2 + 44 * (823 + (ped_ni is not None)), 44))[0] == last_ni
-    if ped_ni is not None:
-        assert struct.unpack_from('<I', im.rd(a1 + 12 * (n_t1 - 2), 12))[0] == new_ni
-        assert struct.unpack_from('<I', im.rd(a2 + 44 * 823, 44))[0] == new_ni
+    assert im.u32(TAB2_BASE_PTR) == a2 and pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1] == 824 + nx
+    assert [struct.unpack_from('<I', im.rd(a1 + 12 * (n_t1 - 1 - nx + j), 12))[0] for j in range(nx + 1)] == ours
+    assert [struct.unpack_from('<I', im.rd(a2 + 44 * (823 + j), 44))[0] for j in range(nx + 1)] == ours
     for idx, cnt, va in la:
         assert im.u32(BLIST_PTR_TAB + 4 * idx) == va and im.u32(BLIST_CNT_TAB + 4 * idx) == cnt
         mis = [struct.unpack_from('<I', im.rd(va + 48 * k, 48), 4)[0] for k in range(cnt)]
         if E555:                                       # (the Distortion list lost Xenomorph; NAM is in the folder)
             assert xeno_ni not in mis and (new_ni in mis or idx // 4 == 2)
         else:
-            assert mis[-1] == last_ni and (ped_ni is None or mis[-2] == new_ni)
+            assert mis[-1 - nx:] == ours
     if E555:
         pids = [struct.unpack_from('<IHHI', im.rd(a1 + 12 * i, 12))[1] for i in range(n_t1)]
         assert pids.count(XENO_PID) == 1 and pids[-1] == XENO_PID
@@ -507,11 +520,11 @@ def main():
     nam = pa.find_model(db, NAME)
     assert nam['name'] == NAME, "run stage_model first"
     new_ni, n_params = nam['words'][2], len(nam['params'])
-    ped_ni = None
-    if PEDAL:
-        ped = pa.find_model(db, PEDAL_NAME)
-        assert ped['name'] == PEDAL_NAME, "run stage_model with NAM_PEDAL=1 first"
-        ped_ni = ped['words'][2]
+    extras = []
+    for xname, xdisp, xpid, xcost in EXTRAS:
+        m = pa.find_model(db, xname)
+        assert m['name'] == xname, f"run stage_model with the same NAM_PEDAL / NAM_LAYERS first ({xname})"
+        extras.append((m['words'][2], xdisp, xpid, xcost))
     e0 = pa.get_entry_swapped(data, E_MAIN)
     assert e0 == pa.get_entry_swapped(data, E_COPY), "Entries 0 and 1 are not identical"
     xeno_ni = pa.find_model(db, XENO)['words'][2] if E555 else None
@@ -521,8 +534,8 @@ def main():
         names = {pa.find_model(db, r['internal'])['words'][2]: r['real_name']
                  for r in csv.DictReader(open(os.environ["NAM_NAMES"], encoding='utf-8'))}
         assert all(len(v) <= 16 and v.isascii() for v in names.values())
-    new0, pid, log, addrs = build_e0(e0, src_ni, new_ni, n_params, xeno_ni, names, ped_ni)
-    msg = verify(new0, src_ni, new_ni, addrs, xeno_ni, ped_ni)
+    new0, pid, log, addrs = build_e0(e0, src_ni, new_ni, n_params, xeno_ni, names, extras)
+    msg = verify(new0, src_ni, new_ni, addrs, xeno_ni, extras)
     # Entry 1 stays stock: on the Floor the app itself runs update mode ("Entered Update Mode!"),
     # so an untouched copy may be the way back if the patched one fails; it also shows which copy runs.
     img, _, _ = l6ia.rebuild_archive(data, {E_MAIN: new0})
