@@ -182,9 +182,9 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x280fef58` | presetScopeSettingIds | H | u16 list of settings saved per preset: 0x10, 0x2d..0x38, 0x1e, 0x6f..0x74, 0xfc..0x11f, 0x146..0x160, 0x17c, 0x17d, 0x86 |
 | `0x280ff518` | signalFlow_unpackParams | H | (see the note) |
 | `0x280fff68` | signalFlow_packBlockBody | H | fixmap 5 {24 model map, 9 kind, 10 on, 11 params, 12 second params or 27 IR MD5 cstring for kinds 0x13-0x15} |
-| `0x28100064` | signalFlow_unpackBlockBody | H | reads keys 9,10,11,12,24,27 (27 = IR MD5, remaps the slot by MD5); other keys not skipped. (Old name unpackIrBlock: it is the normal block body parser) |
+| `0x28100064` | signalFlow_unpackBlockBody | H | reads the block body keys 9, 10, 11, 12, 24, 27 (27 = IR MD5: remaps the slot by MD5) |
 | `0x28101080` | signalFlow_unpackElementRecord | H | block/element record msgpack -> 0x122-B record: 0x13 kind (0 in A,1 out A,2 split,3 merge,4,5,6 block,7,8 empty), 0x1c u32 at +1, 0x14 body by kind (6: 0x28100064) |
-| `0x28101608` | signalFlow_unpackPath | H | {21 u8, 22 array of 20 entries} -> 1 + 20 x 0x122 record image; unknown keys not skipped (desync) |
+| `0x28101608` | signalFlow_unpackPath | H | path parser: {21 u8, 22 array of 20 entries} -> 1 + 20 x 0x122 record image |
 | `0x28103abc` | presetFile_readSection | H | (desc, logical 0..11, mode 0 normal / 1 raw / 2 raw if present, buf, max) reads key+value bytes of one section; logical 0=key7 1=key0 2=key1 3=key3 4=key4 5=key2 6=key5 ... |
 | `0x28103f2c` | presetFile_sectionSizes | H | sizes from the 12-word table: key7=w1-w8, key0=w2-w1, key1=w3-w2, key3=w4-w3, key4=w5-w4, key2=w6-w5, key5=w7-w6, key6=w9-w7, key10=w10-w9, key12=size-w11; raw layout ... |
 | `0x28104164` | presetFile_open | H | opens the Presets (or Marketplace) file: checks byte0 & 0x1f == 9 and "l6-helix", reads the table string (length from the file, unclamped) to desc+0xa0, computes section ... |

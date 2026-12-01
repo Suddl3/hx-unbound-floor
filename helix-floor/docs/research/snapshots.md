@@ -4,7 +4,7 @@ How firmware 3.80.0 stores and recalls snapshots, how the tempo (BPM) is read, s
 can be driven from. It is written for a feature that wants to change snapshots or the tempo itself. All addresses
 are in Entry 0; code is Thumb, so add 1 to call. Several results below were **emulated**: the model's constructor,
 the record layout, select, copy, swap, rename, the preset serializer and tap tempo were run on the firmware's own
-code with test inputs. This note closes the "snapshot value storage" gap of the older core notes.
+code with test inputs.
 
 ## At a glance
 

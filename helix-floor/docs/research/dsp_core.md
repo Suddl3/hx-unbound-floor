@@ -29,8 +29,8 @@ flowchart TD
   `sw:00124000`, plus VISA code), Entry 2 has VISA code that runs in place from SDRAM: normal-word
   `0x300000..0x30DABF` (the INIT_EXT16 blocks), short-word `sw:00600000..sw:0061b57f`. It is about 112,000 parcels and
   730 functions, about half of all DSP code, holding among others the host link, the listener code, the
-  deferred-queue set-up and the graph loader. Earlier notes read this area as tables; it is code: a read of it from a
-  running unit matches the image, and its C prologues line up only in the parcel order below. [verified on a unit: a
+  deferred-queue set-up and the graph loader. A read of it from a running unit matches the image, and its C prologues
+  line up only in the parcel order below. [verified on a unit: a
   read through the audio path] With it loaded, 215,587 of 215,629 code parcels decode (99.98%, the rest is zero
   padding), in 1,649 functions, with no decode errors left. [verified offline]
 - **Tooling note: loading Entry 2 in ghidra-sharc.** The `.ldr` loader puts the boot VISA (INIT_L16) parcels
@@ -233,7 +233,7 @@ flowchart TD
   (count at `sw:0060b6cf`) into the primitive trie `DM 0x9DA51` (nodes from `0x200910`, insert `sw:0060b7b4`). The
   other 88 (`0x200650..0x20090F`) are registered by app init into a second trie (`DM 0xE3A0D`, pointer
   `DM 0xC7FE9`) with low ids such as `0xA`, `0xB`, `0xD`: the parameter-map node operations [inferred]. Ids such as
-  `0x4A`, `0x4E` and `0x50` that earlier notes said to avoid are in this second table, not primitives.
+  `0x4A`, `0x4E` and `0x50` that FINDINGS says to avoid are in this second table, not primitives.
 - **A new primitive id** (instead of reusing `0x128`) needs a free record inside the first 202 and the count at
   `sw:0060b6cf` raised; the operation table follows directly, so nothing can be appended. [verified offline]
 
@@ -345,7 +345,7 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `sw:001794d2` | composite_rebuild_list | H | Builds the next active render list from enabled members (sw:1790C7), swaps it in under mutex DM 0x9DA73; calls obj\[0x21\] (reset hook) for each disabled primitive member |
 | `sw:00179615` | obj_instantiate_composite | H | Marks composite (obj\[0x1B\] bit0), resets each sub-heap cursor to its base, clears only the H5 record range, builds members (1796F2) and the render list (1794D2) ... |
 | `sw:001796f2` | obj_instantiate_members | M | Carves the object's member table, per-member words, 37-word records, 8-word entries and 6 words per port from the object's heap copies with an end check; mapping to ... |
-| `sw:00179dd8` | obj_route_member | H | Corrected: if member b is an empty placeholder (type 0) with a's n_in/n_out, b's entry gets zero_outputs, then b's entry object = a's object and its entries are ... |
+| `sw:00179dd8` | obj_route_member | H | with a's n_in/n_out, b's entry gets zero_outputs, then b's entry object = a's object and its entries are refreshed: position b runs a's object with b's buffers |
 | `sw:00179ff2` | obj_walk_f2 | M | Recursive walk calling obj\[0x20\] (registry +2) on primitives; called from sw:179EAC (from api_reinstantiate and sw:17B9D8) |
 | `sw:0017a099` | mem_init | H | Registers 5 small pools 0x96754..0x96BA4 (table DM 0x96748: 5 bases, 5 sizes) at DM 0x9DA20, then 9 heaps {base,end,cur} at DM 0x9DA2F..0x9DA49, zero-fills each ... |
 | `sw:0017a3e1` | id_trie_lookup | H | 16-way nibble trie lookup (table, id) -> record pointer; used for primitives (DM 0x9DA51) and ops (DM 0xC7FE9) |

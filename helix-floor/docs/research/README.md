@@ -37,10 +37,9 @@ or data (see [CONTRIBUTING.md](../../../CONTRIBUTING.md)). The dated log of expe
   - **[verified offline]**: read directly from the code (disassembly, decompiler, emulation);
   - **[inferred]**: a strong inference from the code and how it is used, not checked further.
   Guesses are left out.
-- The offline material comes from a mapping pass of the main program and the DSP code (Ghidra and capstone), then a
-  verification pass that re-read each entry and ran many of the functions in an emulator (unicorn) with chosen
-  inputs (both 2026-12-01; "emulated" in a tag). The address lists were not re-checked entry by entry; the facts in
-  the notes' text were.
+- The offline material comes from mapping the main program and the DSP code (Ghidra and capstone), re-reading each
+  entry and running many of the functions in an emulator (unicorn) with chosen inputs (2026-12-01; "emulated" in a
+  tag). The address lists were not re-checked entry by entry; the facts in the notes' text were.
 - Function names are ours. Many begin with the name of the source file the firmware's own error messages give for
   that code (e.g. `appGlobalParams_…`); they are labels for finding things, not Line 6's function names.
 - Each note's table lists the addresses its text uses (**H** high confidence, **M** inferred); the full

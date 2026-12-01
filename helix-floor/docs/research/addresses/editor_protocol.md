@@ -126,7 +126,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([edito
 | `0x280f32fc` | edcmd53_54_blockClipboard | H | sync, by id: 0x53 copies the element at pos into core+0x50ec (0x28139548); 0x54 pastes it to pos (0x281395e0) and refreshes; nil |
 | `0x280f337c` | edcmd56_setAllGlobals | H | async: collects the str16 pieces, applies the 0x55-format map (0x280fad4c, source 5); -116 while flag 0x2818f838 != 1; completion 0/nil or 0xff {0x6f} |
 | `0x280f3480` | edcmd57_reset | H | 0x28114d88(value) |
-| `0x280f348c` | edcmd79_bootRequest | H | sync {0x3f u16}: non-zero writes the persistent boot request (0x28110b60; used at the next restart, no restart now); 0 or no key deletes it (0x28110c1c); nil. Corrects ... |
+| `0x280f348c` | edcmd79_bootRequest | H | sync {0x3f u16}: non-zero writes the persistent boot request (0x28110b60; used at the next restart, no restart now); 0 or no key deletes it (0x28110c1c); nil. |
 | `0x280f34ec` | edcmd58_selectSnapshot | H | sync {0x5c}: snapshotModel select; reply nil or error |
 | `0x280f3570` | edcmd59_renameSnapshot | H | sync {0x5c, 0x6d}: sets the snapshot name; reply nil |
 | `0x280f35e8` | edcmd5a_5b_snapshotCopyPaste | H | sync, no params: 0x5a copies the current snapshot to the clipboard (+0x16dc); 0x5b pastes it into the current snapshot and re-selects it; reply nil |

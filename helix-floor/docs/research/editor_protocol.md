@@ -5,11 +5,9 @@ handles it: Entry 0 of firmware 3.80.0, both the small M0 USB core (`0x2000xxxx`
 (`0x28xxxxxx`). Code is Thumb, so code addresses here are even; add 1 to call one. RAM addresses are given as they
 are. FINDINGS.md (2026-11-13/14) already has the table address, the free ids, the reply helpers and the 512-byte
 limit. This note adds the layers, the services, the dispatch and wire rules, and what the stock command groups do.
-The 2026-12-01 pass read the handlers and emulated the command registration and 15 validators; it corrects several
-earlier command names (see "Corrected names"). A second pass the same night read the remaining stock groups
-(footswitches, block records and parameters, globals and Global EQ, the librarian's setlist and preset file
-commands) and emulated their validators. The preset file that 0x04 / 0x05 / 0x16 carry is described in
-preset_format.md.
+The handlers of the stock groups (among them footswitches, block records and parameters, globals and Global EQ, the
+librarian's setlist and preset file commands) were read, and the command registration and the validators emulated
+(2026-12-01). The preset file that 0x04 / 0x05 / 0x16 carry is described in preset_format.md.
 
 ## At a glance
 
@@ -118,17 +116,15 @@ flowchart TD
     are kept with the NUL.
   - 0x2D is the same table entry as 0x1A and 0x27 the same as 0x1B (same validator and handlers); 0x43 runs the
     same code as 0x31.
-- **Corrected names.** [verified offline] 0x76 applies a favourite to a block and 0x77 saves a block as a
-  favourite (the two were swapped). 0x07 swaps two presets in the current setlist (not a copy). 0x34 / 0x35 move a
-  block one place left / right (not copy / swap). 0x2A acts on path inputs and outputs (not a block attribute).
-  0x65 returns one Variax string, the Preset Variax Model (not "global strings"). The validator key lists for
-  favourites, Command Center, snapshots and 0x2E/0x2F were incomplete; the tables below have the full lists.
-  Second pass: `0x280f3814` is the shared body of the block-record get (0x1A / 0x2D) and set (0x1B / 0x27), not a
-  parameter helper. The validator `0x280f6168` takes {0x62, 0x1A} (not just 0x1A), `0x280f6278` takes {0x62, 0x1A,
-  0x63} where 0x63 is a whole block record (not a value), and `0x280f6694` takes {0x62, 0x1A, 0x1C, 0x1D, 0x77}:
-  0x1E **sets** one parameter (it is not a query). `0x280f71a8` (0x48-0x4D) is the Global EQ validator, and
-  `0x280f73f8` is the position validator of 0x53 / 0x54. 0x79 with value 0 deletes the boot request (not "any value
-  writes it").
+- **Command details.** [verified offline] 0x76 applies a favourite to a block and 0x77 saves a block as a
+  favourite. 0x07 swaps two presets in the current setlist. 0x34 / 0x35 move a block one place left / right. 0x2A
+  acts on path inputs and outputs. 0x65 returns one Variax string, the Preset Variax Model. The tables below have
+  the full validator key lists, including those of favourites, Command Center, snapshots and 0x2E/0x2F.
+  `0x280f3814` is the shared body of the block-record get (0x1A / 0x2D) and set (0x1B / 0x27). The validator
+  `0x280f6168` takes {0x62, 0x1A}, `0x280f6278` takes {0x62, 0x1A, 0x63} where 0x63 is a whole block record, and
+  `0x280f6694` takes {0x62, 0x1A, 0x1C, 0x1D, 0x77}: 0x1E **sets** one parameter. `0x280f71a8` (0x48-0x4D) is the
+  Global EQ validator, and `0x280f73f8` is the position validator of 0x53 / 0x54. 0x79 with value 0 deletes the
+  boot request.
 - **Free ids.** [verified offline, emulated] Stock 3.80 leaves 0x13, 0x1D, 0x1F, 0x20, 0x26, 0x2C, 0x36, 0x37 and
   0x4F-0x52 free. The repo uses 0x4F-0x52, which leaves 8. Going past 0x7B would need both range checks patched
   (register and dispatcher) and RAM past the table: avoid it.
@@ -271,8 +267,8 @@ Use index i = 0..12 for the 13 values (13 is the on/off).
 | 0x4C | none | `{0x3F on/off, 0x37 array of the 13 values 0xBE..0xCA}` (`0x280f4054`) |
 | 0x4D | none | Resets 0xBE..0xCB to their defaults, then replies like 0x4C (`0x280f4150`) |
 
-**Model lists** (0x341 models, one 0x122-byte block record each, validator `0x280f07d4`). The storage pass showed
-both model-list stores hold the user model defaults; *(inferred)* HX Edit's UMD feature uses these commands.
+**Model lists** (0x341 models, one 0x122-byte block record each, validator `0x280f07d4`). Both model-list stores
+(storage.md) hold the user model defaults; *(inferred)* HX Edit's UMD feature uses these commands.
 
 | Cmd | Params | Does / replies |
 |---|---|---|
@@ -337,7 +333,7 @@ them. A block position takes kinds 6, 7 and 8 (`0x2813c564`).
 | 0x63 | none | `{0x3F: bool}` from the flag at `0x2818a32c` (`0x280f3d70`); *(inferred)* it switches Global BPM / Preset BPM handling |
 | 0x64 | none | `{0x66: 0 no Variax, 1 or 2 Variax present, by setting 0x4E}` (`0x280f3ec4`) |
 | 0x65 | none | `{0x6D: Preset Variax Model name}` (setting 0x2D, up to 16 characters; `0x280f3e04`) |
-| 0x00 | none | *(inferred)* Streams Globals file 3 as one str (`0x280ee684`); the storage pass found that file holds the 8 setlist names |
+| 0x00 | none | *(inferred)* Streams Globals file 3 as one str (`0x280ee684`); that file holds the 8 setlist names (storage.md) |
 
 ## Open questions
 
@@ -458,7 +454,7 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x280f2ff8` | edcmd3e_clearSwitchColour | H | sync {0x66 fs}: colour flag 0 (auto colour); nil |
 | `0x280f32fc` | edcmd53_54_blockClipboard | H | sync, by id: 0x53 copies the element at pos into core+0x50ec (0x28139548); 0x54 pastes it to pos (0x281395e0) and refreshes; nil |
 | `0x280f337c` | edcmd56_setAllGlobals | H | async: collects the str16 pieces, applies the 0x55-format map (0x280fad4c, source 5); -116 while flag 0x2818f838 != 1; completion 0/nil or 0xff {0x6f} |
-| `0x280f348c` | edcmd79_bootRequest | H | sync {0x3f u16}: non-zero writes the persistent boot request (0x28110b60; used at the next restart, no restart now); 0 or no key deletes it (0x28110c1c); nil. Corrects ... |
+| `0x280f348c` | edcmd79_bootRequest | H | sync {0x3f u16}: non-zero writes the persistent boot request (0x28110b60; used at the next restart, no restart now); 0 or no key deletes it (0x28110c1c); nil. |
 | `0x280f34ec` | edcmd58_selectSnapshot | H | sync {0x5c}: snapshotModel select; reply nil or error |
 | `0x280f3538` | edcmd66_setBlockSnapshotBypass | M | sync {0x62 pos (default selected), 0x3b bool (default !enabled)}: sets the per-block flag (+0x16ac\[pos\]) and copies the block's current on/off into all 8 snapshots ... |
 | `0x280f3570` | edcmd59_renameSnapshot | H | sync {0x5c, 0x6d}: sets the snapshot name; reply nil |

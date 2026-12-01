@@ -49,7 +49,7 @@ flowchart TD
   Turquoise, Blue, Violet, Pink, Off (names at `0x280c1da0`). `0x280bdef0(model, idx, on)` gives the LED colour as
   `0x00BBGGRR`, bright when on and dim when off; `0x280bdfd0(model, fs)` does the same from the slot and the first
   node's state. **Auto** uses the block category's colour: `0x2808ad58(category, on)` returns a pointer to three
-  bytes R, G, B (table `0x2808ae40`). This corrects the older notes, which called it an image-id lookup.
+  bytes R, G, B (table `0x2808ae40`).
 - **Labels.** [verified offline] With no custom label, `0x280bdd20` builds one: the node's name (or the favourite's
   name) for one visible node, "MULTIPLE (n)" for two or more. `0x280be2b0` fills a block node: type 1, on = the
   block's enable, the model name (or Input / Output / Split / Join / Impulse Response), the category colour.

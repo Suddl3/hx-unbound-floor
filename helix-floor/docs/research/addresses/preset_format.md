@@ -10,7 +10,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([prese
 | `0x280c11b8` | fsStomp_parseNodeRecord | H | preset-file style node parser: keys 0 type (+9), 1 target (+0xc), 2/9 model select (+0x14), 3 (+0x18), 4 (+0x1c), 5 name (+0x24, 17 B), 6 RGB (+0x21), 7 on (+0x20), 8 ... |
 | `0x280fb6b8` | preset_loadSettings | H | (see the note) |
 | `0x280fba40` | preset_serializeRest | H | key 3 (0x280c145c), key 4 (0x280aa63c), key 2 (0x280a35c4), key 5 (map16 of 86 settings ids from u16 table 0x280fef58, id 16 from the core), key 6 {0x62 selected block ... |
-| `0x280fc5fc` | preset_loadSelection | H | key 6 parser {0x62 selected block, 0x1a byte}; legacy {4: ...} form; unknown key logged, value not skipped |
+| `0x280fc5fc` | preset_loadSelection | H | key 6 parser {0x62 selected block, 0x1a byte}; also reads the legacy {4: ...} form |
 | `0x280fda64` | preset_writeTable | H | writes da 00 30 + 48 table bytes |
 | `0x280fdaa4` | preset_readTable | H | editor-side table read, clamps the string to 48 bytes |
 | `0x280fdb08` | preset_writeMeta | H | key 7: fixmap 3 {0x24 cstring device "P21", 0x23 u32 (0xce) firmware version, 0x25 cstring build id} |
@@ -28,7 +28,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([prese
 | `0x28100940` | signalFlow_packEntry | H | writes {19, \[28\], 20}; type 6 body via 0x280fff68 |
 | `0x28101080` | signalFlow_unpackElementRecord | H | block/element record msgpack -> 0x122-B record: 0x13 kind (0 in A,1 out A,2 split,3 merge,4,5,6 block,7,8 empty), 0x1c u32 at +1, 0x14 body by kind (6: 0x28100064) |
 | `0x28101560` | signalFlow_packPath | H | record image -> {21, 22}; round trip byte-identical on all 4 sample path sections |
-| `0x28101608` | signalFlow_unpackPath | H | {21 u8, 22 array of 20 entries} -> 1 + 20 x 0x122 record image; unknown keys not skipped (desync) |
+| `0x28101608` | signalFlow_unpackPath | H | path parser: {21 u8, 22 array of 20 entries} -> 1 + 20 x 0x122 record image |
 | `0x281038a8` | presetFile_sectionSize | H | size of a logical section (normal / raw / larger of both) |
 | `0x2810396c` | presetFile_hasSection | H | section size != 0 (used with 11/raw to test whether a raw file exists) |
 | `0x28103f2c` | presetFile_sectionSizes | H | sizes from the 12-word table: key7=w1-w8, key0=w2-w1, key1=w3-w2, key3=w4-w3, key4=w5-w4, key2=w6-w5, key5=w7-w6, key6=w9-w7, key10=w10-w9, key12=size-w11; raw layout ... |

@@ -59,18 +59,16 @@ sequenceDiagram
   - Register views with `0x2808a974(paint, handler, data)` (list `0x28175908`), layers with `0x2808a9d0` (list
     `0x281739e0`), overlays with `0x2808aa2c(handler, data)` (list `0x281737a0`).
   - **Pool sizes** [verified offline, emulated]: each pool has an 8-byte header and hands out **63 views, 21 layers
-    and 15 overlays** (earlier notes said 64 / 22 / 16). App init `0x280933bc` registers 8 views, 12 layers and
-    3 overlays, leaving 55, 9 and 12 free.
+    and 15 overlays**. App init `0x280933bc` registers 8 views, 12 layers and 3 overlays, leaving 55, 9 and 12 free.
   - `0x2808a854` / `0x2808a8b4` / `0x2808a914` (view / layer / overlay) check that the node is in its pool, set or
     clear a state bit, then call the node's handler [emulated]. Every layer shares the paint `0x28090090`, which
     draws the 6-knob parameter panel (`0x280cc764`).
   - Current nodes: view `0x28185244`, layer `0x2818523c`, overlay `0x28185238` (`0x28092934(n)` tests overlay n);
     current view index byte `0x28185241`.
 - **The eight views.** [verified offline] Nav index (the argument of `0x28092b54`) -> node variable (filled by app
-  init `0x280933bc`) -> screen. An earlier version of this note had the index and node shifted for six of the eight
-  views (it put the model browser at view 6): app init stores each node only after the next register call has
-  started. Three reads agree on this table: the nav switch in `0x2808f724`, the change fan-out switch in
-  `0x2809016c`, and the footswitch functions (tuner = view 6 + layer 7, Command Center = view 2 + layer 6).
+  init `0x280933bc`) -> screen. App init stores each node only after the next register call has started.
+  Three reads agree on this table: the nav switch in `0x2808f724`, the change fan-out switch in `0x2809016c`, and
+  the footswitch functions (tuner = view 6 + layer 7, Command Center = view 2 + layer 6).
 
 | Nav index | Node variable | Screen | View data |
 |---|---|---|---|
@@ -158,11 +156,10 @@ displays) is in [panel.md](panel.md).
   `0x2808a420` (text), `0x2808a524(strip, line, str)`. Flags [verified offline, panel firmware]: 2 title text,
   4 line 0, 8 line 1, `0x10` / `0x20` icon A / B, `0x40` clear the strip first, `0x80` fill it white, `0x100` /
   `0x200` inverted on / off. `0x2808a264` sets `0x40` and, if it was already pending, drops the per-field bits: it
-  blanks the strip (neither a toggle nor a plain "resend", as earlier names said). A full redraw sends `0x40` with
-  the field bits; a field update without it leaves old pixels wherever a shorter new text does not cover them.
-- **Block-family colours.** `0x2808ad58(block type, lit)` returns a pointer to three colour bytes (not an image
-  index, as an earlier name said). Callers copy them into the footswitch LED colour (`0x2808a17c`) and into a stomp
-  footswitch record (`+0x21`).
+  blanks the strip. A full redraw sends `0x40` with the field bits; a field update without it leaves old pixels
+  wherever a shorter new text does not cover them.
+- **Block-family colours.** `0x2808ad58(block type, lit)` returns a pointer to three colour bytes. Callers copy them
+  into the footswitch LED colour (`0x2808a17c`) and into a stomp footswitch record (`+0x21`).
 
 | Block family | Lit | Unlit |
 |---|---|---|
@@ -187,7 +184,7 @@ displays) is in [panel.md](panel.md).
     0..4: 10 regular, 13 bold, 23 bold, 13 light, 23 light; glyphs and measuring are in [fonts.md](fonts.md).
   - `0x2808cbec`, `0x2808cccc` and `0x2808ce7c` draw an image: plain, tinted, or keyed (pixel 0 is transparent),
     taking `(fb, stream, x, y, w, h, [rgb24,] anchor)`. `0x2808af14(index, &stream, &size)` opens a picture-store
-    image. Entry 9 (the pixels) is read into a 16 MiB RAM window at boot [verified offline, pictures pass]; whether
+    image. Entry 9 (the pixels) is read into a 16 MiB RAM window at boot [verified offline]; whether
     every glyph draw is served from that window is [inferred]. Format and adding pictures: [pictures.md](pictures.md).
 - **Widgets.** [verified offline] Each widget owns a `0x28`-byte dirty object (mark `0x2808ee28`, erase the old area
   `0x2808eddc`). A widget is drawn only when it is both dirty and visible.
@@ -230,8 +227,8 @@ Two objects: a grid model that mirrors the preset's blocks, and the view that dr
     new selection (`0x2814babc`).
 - **Selection.** Position u32 at `0x281f1f58 + 0xd8`, row byte at `+0xdc` (under the DSP model lock). Read with
   `0x281043e8`; set with `0x281043ec(pos, row)`, which stores both and posts 3 / `0x13`.
-- **View** `0x2818c21c` (`0x19bc` bytes): init `0x280d7488`, show / hide handler `0x280d7360` (earlier notes gave
-  `0x280d735c`), paint `0x280d6be8` (redraws only changed widgets), full refresh `0x280d5ef4`, change callback
+- **View** `0x2818c21c` (`0x19bc` bytes): init `0x280d7488`, show / hide handler `0x280d7360` (FINDINGS 2026-11-16
+  gives `0x280d735c`), paint `0x280d6be8` (redraws only changed widgets), full refresh `0x280d5ef4`, change callback
   `0x280d6064`.
   - Each path is painted as a whole (`0x280d42e0` paints, `0x280d41c4` erases, `0x280d3754` invalidates): grey row
     lines and connectors (`+0xd74..+0x10a4`), eight corner images (`+0x11b4 + 0x260p`), 16 block images (`+0x64 +
@@ -324,9 +321,8 @@ Two objects: a grid model that mirrors the preset's blocks, and the view that dr
   at `0x2814ae34` computes the new value. The value goes out through `0x28120ea4` for every parameter [emulated];
   `0x2813ba7c` then passes a notification (kind 6, sub `0x14`, block, parameter, value) to the core's callback.
 - **setting_step `0x28122a48`.** [verified offline, emulated] Arguments: `(ctx, metadata, current {u8 kind, u32
-  value}, delta, [sp] output, [sp+4] layout, [sp+8] detent)`. (Earlier notes called the last two "is int" and
-  "accel".) Layout 1 is a model parameter's metadata (kind `+0xc`, min `+0x14`, max `+0x18`); layout 0 a
-  second-model record (kind `+8`, min `+0x14`, max `+0x1c`).
+  value}, delta, [sp] output, [sp+4] layout, [sp+8] detent)`. Layout 1 is a model parameter's metadata (kind
+  `+0xc`, min `+0x14`, max `+0x18`); layout 0 a second-model record (kind `+8`, min `+0x14`, max `+0x1c`).
   - Kinds: 1 bool (positive delta gives 1, negative 0); 2 int (current + delta, clamped; when max - min is over
     `0x80` the step is delta * range / 50, rounded: 0..1000 with delta 3 gives +60); 3 float (unit-class step tables
     at `0x28121614`: 0.02 for class 0 on 0..10). Any other kind returns -47.
@@ -336,7 +332,7 @@ Two objects: a grid model that mirrors the preset's blocks, and the view that dr
   slot A) or parameter 6 (Dual slot B), after the value has gone out, `0x2813cc14` fills a `0x5c`-byte descriptor
   (`+0` block id, `+4..+0x10` slot values A, B, A, B, `+0x14` / `+0x35` the IR id strings of A / B, `+0x58` count
   1 or 2) and `0x2813cbc8` stores it in **the core's 4-entry IR table** at `core+0xa98` (stride `0x5c`, by block id
-  or the first free entry). Neither loads an IR into the DSP (earlier names said they did). Emulated: IR Single knob 1
+  or the first free entry). Neither loads an IR into the DSP. Emulated: IR Single knob 1
   gives (6, 0, 6, 0) count 1, IR Dual knob 1 (6, 9, 6, 9) count 2, Dual parameter 6 (5, 8, 5, 8); other parameters
   and Amp blocks never reach this code.
 - **Filter hook.** [verified on a unit: PR #37 patches the 8-byte window at `0x2814ae30` that holds this call] Wrap
@@ -582,7 +578,7 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x28185244` | g_currentViewNode | H |  |
 | `0x28188dac` | g_joystickTurnedHeld | H | set by app_onEncoder 0x2808ffbc when the joystick turns while held; blocks the browser open on release |
 | `0x28188eb8` | g_modelListView | H | view data struct |
-| `0x2818a2e4` | g_modelBrowserNode | H | correction: node pointer of nav view 1 = model browser (ui.md had setlist); \[0x2818c100\] = setlist (nav 4), \[0x28180670\] = Command Center (nav 2), \[0x281887f8\] = ... |
+| `0x2818a2e4` | g_modelBrowserNode | H | node variable of nav view 1 (model browser); 0x2818c100 setlist (nav 4), 0x28180670 Command Center (nav 2), 0x281887f8 Global EQ (nav 7), 0x2818f7a0 tuner (nav 6) |
 | `0x2818c104` | g_sfModel | H | signal-flow model (0x118 B): +0 change callback, +4 tick listener, +0x20 reselect countdown, +0x21/+0x23 split/merge column per path, +0x25 row B in use, +0x2b split ... |
 | `0x2818c21c` | g_homeView | H | home view struct 0x19bc B (layout in findings.txt part 1) |
 | `0x2818f624` | g_singlePathMode | M | when 1 the home view lays out and paints only the path in byte 0x28093ed0 (rows at y 162/234); what sets it not traced |

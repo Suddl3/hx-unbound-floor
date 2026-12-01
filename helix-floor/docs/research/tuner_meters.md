@@ -40,9 +40,9 @@ flowchart LR
 - **The tuner overlay.** [verified offline] `0x280dfc70` shows and hides the tuner screen. On show it paints, reads
   setting 100, registers its listeners, sets the I/O meter mode (`0x281474e0` / `0x28147590`), turns the I/O meters
   off (`0x2814e028`) and enables the tuner with its own callback `0x280dee98`. On hide it reverses this and turns the
-  meters back on (`0x2814d634`, `0x2814ce3c`). The older notes filed it under the metering code because of a string;
-  it is a tuner view function. The tuner settings page `0x280dea64` pushes mode, reference, offsets on and the six
-  string offsets to HelixCore (`0x2813b2d8`, `0x2813b0ac`, `0x2813b134`, `0x2813b1bc` six times, `0x2813b250`).
+  meters back on (`0x2814d634`, `0x2814ce3c`). The tuner settings page `0x280dea64` pushes mode, reference, offsets
+  on and the six string offsets to HelixCore (`0x2813b2d8`, `0x2813b0ac`, `0x2813b134`, `0x2813b1bc` six times,
+  `0x2813b250`).
 - **Other ways in.** [verified offline] MIDI CC 68 toggles the tuner (midi.md); footswitch function type 1 is
   tap/tuner (footswitches.md). [verified on a unit] The tuner mutes the outputs (FINDINGS 2026-11-07: no meter frame
   could be read while tuning).

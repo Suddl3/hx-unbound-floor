@@ -67,8 +67,8 @@ flowchart TD
   each) and the legacy cabs (one, the mic). The member index - 1 is the member record in the owner's top composite in
   Blob 0, for all 183. Options are model indices, 2,134 in all; 64 routing groups have none.
 - **Slot option lists are not browser lists.** Groups 48 (the amp harness's `modelSlot`, 225 options), 49 and 51
-  (the amp + cab harnesses' `ampSlot`, 112 each) decide which classes a harness sub-slot accepts; earlier notes
-  called them browser groups.
+  (the amp + cab harnesses' `ampSlot`, 112 each) decide which classes a harness sub-slot accepts; FINDINGS
+  (2026-11-01, first full build) calls them browser groups.
 
 ## Entry 5: the graph library
 

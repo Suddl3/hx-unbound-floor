@@ -161,7 +161,7 @@ flowchart LR
 A read-only pass on a unit running a NAM build of 3.80.0, idle, with a stock preset of 7 blocks on path 1A only: a mono
 fx, a mono drive, an amp, a mono EQ, a dual cab, a bypassed stereo delay and a stereo reverb (path 1B and path 2
 empty). The preset's edit buffer, the HelixCore and flow data (SDRAM from `0x284c0000`) and both DSP contexts were read
-and decoded offline. Every layout above matched, and no published field was contradicted:
+and decoded offline. Every layout above matched, and no field was contradicted:
 
 - the flow records `0xB424` apart with the DSP index at +0, 13 normal records, the root slot = node 0 = ctx+`0x250`;
 - the element offsets and slots, the 7 blocks on `upper.0..6` in preset order (`upper.7`, pre, post and lower

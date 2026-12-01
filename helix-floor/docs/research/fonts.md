@@ -40,7 +40,7 @@ flowchart TD
   directly followed by other data in the code segment). For each font it stores the tracking at
   `0x2971b950 + 0x604 * id` and copies up to `0x80` glyph entries (`0x2808b3b4`, which accepts only a type 1 record)
   after it. The RAM tables equal Entry 8's byte for byte; the next object starts at `0x2971d764`.
-- **Glyph pixels.** [verified offline, pictures pass] Entry 9 is read into a 16 MiB RAM window at boot
+- **Glyph pixels.** [verified offline] Entry 9 is read into a 16 MiB RAM window at boot
   ([pictures.md](pictures.md)). [inferred] Whether every glyph draw is served from that window is not settled: the
   emulated text runs replaced the storage layer, so they show which item is read, not where its bytes come from.
 

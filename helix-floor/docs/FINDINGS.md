@@ -180,7 +180,7 @@ There is no free pool. DSP memory is **pre-carved into fixed per-slot budgets** 
 | `0x600001` sum | 0x4e94 | **0x22e4** | 0xbae400 |
 | Heap | **a = 0x4ebb** (Block 0) | **b = 0x22e4** (Block 3) | **c = 0xbaf000** (DDR2) |
 
-- So heap a holds every slot's DM, heap b every slot's PM, heap c every slot's SDRAM, sized for the worst-case graph. Heaps d, e, f, g: purpose not yet known (e is Block 1, 0x53b8).
+- So heap a holds every slot's DM, heap b every slot's PM, heap c every slot's SDRAM, sized for the worst-case graph. Heaps d, e, f, g: purpose not yet known (e is Block 1, 0x53b8). (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - Per DSP: **16 block slots** (composite `0x600006`): 13 with DM 0x3ae / PM 0x1e6 and 3 with DM 0x75c / PM 0x30c (each SDRAM 0x63000). The big ones are probably the amp-capable slots.
 - The Amp harness (`0x60000d/e`, `0x600010`) gives the model placeholder **DM 0x596 (1,430) + PM 0x1fa (506) + SDRAM 0x800**: identical on Stomp and Floor. Upstream raises only the SDRAM part (`raise_amp_harness_sdram`); a request above the budget fails to bind (silent block).
 - So a NAM block can get at most ~1,936 on-chip words per instance from the stock system, against the 2,814–4,758 words one kernel slot needs plus ~3,086 words of shared tables. **"Take 5–8K per instance from the allocator" is impossible without changing the budgets.**
@@ -205,7 +205,7 @@ Each model's need = the summed member budgets of its top composite (861 of 862 m
 
 Models whose need is over a normal slot (DM 0x3ae or PM 0x1e6): **only amps and preamps** (46 amp + 46 preamp models, the heaviest e.g. PV Vitriol Lead 0x546/0x1fa), plus the harnesses: Amp 0x59e/0x1ff, Amp+Cab 0x75c/0x30c, Amp+Cab+IR 0x5ba/0x20f, **Cab Dual 0x384/0x21e** (its PM is over the normal 0x1e6). Every amp goes through the amp harness (placeholder 0x596), so any amp block, light or heavy, needs a big slot.
 
-So the 3 big slots per DSP = **up to 3 amp-type blocks per DSP chip** (amp, amp+cab, heavy preamp, dual cab), probably. Not yet checked: how the main program assigns slots (and whether it enforces this as a limit the user sees).
+So the 3 big slots per DSP = **up to 3 amp-type blocks per DSP chip** (amp, amp+cab, heavy preamp, dual cab), probably. Not yet checked: how the main program assigns slots (and whether it enforces this as a limit the user sees). (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 
 **The trade, concretely:** turn one big slot per DSP into NAM's permanent memory, so each DSP takes at most 2 amp-type blocks (4 on the whole Floor), NAM blocks included. This applies to every preset, NAM or not.
 
@@ -240,7 +240,7 @@ Both need the main program to know a big slot is gone (else a third amp gets a s
    - The kernel's User IR store addresses (`IR_FLAG`/`IR_TOP` `0x2AB56E`/`0x2ABDED`), idle word `DM(0xC2FD5)` and `STOMP_DBU` are all Stomp-specific.
    - **Needs: a full Floor SHARC memory map (free PM, DM and DDR2; where User IRs live), then a re-layout of the kernel.** This is the biggest remaining job.
 2. **Hook id:** `nam_host_member` hard-codes member type `0x9c75`, but the hook writes the slot's own id. On the Floor (no `0x9c75`), the host member must use the chosen slot's id (e.g. `0x128`).
-3. **Hook record function addresses** (`0x611e90`, `0x611ef4`, `0x611ddd` on the Stomp): Floor equivalents not found yet. Needs SHARC disassembly.
+3. **Hook record function addresses** (`0x611e90`, `0x611ef4`, `0x611ddd` on the Stomp): Floor equivalents not found yet. Needs SHARC disassembly. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 4. **Code changes needed** (patcher parameters): the 863 count, the harness ids, the `0x6001aa` donor, the corrected table bases, `TAB1_END_PTR` (one only), the third Heap 6 word, the single-`dinf` packer, patching Entry 0 and Entry 1 both, and preset ids from the free list.
 5. **Entry 0 space:** add-model fits; add-fx-model and the ir-title cave need a re-budget (relocate once, or use the seg2 copy if proven dead).
 6. **Partition limits** (`E0_MAX`, `E3_MAX`, `E4_MAX`, the bootloader's app and segment caps) are Stomp numbers. Unverified on the Floor.
@@ -312,7 +312,7 @@ Alternative without the Cab Dual loss: delete 4 normal slots and keep all 3 big 
 - **Browser (add/replace):** availability pass `0x2814b680..` (sets model +0x28). Cap: when the target position is empty and count ≥ 13, mark every model unavailable ("DSP Full!" then shows).
 - **Move/paste into a DSP:** DSP-cost check `0x2811de44` (cost delta ≤ 9000 via `0x28135070`), called from `0x28125ada`, `0x28125cf4`. Cap there too. `0x2811dc08` (single-instance flag check, called from the availability pass) and `0x2811deac` (from `0x28148f16`) not yet labelled.
 - **Cab Dual rule:** in the availability pass, categories with cab-unit +2 types (0x14/0x15/0x20) unavailable when `[0xa98] == 2`; and amp family unavailable when `[0xa98] == 1` and a dual cab (cab units from a 0x14/0x15/0x20 block) is present. Same in the move/paste check.
-- Still open: preset load path (no checks expected, presets over the cap would get silent blocks), HX Edit (may run its own rules), DSP-side behaviour when no slot fits.
+- Still open: preset load path (no checks expected, presets over the cap would get silent blocks), HX Edit (may run its own rules), DSP-side behaviour when no slot fits. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 
 ### Open checks closed (2026-11-01)
 
@@ -365,7 +365,7 @@ Next: stereo mode. Needs the stock calling convention for a stereo block (how a 
 
 - **Amp-type blocks have no stereo variant.** Across the owner's .hlx presets, `@type` 1 (amp/preamp, 48 blocks), 2, 3 and 4 (amp+cab / cab family, 29 blocks) never carry `@stereo`; effects (`@type` 0, 7) and some IRs do. The amp harness is 1 in / 1 out. A stereo Amp-category NAM block would need a new stereo amp harness and ARM block-width rules: no stock pattern to copy.
 - **A stereo effect-category NAM** (like upstream's Distortion > NAM, but stereo) would use the stereo FX harness: placeholder DM 0x3a2 / PM 0x1e0 (upstream FX_BUDGET), so about 784 DM + 466 PM free past the kernel's own words, against channel A's near rings of 1,704 (channel B's would go in stream B's static area). **Short ~450 words**, and the static spare (R3, 208) can't cover it.
-- **The stereo primitive calling convention is unknown** (how a [0,1>0,1] primitive gets its two buffers): stock handlers are VISA code, which neither ssim nor any tool here decodes. Upstream's own stereo host (`0x600096`, primitive 0x9c51) has not been used with the NAM kernel.
+- **The stereo primitive calling convention is unknown** (how a [0,1>0,1] primitive gets its two buffers): stock handlers are VISA code, which neither ssim nor any tool here decodes. Upstream's own stereo host (`0x600096`, primitive 0x9c51) has not been used with the NAM kernel. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - **Same sound without a stereo block:** two mono NAM blocks on a split, each loading the same capture, exactly as the owner's a two-amp stereo preset uses two Matchsticks. The kernel already runs two NAM blocks per DSP (2 slots, checked). Costs: two blocks to edit instead of one; ~50% of a DSP either way.
 
 Recommendation: drop the stereo block. That also removes the "stereo + second NAM can't share a DSP" limit and the kernel's stereo mode.
@@ -410,7 +410,7 @@ Skipped for the first build: the FX-category NAM, the IR-name title.
 | Stage | Script | Result |
 |---|---|---|
 | 1 slots + heaps | `stage_slots.py` | 0x600000 members 177, 178, 181 and 0x600001 members 14, 15, 18 (last two normal + last big of each pool) get DM/PM/SDRAM 0, records kept. Heap a end `0x9ba5f→0x9aba7`, size `0x4ebb→0x4003`; heap b end `0xe674a→0xe6072`, size `0x22e4→0x1c0c` (w43455/43461/43467/43472): each = the larger graph's new sum. Heap c untouched. |
-| 2 model | `stage_model.py` | Model 863 "NAM A2 Lite" (`HD2_AmpNAMLite`) on blob 863, browser groups 48, 49, 51; host composite `0x6001c9` (copy of `0x6001aa`), member 1 = primitive `0x128`, DM 0x58a / PM 0x1be / SDRAM 0x5000 (fits the placeholder's 0x596 / 0x1fa; harness SDRAM raised to 0x5000). Blob 0 `0x7a612→0x7b2d8` words, buffer cap `0x92946` (w38846), relocation check OK. Heap 6 `0x297318..0x2af64b → 0x30dac0..0x325df3` (w43530/43535/43540). |
+| 2 model | `stage_model.py` | Model 863 "NAM A2 Lite" (`HD2_AmpNAMLite`) on blob 863, browser groups 48, 49, 51; host composite `0x6001c9` (copy of `0x6001aa`), member 1 = primitive `0x128`, DM 0x58a / PM 0x1be / SDRAM 0x5000 (fits the placeholder's 0x596 / 0x1fa; harness SDRAM raised to 0x5000). Blob 0 `0x7a612→0x7b2d8` words, buffer cap `0x92946` (w38846), relocation check OK. Heap 6 `0x297318..0x2af64b → 0x30dac0..0x325df3` (w43530/43535/43540). | (2026-12-01: groups 48 / 49 / 51 are sub-slot option lists, not browser groups.)
 | 3 kernel | `stage_kernel.py` | KernelCheck PASS at Floor addresses (IR_FLAG `0x2af982`, IR_TOP `0x2b0201`, DDR2 tables from `0x325e00`). 1,314 instructions + 3,866 data words as LDR INIT blocks before FINAL_INIT, each inside a freed region. Record `0x200088` = `[0x128, 0x61343a, 0, 0x61349e, 0x613387, 0xe404c, 0x58a, 0x1be]` (0x822's handlers, kernel entry, instance sizes = the member's). Entry 2 `0x7bdc0→0x819b0` B. |
 | 4 main program | `stage_main.py` | Entries 0 and 1 (identical): seg0 `0x11870→0x1f160` (cave `0x10011870..0x1001f160`, 3,744 B left); HOOK at the cave start, trampoline at `0x28135070`; Table 1 823→824 at `0x10011950` (NAM preset id **380**, DSP cost **2700**), Table 2 823→824 at `0x10013ff0`, lists (11,0), (11,2) 94→95, new folder Amp > NAM (12,2). Read back and verified. |
 | 5 checks | `build_floor.py` | `l6ia_verify` ALL OK; guard tests 19/19; slot sizes (below). |
@@ -551,7 +551,7 @@ Trim candidates:
   - **Memory:** 976 words over test2c (spill in sim-only RX). Planned trims: per-layer write-back with 2 OUTBUFs (−~594, but more DMA jobs: slower), TABLE to DDR2 with rows riding the weight fetch (−~399), silence to SDRAM (−144).
 - **2026-11-02: `floor/nam_floor3.py` — weights on EP DMA channel 1: KernelCheck PASS (all 14 steps bit-exact, normal limit): steady mean 25,111 / worst 32,106** (1-stream Floor kernel 24,991 / 31,797). Channel 0 keeps upstream's tap/write-back queue; each layer waits for its own weights then starts the next fetch on channel 1. Channel 1 regs assumed DMAC1 0x180C, EIEP1..CPEP1 0x1828..0x182E (pattern of ch0; confirm in HRM; stock Entry 2 has no 32-bit refs to either channel's registers). Memory: 906 over test2c before trims.
 - **2026-11-02: nam_floor3 trims, KernelCheck PASS (bit-exact, mean 25,176 / worst 32,109):** write-back buffer shared by group (OUTBUF 576 → 192, one WCH chain, W before the next group's first taps), silence states in SDRAM (fcopy / load clear read them via G_SDR), TABLE row 21 words (T_WT slot reused), head's 49 weights fetched on channel 1 into WBUF=LB1 during layer 22 (slot keeps rechannel + scale). **Over test2c: 92 words.** Next: TABLE rides with each fetch (row + weights into the LB; on-chip far-only table for pump), est. −300 → ~200 spare.
-- **test3 built** (`build/test3_model_only.hxf`, MD5 `ab06eb9fe59d7d1442bd0466e0716c2e`): stock + `stage_model.py` only (NAM A2 Lite = model 863 on blob 863 in browser groups 48/49/51; host composite 0x6001c9 with member primitive 0x128; Blob 0 buffer 0x7a612→0x92946 and Heap 6 moved to 0x30dac0). No kernel. Answers the HX-Effects worry: does the Floor app boot with an unknown model (and the bigger Blob 0 / moved Heap 6)? Do NOT add the NAM block on this image (primitive 0x128's stock handlers, not NAM).
+- **test3 built** (`build/test3_model_only.hxf`, MD5 `ab06eb9fe59d7d1442bd0466e0716c2e`): stock + `stage_model.py` only (NAM A2 Lite = model 863 on blob 863 in browser groups 48/49/51; host composite 0x6001c9 with member primitive 0x128; Blob 0 buffer 0x7a612→0x92946 and Heap 6 moved to 0x30dac0). No kernel. Answers the HX-Effects worry: does the Floor app boot with an unknown model (and the bigger Blob 0 / moved Heap 6)? Do NOT add the NAM block on this image (primitive 0x128's stock handlers, not NAM). (2026-12-01: groups 48 / 49 / 51 are sub-slot option lists, not browser groups.)
 - **2026-11-02: `floor/nam_floor4.py` — 2 NAM per DSP FITS test2c memory: 0 over, 205 words spare (R2 202, R3 1, R1 2); KernelCheck PASS, all 14 steps bit-exact, steady mean 25,390 / worst 32,366** (limit 33,000; 1-stream Floor kernel 24,991 / 31,797). Last trim: layer rows live in DDR2 (`TROWS`, + a blank row for the head fetch) and ride channel 1 with the weights (each layer buffer = flag, 22-word row, 156 weights; the row's last 4 words name the next fetch); pump reads a 12-field on-chip far table (FTAB, 144 words); `ROWM1` (4 words) starts layer 0's fetch. Still to do for hardware: confirm channel 1 register addresses; build the full image on test2c (Entry 2 kernel in R1/R3'/R2', instance SDRAM 0x5800, ARM rules for the 16-slot / 2-big layout); test3 (new model) install result.
 - **2026-11-02: EP DMA channel 1 registers confirmed from the HRM** (`docs/ADSP-214xx_hwr_rev1.1.pdf`, register table): DMAC1 0x180C, **EIEP1 0x1830, EMEP1 0x1831, ECEP1 0x1832, IIEP1 0x1833, IMEP1 0x1834, ICEP1 0x1835, CPEP1 0x1836** (ch0 has EBEP0 0x1827, TPEP0 0x1828, ELEP0 0x1829 after CPEP0: the 0x1828.. guess would have hit channel 0). Channel 1's interrupt is P13I (EPDMA1); nam_floor4 now also requires DMAC1 idle and LIRPTL P13IMSK (0x20000, by the P6..P15 mask layout that gives upstream's P9IMSK 0x2000) clear before a call, else the block is skipped like a busy channel 0. Re-check PASS (mean 25,398 / worst 32,374). The two channels arbitrate (rotating by default); no other setup needed.
 - **2026-11-02: FULL 2-NAM BUILD** `floor/build_floor2.py` → `build/Helix_Floor_v3.80.0_NAM2_PERSONAL.hxf` (MD5 `56276ca750069260c779df92d032de69`; CHANGES_NAM2.txt). Stages: stage_slots2 (test2c layout), stage_model / stage_kernel with `NAM_KERNEL=nam_floor4` (instance DM 0x58a / PM 0x1be / SDRAM 0x5800; KernelCheck PASS mean 25,398; kernel 1,391 instr + 1,227 data words; 2,812 table words after Blob 0 incl. TROWS), stage_main with `NAM_MAX_BLOCKS=16` (no block cap, max 2 big-slot blocks per DSP: 2 amps, or 1 amp + Cab Dual). l6ia_verify ALL OK; every partition fits (Entry 2: 5,960 B spare); guard tests 29/29, IR-title tests pass. NOT installed. Depends on test3 (new model at boot).
@@ -642,7 +642,7 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 2. `build/Helix_Floor_v3.80.0_NAM2_KEEPLATCH.hxf` MD5 `538c3ba5358f9f7b2e40f232ee017167`: DSP_COST 3800 + P9I latch never cleared. Only if 1 still freezes.
 (`NAM2_SAFE.hxf` = PM_RECHECK with the old 2700: superseded.)
 - 2026-11-06: the owner installing NAM2_HONEST (MD5 5699df50...). Watch: freezes? 2nd NAM on one path refused? 1 NAM + effects clean?
-- **2026-11-06: the freezing preset was overloaded on paper.** the owner: froze on NAM2_SHARE, his main live preset the main test preset (confirmed by the owner) with NAM replacing the distortion on Path 1 and 1 NAM replacing the 2 amps on Path 2. Declared costs (Floor Table 1, bypassed blocks count; scratch `pcost.py`): Path 1 stock 6,342 (Dual Pitch 710 off, Kinky Comp 535, Vol 35, Dhyana 650 off, Teemah 555, Transistor Tape 619, Chamber 793, Shimmer 1,800 off, Tremolo 145 off, Retro Reel 500 off); with NAM for a 650 drive: **8,392 of 9,000 at NAM's declared 2,700**, but NAM really costs ~3,800 -> ~9,500 equivalent: past the cap -> overload -> UI/USB hang with audio running (upstream's exact symptom). Path 2: 6,166 -> ~4,566, fine. Overload now ~80%. Note: preset LOAD runs no budget check, so an already-saved preset overloads even on NAM2_HONEST; Path 1 must shed ~600+ units (e.g. the bypassed Shimmer, 1,800). Recommendation flipped to NAM2_HONEST (no new risk) over KEEPLATCH.
+- **2026-11-06: the freezing preset was overloaded on paper.** the owner: froze on NAM2_SHARE, his main live preset the main test preset (confirmed by the owner) with NAM replacing the distortion on Path 1 and 1 NAM replacing the 2 amps on Path 2. Declared costs (Floor Table 1, bypassed blocks count; scratch `pcost.py`): Path 1 stock 6,342 (Dual Pitch 710 off, Kinky Comp 535, Vol 35, Dhyana 650 off, Teemah 555, Transistor Tape 619, Chamber 793, Shimmer 1,800 off, Tremolo 145 off, Retro Reel 500 off); with NAM for a 650 drive: **8,392 of 9,000 at NAM's declared 2,700**, but NAM really costs ~3,800 -> ~9,500 equivalent: past the cap -> overload -> UI/USB hang with audio running (upstream's exact symptom). Path 2: 6,166 -> ~4,566, fine. Overload now ~80%. Note: preset LOAD runs no budget check, so an already-saved preset overloads even on NAM2_HONEST; Path 1 must shed ~600+ units (e.g. the bypassed Shimmer, 1,800). Recommendation flipped to NAM2_HONEST (no new risk) over KEEPLATCH. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - 2026-11-06 08:19: NAM2_HONEST installed, Floor back in normal mode (USB serial <serial>). Pending: budget check (re-add NAM per path), long play test of the main test preset (drives + Shimmer moved to Path B).
 - 2026-11-06: HONEST budget check: NAM re-add allowed on Path A and Path B of the main test preset (both within 9,000 at cost 3800). Play test: 5 min, no freeze so far (not conclusive).
 - 2026-11-06: HONEST live check: with one NAM on Path 1 of the main test preset the whole Amp category is greyed out (no room for another amp-sized block; est. ~360 units left): the 3800 cost is enforced.
@@ -712,7 +712,7 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 
 ## 2026-11-07 Free-DSP item (TODO "always-on items switchable"), step 1: Floor idle word + idle-meter image
 
-- **Floor DSP idle word = DM 0xC3B9B** (Stomp 0xC2FD5). Found by context match: the Stomp's Entry 2 holds 0xC2FD5 at exactly two code sites (bytes 0x1ed44, 0x267f6, VISA 48-bit direct-address insns); the Stomp bytes right after each site occur once in the Floor's Entry 2 (0x1f326, 0x27fde), and both Floor sites carry 0xC3B9B (bytes 0x1f322, 0x27fda); no other reference to either address. Upstream calibration (Stomp, KIT_UNIT_MEASUREMENTS.md): float, idle % of the 16-sample block, 100% = ~150.9K cycles, ~1,509 cycles a point; empty preset ~19.8% load. Not yet confirmed on the Floor (check: adding a 2nd NAM should drop idle by ~35).
+- **Floor DSP idle word = DM 0xC3B9B** (Stomp 0xC2FD5). Found by context match: the Stomp's Entry 2 holds 0xC2FD5 at exactly two code sites (bytes 0x1ed44, 0x267f6, VISA 48-bit direct-address insns); the Stomp bytes right after each site occur once in the Floor's Entry 2 (0x1f326, 0x27fde), and both Floor sites carry 0xC3B9B (bytes 0x1f322, 0x27fda); no other reference to either address. Upstream calibration (Stomp, KIT_UNIT_MEASUREMENTS.md): float, idle % of the 16-sample block, 100% = ~150.9K cycles, ~1,509 cycles a point; empty preset ~19.8% load. Not yet confirmed on the Floor (check: adding a 2nd NAM should drop idle by ~35). (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - **Idle-meter image** `build/EXPERIMENT-DSP/Helix_Floor_v3.80.0_NAM2_IDLEMETER.hxf` MD5 69cd5ab79bdc18c0417d3d638a5f8664 (`floor/build_dsp_meter.py`, kernel `floor/nam_floor5i.py` = nam_floor5m meter v4 with field 4 = FIX(idle word x 100); NOMASK kernel, SLOTS 1, DSP_COST 3600). l6ia_verify ALL OK, guard + IR-title tests PASS. NOT installed. Reader `floor/auto/idle48.py [label]` (ASIO 48 kHz; prints load % of the DSP running the meter block; appends floor/auto/idle_log.txt). Load includes the meter NAM itself (~35%): compare settings by difference.
 - Built from a session-0 Claude (remote-control boot server): no GUI install possible from here; the owner installs by hand (Updater, Offline Mode) with the Floor parked on 06D.
 - **2026-11-07 12:12-12:32 MEASURED on the unit (IDLEMETER image, installed by Claude via an interactive scheduled task on the owner's desktop; 06D edit buffer only).** Log: floor/auto/idle_log.txt. Scripts: floor/auto/idle_exp.py (meter NAM on path 1 or 2 + input/output edits via hx_ctl), tuner_exp.py, watch_idle.sh.
@@ -904,7 +904,7 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 - **Focus View**: on the home view, Home (class 1 key 2) toggles a large picture in place of the paths display. dm_event (m4/floor_dsp_meter.s) hooks the UI event post 0x2808b668; "home view showing" = word 0 of the home view struct 0x2818c21c is 1. Turning it on blanks both framebuffers at once; turning it off posts a gear-menu round trip (keys 19, 2) so the stock paint redraws everything (the stock paint only redraws dirty widgets).
 - **Key codes** (event spy, `NAM_MIRROR_SPY=1`, `auto/floor_spy.py`): joystick left 10, right 11, press 19 (block catalog), preset knob press 18, Home 2.
 - **Stock image draw**: image widget paint 0x2808e56c(fb, ?, widget): lookup 0x2808af14(index, &handle, &size) (< 0 = missing), then draw 0x2808cbec(fb, handle, x, y; stack w, h, flag) (0x2808cccc = with a mask colour). Flag 1 = x is the centre, y the top. Widget: +0 index, +4 index again, +8 mask (-1 none), +0xc x, +0x10 y, +0x14 w, +0x18 h, +0x1c flag byte, +0x1d visible, +0x20 parent.
-- **Image store**: Entry 8 = index (723 records of 48 B; names table at 0x24, image index = name index), Entry 9 = pixels (header [magic, ver, count, table, data, size], item table of (length, offset) pairs, 1093 stock items). Pixels are RGB555 (R << 10 | G << 5 | B), little-endian, row-major from the top; record words 5/6 = width/height. **The lookup uses the image index directly as the Entry 9 item index** (records are not read for drawing): a picture appended to Entry 9 is drawn by its item index, with Entry 8 untouched. The lookup streams the item entry from storage (seek to table + 8 x index), so no RAM table limits the count.
+- **Image store**: Entry 8 = index (723 records of 48 B; names table at 0x24, image index = name index), Entry 9 = pixels (header [magic, ver, count, table, data, size], item table of (length, offset) pairs, 1093 stock items). Pixels are RGB555 (R << 10 | G << 5 | B), little-endian, row-major from the top; record words 5/6 = width/height. **The lookup uses the image index directly as the Entry 9 item index** (records are not read for drawing): a picture appended to Entry 9 is drawn by its item index, with Entry 8 untouched. The lookup streams the item entry from storage (seek to table + 8 x index), so no RAM table limits the count. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - **Model id -> picture** (`floor/art_map.py`, reads the user's own HX Edit install, nothing shipped): HX Edit's `res/Helix.sym` is a list whose index is the Floor's preset id (833 entries; 147/148 = DSPFlow inputs, 555 = Xenomorph Fuzz Mono). `res/HX_ModelCatalog.json` maps a model symbol (without the Mono/Stereo suffix) to a PNG in `res/icons_models`, or a category image in `res/icons_category`. 827/833 ids get a picture (412 distinct PNGs); missing: ReverbDlxRoom Mono/Stereo, 2 fillers, AppDSP/Plugin.
 - **Layout**: `NAM_ART=map` (stage_art.py) puts one Entry 9 item per preset id at **1093 + preset id** (models sharing a picture share pixels), so the firmware needs no table. `NAM_ART_STORE=splash` writes the pixels into the unused HelixLT_Splash / HelixRack_Splash images (records 370, 371, 560,000 B each) instead of growing Entry 9 (fits 36 px pictures).
 - **Selected block -> preset id** (from the block title's callers 0x280a5f20, 0x2809e4d4): `id = 0x281043e8(&out)`; `memset(desc, 0, 0x34)`; `r = 0x28148ccc(0x28114a1c(), id, desc)` (< 0 = none); preset id = `(desc[0..3] >> 8) | desc[4] << 24` (-1 = empty block). focus_pid in floor_dsp_meter.s; picture index 4094 in the table means "the selected block's picture". Live table: `auto/floor_art.py sel,X,Y,W,H` (mirror classes 5/6). Meter blob 2,044 B (16 B of the cave left).
@@ -943,7 +943,7 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
   | 15 | 0x2a3c07 | 551 MiB | 51.75 MiB |
 
   Not in the table: 0x1927c..0x1cfbd (~7.6 MiB, right after part 9), 0x22174e..0x2a3c07 (~260 MiB) and everything past 0x3b7607 (~1.8 GiB). (2026-12-01: 0x22174e..0x2a3c07 holds stock stores, see the correction at the end.) Graphics init 0x2808afc0 opens part 8 at 0x130e9 and part 9 at 0x1327c (stream open 0x28156c68(obj, buffer, ?, sector)).
-- **This explains every image build**: the reader is limited to the partition size. Entry 9 up to 12 MiB boots (+0.2, +0.35, +0.4 MB), past it (+3.4, +13.5 MB) the appended item table at the end is out of reach and the UI init stalls (USB enumerates, no command answers); the Updater wrote it anyway (part 2's NAM entry also runs 13 sectors past its 512 KiB without harm: the writer does not check). Entry 8 past 64 KiB (FOCUS6, 95,768 B) fails the same way. **Budget today: Entry 9 +1.89 MB, Entry 8 +5.4 KB.** More room needs part 9's size raised in the table (to 0x9d41 sectors = 19.66 MiB without crossing part 6), or Entry 9 moved to an unused area: both untested.
+- **This explains every image build**: the reader is limited to the partition size. Entry 9 up to 12 MiB boots (+0.2, +0.35, +0.4 MB), past it (+3.4, +13.5 MB) the appended item table at the end is out of reach and the UI init stalls (USB enumerates, no command answers); the Updater wrote it anyway (part 2's NAM entry also runs 13 sectors past its 512 KiB without harm: the writer does not check). Entry 8 past 64 KiB (FOCUS6, 95,768 B) fails the same way. **Budget today: Entry 9 +1.89 MB, Entry 8 +5.4 KB.** More room needs part 9's size raised in the table (to 0x9d41 sectors = 19.66 MiB without crossing part 6), or Entry 9 moved to an unused area: both untested. (2026-12-01: superseded, see the corrections in the 2026-12-01 entry.)
 - **Bulk write, no install** (`m4/live_bulk.s`, test `floor/test_live_bulk.py`, `floor_poke.py bulk`): the editor's command table is at **0x281c927c** (20 B a command: {cmd, handler, params check, 0}; REGISTER 0x280ee19c copies 12 bytes to +4) (2026-12-01: the entry is {id; validator; sync; async}, see the correction at the end); command 0x50's check pointer at **0x281c98c4** holds NO_PARAMS. A check gets the raw request: r1 = {buffer, end, offset of the params}, returns 0 to go on. live_bulk (104 B, uploaded to 0x29f00800 with byte pokes) copies a str8/16 or bin8/16 param to the poke pointer; set_check swaps it into the table in one store (byte pokes would leave the pointer half written while the pokes themselves run the check). **An editor request is at most 512 bytes** (longer ones are cut, no error): 496-byte chunks, **~157 KB/s** measured, readback exact (32 KB, 5,017 B). A param under 32 bytes is a msgpack fixstr: the host sends such tails byte by byte. Gone at the next restart.
 - Once (after a floor_art.py run) the unit stopped answering the PC (service select: unexpected reply, then timeouts) until a power cycle (Fan plug).
 - **Pictures from RAM, no install** (`m4/ram_art.s`, test `floor/test_ram_art.py`, host `auto/floor_ram_art.py [SIZE]`): the HX Edit pictures (converted on the PC from the user's own install, never stored on the unit) go to free SDRAM at 0x29900000 as {u16 size, u16 preset ids, u32 pixel offset, u16 map[preset id], RGB555 pictures}; ram_img (172 B at 0x29f01000) finds the selected block's preset id as focus_pid does and copies its picture into the frame at dm_imgs slot 0's x / y. A 10-byte jump (`nop; ldr.w pc, [pc]; .word`) over focus_img (meter + 1082 = 0x1001fc66 on FOCUS15) switches Focus View to it; written while Focus View is off. **On the unit**: 412 pictures at 86 x 86 (6.10 MB) uploaded in 38 s; Twin Reverb, then Hot Springs after joystick right, drawn sharp. Gone at the next restart (re-run the tool). 6 MB of free RAM: 86 px for all 412, or bigger for fewer.
@@ -1039,10 +1039,20 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 - **The white outline hiding after Home is the stock's own behavior (2026-11-16)**: with Home made a pure pass-through (`floor_homefix.py stockhome on`: dm_event never flips Focus View, the press goes straight to the stock), the owner pressed Home on the home view and the selected block's white outline "flashes then hides". So every swap variant that showed the outline flash was the stock hiding the cursor on a Home press, not our drawing; the installed FOCUS24 (round trip + `fe_pre`) is as good as the stock allows there. The instant-swap routes (swallowing Home so the stock never hides it) are the only way to keep the outline, and each of those variants lost another part of the screen (see above).
 - **Selected-block outline held after Home (2026-11-16, dev mode, the owner's real presses)**: `fe_hook` no longer reads the selection from the stock outline's grey (the stock hides that outline on a Home press, so our white second border vanished with it); it compares each slot's block id with the model's selected id (`SEL_BLOCK`, called once per paint, stored at `[sp, #0x64]`; the slot's id at `[sp, #0x68]`; frame 0x6c). Run live with `floor_emmc_art.py bg-live`: the selected block keeps its white second border through Home / Focus View on and off ("yes" from the owner). Not installed (no build yet). NAM blocks have no Focus View picture yet (not a regression).
 
-## 2026-12-01: IR path, DSP memory, settings and RAM (contributor headnoodle; one Floor, owner-reported)
+## 2026-12-01: IR path, DSP memory, settings, RAM and a firmware-wide mapping (contributor headnoodle; one Floor, owner-reported)
 
-Results from the work behind the IR/NAM filter (#37) and the settings framework (#38 / #39). Address tables and the
-part-by-part picture are in [research/](research/README.md); this entry keeps the dated results and how they were found.
+Results from the work behind the IR/NAM filter (#37) and the settings framework (#38 / #39), and a mapping of the main
+program, the DSP code and the other firmware entries. The part-by-part reference is [research/](research/README.md);
+this entry records how things were found and what was tested on a unit.
+
+**Methods.**
+- Static reading: Ghidra 12.2 and capstone over the main program (all 3,494 functions decompile) and the SHARC code
+  (Entry 2, 99.98% decoded once the external code is loaded, see below), plus the panel MCU's image (Entry 3).
+- Emulation: unicorn runs of stock functions with chosen inputs (store code, validators, text drawing, the knob step,
+  the command registration, preset parsing and others); "emulated" in a tag means this.
+- Live tests in RAM: modules loaded through the screen mirror's command `0x50` (peek / poke / call), undone by a restart.
+- Read-only checks on a unit: memory reads through the same command and read-only librarian / editor queries.
+- Reading DSP memory through the audio output (below).
 
 **The ARM's IR send** [verified on a unit]. Found with a marker IR (sample n = a recognisable float) and full SDRAM
 dumps before and after an import:
@@ -1051,30 +1061,25 @@ dumps before and after an import:
   `{n * channels + 3, slot (0-based), n, channels}` and then the samples. A clear is `0xF1` with `{u8 2, slot}`.
 - the sender `0x2809be54(slot)` refuses slots above 127 itself; it is called by the store write `0x2809bf18` (the USB
   import) and by the boot loop `0x2809c0d0`, which sends all 128 slots at every boot.
-- **A capture can be loaded from the PC without an import**: a small stub in free SDRAM, called through the mirror's
-  command `0x50`, sends a staged buffer as slot 1 to both DSPs (both returned 8208); a NAM block on Model 1 then plays
-  it while the screen still shows the slot as empty. RAM only: the IR store is untouched.
+- **A capture can be loaded from the PC without an import**: a small stub in free SDRAM, called through command `0x50`,
+  sends a staged buffer as slot 1 to both DSPs (both returned 8208); a NAM block on Model 1 then plays it while the
+  screen still shows the slot as empty. RAM only: the IR store is untouched.
 - **The DSP refuses slots >= 128 too** (sent as 128 with a kernel built to read slot 129: silent; sent as 128 and played
   on slot 1: silent, so no wrap).
 
-**The DSP side of the IR path** [verified offline, and the bounds on a unit]. Entry 2's VISA code decodes fully once
-the loader puts its 16-bit parcels in the chip's order (see below). Short-word code addresses:
-- the host message dispatcher switches on the message type (top byte of the first word) at `sw:0017814c`, through a
-  40-entry table at DM `0xc7eb6`; type `0x21` (`sw:00178adb`) carries sub-commands: `0xF0` IR load, `0xF1` IR clear;
-  subs below `0x80` and `0x80..0x84` go through two more tables (DM `0xc7eeb`, `0xc7eef`).
+**The DSP side of the IR path** [verified offline, the bounds on a unit]. Short-word code addresses:
+- the host message loop `sw:001780a8` dispatches on the message type through a 40-entry table at DM `0xc7eb6` and
+  answers every message; type `0x21` (`sw:00178adb`) carries sub-commands: `0xF0` IR load, `0xF1` IR clear.
 - the IR load `sw:0017a459` refuses a slot past 127 and more than `0x800` samples, copies the samples top-down from the
   slot's last word (slot data at `0x2AFA02 + slot * 0x800`), zero-fills the rest and sets the slot's flag
-  (`0x2AF982 + slot`). The slot lookup used by the IR consumers is `sw:0017a4a9`, the clear `sw:0017a4d8`, the
-  start-up clear `sw:0017a517`. The heap set-up `sw:0017a099` registers every heap from a table at DM
-  `0x9da2f..0x9da4b` (the big one `0x328000..0xED7000`).
-- `0x17461e`, called a stub table in earlier notes, is the reset code copying the interrupt vectors.
-- **Tooling note**: the ghidra-sharc `.ldr` loader places INIT_L16 (VISA) parcels pair-swapped (it takes the low 16
-  bits of each stream word first; the chip takes the high half first, as HXtra's `SHARC_VISA.md` also says). With the
-  order fixed, all 67,281 boot VISA parcels match the chip's memory and the on-chip code decodes; the "decoder gap"
-  and desyncs go away. **Also load the external code**: `0x300000..0x30DABF` (the INIT_EXT16 blocks) is VISA code run
-  in place from SDRAM, short-word address = 2 x normal-word address, and there the **low** 16 bits of each word are
-  the first parcel. It is about half of all DSP code; with it, 99.98% of Entry 2's code decodes (1,649 functions).
-  Checked against our live read of that area: 566 C prologues read low half first, none the other way.
+  (`0x2AF982 + slot`).
+- **Tooling note for ghidra-sharc users**: the `.ldr` loader places INIT_L16 (VISA) parcels pair-swapped (it takes the
+  low 16 bits of each stream word first; the chip takes the high half first, as HXtra's `SHARC_VISA.md` also says).
+  With the order fixed, all 67,281 boot VISA parcels match the chip's memory. Also load the external code:
+  `0x300000..0x30DABF` (the INIT_EXT16 blocks) is VISA code run in place from SDRAM, short-word address = 2 x
+  normal-word address, and there the **low** 16 bits of each word are the first parcel. It is about half of all DSP
+  code; with it, 99.98% of Entry 2 decodes (1,649 functions). Our live read of that area agrees: 566 C prologues read
+  low half first, none the other way.
 
 **Reading DSP memory through the audio output** [verified on a unit]. The ARM can't read DSP memory (the peek tools
 reach SDRAM only), so a test build's NAM kernel did it: when the Model slot holds a request (two marker floats, start,
@@ -1083,85 +1088,56 @@ the id and a checksum, one byte per sample (value (b + 1) / 512). The PC records
 decodes the frames: about 6,000 words a second, external RAM and on-chip RAM in separately checked ranges. Test build
 only (one NAM block per DSP); monitors down, it is full-scale noise. What it showed:
 - a capture sent to slot 128 read back **bit-exact** (all 2,048 words, top-down);
-- `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: 2,048 nine-word records, rewritten between two reads
-  a minute apart; the code shows it is the ring of the DSP's deferred-event queue [verified offline];
+- `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: 2,048 nine-word records, rewritten between two reads a
+  minute apart: the ring of the DSP's deferred-event queue (from the code);
 - `0x2F4202..0x300000` (48,638 words) did not change between reads: a candidate free area, checked only with a light
-  preset. No registered heap or pool covers it and no code or data points into it [verified offline]; the objects
-  seen above the external code (from `0x30DAC0`) are the NAM build's moved object heap. Still a candidate until read
-  with a heavy preset and after a power cycle;
-- the external code at `0x300000..0x30DABF` (first read as tables; it is code, see the tooling note) is unchanged at
-  run time, and only 502 words of the `0x200000` area differ (run-time objects);
+  preset. No registered heap or pool covers it and no code or data points into it [verified offline]; the objects seen
+  above the external code (from `0x30DAC0`) are the NAM build's moved object heap;
+- the external code at `0x300000..0x30DABF` is unchanged at run time, and only 502 words of the `0x200000` area differ
+  (run-time objects);
 - on-chip blocks 0 and 1 are 48K words each and alias every `0xC000`; the code in them is **identical to the boot
   image** (nothing patches DSP code at run time).
 
-**Settings and resets** [verified on a unit unless marked]. Details in [research/global_settings.md](research/global_settings.md)
-and [research/memory.md](research/memory.md):
+**Settings and resets** [verified on a unit unless marked] ([research/global_settings.md](research/global_settings.md)):
 - a main-store setting's record is four `{type, value}` pairs (value, min, max, default); loading Globals file 1
   writes only type and value [verified offline]; a value set on a spare ID survives restarts.
 - an install's first boot deletes the Globals files before loading them, so every Global Setting resets; the boot
   clears the store's dirty bytes (`0x281514a4`) near the end of its settings init [verified offline].
 - the power-on footswitch "reset Global Settings" gives the same boot state (`0x100`) as an install [verified offline].
 - the Global Settings screen is a 3 x 2 icon grid plus the knob panel; a 7th category (4 x 2) works, with its widgets
-  kept outside the packed grid block (the settings framework, #38).
+  kept outside the packed grid block (#38).
 
-**The segment-1 tail is free at run time** [verified on a unit]: see [research/memory.md](research/memory.md): no
-references in any segment or in two SDRAM dumps, the only bank-1 word pointing there is a task stack's top, and a
-pattern over the free part was untouched after a session of use on two builds.
+**The segment-1 tail `0x1008ba38..0x10092000` is free at run time** [verified on a unit]: no references in any segment
+or in two SDRAM dumps, the only bank-1 word pointing there is a task stack's top, and a pattern over the free part was
+untouched after a session of use on two builds ([research/memory.md](research/memory.md)).
 
-**Corrections to earlier entries:**
-- The editor command table entry (the "Bulk write" entry) is `{u8 id; +4 validator; +8 sync handler; +0xC async
-  handler}`, 20 bytes; the register call copies the 12 bytes after the id. A sync handler gets continuation pieces of a
-  long message with no parse, so keep sync commands to one piece (see [research/editor_protocol.md](research/editor_protocol.md)).
-- `0x22174e..0x2a3c07` (in "not in the table") is not free: it holds the stock appGlobalParams, marketplace, boot-request,
-  favourites and model-list stores back to back. The unreferenced range is `0x3b7607..0x400000`
-  ([research/storage.md](research/storage.md)).
-- The SRAM tail `0x1008ba38..0x10092000`: "whether the firmware uses it at run time is unproven" is now answered
-  (above).
+**Read-only checks on the unit** [verified on a unit]. Memory reads and librarian / editor queries, nothing written:
+the live editor command table matches the emulated registration entry for entry (112 stock ids, plus the repo's
+0x4F-0x52); the scribble-strip and LED records hold what the unit shows (an LED ring's word is its blink period in ms:
+500 on TAP at 120 BPM); the snapshot, controller and DSP flow structures read as laid out in the notes (on a 7-block
+preset: the amp in record 13, cost 7884 = 1500 + the blocks' costs, root mute counter 0, neither DSP port corked); the
+I/O meter levels are in dB; expression-pedal calibration had auto-ranged since boot (it is not saved); the store
+registry is 0 Globals, 1 IR, 2 Presets, 3 Raw Presets, 4 Factory Presets, 5 Setlists, 6 Factory Setlists; Globals
+file 3 holds the setlist names; preset files 1024 / 1025 are empty.
 
-**Verification pass (later the same day)** [verified offline]. Every medium- and low-confidence entry of the mapping
-was read again in full and, where possible, run in an emulator (unicorn) with chosen inputs: about 190 entries
-moved up, about 65 turned out wrong and were corrected (in place in [research/](research/README.md)), and the parts
-no note covered yet were mapped: footswitches and LEDs, controllers and pedals, MIDI, snapshots and tempo, the tuner
-and meters, and the DSP side (all handlers read; about half of the DSP code had never been loaded, see the tooling
-note above). Results worth a note here:
-- **A power cut during a store rewrite can leave a file holding another file's data** (emulated with the stock
-  store code, not seen on a unit). The store's repair step reads the backup copy from the store's first file instead
-  of the damaged file. For the IR store this means: a cut while the boot rewrites an IR slot (every boot rewrites all
-  of them) can leave that slot holding a copy of User IR 1, which the next boot commits. A 2-byte change fixed it in
-  emulation; it is described in [research/storage.md](research/storage.md) and has not been tried on a unit.
-- **The DSP answers every host message**, and the ARM keeps a resource cache in DSP memory (`0x10` / `0x11` /
-  `0x12` / `0x27`); `0x03` and `0x13` load a class from a message or from that cache
-  ([research/dsp_messages.md](research/dsp_messages.md), [research/dsp_core.md](research/dsp_core.md)).
-- **Editor command names corrected**: `0x76` / `0x77` (apply / save a favourite) were swapped, `0x07` swaps two
-  presets, `0x34` / `0x35` move a block left / right ([research/editor_protocol.md](research/editor_protocol.md)).
-
-**Read-only checks on the unit (the same evening)** [verified on a unit]. Memory reads through the screen mirror's
-peek command and read-only librarian queries, nothing written: the live editor command table matches the emulated
-one entry for entry (112 stock ids, plus the repo's 0x4F-0x52); the scribble-strip and LED records hold what the
-unit shows (an LED ring's word is its blink period in ms: 500 on TAP at 120 BPM; mode 2 marks the selected preset);
-the snapshot and controller records read as laid out in [research/](research/README.md); the I/O meter levels are
-in dB; expression-pedal calibration had auto-ranged since boot (never saved); the store registry is 0 Globals,
-1 IR, 2 Presets, 3 Raw Presets, 4 Factory Presets, 5 Setlists, 6 Factory Setlists; Globals file 3 holds the
-setlist names; preset files 1024 / 1025 are empty.
-
-**Second pass (the same night)** [verified offline unless marked]. Ten more studies, each re-run or spot-checked:
-the front-panel MCU firmware (Entry 3, [research/panel.md](research/panel.md)); the picture store and fonts
-([research/pictures.md](research/pictures.md), [research/fonts.md](research/fonts.md)); the preset format
-([research/preset_format.md](research/preset_format.md)); the model database and graph library
-([research/model_db.md](research/model_db.md)); the remaining editor commands; the signal-flow screen, L6 Link, Variax
-and Global EQ ([research/peripherals.md](research/peripherals.md)); the DSP block calling convention and idle word
-([research/dsp_core.md](research/dsp_core.md)); and a read-only cross-check of the DSP flow notes on a unit (all
-matched; [research/dsp_flow.md](research/dsp_flow.md)). Points worth a note here:
+**Offline results worth a note here** [verified offline]:
+- **A power cut during a store rewrite can leave a file holding another file's data** (emulated with the stock store
+  code, not seen on a unit). The store's repair step reads the backup copy from the store's first file instead of the
+  damaged file. For the IR store: a cut while the boot rewrites an IR slot (every boot rewrites all of them) can leave
+  that slot holding a copy of User IR 1, which the next boot commits. A 2-byte change fixed it in emulation; it is
+  described in [research/storage.md](research/storage.md) and has not been tried on a unit.
 - **Stereo blocks** get their two channels back to back (the second at +16 words of each port buffer); nothing tells a
-  block its width. **The DSP keeps a live idle percentage** (`DM 0xC3B9B`, from a spin loop timed in the background
-  task, about every 0.1 s), returned by the info message `0x20` id 2, which stock ARM code never sends: the basis for
-  a measured DSP meter.
+  block its width ([research/dsp_core.md](research/dsp_core.md)).
+- **The DSP keeps a live idle percentage** (`DM 0xC3B9B`, from a spin loop timed in the background task, about every
+  0.1 s), returned by the info message `0x20` id 2, which stock ARM code never sends: the basis for a measured DSP
+  meter.
 - **Adding models**: the limit is the DSP's Blob 0 buffer, not the entries' storage: with a table copy per model about
-  29 more fit; sharing one copy costs about 70 words per model.
-- **Pictures**: Entry 8 has room for 113 more records and Entry 9 about 1.9 MB; the 16 MiB window is read into RAM
-  at boot. The stock image widget draws the item at record +0x24.
-- **Presets**: no checksum; the name lives in the setlist file; unknown keys are never preserved. A preset with a
-  model id the firmware doesn't know loads empty on stock firmware, and its file is left as it was.
+  29 more fit; sharing one copy costs about 70 words per model ([research/model_db.md](research/model_db.md)).
+- **Pictures**: Entry 8 has room for 113 more records and Entry 9 about 1.9 MB; the 16 MiB window is read into RAM at
+  boot ([research/pictures.md](research/pictures.md)).
+- **Presets**: no checksum; the name lives in the setlist file; unknown keys are never preserved. A preset with a model
+  id the firmware doesn't know loads empty on stock firmware, and its file is left as it was
+  ([research/preset_format.md](research/preset_format.md)).
 - **Issue #21 (the Floor stopped answering after an undo)**: a candidate explanation, read from the ARM side only
   [hypothesis]. An edit-buffer write (`0x15`) holds the DSP model lock while it sends to the DSP; the DSP receive task
   also runs the I/O level-meter callback (`0x2814bd60`), which takes the same lock [verified offline]. If a meter
@@ -1170,16 +1146,28 @@ matched; [research/dsp_flow.md](research/dsp_flow.md)). Points worth a note here
   "Both meters at 0" in HX Edit means its `0x17` requests were failing, not that the DSPs were idle. Not settled: the
   DSP side of the cycle, and which command HX Edit's undo sends.
 
-**Corrections to earlier entries (second pass):**
-- The view indexes: 1 is the model browser (not 6), 6 the tuner, 7 Global EQ ([research/ui.md](research/ui.md)).
-- "Heaps d, e, f, g: purpose not yet known" (2026-11-01): they hold member tables, objects and 6-word records, and
-  every heap is sized exactly for the worst-case graph (no slack).
-- The "idle % of the 16-sample block" reading of the DSP idle word (2026-11-07): it is the background loop's idle
-  share over about 0.1 s and counts all non-background work.
-- Blocking item "hook record function addresses: Floor equivalents not found" (2026-11-01): they are in the
-  Floor / Stomp address table near the top of this file and what each clears is now read ([research/dsp_core.md](research/dsp_core.md)).
-- Entry 4 headroom after one added model is 55,672 bytes (not 56,696); groups 48 / 49 / 51 are sub-slot option lists,
-  not browser groups.
-- The picture store: the stock widget does read the record for drawing; the picture reader is not limited to the
-  partition size (a boot-time check flags an oversized entry); all 1,093 items are referenced.
-- Message type `0x23` moves block a's object into the empty position b, which runs it with its own buffers.
+**Corrections to earlier entries** (each also marked where it stands):
+- The editor command table entry (the "Bulk write" entry) is `{u8 id; +4 validator; +8 sync handler; +0xC async
+  handler}`, 20 bytes. A sync handler gets the continuation pieces of a long message with no parse, so keep sync
+  commands to one piece ([research/editor_protocol.md](research/editor_protocol.md)).
+- `0x22174e..0x2a3c07` (in "not in the table") is not free: it holds the stock appGlobalParams, marketplace,
+  boot-request, favourites and model-list stores back to back. The unreferenced range is `0x3b7607..0x400000`
+  ([research/storage.md](research/storage.md)).
+- The SRAM tail `0x1008ba38..0x10092000`: "whether the firmware uses it at run time is unproven" is answered (above).
+- Heaps d, e, f, g (2026-11-01, "purpose not yet known"): member tables, objects and 6-word records; every heap is
+  sized exactly for the worst-case graph, with no slack ([research/dsp_core.md](research/dsp_core.md)).
+- Slot assignment (2026-11-01, "not yet checked"): the record allocator puts amp-type blocks only into records 13..15
+  and the stock type rules run on add and move; preset load goes through the same add path, so the stock cost check
+  most likely applies there too (static reading, not tested), unlike the 2026-11-06 note
+  ([research/dsp_flow.md](research/dsp_flow.md)).
+- Hook record functions (2026-11-01 blocking item): their Floor addresses are in this file's Floor / Stomp table, and
+  what each clears is in [research/dsp_core.md](research/dsp_core.md).
+- The stereo primitive calling convention (2026-11-01, "unknown"): see above and
+  [research/dsp_core.md](research/dsp_core.md).
+- Groups 48 / 49 / 51 are the option lists of the harness sub-slots, not browser groups
+  ([research/model_db.md](research/model_db.md)).
+- The DSP idle word (2026-11-07, "idle % of the 16-sample block"): it is the background loop's idle share over about
+  0.1 s and counts all non-background work.
+- The image store (2026-11-14): the stock widget does read the record (it draws the item at record +0x24); all 1,093
+  items are referenced (718 pictures and 375 font glyphs); and the picture reader is not limited to the partition size
+  (a boot-time check flags an oversized entry) ([research/pictures.md](research/pictures.md)).

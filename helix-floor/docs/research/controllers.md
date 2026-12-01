@@ -65,8 +65,7 @@ flowchart LR
 - **Raw read.** [verified offline] `0x10006644(p)` returns the 10-bit ADC0 value for pedal p (channels 2, 5, 3 for
   EXP 1, 2, 3; generic read `0x100062c4(adc, ch, &out)`). The volume pot is ADC0 channel 7 (`0x100065f4`).
 - **Scan.** [verified offline] The 10 ms task `0x2808b8c0` does the pedal maths inline and posts class 6 events
-  `{6, pedal 0..2, -, -, float at +4}`; it also posts the volume pot as class 4 with a 0.01 deadband (ui.md had
-  class 4 as inferred). `0x2808bdc8(p, &f)` is the same maths for an on-demand read.
+  `{6, pedal 0..2, -, -, float at +4}`; it also posts the volume pot as class 4 with a 0.01 deadband. `0x2808bdc8(p, &f)` is the same maths for an on-demand read.
 - **Calibration is never saved.** [verified offline] Per pedal 0x14 bytes at `0x28175a14`: +0 min raw, +4 max raw,
   +8 last posted value, +0xc deadband (0.01), +0x10 curve (1 = squared; nothing sets it), +0x11 polarity, +0x12 jack
   connected. Seeds: 450/750 onboard, 950/200 jacks. Once boot is done (flag `0x281802bc`), a 4-sample average
@@ -85,7 +84,7 @@ flowchart LR
   is armed, else calls `ctrl_apply`, then shows the pedal-position popup. Class 6 is dropped while `0x28177adc` is
   set (ui.md).
 - **Virtual pedal.** [inferred] `0x2808c140(p, 0..127)` posts the same class 6 event with value/127. Its only caller
-  is MIDI CC 1-3 (midi.md); the scan task does not use it (this corrects the older notes).
+  is MIDI CC 1-3 (midi.md); the scan task does not use it.
 
 ### Command Center
 
@@ -104,8 +103,8 @@ flowchart LR
   sends Instant 1-6 (or arms a wait) and re-sends the CC-toggle, CV-toggle and Ext Amp states. `0x280a25c4` fires one
   instant; the 1 ms task `0x280a1e58` fires expired waits.
 - **Pedal slots.** [verified offline] Listener `0x280a4f90` sends pedal p to slot 19+p (skipped while overlay 2 is
-  shown); `0x280a26b8` [inferred] sends a CC scaled min..max (type 3) or drives CV out (type 10). The older notes put
-  its entry at `0x280a26c0`, which skips the class check. Variax knobs go through `0x280a4fbc` and `0x280a27f8`.
+  shown); `0x280a26b8` [inferred] sends a CC scaled min..max (type 3) or drives CV out (type 10). Its entry is
+  `0x280a26b8`; `0x280a26c0` would skip the class check. Variax knobs go through `0x280a4fbc` and `0x280a27f8`.
 
 ## Hook points
 

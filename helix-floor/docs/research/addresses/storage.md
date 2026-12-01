@@ -41,7 +41,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([stora
 | `0x280fb47c` | globalParams_writeFile1 | H | file 1 = same layout with 0x2c-byte records (the 0x96.. set) |
 | `0x280fb568` | globalParams_readFile | H | (file): reads the index and applies each record via appGlobalParams_28150914(core, id \[+0x96 for file 1\], rec); used only as a fallback when the msgpack Globals read ... |
 | `0x280fe228` | preset_remapIrListByMd5 | H | key 12 array -> core+0xc08 remap; no key check; array length not bounded by 128 |
-| `0x28100064` | signalFlow_unpackBlockBody | H | reads keys 9,10,11,12,24,27 (27 = IR MD5, remaps the slot by MD5); other keys not skipped. (Old name unpackIrBlock: it is the normal block body parser) |
+| `0x28100064` | signalFlow_unpackBlockBody | H | reads the block body keys 9, 10, 11, 12, 24, 27 (27 = IR MD5: remaps the slot by MD5) |
 | `0x28102818` | mpIndex_readEntry | H | marketplace index module (3 instances x 0x84 B): reads the 12-byte entry of file `index` into the cache (+0x60), zeroes it if empty |
 | `0x28102ddc` | mpIndex_setEntry | H | writes {+0 u32, +4 u32, +8 u16 flag} and updates the flag bitmap |
 | `0x28103874` | presetFile_initDesc | H | (index, name, desc): zero 0x188 B, +0 index, +4 name <= 0x13 chars |
