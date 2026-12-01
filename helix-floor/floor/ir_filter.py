@@ -1,7 +1,8 @@
 """IR / NAM slot filter on the Floor (env NAM_IR_FILTER=1): knob 1 of an IR block steps only through User IR slots that
 hold IRs, and knob 1 of a NAM block only through slots that hold NAM captures (the NAM Pedal block: pedal models).
 Empty slots are skipped by both, and a block chosen on the unit starts on the first slot of its kind. HX Edit, presets
-and snapshots set slots as before (not filtered).
+and snapshots set slots as before (not filtered). Global Settings > Preferences "IR/NAM / Slot Filter" (Off / On, default
+On; settings.py) switches it on the unit: Off leaves knob 1 and new blocks stock (the class table keeps updating).
 
 m4/ir_filter.s (position independent, about 0x1a0 bytes with its tables) goes in the seg0 cave, else after segment 1.
 Six patches:
@@ -30,11 +31,16 @@ import subprocess
 import sys
 import tempfile
 
+import settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "m4", "ir_filter.s")
 BIN = os.path.join(HERE, "m4", "ir_filter.bin")
 SYMS = os.path.join(HERE, "m4", "ir_filter.json")
 ENABLED = os.environ.get("NAM_IR_FILTER") == "1"
+# Global Settings > Unbound: the filter can be switched Off on the unit (settings.py wires it in)
+SETTINGS = (settings.Setting(118, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS_TITLE = "IR/NAM Filter"     # its page in Global Settings > Unbound
 
 VENEER, VENEER_WORD = 0x281567B0, 0x281567B4
 WINDOW, WINDOW_RET = 0x2814AE30, 0x2814AE38
@@ -86,7 +92,7 @@ def assemble(*, check=False, update_symbols=False):
                 nm, val, *_ = struct.unpack_from("<IIIBBH", b, s[4] + 16 * i)
                 name = b[st[4] + nm:].split(b"\0")[0].decode()
                 if name in ("if_send", "if_step", "if_assign", "if_assign1", "if_core", "if_core7", "if_pids", "if_pedal",
-                            "if_cls"):
+                            "if_cls", "if_on"):
                     syms[name] = val
     syms = dict(sorted(syms.items()))
     expected = json.load(open(SYMS)) if os.path.isfile(SYMS) else None
@@ -118,6 +124,7 @@ def build(nam_pids, pedal_pid=0):
     assert syms["if_cls"] + 128 == len(code), "the class table is the module's last 128 bytes"
     c = bytearray(code)
     struct.pack_into("<H", c, syms["if_pedal"], pedal_pid)
+    struct.pack_into("<I", c, syms["if_on"], settings.value_addr(SETTINGS[0].id))
     struct.pack_into("<%dH" % (MAX_PIDS + 1), c, syms["if_pids"], *(list(nam_pids) + [0] * (MAX_PIDS + 1 - len(nam_pids))))
     return bytes(c), syms
 

@@ -95,9 +95,10 @@ to be saved, so the file holds the value again before the next power-off or inst
   |---|---|---|
   | 57 | `settings.marker` | the framework's marker (on no page) |
   | 74 | `dsp_meter.blocks` | DSP Meter / Blocks |
+  | 118 | `ir_filter.enabled` | IR/NAM / Slot Filter |
   | 122 | `dsp_meter.paths` | DSP Meter / Paths |
 
-  Free IDs: 58, 59, 60, 61, 62, 63, 118, 119, 120, 121, 123, 124, 125, 129, 130, 131, 132.
+  Free IDs: 58, 59, 60, 61, 62, 63, 119, 120, 121, 123, 124, 125, 129, 130, 131, 132.
 
 - **Pages:** 6 settings a page; a feature with more gets more pages under the same title. A setting put in a stock
   category takes its first empty slot (stock 3.80.0 has empty slots in Ins/Outs page 4, Preferences page 2, MIDI/Tempo
@@ -119,6 +120,18 @@ SETTINGS_TITLE = "DSP Meter"
 ```
 
 On the unit: Global Settings > Unbound > "Unbound: DSP Meter", Blocks and Paths on the first two knobs.
+
+## Worked example: the IR/NAM filter's switch (`NAM_IR_FILTER=1`)
+
+```python
+SETTINGS = (settings.Setting(118, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS_TITLE = "IR/NAM Filter"
+```
+
+`ir_filter.build()` writes `settings.value_addr(118)` into the module's `if_on` word, and `ir_filter.s` checks it in two
+places: after the knob's stock step, Off (0) returns the step untouched; after a model assignment, Off skips the settle.
+The class table keeps updating either way, so turning the switch back On needs no reload. `test_ir_filter.py`'s
+`TestSwitch` sets the value word to each value and checks both behaviours.
 
 ## Tests
 

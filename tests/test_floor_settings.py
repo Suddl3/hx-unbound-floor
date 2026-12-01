@@ -240,3 +240,15 @@ def test_knobs_and_titles_on_the_built_image(meter_build):
     assert m.title(6, 0) == "Unbound: DSP Meter"
     assert m.title(1, 0) == "Preferences" and m.title(0, 2) == "Ins/Outs", "stock titles"
     assert m.turn(1, 0, 0)[:2] == (0x28150CB0, 73), "Preferences' first knob is still Snapshot Edits (73)"
+
+
+def test_meter_and_filter_build(tmp_path):
+    """Two features on the Unbound category: the DSP meter's page, then the IR/NAM filter's switch."""
+    md5, log, live, out = build(tmp_path, "M", NAM_IR_FILTER="1")
+    assert "read back" in log                                    # stage_main.verify ran (it asserts the patches)
+    import patch_amp as pa
+    import stage_main
+    m = Menu(stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0)))
+    assert [m.slot(6, 0, k) for k in range(3)] == [74, 122, 0x17E] and m.slot(6, 1, 0) == 118
+    assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR/NAM Filter"
+    assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 118), "the switch's knob steps ID 118"

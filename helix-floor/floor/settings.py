@@ -29,6 +29,7 @@ import tempfile
 IDS = {
     57: "settings.marker",          # framework builds: which pool IDs the build declared (fixed value, on no page)
     74: "dsp_meter.blocks",         # DSP Meter / Blocks
+    118: "ir_filter.enabled",       # IR/NAM / Slot Filter
     122: "dsp_meter.paths",         # DSP Meter / Paths
 }
 # The spare main-store IDs (empty labels, no stock reader or writer, the stock setter's plain path), in a fixed order:

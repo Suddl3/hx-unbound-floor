@@ -64,7 +64,8 @@ hold IRs, and knob 1 of a NAM block only through slots that hold NAM captures (t
 slots are skipped, and a block given a model (browser, joystick, Favorites, or the editor changing a block's model)
 starts on the first slot of its kind, or on an empty slot when there is none, never on a slot of the other kind.
 Captures are recognised by the header the converter writes, at boot and on every import. A slot set directly (the
-editor's slot value, presets, snapshots) is taken as it is (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
+editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR/NAM Filter switches it Off
+and On on the unit (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
 Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
 Every build prints the partition guard's table (each entry against its partition; `floor_hxf.py pack` refuses an image
 that does not fit, whatever script calls it) and, when the mirror or meter is on, writes `<out>.hxf.live.json` (the

@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ir_filter as f  # noqa: E402
+import settings  # noqa: E402
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE  # noqa: E402
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,  # noqa: E402
                                UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R9, UC_ARM_REG_SP,
@@ -25,6 +26,7 @@ CORE_REST, CORE7_REST = f.CORE + 8, f.CORE7 + 8
 CTX, BLOCK, DESC = 0x20005000, 0x0A, 0x20006000
 STACK, MSG, BUF, QUERY, META = 0x20008000, 0x20001000, 0x20002000, 0x20003000, 0x20004000
 CALLER_LR = 0x28050001
+SWITCH = settings.value_addr(118)                                                 # the switch's value word
 NAM_HEAD = [0x3F000000, 0xBF000000, 0x40400000, 0x3E800000, 0x3FE9E000]          # 0.5, -0.5, 3.0, 2^-2, 1871/1024
 PEDAL_HEAD = NAM_HEAD[:4] + [0x3F1CC000]                                          # word 4 = 627/1024
 IR_HEAD = [0x3C23D70A, 0x3B800000, 0xBB000000, 0, 0]
@@ -36,9 +38,10 @@ class Machine:
         self.code = code
         u = self.u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         for base, size in ((BASE & ~0xFFF, 0x2000), (KERNEL & ~0xFFF, 0x1000), (0x28120000, 0x40000),
-                           (0x20000000, 0x10000)):
+                           (0x20000000, 0x10000), (SWITCH & ~0xFFF, 0x1000)):
             u.mem_map(base, size)
         u.mem_write(BASE, code)
+        self.set_switch(1)                                # IR/NAM / Slot Filter: On (its default)
         self.step_new = None
         self.step_ret = 0
         self.step_args = None
@@ -104,6 +107,9 @@ class Machine:
         for r in (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_SP):
             assert u.reg_read(r) == regs[r], (r, hex(u.reg_read(r)))
         return u.reg_read(UC_ARM_REG_R0), self.calls
+
+    def set_switch(self, value):
+        self.u.mem_write(SWITCH, struct.pack("<i", value))
 
     def classes(self):
         return list(self.u.mem_read(BASE + self.syms["if_cls"], 128))
@@ -284,12 +290,45 @@ class TestSettle(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], ["body"])
 
 
+class TestSwitch(unittest.TestCase):
+    """Global Settings > Preferences "IR/NAM / Slot Filter": Off leaves knob 1 and every assignment stock."""
+    def setUp(self):
+        self.m = Machine()
+        self.m.set_classes([1, 2, 0, 2, 1, 3, 0, 2])
+
+    def test_off_step_untouched(self):
+        self.m.set_switch(0)
+        self.assertEqual(self.m.step(15, 0, old=1, new=2), 2)                 # onto the NAM in slot 2, as stock
+        self.assertEqual(self.m.step(12, 0, old=2, new=3, pid=NAM_PID), 3)    # onto the empty slot 3
+
+    def test_off_no_settle(self):
+        self.m.set_switch(0)
+        for entry, first in (("if_assign", "body"), ("if_assign1", "body"), ("if_core", "core"), ("if_core7", "core7")):
+            r0, calls = self.m.assign(ret=7, entry=entry)
+            self.assertEqual(r0, 7)
+            self.assertEqual([c[0] for c in calls], [first], entry)
+
+    def test_off_send_still_classifies(self):
+        self.m.set_switch(0)
+        self.assertTrue(self.m.load(2, NAM_HEAD))
+        self.assertEqual(self.m.classes()[2], 2)
+
+    def test_value_out_of_range_is_on(self):
+        self.m.set_switch(7)
+        self.assertEqual(self.m.step(15, 0, old=1, new=2), 5)
+        r0, calls = self.m.assign(ret=0)
+        self.assertEqual([c[0] for c in calls], ["body", "adjust"])
+
+
 class TestBuild(unittest.TestCase):
     def test_tables_and_patches(self):
         code, syms = f.build([NAM_PID], 0)
         self.assertEqual(struct.unpack_from("<HH", code, syms["if_pids"]), (NAM_PID, 0))
         self.assertEqual(struct.unpack_from("<H", code, syms["if_pedal"])[0], 0)
         self.assertEqual(code[syms["if_cls"]:], bytes(128))
+        self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], settings.value_addr(118))
+        self.assertEqual(f.SETTINGS, (settings.Setting(118, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"),
+                                                       default=1),))
         p = f.site_patches(BASE, syms)
         self.assertEqual(p[f.VENEER], bytes.fromhex("5ff800f0") + struct.pack("<I", (BASE + syms["if_send"]) | 1))
         self.assertEqual(p[f.WINDOW], bytes.fromhex("dff800f0") + struct.pack("<I", (BASE + syms["if_step"]) | 1))

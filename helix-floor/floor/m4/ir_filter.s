@@ -23,7 +23,9 @@
 @ NAM capture as an IR); with no empty slot either it stays. So a new IR block starts on the first IR and a new NAM
 @ block on the first NAM capture. Blocks of other kinds see a step of 0 too, which changes nothing.
 @ A knob turn with no slot of the class that way leaves the value as it is (also when there is none at all).
-@ Position independent: the build places it anywhere in RAM and writes if_pids / if_pedal.
+@ Global Settings > Preferences "IR/NAM / Slot Filter" (settings.py, ID 118) switches the knob rule and the settle: Off
+@ (value 0) leaves both stock; any other value is On. if_send keeps the class table either way.
+@ Position independent: the build places it anywhere in RAM and writes if_pids / if_pedal / if_on.
 .syntax unified
 .thumb
 
@@ -110,6 +112,10 @@ if_step:                            @ jumped to from 0x2814ae30; sp is the calle
     blx r12                         @ the stock step
     cmp r0, #0
     blt if_back
+    ldr r12, if_on                  @ the switch Off: the step stays stock
+    ldr r12, [r12]
+    cmp r12, #0
+    beq if_back
     push {r0, r4-r7}
     ldrb r5, [r4, #5]               @ the parameter index (query + 4, read by bytes as the caller does)
     ldrb r6, [r4, #6]
@@ -216,6 +222,10 @@ if_settle:                          @ r0 the assignment's result; the stack: ctx
     mov r4, r0
     cmp r0, #0
     blt if_assigned
+    ldr r12, if_on                  @ the switch Off: no settle, the assignment stays stock
+    ldr r12, [r12]
+    cmp r12, #0
+    beq if_assigned
     sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, 0: knob 1, 0}
     movs r2, #1
     str r2, [sp]
@@ -261,6 +271,8 @@ if_core7:                           @ 0x28147e94 (ctx, block, model): the same f
 
     .ltorg
     .align 2
+if_on:
+    .word 0                         @ the address of the switch's value (the build writes it): 0 Off, else On
 if_pedal:
     .hword 0                        @ the NAM Pedal block's preset id (the build writes it; 0: none)
     .hword 0
