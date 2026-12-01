@@ -6,6 +6,21 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 > **Unofficial and experimental.** Not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Installing modified firmware is at your own risk and may void your warranty. No firmware is distributed here, and a built file must never be shared. Rehearse the [recovery](helix-floor/README.md#install-and-recovery) before you install anything.
 
+## New screens (Look A)
+
+The Floor's own screens in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s style, with input and output level meters and a QWERTY keyboard for names. Pictures from a Helix Floor, stretched to the shape of its screen.
+
+Not in the browser builder yet: [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. Tried on one Floor.
+
+| | |
+|---|---|
+| ![Home screen with block tiles, knob dials and level meters](helix-floor/docs/look-a/home.png)<br>Home | ![Focus View with the pedal's picture](helix-floor/docs/look-a/focus-view.png)<br>Focus View |
+| ![Model list as a grid of pictures](helix-floor/docs/look-a/model-grid.png)<br>Model list | ![Preset list in two columns](helix-floor/docs/look-a/preset-list.png)<br>Preset list |
+| ![Input settings as channel strips](helix-floor/docs/look-a/input.png)<br>Input | ![Output settings as channel strips](helix-floor/docs/look-a/output.png)<br>Output |
+| ![Merge settings as channel strips](helix-floor/docs/look-a/merge.png)<br>Merge | ![QWERTY keyboard on the Rename Preset screen](helix-floor/docs/look-a/keyboard.png)<br>Rename and Save |
+| ![Global Settings as cards](helix-floor/docs/look-a/global-settings.png)<br>Global Settings | ![Command Center as cards](helix-floor/docs/look-a/command-center.png)<br>Command Center |
+| ![Global EQ curve](helix-floor/docs/look-a/global-eq.png)<br>Global EQ | |
+
 ## Firmware and editor
 
 **This repository owns the Floor firmware. The maintained editor companion is [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)** (formerly hx-edit-nam). Start with [EDITOR.md](EDITOR.md) for the compatible source preview and installation instructions. Do not assume an upstream editor ZIP or a private development candidate is our current Floor editor.
