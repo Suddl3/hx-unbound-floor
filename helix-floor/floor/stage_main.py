@@ -30,6 +30,7 @@ import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
 import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
+import ir_filter  # noqa: E402
 import nam_pedal  # noqa: E402
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
@@ -355,6 +356,18 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         ucode = unbound_info.build(ubase, ublocks, (mirror[0] + mirror[2]["fm_regall"]) if mirror else None)
         assert ubase + len(ucode) <= focus_emmc.END, "the unbound info module does not fit after segment 1"
         ui = (ubase, ucode, ublocks)
+    filt = None
+    if ir_filter.ENABLED:                              # NAM_IR_FILTER=1: knob 1 keeps to slots of the block's kind (ir_filter.py)
+        assert not E555, "NAM_IR_FILTER is for the NAM blocks whose Model is knob 1 (not the 555 experiment)"
+        nam_pids = [pids[0]] + [pids[1 + j] for j, x in enumerate(extras) if x[1] != PEDAL_DISPLAY]
+        pedal_pid = next((pids[1 + j] for j, x in enumerate(extras) if x[1] == PEDAL_DISPLAY), 0)
+        fcode, fsyms = ir_filter.build(nam_pids, pedal_pid)
+        if CAVE + len(cave) + len(fcode) <= CAVE_END:
+            filt = (put(fcode), fcode, fsyms)
+        else:                                          # the cave is full (NAM_PEDAL): after segment 1, behind the info module
+            fbase = tail_end + (((len(ui[1]) + 3) & ~3) if ui else 0)
+            assert fbase + len(fcode) <= focus_emmc.END, "the IR filter does not fit after segment 1"
+            filt = (fbase, fcode, fsyms)
     assert CAVE + len(cave) <= CAVE_END, f"cave {len(cave)} bytes, room {CAVE_END - CAVE}"
     fe = None
     if focus_emmc.ENABLED:                             # NAM_EMMC_ART=1: Focus View's pictures from the eMMC store
@@ -404,6 +417,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(f"clock-stop Transparent fix: wrappers {ck[0]:#x} ({len(ck[1])} B), {len(clk_stop.SITES)} sites")
     if ui:                                             # after the mirror: its trampoline is replaced, fm_regall still runs
         log.append(unbound_info.apply(im, ui[0], ui[2], mirror))
+    if filt:
+        log.append(ir_filter.apply(im, filt[0], filt[2]))
     # splice the cave after seg0's bytes and move every later segment
     b, segs = im.b, im.segs
     h0, p0, l0, d0, n0 = segs[0]
@@ -414,7 +429,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         struct.pack_into('<3I', out, h + delta, l, d, n + delta)
     struct.pack_into('<I', out, 4, len(out))
     mtail = bool(mirror and PEDAL)                     # (NAM_PEDAL: the mirror module after segment 1)
-    if fe or ck or ui or mtail:                        # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info
+    ftail = bool(filt and filt[0] >= focus_emmc.VA)    # (the IR filter after segment 1 when the cave is full)
+    if fe or ck or ui or mtail or ftail:               # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info, the filter
         tail = (fe[0] + bytes((-len(fe[0])) & 3)) if fe else b""
         if ck:
             assert focus_emmc.VA + len(tail) == ck[0], "clock-stop wrappers are not where the sites point"
@@ -425,6 +441,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         if ui:
             assert focus_emmc.VA + len(tail) == ui[0], "the unbound info module is not where the trampoline points"
             tail += ui[1]
+        if ftail:
+            tail += bytes((-len(tail)) & 3)
+            assert focus_emmc.VA + len(tail) == filt[0], "the IR filter is not where its patches point"
+            tail += filt[1]
         out = bytearray(focus_emmc.append_to_seg1(bytes(out), segments, tail))
         if fe:
             log.append(f"Focus View from the eMMC store: {len(fe[0])} B at {focus_emmc.VA:#x} (after segment 1); "
@@ -433,6 +453,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             log.append(f"clock-stop wrappers appended after segment 1 at {ck[0]:#x} ({len(ck[1])} B)")
         if ui:
             log.append(f"unbound info appended after segment 1 at {ui[0]:#x} ({len(ui[1])} B)")
+        if ftail:
+            log.append(f"IR filter appended after segment 1 at {filt[0]:#x} ({len(filt[1])} B)")
     out = l6ia.fix_internal_crcs(bytes(out))
     log.append(f"seg0 {l0:#x} -> {l0 + delta:#x} bytes (cave {CAVE:#x}..{CAVE + delta:#x}, "
                f"{CAVE_END - CAVE - delta} bytes left); Entry 0 {len(e0):#x} -> {len(out):#x}")
@@ -440,7 +462,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     log.append(f"IR-name title: caves {ca:#x} / {cb:#x} ({len(tcode)} B); sites {ir_title.SITE_A:#x}, "
                f"{ir_title.SITE_B:#x} (via relay {ir_title.RELAY:#x}) for preset ids {pids}")
     log.append(f"tables at Table 1 {a1:#x}, Table 2 {a2:#x}, lists " + ", ".join(f"({i // 4},{i % 4}) {v:#x}" for i, _, v in la))
-    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui)
+    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -450,7 +472,11 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     n_t1 = 823 if E555 else 824 + nx
     ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
-    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui = addrs
+    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt = addrs
+    if filt:
+        assert im.rd(filt[0], len(filt[1])) == filt[1], "IR filter module"
+        for va, b in ir_filter.site_patches(filt[0], filt[2]).items():
+            assert im.rd(va, len(b)) == b, f"IR filter patch at {va:#x}"
     if fe:
         assert im.rd(focus_emmc.VA, len(fe[0])) == fe[0], "Focus View eMMC reader"
         assert all(im.rd(va, len(b)) == b for va, b in fe[1]), "Focus View eMMC reader's patches in the DSP meter"
@@ -500,8 +526,10 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
 def live_addresses(addrs):
     """What auto/floor_poke.py's live.json holds for this build (the build writes it beside its output, so no tool has to
     guess or keep a stale one): the mirror and meter modules' bases and the words the live tools use."""
-    mirror, meter = addrs[6], addrs[7]
+    mirror, meter, filt = addrs[6], addrs[7], addrs[11]
     live = {}
+    if filt:
+        live["ir_cls"] = hex(filt[0] + filt[2]["if_cls"])
     if mirror:
         live["mirror"] = hex(mirror[0])
         live["fm_ptr"] = hex(mirror[0] + mirror[2]["fm_ptr"])

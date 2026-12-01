@@ -35,7 +35,7 @@ MAX_TABLE = 200                         # the reply stays far below an editor me
 
 # Build flags reported as features (the editor shows them; only "blocks" changes what it offers)
 FEATURES = (("pair", "NAM_PAIR"), ("mirror", "NAM_SCREEN_MIRROR"), ("meter", "NAM_DSP_METER"),
-            ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"))
+            ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"), ("irfilter", "NAM_IR_FILTER"))
 
 # The addresses unbound_info.s uses, with their stock first bytes (the same ones the screen mirror checks)
 STOCK = (
