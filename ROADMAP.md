@@ -42,7 +42,9 @@ In the order we expect them to be useful. Each is its own branch and pull reques
 
 - [ ] **Metronome.** HXtra's is a block (`tools/patch_click.py`, `tools/features/metronome.py`, `src/m4/metronome.s`) and is HX Stomp only. Decide whether the Floor's is a block too, and what DSP budget it may take next to two NAM blocks.
 - [ ] **NAM block menu options**, for amp and for pedal captures. Scope to be agreed first: which parameters, which categories the blocks appear under, and how the settings are stored in a preset.
-- [ ] **Settings pages** for features that need them (HXtra's virtual settings are the model).
+- [x] **Settings pages** for features that need them: Global Settings > Unbound, a page per feature
+  (`helix-floor/docs/SETTINGS.md`: a feature declares its settings in Python; kept across installs; HXtra's virtual
+  settings were the model).
 
 ## Phase 3: staying compatible with desktop editing
 
