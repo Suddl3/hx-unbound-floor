@@ -7,6 +7,8 @@ Independently reviewed on 2026-10-31. Corrections from that review are folded in
 
 **Status: not ready to build.** The main program side is close. The DSP side needs a Floor-specific memory layout for the NAM kernel.
 
+Part-by-part notes with address tables: [research/](research/README.md) (2026-12-01).
+
 ## Archive layout
 
 | Floor entry | Stomp entry | What it is | Notes |
@@ -940,9 +942,9 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
   | 14 | 0x1a134e | 256.5 MiB | 5.49 MiB |
   | 15 | 0x2a3c07 | 551 MiB | 51.75 MiB |
 
-  Not in the table: 0x1927c..0x1cfbd (~7.6 MiB, right after part 9), 0x22174e..0x2a3c07 (~260 MiB) and everything past 0x3b7607 (~1.8 GiB). Graphics init 0x2808afc0 opens part 8 at 0x130e9 and part 9 at 0x1327c (stream open 0x28156c68(obj, buffer, ?, sector)).
+  Not in the table: 0x1927c..0x1cfbd (~7.6 MiB, right after part 9), 0x22174e..0x2a3c07 (~260 MiB) and everything past 0x3b7607 (~1.8 GiB). (2026-12-01: 0x22174e..0x2a3c07 holds stock stores, see the correction at the end.) Graphics init 0x2808afc0 opens part 8 at 0x130e9 and part 9 at 0x1327c (stream open 0x28156c68(obj, buffer, ?, sector)).
 - **This explains every image build**: the reader is limited to the partition size. Entry 9 up to 12 MiB boots (+0.2, +0.35, +0.4 MB), past it (+3.4, +13.5 MB) the appended item table at the end is out of reach and the UI init stalls (USB enumerates, no command answers); the Updater wrote it anyway (part 2's NAM entry also runs 13 sectors past its 512 KiB without harm: the writer does not check). Entry 8 past 64 KiB (FOCUS6, 95,768 B) fails the same way. **Budget today: Entry 9 +1.89 MB, Entry 8 +5.4 KB.** More room needs part 9's size raised in the table (to 0x9d41 sectors = 19.66 MiB without crossing part 6), or Entry 9 moved to an unused area: both untested.
-- **Bulk write, no install** (`m4/live_bulk.s`, test `floor/test_live_bulk.py`, `floor_poke.py bulk`): the editor's command table is at **0x281c927c** (20 B a command: {cmd, handler, params check, 0}; REGISTER 0x280ee19c copies 12 bytes to +4); command 0x50's check pointer at **0x281c98c4** holds NO_PARAMS. A check gets the raw request: r1 = {buffer, end, offset of the params}, returns 0 to go on. live_bulk (104 B, uploaded to 0x29f00800 with byte pokes) copies a str8/16 or bin8/16 param to the poke pointer; set_check swaps it into the table in one store (byte pokes would leave the pointer half written while the pokes themselves run the check). **An editor request is at most 512 bytes** (longer ones are cut, no error): 496-byte chunks, **~157 KB/s** measured, readback exact (32 KB, 5,017 B). A param under 32 bytes is a msgpack fixstr: the host sends such tails byte by byte. Gone at the next restart.
+- **Bulk write, no install** (`m4/live_bulk.s`, test `floor/test_live_bulk.py`, `floor_poke.py bulk`): the editor's command table is at **0x281c927c** (20 B a command: {cmd, handler, params check, 0}; REGISTER 0x280ee19c copies 12 bytes to +4) (2026-12-01: the entry is {id; validator; sync; async}, see the correction at the end); command 0x50's check pointer at **0x281c98c4** holds NO_PARAMS. A check gets the raw request: r1 = {buffer, end, offset of the params}, returns 0 to go on. live_bulk (104 B, uploaded to 0x29f00800 with byte pokes) copies a str8/16 or bin8/16 param to the poke pointer; set_check swaps it into the table in one store (byte pokes would leave the pointer half written while the pokes themselves run the check). **An editor request is at most 512 bytes** (longer ones are cut, no error): 496-byte chunks, **~157 KB/s** measured, readback exact (32 KB, 5,017 B). A param under 32 bytes is a msgpack fixstr: the host sends such tails byte by byte. Gone at the next restart.
 - Once (after a floor_art.py run) the unit stopped answering the PC (service select: unexpected reply, then timeouts) until a power cycle (Fan plug).
 - **Pictures from RAM, no install** (`m4/ram_art.s`, test `floor/test_ram_art.py`, host `auto/floor_ram_art.py [SIZE]`): the HX Edit pictures (converted on the PC from the user's own install, never stored on the unit) go to free SDRAM at 0x29900000 as {u16 size, u16 preset ids, u32 pixel offset, u16 map[preset id], RGB555 pictures}; ram_img (172 B at 0x29f01000) finds the selected block's preset id as focus_pid does and copies its picture into the frame at dm_imgs slot 0's x / y. A 10-byte jump (`nop; ldr.w pc, [pc]; .word`) over focus_img (meter + 1082 = 0x1001fc66 on FOCUS15) switches Focus View to it; written while Focus View is off. **On the unit**: 412 pictures at 86 x 86 (6.10 MB) uploaded in 38 s; Twin Reverb, then Hot Springs after joystick right, drawn sharp. Gone at the next restart (re-run the tool). 6 MB of free RAM: 86 px for all 412, or bigger for fewer.
 - **Pictures stored in the eMMC** (`m4/emmc_art.s` 236 B, test `floor/test_emmc_art.py`, host `auto/floor_emmc_art.py write|load|erase`, `auto/floor_emmc.py read|scan`): the firmware's own sector read **0x1000504c(buffer, sector, count)** and write **0x10005194(buffer, sector, count)** (bounds-checked against the card's sector count, under the card's mutex) called live through a poke stub. Read-only scan first: everything sampled past the last partition (0x3b7607..0x760000, ~80 points) read as zeros. Store at **sector 0x400000**: sector 0 "HXPC" + the header ({u16 S, u16 preset ids, u32 first picture sector, u16 map}), pictures from 0x400008, each on whole sectors. 412 pictures at **128 x 128 (13.5 MB) written and read back in ~140 s**; they stay across restarts. After each restart `load` (~2 s) copies the header to RAM, uploads emmc_img and puts the jump over focus_img; emmc_img reads the selected picture into a RAM cache (0x29910000) only when it changes and copies it into the frame. On the unit: Twin Reverb, Hot Springs, Echoplex, Opto Trem, Twin cab, Output drawn at 128 px after a restart.
@@ -962,7 +964,7 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 - **Suddl3's pack** (`Suddl3/hx-edit-unbound`, formerly hx-edit-nam, branch floor-navigation, `src/helix_model_icons/hxedit`): 3D renders with HX Edit's file names (256/156/148/128/72 px), generated, no Line 6 artwork. `art_map.open_picture` swaps them in when `HX_ART_DIR` points at the folder (407 of the 412 pictures; the I/O sprite sheets stay stock). The Focus View store (256 px, `floor_emmc_art.py write 256`) was rewritten with them.
 - **Block icons** (`m4/focus_emmc.s` fe_hook, test `test_block_icons.py`): after each home view paint the model's 36 px picture goes inside each path block's frame. The 32 block image widgets (view + 0x64 + 0x4c0 path + 0x4c slot; visible, 48 x 48; image index at +0 is Block_<category>[Sel][Off]) give position and bypass state (the stock names ending Off, a 1024-bit bitmap in the store); the preset id comes from the block title's lookup with block id 10 (2 path + slot / 8) + slot % 8 + 1. The frame's 4 px outline band is recoloured to the category colour (the most saturated pixel of the stock frame image; the stock outline is a grey of 16 in 5 bits, brighter greys = the selected frame's white stay, so selection still shows). The 38 x 38 inside is blanked first (the stock icon), then the art (halved in brightness on bypassed frames). Icon store at eMMC sector 0x440000 (`floor_emmc_art.py icons`: header 8 sectors with the map, the Off bitmap at +16 and the colours at +2048, then 412 x 6 sectors); the firmware loads it whole into SDRAM 0x29a00000 on first paint.
 - **Hook**: the meter's Focus View lines at the end of dm_paint (12 bytes: `adr.w r3, dm_cfg; ldrb; cbz; bl focus_fill`) become `mov r0, r5; mov r1, r4; bl fe_hook; nop; nop`; fe_hook (module offset 0, fe_img moved to +0x400) calls focus_fill when Focus View is on. `focus_emmc.patches()` builds both patches (also for NAM_EMMC_ART=1 builds in stage_main). Live: `floor_emmc_art.py icons-live` takes the call out of dm_paint, uploads the module, and writes the patches through `floor_poke.patch_atomic` (a stub with the processor's interrupts masked for the stores, ~1 us; no clock, power or thermal setting). A Floor restart undoes it.
-- **Correction**: the earlier claim that the SRAM tails 0x1008ba38..0x10092000 and 0x200066c4..0x20010000 held only the boot memory test's pattern was wrong: my copy stub's loop branched into the middle of an instruction and decremented each word. The area after our module (0x1008bf6c..0x1008f244) holds ordinary data (random-looking, not zero): nothing references it statically, FOCUS16 has run in it for hours, but whether the firmware uses it at run time is unproven.
+- **Correction**: the earlier claim that the SRAM tails 0x1008ba38..0x10092000 and 0x200066c4..0x20010000 held only the boot memory test's pattern was wrong: my copy stub's loop branched into the middle of an instruction and decremented each word. The area after our module (0x1008bf6c..0x1008f244) holds ordinary data (random-looking, not zero): nothing references it statically, FOCUS16 has run in it for hours, but whether the firmware uses it at run time is unproven. (2026-12-01: answered, see the end.)
 - **NAM blocks** (preset id 380) have no picture in HX Edit's set, so they keep the stock icon; Suddl3's capture icons (`nam_capture_icons`, 108, chosen per capture by name in HX Edit's library) would need the capture's slot (the title code reads it: knob 0 through PARAM_FN 0x2813aab8) and a slot-to-icon table from the PC.
 - **NAM blocks get their capture's icon** (live, `floor_emmc_art.py icons`): for the NAM block's preset id (380) fe_hook reads the block's Model knob (the capture slot) with the block title's reader, **PARAM_FN 0x2813aab8(ctx = PRESET_OBJ(), block id, query {-2, 0, 0}, out)**; the value is `out[4] << 24 | out[0] >> 8` (the title code's way; the slot, 1-based). Its second argument is the **block id** (the title's r5), not the descriptor. The icon store maps slot -> picture: `nam_slot_icons()` takes the slot names HX Edit NAM remembered (`%LOCALAPPDATA%/HX Edit NAM/NAM Library/floor-memory.json`) and `capture_icons.pick(name)` from the fork (its automatic choice; per-capture overrides in the library are not read), and adds Suddl3's `nam_capture_icons` pictures after the 412 model ones. Header layout now: 10 sectors; map at +144; NAM preset id at +1912; slot table u16[128] at +1920; colour table u16[1024] at +2304; pictures after the header. On the unit: slot 1 (an AC30 combo capture) shows the combo picture, slot 9 (a 4x12 cab capture) the closed cab, inside the stock red amp frames. A capture imported later needs `icons` run again (about 15 s).
 - **FOCUS17_BLOCKS installed** (NAM_EMMC_ART=1 + NAM_ART=map 44 px in the splash images; MD5 aebb7af3; the partition guard passed): from a cold boot (power cycle) with no PC step the path blocks show the model art, category outlines and the NAM blocks' capture icons; 2-NAM tone check -18.2 dBFS (slot 1, 48 kHz), 0 jumps, same harmonics as before. This build still has Numbers as the Paths default; the Meters default (6c71897) needs the next build.
@@ -1036,3 +1038,77 @@ Discriminator asked of the owner: does it freeze on presets with no NAM block? Y
 - **Variants of the swallow route, summary (2026-11-16)**: (a) swallow + redraw request only: block frames, path lines and the outline are not redrawn (the home view is incremental); (b) swallow + hide/show the home view only: whole home view and outline back, instant, but the bottom parameter panel is missing; (c) swallow + hide/show the layer under the views (`0x280b1741`) and then the home view + redraw: everything back, instant, panel kept, **the outline flashes and hides** (the owner's real presses); (d) swallow + hide/show the home view + `0x280d5ef4` refresh: lines and frames missing (screen broken). A catalog round trip or a preset reload (PC 20 then 23) repairs the screen after any of them; no power cycle was needed. The mirror samples one frame in about 50 ms but the first takes over a second, so transients (the owner's "gear pictures only, then everything comes back") cannot be captured by it. Variant (c) is the closest; not built.
 - **The white outline hiding after Home is the stock's own behavior (2026-11-16)**: with Home made a pure pass-through (`floor_homefix.py stockhome on`: dm_event never flips Focus View, the press goes straight to the stock), the owner pressed Home on the home view and the selected block's white outline "flashes then hides". So every swap variant that showed the outline flash was the stock hiding the cursor on a Home press, not our drawing; the installed FOCUS24 (round trip + `fe_pre`) is as good as the stock allows there. The instant-swap routes (swallowing Home so the stock never hides it) are the only way to keep the outline, and each of those variants lost another part of the screen (see above).
 - **Selected-block outline held after Home (2026-11-16, dev mode, the owner's real presses)**: `fe_hook` no longer reads the selection from the stock outline's grey (the stock hides that outline on a Home press, so our white second border vanished with it); it compares each slot's block id with the model's selected id (`SEL_BLOCK`, called once per paint, stored at `[sp, #0x64]`; the slot's id at `[sp, #0x68]`; frame 0x6c). Run live with `floor_emmc_art.py bg-live`: the selected block keeps its white second border through Home / Focus View on and off ("yes" from the owner). Not installed (no build yet). NAM blocks have no Focus View picture yet (not a regression).
+
+## 2026-12-01: IR path, DSP memory, settings and RAM (contributor headnoodle; one Floor, owner-reported)
+
+Results from the work behind the IR/NAM filter (#37) and the settings framework (#38 / #39). Address tables and the
+part-by-part picture are in [research/](research/README.md); this entry keeps the dated results and how they were found.
+
+**The ARM's IR send** [verified on a unit]. Found with a marker IR (sample n = a recognisable float) and full SDRAM
+dumps before and after an import:
+- every User IR reaches the DSPs as message `0xF0` through the send veneer `0x281567b0` (kernel send `0x1000dfa0`), to
+  DSP 0 and DSP 1, with the value `{u8 6, pointer}`; the pointer is the global buffer `0x2819323c` holding
+  `{n * channels + 3, slot (0-based), n, channels}` and then the samples. A clear is `0xF1` with `{u8 2, slot}`.
+- the sender `0x2809be54(slot)` refuses slots above 127 itself; it is called by the store write `0x2809bf18` (the USB
+  import) and by the boot loop `0x2809c0d0`, which sends all 128 slots at every boot.
+- **A capture can be loaded from the PC without an import**: a small stub in free SDRAM, called through the mirror's
+  command `0x50`, sends a staged buffer as slot 1 to both DSPs (both returned 8208); a NAM block on Model 1 then plays
+  it while the screen still shows the slot as empty. RAM only: the IR store is untouched.
+- **The DSP refuses slots >= 128 too** (sent as 128 with a kernel built to read slot 129: silent; sent as 128 and played
+  on slot 1: silent, so no wrap).
+
+**The DSP side of the IR path** [verified offline, and the bounds on a unit]. Entry 2's VISA code decodes fully once
+the loader puts its 16-bit parcels in the chip's order (see below). Short-word code addresses:
+- the host message dispatcher switches on the message type (top byte of the first word) at `sw:0017814c`, through a
+  40-entry table at DM `0xc7eb6`; type `0x21` (`sw:00178adb`) carries sub-commands: `0xF0` IR load, `0xF1` IR clear;
+  subs below `0x80` and `0x80..0x84` go through two more tables (DM `0xc7eeb`, `0xc7eef`).
+- the IR load `sw:0017a459` refuses a slot past 127 and more than `0x800` samples, copies the samples top-down from the
+  slot's last word (slot data at `0x2AFA02 + slot * 0x800`), zero-fills the rest and sets the slot's flag
+  (`0x2AF982 + slot`). The slot lookup used by the IR consumers is `sw:0017a4a9`, the clear `sw:0017a4d8`, the
+  start-up clear `sw:0017a517`. The heap set-up `sw:0017a099` registers every heap from a table at DM
+  `0x9da2f..0x9da4b` (the big one `0x328000..0xED7000`).
+- `0x17461e`, called a stub table in earlier notes, is the reset code copying the interrupt vectors.
+- **Tooling note**: the ghidra-sharc `.ldr` loader places INIT_L16 (VISA) parcels pair-swapped (it takes the low 16
+  bits of each stream word first; the chip takes the high half first, as HXtra's `SHARC_VISA.md` also says). With the
+  order fixed, all 67,281 boot VISA parcels match the chip's memory and about 95% of Entry 2's code decodes (487
+  functions); the "decoder gap" and desyncs go away.
+
+**Reading DSP memory through the audio output** [verified on a unit]. The ARM can't read DSP memory (the peek tools
+reach SDRAM only), so a test build's NAM kernel did it: when the Model slot holds a request (two marker floats, start,
+count, an id), the block plays 16-sample frames instead of audio: two sync values, then the address, two memory words,
+the id and a checksum, one byte per sample (value (b + 1) / 512). The PC records the Floor's USB audio (48 kHz) and
+decodes the frames: about 6,000 words a second, external RAM and on-chip RAM in separately checked ranges. Test build
+only (one NAM block per DSP); monitors down, it is full-scale noise. What it showed:
+- a capture sent to slot 128 read back **bit-exact** (all 2,048 words, top-down);
+- `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: a live table of 2,048 nine-word records, rewritten
+  between two reads a minute apart;
+- `0x2F4202..0x300000` (48,638 words) did not change between reads: a candidate free area, checked only with a light
+  preset;
+- the boot-initialised tables at `0x300000` are unchanged at run time, and only 502 words of the `0x200000` area
+  differ (run-time objects);
+- on-chip blocks 0 and 1 are 48K words each and alias every `0xC000`; the code in them is **identical to the boot
+  image** (nothing patches DSP code at run time).
+
+**Settings and resets** [verified on a unit unless marked]. Details in [research/global_settings.md](research/global_settings.md)
+and [research/memory.md](research/memory.md):
+- a main-store setting's record is four `{type, value}` pairs (value, min, max, default); loading Globals file 1
+  writes only type and value [verified offline]; a value set on a spare ID survives restarts.
+- an install's first boot deletes the Globals files before loading them, so every Global Setting resets; the boot
+  clears the store's dirty bytes (`0x281514a4`) near the end of its settings init [verified offline].
+- the power-on footswitch "reset Global Settings" gives the same boot state (`0x100`) as an install [verified offline].
+- the Global Settings screen is a 3 x 2 icon grid plus the knob panel; a 7th category (4 x 2) works, with its widgets
+  kept outside the packed grid block (the settings framework, #38).
+
+**The segment-1 tail is free at run time** [verified on a unit]: see [research/memory.md](research/memory.md): no
+references in any segment or in two SDRAM dumps, the only bank-1 word pointing there is a task stack's top, and a
+pattern over the free part was untouched after a session of use on two builds.
+
+**Corrections to earlier entries:**
+- The editor command table entry (the "Bulk write" entry) is `{u8 id; +4 validator; +8 sync handler; +0xC async
+  handler}`, 20 bytes; the register call copies the 12 bytes after the id. A sync handler gets continuation pieces of a
+  long message with no parse, so keep sync commands to one piece (see [research/editor_protocol.md](research/editor_protocol.md)).
+- `0x22174e..0x2a3c07` (in "not in the table") is not free: it holds the stock appGlobalParams, marketplace, demo,
+  favourites and model-list stores back to back. The unreferenced range is `0x3b7607..0x400000`
+  ([research/storage.md](research/storage.md)).
+- The SRAM tail `0x1008ba38..0x10092000`: "whether the firmware uses it at run time is unproven" is now answered
+  (above).
