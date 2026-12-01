@@ -55,11 +55,18 @@ Test images (not for playing): `--meter` replaces the NAM output with numbers ab
 a tap-list DMA probe, `--diag` beeps a code where the block would be silent.
 
 Optional extras (each its own environment flag; none is on by default):
-`NAM_DSP_METER=1` the DSP meter and its two Preferences settings (page 2: DSP Meter / Blocks and DSP Meter / Paths; their
+`NAM_DSP_METER=1` the DSP meter and its two settings (Global Settings > Unbound > DSP Meter: Blocks and Paths; their
 values are **Blocks 0 = On, 1 = Off** and **Paths 0 = Off, 1 = Meters, 2 = Numbers**, defaults Off and Meters, so a fresh
 install shows bars only); `NAM_FOCUS_VIEW=1` Focus View (Home's block-selection key; also hooks the UI event post; implied
 by `NAM_EMMC_ART=1`); `NAM_EMMC_ART=1` the pictures from the eMMC store (needs the meter); `NAM_SCREEN_MIRROR=1` the editor's
-screen mirror. A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters Focus View.
+screen mirror; `NAM_IR_FILTER=1` the IR / NAM slot filter: knob 1 of an IR block steps only through User IR slots that
+hold IRs, and knob 1 of a NAM block only through slots that hold NAM captures (the NAM Pedal block: pedal models); empty
+slots are skipped, and a block given a model (browser, joystick, Favorites, or the editor changing a block's model)
+starts on the first slot of its kind, or on an empty slot when there is none, never on a slot of the other kind.
+Captures are recognised by the header the converter writes, at boot and on every import. A slot set directly (the
+editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR/NAM Filter switches it Off
+and On on the unit (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
+Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
 Every build prints the partition guard's table (each entry against its partition; `floor_hxf.py pack` refuses an image
 that does not fit, whatever script calls it) and, when the mirror or meter is on, writes `<out>.hxf.live.json` (the
 modules' addresses and the image's MD5: copy it to `floor/auto/live.json` or set `HX_LIVE_JSON` for the live tools).

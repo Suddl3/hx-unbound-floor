@@ -20,23 +20,24 @@ var REFERENCE = {        // mix -> MD5 of the PC build of the same mix (build_fl
   "": "bdcdd0a4102283bedfce12d15c597426",
   "S": "63d72d4cbde76457e6551b3e3db0be97",
   "P": "6c581f99fa64ee91a9a17a8268c0f502",
-  "M": "c4ceb17be76784ce4a22dc79f970847b",
+  "M": "36ca530ce0e8a895f407e0d79c8aba1e",
   "SP": "431760371e32de45d38b74cea490da52",
-  "SM": "3fad37d1feda6ed020b472cab1dfaaf7",
-  "PM": "423a755971f39f0a96eac4ae9721abf7",
-  "SPM": "7b8f4af2848baa4afa5aec5d5d54acdb",
+  "SM": "aa7d175a1d2ceea3544949e89ddb1603",
+  "PM": "584921c573c2a1f7998f65eba25829b3",
+  "SPM": "4f63f1e21cbb696f35c885f7c550803c",
   "N": "ce258672b0bdfcb6669496aa5e08a0ef",
   "SN": "397376c8433e946648c99f24d5f51b42",
   "PN": "55d627a57e75f79b0960453c71260146",
-  "MN": "142697c334d77c802ebbeefa8e1ad539",
+  "MN": "0092fc706e4a30b932a7bf2ee9218973",
   "SPN": "5d32378e86e59a73eb89e25312b6792d",
-  "SMN": "c6cb44b54e434fffcf3b7d047715c765",
-  "PMN": "4e20d8ffc093a51a35d7ab3415047741",
-  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",
+  "SMN": "37c32659b9977263b5fe9822208ac727",
+  "PMN": "1f3169bd9d99839bd58e9e9c6672e729",
+  "SPMN": "6362020d5f6732f3f5ab4cb21ab50238",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
-  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",   // 2026-11-29: hands-on play test on one Floor: full, Light and Lighter
-                                                // captures (no unattended soak). (Before P had Lite: aee26983, 2026-11-27.)
+  // (none of the current builds yet: SPMN c4cdd52b was play-tested on one Floor on 2026-11-29 - full, Light and Lighter
+  // captures, no unattended soak; before P had Lite: aee26983, 2026-11-27 - and the meter mixes changed since: the DSP
+  // meter's settings moved to Global Settings > Unbound, settings.py)
 };
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix.
@@ -60,6 +61,8 @@ var SOURCES = [
   "helix-floor/floor/dsp_meter.py",
   "helix-floor/floor/focus_emmc.py",
   "helix-floor/floor/clk_stop.py",
+  "helix-floor/floor/ir_filter.py",
+  "helix-floor/floor/settings.py",
   "helix-floor/floor/partition_guard.py",
   "helix-floor/floor/spec555.py",
   "helix-floor/floor/unbound_info.py",
@@ -87,6 +90,10 @@ var SOURCES = [
   "helix-floor/floor/m4/floor_mirror.bin",
   "helix-floor/floor/m4/floor_mirror.json",
   "helix-floor/floor/m4/focus_emmc.bin",
+  "helix-floor/floor/m4/ir_filter.bin",
+  "helix-floor/floor/m4/ir_filter.json",
+  "helix-floor/floor/m4/settings.bin",
+  "helix-floor/floor/m4/settings.json",
   "helix-floor/floor/m4/unbound_info.bin",
   "helix-floor/floor/m4/unbound_info.json",
   "tools/hxf.py",
