@@ -4,17 +4,17 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([stora
 
 | Address | Name | | What |
 |---|---|---|---|
-| `0x1000421c` | sdStream_seek | H | vtable slot 2 |
+| `0x1000421c` | sdStream_seek | H | Inside the window only moves the position; outside reads a full new window starting at the target sector |
 | `0x100042d4` | sdStream_flushIfDirty | H | vtable slot 3 (vtable 0x1000c114 holds 0x100042d5); not a Ghidra function entry, falls into 0x100042de |
 | `0x100042de` | sdStream_flush | H |  |
 | `0x10004310` | sdStream_write | H | write-back cache |
 | `0x100043bc` | sdStream_read | H | vtable slot 0 |
-| `0x1000446c` | sdStream_open | H | (stream, buf or 0, log2 sectors, start sector); buf 0 = shared pool sector |
+| `0x1000446c` | sdStream_open | H | (stream, buf, log2 sectors, sector): window = 2^n sectors (pool sector if buf 0), reads the whole window at open |
 | `0x10004510` | sdStream_close | H |  |
 | `0x10004a5c` | sdStream_allocPoolSector | H | allocates one 512 B buffer from pool object 0x10081b20 (via 0x10011828 -> 0x28108888); buffers 0x10080718..0x10081b20 (10 x 512 + 8) |
 | `0x10004a68` | sdStream_isPoolBuffer | H | 0x10080718 <= p < 0x10081b20 |
 | `0x10004a88` | sdStream_freePoolSector | H | 0x281088c8(pool 0x10081b20, buf) |
-| `0x1000504c` | sdmmc_readSectors | H | (buf, sector, count) card mutex + bounds (FINDINGS) |
+| `0x1000504c` | sdmmc_readSectors | H | (see the note) |
 | `0x10005194` | sdmmc_writeSectors | H | (buf, sector, count) |
 | `0x2809b738` | irStore_getFs | H | returns 0x281931c0 |
 | `0x2809b740` | irStore_numSlots | H | returns 0x80 |
@@ -31,7 +31,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([stora
 | `0x280eebc0` | lib_cmdIrRename | H | librarian cmd 10 |
 | `0x280eec0c` | lib_cmdIrExport | H | librarian cmd 11: refuses a marketplace slot (0xffffff9b) unless request byte +0x12 is set; opens mode 0, length = size - 0x200, seeks 0x200, streams |
 | `0x280eece4` | lib_cmdIrDelete | H | librarian cmd 15 |
-| `0x280f12fc` | lib_validateIrImport | H | cmd 9 first-chunk validator: <= 12 keys; 0x70 slot < 128; 0x6d name (str, cut at 0x40); 0x6e must be str16 (u16 total length); 0x71 checksum; 0x72 count must be 1 or 2 ... |
+| `0x280f12fc` | lib_validateIrImport | H | (see the note) |
 | `0x280fa034` | globals_init | H | rjfs_init(0x281db6bc, locks, 0x10, 0x1ec82, 0xa0, 0x14) + register "Globals" |
 | `0x280fa4cc` | globals_writeFile | H | (file) msgpack writer: file 0 = set 1 (ids 0xbe..0xcb, 14), 1 = set 2 Global Settings (ids 0..0x88, g_settings_main), 2 = set 0 (ids 0x96..0xa4, 15), 4 = set 3 (11 ... |
 | `0x280fa758` | globals_resetKeepFile3 | H | deletes Globals files 0-2 and 4-7 |
@@ -40,13 +40,15 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([stora
 | `0x280fb38c` | globalParams_writeFile0 | H | file 0 = u8 count (4 B), count x {u16 id, u32 offset} (8 B), records of 0x28 at 0x644; written with g_settings_main (0x89 records) |
 | `0x280fb47c` | globalParams_writeFile1 | H | file 1 = same layout with 0x2c-byte records (the 0x96.. set) |
 | `0x280fb568` | globalParams_readFile | H | (file): reads the index and applies each record via appGlobalParams_28150914(core, id \[+0x96 for file 1\], rec); used only as a fallback when the msgpack Globals read ... |
-| `0x280fe228` | preset_remapIrListByMd5 | H | section 10 array -> core+0xc08 slot table |
+| `0x280fe228` | preset_remapIrListByMd5 | H | key 12 array -> core+0xc08 remap; no key check; array length not bounded by 128 |
+| `0x28100064` | signalFlow_unpackBlockBody | H | reads keys 9,10,11,12,24,27 (27 = IR MD5, remaps the slot by MD5); other keys not skipped. (Old name unpackIrBlock: it is the normal block body parser) |
 | `0x28102818` | mpIndex_readEntry | H | marketplace index module (3 instances x 0x84 B): reads the 12-byte entry of file `index` into the cache (+0x60), zeroes it if empty |
 | `0x28102ddc` | mpIndex_setEntry | H | writes {+0 u32, +4 u32, +8 u16 flag} and updates the flag bitmap |
 | `0x28103874` | presetFile_initDesc | H | (index, name, desc): zero 0x188 B, +0 index, +4 name <= 0x13 chars |
+| `0x28103abc` | presetFile_readSection | H | (desc, logical 0..11, mode 0 normal / 1 raw / 2 raw if present, buf, max) reads key+value bytes of one section; logical 0=key7 1=key0 2=key1 3=key3 4=key4 5=key2 6=key5 ... |
 | `0x28103eec` | presetFile_close | H | closes desc+0x18 and desc+0xd0 |
-| `0x281040a4` | presetFile_openRaw | H | (fs, index, kind, handle): mode 0 open, same 13-byte magic check, meta to handle+0x88 |
-| `0x28104164` | presetFile_open | H | desc+0 = file index; opens Presets (or marketplace data) mode 0 at desc+0x18, reads 13 B: fixstr9 "l6-helix", then str16 (0xda) or fixstr length; reads the meta string ... |
+| `0x281040a4` | presetFile_openRaw | H | same for the Raw Presets file into desc+0xd0 / table +0x158 (raw size formula) |
+| `0x28104164` | presetFile_open | H | opens the Presets (or Marketplace) file: checks byte0 & 0x1f == 9 and "l6-helix", reads the table string (length from the file, unclamped) to desc+0xa0, computes section ... |
 | `0x28104274` | veneer_presetMgmt_init | H | b.w 0x28106000; called from app_init2 at 0x280934cc |
 | `0x28104d64` | rawPresets_factoryRestore | H | from entry 14 @0x1a134e |
 | `0x28104dd4` | setlistsGlobals_factoryRestore | H | setlists from 0x12086d, Globals file 3 from 0x1207cc |
@@ -116,6 +118,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([stora
 | `0x28114abc` | resetMode_favorites | H | bit 19: favorites_init rebuilds Favorites on it |
 | `0x28114acc` | resetMode_message | H | status string for the reset value |
 | `0x28115688` | bootReset_decide | H | (see the note) |
+| `0x2814f14c` | globals_saveWorker | H | saves dirty settings stores: +4 (Global EQ) -> 0x280fa730, +5/+10 main store, +6 0x96 store, +9 another |
 | `0x281567b0` | veneer_dspMgr_sendCmd | H |  |
 | `0x281567e0` | veneer_mutex_lock | H | veneer to 0x10089149; paired with unlock around store critical sections |
 | `0x281569f8` | veneer_mutex_unlock | H | veneer to 0x10089169 |

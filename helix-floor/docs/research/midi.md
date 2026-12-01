@@ -131,7 +131,6 @@ flowchart TD
   over USB. Settle with a static read of the reply's send path (port and conditions) and a test on DIN.
 - **The DIN byte parser `0x10006f28` and the clock-send task `0x2809cc8c`.** A static read settles both.
 - **Duplicate PC Send (setting 79)**: what it sends. A static read of the setting's readers settles it.
-- **The Variax port**: what the Variax channels carry. Not mapped; static reads of `appVariax` / `variax.c`.
 
 ## Addresses
 
@@ -145,6 +144,8 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x100069d0` | midiDin_init | H | DIN MIDI on UART 1 at 31250 baud, rx task 0x100067ac (prio 0x3d), sets ready flag 0x10082cd8 |
 | `0x10006f28` | midi_parseByte | M | Running-status byte parser used by the DIN rx task (returns 1 when a message is complete); body not read in full |
 | `0x10007094` | midi_encode | H | Message struct -> bytes. Types: 0 note off, 1 note on, 2 poly AT, 3 CC, 4 pitch bend (u16 at +10), 5 PC, 6 channel AT, 8..0x10 MMC (F0 7F 7F 06 01..09 F7: stop, play ... |
+| `0x10009068` | variaxDrv_sendRaw | H | Encodes a message and sends it (header type 2) |
+| `0x100090c4` | variaxDrv_sendSysex | H | Sends F0 00 01 0C + payload + F7 (header type 2) |
 | `0x2808bca0` | ui_keyEvent | H | (code, down): press/hold/release state machine, posts class 1 |
 | `0x2808c140` | pedal_postVirtual | H | (pedal, value 0..127) posts class 6 with value/127; only caller 0x280c7d98 (MIDI CC 1-3 global functions). Not the scan task's poster |
 | `0x28092fac` | app_postWork | H | Queue a signal {link,link,callback} on the app work list 0x2817f2b4 and wake sem 0x2817f2a8 unless already queued |

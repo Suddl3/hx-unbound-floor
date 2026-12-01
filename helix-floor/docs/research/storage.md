@@ -99,8 +99,9 @@ the store's repair path (shown in emulation, 2026-12-01).
   msgpack that starts with the short tag `l6-helix`. An IR block stores a 1-based slot number and the MD5 of the
   IR's samples (dual-IR blocks store two of each). On load, if that slot's MD5 differs, all slots are searched for
   the MD5 and the block is pointed at the slot that has it; if none has it, the stored slot is kept. A
-  preset-level MD5 list (a numbered section of the file) is remapped the same way. Stored presets are never
-  rewritten; after an import or a delete, only the current preset is remapped. So a moved IR is followed, and a
+  preset-level MD5 list (a numbered section of the file) is remapped the same way. A stored preset is not
+  rewritten for an IR move; after an import or a delete, only the current preset is remapped (the loader does rewrite
+  a stored file in a few other cases, see [preset_format.md](preset_format.md)). So a moved IR is followed, and a
   deleted one leaves the block on an empty slot.
   - [verified on a unit] A NAM block selects its capture with its first parameter, a slot from 1 to 128 stepped by
     knob 1. The IR/NAM filter (PR #37) relies on this.
@@ -134,8 +135,9 @@ the store's repair path (shown in emulation, 2026-12-01).
 - **Favorites.** [verified offline] One file of up to 128 records of 0x150 bytes, rebuilt empty by `0x280b2e8c`.
 - **Boot request (pending reset).** [verified offline] The 1-file store at 0x2a3677 (`demoMode.c` in the file
   names, but not a demo mode). At boot `0x28110aac` reads it; if set, the reset word becomes its value << 8 and the
-  file is deleted (`0x28110c1c`). It is written (`0x28110b60`) by editor command 0x79 (any value), by the restart
-  command 0x57, and by `0x28114dac` with value 1 (the value an install leaves).
+  file is deleted (`0x28110c1c`). It is written (`0x28110b60`) by editor command 0x79 when its value is non-zero
+  (0x79 with 0, or with no value, deletes a pending request instead), by the restart command 0x57, and by
+  `0x28114dac` with value 1 (the value an install leaves).
 
 ## Boot resets
 
@@ -244,7 +246,7 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x2809c1a8` | ir_init | H | emulated on a fake eMMC: rjfs_init + boot loop; every occupied IR file is rewritten each boot (seq +1, other copy) and sent to both DSPs |
 | `0x280b2e8c` | favorites_rebuild | H | opens Favorites file 0 mode 1 and writes 128 empty 0x150-byte records (+0x2c = 8, ff ff ff ff) |
 | `0x280eac14` | svc1_usbFileManager | H | service 1 (usbFileManager.c): byte commands over the store registry: 0x20/0x40/0x05/0x90 mode, 0 size, 1 open (store byte 5, file byte 1), 2 list stores, 3 read/write ... |
-| `0x280f12fc` | lib_validateIrImport | H | cmd 9 first-chunk validator: <= 12 keys; 0x70 slot < 128; 0x6d name (str, cut at 0x40); 0x6e must be str16 (u16 total length); 0x71 checksum; 0x72 count must be 1 or 2 ... |
+| `0x280f12fc` | lib_validateIrImport | H | (see the note) |
 | `0x280fa034` | globals_init | H | rjfs_init(0x281db6bc, locks, 0x10, 0x1ec82, 0xa0, 0x14) + register "Globals" |
 | `0x280fa4cc` | globals_writeFile | H | (file) msgpack writer: file 0 = set 1 (ids 0xbe..0xcb, 14), 1 = set 2 Global Settings (ids 0..0x88, g_settings_main), 2 = set 0 (ids 0x96..0xa4, 15), 4 = set 3 (11 ... |
 | `0x280fa8e8` | globals_readFile | H | (file): opens Globals file n (fs 0x281db6bc, inits on demand), reads it whole, msgpack-parses a 1-entry map {set: \[{id: value}...\]} and applies it (0x280fa79c) |
@@ -277,6 +279,6 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x28114abc` | resetMode_favorites | H | bit 19: favorites_init rebuilds Favorites on it |
 | `0x28115688` | bootReset_decide | H | (see the note) |
 | `0x28126dd4` | modelListModel_init | M | user-default store init (storage area); not re-verified |
-| `0x2814f14c` | globals_deferredSave | M | callback: for each dirty flag writes the Globals msgpack file (0x280fa730/38/40/48/50 = files 0,1,2,4,5) and mirrors files 1 / the 0x96 set into the appGlobalParams ... |
+| `0x2814f14c` | globals_saveWorker | H | saves dirty settings stores: +4 (Global EQ) -> 0x280fa730, +5/+10 main store, +6 0x96 store, +9 another |
 | `0x2818f8b8` | g_irMutex | H | IR table mutex |
 | `0x2818f8c0` | g_irTable | H | 128 x 0x70: +0 ch,+1 lenClass,+4 checksum,+8 name\[64\],+0x49 id\[33\],+0x6c present |

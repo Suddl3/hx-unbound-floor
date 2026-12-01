@@ -20,6 +20,12 @@ or data (see [CONTRIBUTING.md](../../../CONTRIBUTING.md)). The dated log of expe
 | [midi.md](midi.md) | MIDI ports, input path and settings, the CC map, Program Change, sending |
 | [snapshots.md](snapshots.md) | snapshots, tempo and tap, the looper's entry points |
 | [tuner_meters.md](tuner_meters.md) | the tuner's note and cents, the I/O level meters |
+| [panel.md](panel.md) | the front-panel MCU (Entry 3): the link to the main program, LED ring modes, buttons, touch pads and encoders, the scribble-strip displays |
+| [pictures.md](pictures.md) | the picture store (Entries 8 / 9): format, loading, capacity, adding pictures |
+| [fonts.md](fonts.md) | the five fonts, the glyph format, drawing and measuring text, adding glyphs |
+| [preset_format.md](preset_format.md) | the preset file and editor blob: container, every section and key, raw presets, unknown keys and models |
+| [model_db.md](model_db.md) | the model database (Entry 4) and graph library (Entry 5): layouts, budgets, headroom, adding a model |
+| [peripherals.md](peripherals.md) | L6 Link (Powercab, DT), Variax, Global EQ, digital audio I/O, favorites, the tempo screen |
 | [addresses/](addresses/) | the full high-confidence address lists per area: an index, not re-checked entry by entry |
 
 ## How to read them

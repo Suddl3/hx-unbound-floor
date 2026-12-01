@@ -169,10 +169,12 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x280dc214` | snapshot_serialize | H | msgpack map {6 cur, 7 nCC, 8 nParam, 9 40, 10 \[8 x {0 valid, 1 CC list, 2 param list, 3 \[40 x \[false, not-on\]\], 4 name, 14 custom, 5 f32 tempo, 11 pedal, 12 LED}\] ... |
 | `0x280dc8e4` | snapshot_deserialize | M | parses the same map back (keys 6/7/8 seen); per-snapshot body not fully read |
 | `0x280dd7c8` | tapTempo_onTap | H | tap: interval from micros, >1714286 us restarts; average of up to the last 8; BPM=60e6/avg clamped 40..240; setting 16 (Tempo Select<2) or 15 (Global) via 0x28150914(src ... |
-| `0x280ddaf0` | tempoInsp_paintSlot | H | paints a tempo-inspector knob slot for setting 13/14/15/16/76; BPM slot value comes from HelixCore_getTempo, not the setting |
-| `0x280ddd74` | tempoInsp_knob | H | knob 2 Receive Clock(13), 3 Send Clock(76), 4 Tempo Select(14), 5 BPM (16 if Tempo Select<2 else 15); steps and writes through 0x28150914(src 7) |
+| `0x280ddaf0` | tempoInsp_paintKnob | H | draws one tempo knob; shows "External" when mode flag 0x2818a32c set |
+| `0x280ddd74` | tempoInsp_onKnob | H | steps the knob's setting and writes it through 0x28150914 source 7; locked for Tempo/BPM when mode flag set |
 | `0x280ea058` | editor_postNotice | M | (id, payload64): queues an editor notification job; footswitch ids: 0xc10b assigned, 0xc10d node removed, 0xc10e switch label/colour/momentary changed, 0xc10f switch ... |
+| `0x280fba40` | preset_serializeRest | H | key 3 (0x280c145c), key 4 (0x280aa63c), key 2 (0x280a35c4), key 5 (map16 of 86 settings ids from u16 table 0x280fef58, id 16 from the core), key 6 {0x62 selected block ... |
 | `0x28114a1c` | core_ctx | H | ir_title CTX_FN (thunk 0x281474c0) |
+| `0x2813a0c8` | core_getSplitBypass | H | (preset, path, &out) -> split element bypass via core+0x10ac (true = active) |
 | `0x2813abdc` | helixCore_setParam | M | (preset, position, paramRef{model sel -2/-3, ...}, value{u8 type,val}): set one parameter of the element at a position; split/merge positions special-cased; block path ... |
 | `0x2813aefc` | helixCore_getTempo | H | (core, out5) copies the effective tempo {u8 3, f32 BPM} under the core lock |
 | `0x2813bb54` | helixCore_notifySetting | M | after a global DSP setting changes: calls core listener core\[0x10b1\] with {kind 9, sub 0x19, id, tag+u32}; this is how a BPM change reaches snapshot_coreListener and ... |
@@ -187,4 +189,5 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x2818dbdc` | g_snapshotModel | H | snapshot model object, 0x1a48 B, returned by app_280928c4; +0 listener fn 0x280d9fa5, +4 mutex, +0xc 8 snapshot records of 0x2d4, +0x16ac u8\[40\] per-position 'bypass ... |
 | `0x2818dbe8` | snapshotRecord[8] | H | record n at 0x2818dbe8+n*0x2d4 (model+0xc): +0 u8\[40\] block on/off per position, +0x28 u8\[40\] backup, +0x50 64x7 param entries {ctlIdx(0x40 free), tag, u32 value, u8 ... |
 | `0x2818f2b2` | g_currentSnapshot | H | current snapshot index u8 0..7 (model+0x16d7); read by snapshot_getCurrent, MIDI CC69, FS up/down, editor cmd 0x17; written only by select/swap/parse |
+| `0x2818f624` | g_singlePathMode | M | when 1 the home view lays out and paints only the path in byte 0x28093ed0 (rows at y 162/234); what sets it not traced |
 | `0x281b9f44` | g_tapState | H | tap state: 0x281b9f70 last tap us, 0x281b9f44 count, 0x281b9f48 u32\[8\] intervals, 0x281b9b42 armed, 0x281b9b43 ring full, 0x281b9b40 LED ring flashing |

@@ -1143,3 +1143,43 @@ the snapshot and controller records read as laid out in [research/](research/REA
 in dB; expression-pedal calibration had auto-ranged since boot (never saved); the store registry is 0 Globals,
 1 IR, 2 Presets, 3 Raw Presets, 4 Factory Presets, 5 Setlists, 6 Factory Setlists; Globals file 3 holds the
 setlist names; preset files 1024 / 1025 are empty.
+
+**Second pass (the same night)** [verified offline unless marked]. Ten more studies, each re-run or spot-checked:
+the front-panel MCU firmware (Entry 3, [research/panel.md](research/panel.md)); the picture store and fonts
+([research/pictures.md](research/pictures.md), [research/fonts.md](research/fonts.md)); the preset format
+([research/preset_format.md](research/preset_format.md)); the model database and graph library
+([research/model_db.md](research/model_db.md)); the remaining editor commands; the signal-flow screen, L6 Link, Variax
+and Global EQ ([research/peripherals.md](research/peripherals.md)); the DSP block calling convention and idle word
+([research/dsp_core.md](research/dsp_core.md)); and a read-only cross-check of the DSP flow notes on a unit (all
+matched; [research/dsp_flow.md](research/dsp_flow.md)). Points worth a note here:
+- **Stereo blocks** get their two channels back to back (the second at +16 words of each port buffer); nothing tells a
+  block its width. **The DSP keeps a live idle percentage** (`DM 0xC3B9B`, from a spin loop timed in the background
+  task, about every 0.1 s), returned by the info message `0x20` id 2, which stock ARM code never sends: the basis for
+  a measured DSP meter.
+- **Adding models**: the limit is the DSP's Blob 0 buffer, not the entries' storage: with a table copy per model about
+  29 more fit; sharing one copy costs about 70 words per model.
+- **Pictures**: Entry 8 has room for 113 more records and Entry 9 about 1.9 MB; the 16 MiB window is read into RAM
+  at boot. The stock image widget draws the item at record +0x24.
+- **Presets**: no checksum; the name lives in the setlist file; unknown keys are never preserved. A preset with a
+  model id the firmware doesn't know loads empty on stock firmware, and its file is left as it was.
+- **Issue #21 (the Floor stopped answering after an undo)**: a candidate explanation, read from the ARM side only
+  [hypothesis]. An edit-buffer write (`0x15`) holds the DSP model lock while it sends to the DSP; the DSP receive task
+  also runs the I/O level-meter callback (`0x2814bd60`), which takes the same lock [verified offline]. If a meter
+  update arrives mid-rebuild, the receive task waits for the lock; if the DSP then cannot send its replies and stops
+  reading, the rebuild's send waits forever while holding the lock. The ARM side has no time-outs on these waits.
+  "Both meters at 0" in HX Edit means its `0x17` requests were failing, not that the DSPs were idle. Not settled: the
+  DSP side of the cycle, and which command HX Edit's undo sends.
+
+**Corrections to earlier entries (second pass):**
+- The view indexes: 1 is the model browser (not 6), 6 the tuner, 7 Global EQ ([research/ui.md](research/ui.md)).
+- "Heaps d, e, f, g: purpose not yet known" (2026-11-01): they hold member tables, objects and 6-word records, and
+  every heap is sized exactly for the worst-case graph (no slack).
+- The "idle % of the 16-sample block" reading of the DSP idle word (2026-11-07): it is the background loop's idle
+  share over about 0.1 s and counts all non-background work.
+- Blocking item "hook record function addresses: Floor equivalents not found" (2026-11-01): they are in the
+  Floor / Stomp address table near the top of this file and what each clears is now read ([research/dsp_core.md](research/dsp_core.md)).
+- Entry 4 headroom after one added model is 55,672 bytes (not 56,696); groups 48 / 49 / 51 are sub-slot option lists,
+  not browser groups.
+- The picture store: the stock widget does read the record for drawing; the picture reader is not limited to the
+  partition size (a boot-time check flags an oversized entry); all 1,093 items are referenced.
+- Message type `0x23` moves block a's object into the empty position b, which runs it with its own buffers.

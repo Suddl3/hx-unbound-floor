@@ -22,33 +22,33 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2808a130` | uiDisplay_setLedRingValue | H | (see the note) |
 | `0x2808a17c` | uiDisplay_setLedRingColor | H | (fs<12, 0x00BBGGRR): stores R,G at +8 and B at +0xa of the ring record, marks dirty, signals the strip task (sem 0x281752fc) |
 | `0x2808a1d8` | uiDisplay_setLedRingMode | H | (fs<12, m): m 0->code 1 (off), 1->2 (lit), 2->6, 3->10 at record +1, marks dirty, signals |
-| `0x2808a264` | uiDisplay_stripRequestFull | H | Strip record i (0..12) flags +2: sets 0x40 (send whole record); if 0x40 was already set clears the per-field bits 0xbe. 0006 -> 0046 -> 0040 |
+| `0x2808a264` | uiDisplay_stripBlank (main) | H | sets strip flag 0x40 (panel: clear first); if already pending drops field bits 0xbe, i.e. blanks the strip (rename of uiDisplay_toggleStripFlag40) |
 | `0x2808a420` | uiDisplay_setStripText | H | (strip<13, str) guard, worker 0x2808a426: copies up to 21 chars + NUL to record +8, sets bit 2, signals; line text 0x2808a524/0x2808a52a (12 chars at +0x21+0x10*line) |
 | `0x2808a524` | uiDisplay_setStripLine | H | checked entry (strip <= 12) of 0x2808a52a |
-| `0x2808a52a` | uiDisplay_setStripLine_nocheck | H | (strip, line, str): 12 chars at +0x21 + 0x10*line, flags /= 4 (line 0) / 8 (line 1); no bounds check (0x2808a524 is the checked entry) |
+| `0x2808a52a` | uiDisplay_setStripLine_nocheck | H | (see the note) |
 | `0x2808a854` | view_setState | H | (node, bit, on): view pool 0x28175308..+0x600; calls node->handler(bit,on,data) |
 | `0x2808a8b4` | layer_setState | H | (node, bit, on): layer pool 0x281737d0..+0x210 |
-| `0x2808a914` | overlay_setState | H | (node, bit, on): pool-range check, set/clear 1<<bit in +0, call handler(bit, on, data) at +4/+8 under mutex |
+| `0x2808a914` | overlay_setState | H | (see the note) |
 | `0x2808a974` | view_register | H | (paint, handler, data) -> node 0x18 B appended to list 0x28175908 |
 | `0x2808a9d0` | layer_register | H | (paint, handler, data) -> list 0x281739e0 |
 | `0x2808aa2c` | overlay_register | H | (handler, data) -> 0x14-byte node {state, handler, data, prev, next} appended to list 0x281737a0; pool gives 15 nodes |
 | `0x2808aa94` | uiDisplay_init | H | LCD 800x480 init, buffers, node pools, creates strip task and render task (prio 0x14) |
 | `0x2808ad58` | ui_categoryLedColour | H | (category, on) -> pointer to 3-byte R,G,B LED colour in table 0x2808ae40..0x2808ae8f (4 light orange, 5/6 yellow, 7 blue, 8 green, 9 dark orange, 10-13 violet ... |
-| `0x2808ae90` | font_glyphExists | H | (ch, font) |
-| `0x2808aec0` | font_glyphImage | H | (ch, font) -> image index |
-| `0x2808aedc` | font_glyphSize | H | (&wh, ch, font) |
-| `0x2808af00` | font_tracking | H | (font) -> extra advance |
+| `0x2808ae90` | font_glyphExists | H | (see the note) |
+| `0x2808aec0` | font_glyphImage | H | (byte, font) -> Entry 9 item index |
+| `0x2808aedc` | font_glyphSize | H | (&{w,h}, byte, font) |
+| `0x2808af00` | font_tracking | H | (font) -> extra px after each glyph (2,2,6,2,5) |
 | `0x2808af14` | gfx_imageOpen | H | thunk of 0x2808b5a4: (index, &stream, &size) |
-| `0x2808af3c` | gfx_imageInfo | H | (&handle, &wh, index) via meta record |
-| `0x2808afc0` | graphics_init | H | opens eMMC part 8 (0x130e9) and part 9 (0x1327c), loads 5 fonts |
-| `0x2808b16c` | gfxMeta_findByName | H | name -> meta index (graphicsMetaManager.c) |
-| `0x2808b28c` | gfxMeta_open | H | reads meta header |
-| `0x2808b31c` | gfxMeta_lookupName | H | wrapper of 0x2808b16c |
-| `0x2808b334` | gfxMeta_readRecord | H | (index, out48) |
-| `0x2808b3b4` | gfxMeta_readFontTable | H | reads glyph table of a font record |
-| `0x2808b498` | gfxRes_open | H | graphicsResourceManager.c: pixel store header |
-| `0x2808b528` | gfxRes_seek | H |  |
-| `0x2808b5a4` | gfxRes_openItem | H | (index, &stream, &size) |
+| `0x2808af3c` | gfx_imageInfo | H | Record of index; if type (+0x10) is 0: item = +0x24, w = +0x14, h = +0x18 |
+| `0x2808afc0` | graphics_init | H | boot: opens Entry 8 (sector 0x130e9) and Entry 9 (0x1327c, two streams), looks up the 5 font names, copies each font's tracking + min(0x80, record word 10) glyph entries ... |
+| `0x2808b16c` | gfxMeta_findByName | H | name -> record index; reads name pairs {offset, length} 32 at a time, length must be < 0x60 |
+| `0x2808b28c` | gfxMeta_open | H | reads Entry 8's 0x24-byte header (magic 0x5b21255e): name table, name count, record offset, record count, font-table offset |
+| `0x2808b31c` | gfxMeta_lookupName | H | Argument check, then gfxMeta_findByName; only caller graphics_init (fonts) |
+| `0x2808b334` | gfxMeta_readRecord | H | (index, out) reads the 48-byte record at records + 0x30*index (index < record count) |
+| `0x2808b3b4` | gfxMeta_readFontTable | H | (record, dst, max): requires record word 4 == 1; reads min(max, word 10) x 12 bytes from Entry 8 offset word 11 |
+| `0x2808b498` | gfxRes_open | H | Entry 9 header (magic 0x2a5f3b5e): item count, item table, data offset; two stream objects |
+| `0x2808b528` | gfxRes_seek | H | seeks the pixel stream under the store mutex (+0x1c) and releases it before the caller reads |
+| `0x2808b5a4` | gfxRes_openItem | H | (index, &stream, &len): index < header count, reads {len, off} at table + 8*index, seeks the pixel stream to off |
 | `0x2808b668` | ui_postEvent | H | synchronous dispatch to listeners of event class; drops classes 1,2,6 while \[0x28177adc\] |
 | `0x2808b6c0` | ui_scanDetectInputs | H | Every 10 ms tick (gated by byte 0x28175ad8 set by 0x2808c2b0): reads 4 GPIO inputs (GPIO0\[10\], GPIO1\[8\], GPIO7\[4\], GPIO6\[28\]); on a change posts {class 5, code ... |
 | `0x2808b788` | ui_panelCommTask | H | uiEvent.c task prio 0x41: reads uiComm 0x10002754, posts type-1 messages as events |
@@ -65,16 +65,16 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2808c274` | ui_unlockListeners | H |  |
 | `0x2808c2b0` | ui_initDetectInputs | H | resolves the 4 DSP param ids of 0x2808c4a0 (dspSlot_findParam), sets gate 0x28175ad8, first scan |
 | `0x2808c32c` | uiEvent_init | H | creates scan task (0x2808b8c0, prio 0x3b) and comm task (0x2808b788, prio 0x41) |
-| `0x2808c4d0` | gfx_measureText | H | (&wh, str, len, font) -> lines |
-| `0x2808c598` | gfx_measureTextSpread | H | (&wh, str, width, font, anchor) |
-| `0x2808c6c8` | gfx_drawGlyph | H | (fb, ch, x, y, font, rgb24, anchor, keyed) |
-| `0x2808c760` | gfx_drawText | H | (fb, str, maxLen, x, y, font, rgb24, anchor, keyed) |
-| `0x2808c92c` | gfx_drawTextSpread | H | (fb, str, maxLen, x, y, width, font, rgb24, anchor) |
-| `0x2808cab4` | gfx_anchorOffset | H | (&dxdy, w, h, anchor 0..8) |
+| `0x2808c4d0` | gfx_measureText | H | (&wh, str, len, font) -> lines: min(strlen,len) bytes; width = sum(w + tracking) - tracking over present glyphs, widest line; height = sum of tallest glyph per line ... |
+| `0x2808c598` | gfx_measureTextSpread | H | (&wh, str, spread, font, anchor): w = spread + first and/or last glyph width by anchor, h = tallest glyph |
+| `0x2808c6c8` | gfx_drawGlyph | H | one-byte path of gfx_drawText: anchors the glyph itself, opaque or keyed blit |
+| `0x2808c760` | gfx_drawText | H | (fb, str, maxLen, x, y, font, rgb24, anchor, keyed) -> width; maxLen only picks 0/1/more (2+ draws to the NUL); missing glyph advances by tracking only; \r\n or blank ... |
+| `0x2808c92c` | gfx_drawTextSpread | H | glyph i at x - dx(spread) + (int)(i*spread/(n-1) + 0.5), each glyph anchored again by its own size; always opaque |
+| `0x2808cab4` | gfx_anchorOffset | H | anchor 0..8: dx 0 / w/2 (1,4,7) / w (2,5,8); dy 0 / h/2 (3,4,5) / h (6,7,8) |
 | `0x2808cb10` | gfx_copyRect | H | (fb, srcFb, x, y, w, h, anchor) |
-| `0x2808cbec` | gfx_blitImage | H | (fb, stream, x, y, w, h, anchor) |
-| `0x2808cccc` | gfx_blitImageTint | H | (fb, stream, x, y, w, h, rgb24, anchor) AND tint |
-| `0x2808ce7c` | gfx_blitImageKeyed | H | (fb, stream, x, y, w, h, rgb24, anchor) 0 = transparent |
+| `0x2808cbec` | blit | H | Copies w x 2 bytes per row, h rows, from the stream into the 800-px RGB555 frame; edge clipping shortens rows without skipping source pixels |
+| `0x2808cccc` | blit_masked | H | opaque blit: reads each clipped row straight into the frame, then ANDs with the RGB555 colour unless colour == 0xffffff; rows read sequentially, so left/right/top ... |
+| `0x2808ce7c` | gfx_blitImageKeyed | H | keyed blit: row into scratch 0x28177ae4, writes non-zero pixels (ANDed with the colour unless 0xffffff); same sequential-read clipping |
 | `0x2808cfd8` | gfx_fillRect | H | (fb, x, y, w, h, rgb24, anchor) |
 | `0x2808d170` | gfx_clearRect | H | (fb, x, y, w, h, anchor) black |
 | `0x2808d1a0` | slider_updateDirty | H | recompute the dirty rectangle (bar + thumb, anchor) from x,y,w,h,thumb size |
@@ -94,13 +94,13 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2808ddf8` | slider_init | H | (s 0x5c, dirty 0x28): zero, visible=1 |
 | `0x2808de24` | label_invalidate | H |  |
 | `0x2808de50` | label_erase | H | (fb, _, label) |
-| `0x2808de84` | label_paint | H | (fb, _, label) |
-| `0x2808df40` | label_setText | H | (label, str, maxLen) |
+| `0x2808de84` | label_paint | H | draws when node\[+0x24\]==1 and visible: gfx_drawText keyed 0 (or spread variant when s16 +0x28 != 0), then records the drawn box in the node (+0x10 w, h, x, y) |
+| `0x2808df40` | label_setText | H | with an own buffer copies at most size-1 chars, then re-measures and marks dirty |
 | `0x2808e008` | label_setPos | H |  |
 | `0x2808e080` | label_setColor | H | rgb24 |
 | `0x2808e0b0` | label_setFont | H | font 0..4 |
-| `0x2808e140` | label_setAnchor | H |  |
-| `0x2808e198` | label_setBuffer | H | (label, buf, size) |
+| `0x2808e140` | label_setAnchor | H | u8 anchor at +0x20, dirty |
+| `0x2808e198` | label_setBuffer | H | (label, buf, size): +0x24 buffer, +4 size |
 | `0x2808e1b0` | label_setVisible | H |  |
 | `0x2808e200` | label_init | H | (label 0x30, dirty 0x28) |
 | `0x2808e22c` | textList_eraseAll | H |  |
@@ -110,12 +110,12 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2808e360` | textList_setItemVisible | H |  |
 | `0x2808e390` | textList_setItemText | H |  |
 | `0x2808e3c4` | textList_setItemColor | H |  |
-| `0x2808e3f4` | textList_select | H | swaps normal/selected font |
-| `0x2808e43c` | textList_init | H |  |
+| `0x2808e3f4` | textList_select | H | restores the old row's normal font (+0x18), gives the new row the selected font (+0x19) |
+| `0x2808e43c` | textList_init | H | list {count, selected, x, y, row step, anchor, u8 font, u8 selected font, colour, labels*, nodes*, buffers**, buffer size}: one label per row |
 | `0x2808e4c4` | image_invalidate | H |  |
 | `0x2808e4e0` | image_erase | H | (fb, _, img) |
-| `0x2808e56c` | image_paint | H | (fb, _, img) uiImage.c |
-| `0x2808e604` | image_setImage | H | (img, index) uiImage.c |
+| `0x2808e56c` | image_widget_paint | H | image_lookup(widget +4) then blit (tint -1) or blit_masked; w/h from the widget, item length unused |
+| `0x2808e604` | image_setImage | H | Picture widget: resolves record -> widget +4 = item (+0x24), +0x14/+0x18 = w/h; marks dirty |
 | `0x2808e678` | image_setPos | H |  |
 | `0x2808e6f4` | image_setAnchor | H |  |
 | `0x2808e744` | image_setVisible | H |  |
@@ -180,13 +180,12 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2809c1a8` | ir_init | H | emulated on a fake eMMC: rjfs_init + boot loop; every occupied IR file is rewritten each boot (seq +1, other copy) and sent to both DSPs |
 | `0x2809c250` | ir_reformat | H | ir_clearAll, restore from the msgpack store, ir_boot_load_all |
 | `0x280ab060` | editInsp_knobTurned | H | (view, knob, delta, accel) -> 0x2814b134 for block params |
-| `0x280abe2c` | editInsp_buildTitle | H | edit-inspector title builder; for IR blocks: param value - 1 -> ir_slotUsed -> irStore_getNamePtr, copies <= 0x3f chars (0x280ac918..0x280ac944) |
 | `0x280ae688` | editInsp_onTick | H | class 3 listener: timeouts at data+0x9c/+0xa0 |
 | `0x280ae6d8` | editInsp_onKnob | H | class 2 listener (codes 0..5 params, 7 joystick encoder) |
 | `0x280afcd0` | editInsp_pageLeft | H | release of key 6 in the inspector: page +0x62 - 1 (or other block at page 0); with 7 held: chord |
 | `0x280afde4` | editInsp_pageRight | H | release of key 7: page + 1 while < pageCount-1 (+0x63) |
 | `0x280b1740` | editInsp_layerHandler | H | layer 1 handler (data 0x28185254) |
-| `0x280c235c` | globalSettings_onKnob | H | FINDINGS: steps setting via 0x28122a48 |
+| `0x280c235c` | globalEQInsp_onEncoder | H | knob turn (mode 0, knob<=6) -> 0x280c236e: setting_step on the page's ID and write via 0x28150914 source 1 |
 | `0x280c2cd8` | globalSettings_slotToId | H | (insp, slot) -> setting ID from page tables |
 | `0x280c2da4` | globalSettings_paintSlot | H | FINDINGS |
 | `0x280c3838` | gsInsp_onKey | H | GS inspector class 1: press+release 6/7 page left/right (bounded by g_gsPageCounts), 5 toggles mode +0x44 (factory-reset page) |
@@ -252,7 +251,7 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x2813cbc8` | core_irTableStore | H | (core, desc): stores the 0x5c-byte desc in the core's 4-entry IR table at core+0xa98 (stride 0x5c), same block id or first free (-1); -0x13 when full |
 | `0x2813cc14` | core_irDescFillIds | H | (core, desc 0x5c): writes the IR identity strings of slot A (+0xc) to +0x14 and, if count +0x58 >= 2, slot B (+0x10) to +0x35 (0x2809ba84); no DSP traffic |
 | `0x2813d05c` | core_getBlockModelInfo | H | 0x50 B: +0xc pid, +0x14 cat, +0x15 sub |
-| `0x2813e63c` | core_lock | H | FINDINGS |
+| `0x2813e63c` | dsp_model_lock | H | (preset): preset 0 -> recursive mutex at core+8 (core = *0x284E5758); any other value locks address 8 |
 | `0x2813e654` | core_unlock | H | FINDINGS |
 | `0x2813e6f4` | core_buildPidItemTable | H | boot: preset id (<0x341) -> browser item pointer table (0x2813e7a8 literal) over all lists; later lists overwrite |
 | `0x2814781c` | mlist_itemCount | H | HelixCoreExtensions |
@@ -291,10 +290,10 @@ Every **high-confidence** address found for this part of firmware 3.80.0 ([ui.md
 | `0x28188eb8` | g_modelListView | H | view data struct |
 | `0x2818a32c` | g_navRequestedOverlay | H |  |
 | `0x2818a32e` | g_navRequestedLayer | H |  |
-| `0x2818c21c` | g_homeView | H | home view data |
+| `0x2818c21c` | g_homeView | H | home view struct 0x19bc B (layout in findings.txt part 1) |
 | `0x2818f830` | g_navRequestMask | H |  |
 | `0x2818f8b8` | g_irMutex | H | IR table mutex |
 | `0x2818f8c0` | g_irTable | H | 128 x 0x70: +0 ch,+1 lenClass,+4 checksum,+8 name\[64\],+0x49 id\[33\],+0x6c present |
 | `0x284e6660` | g_mlAvailability | H | u32\[path*19+cat\] subcategory bitmask |
 | `0x285a3f50` | g_framebuffer0 | H | second at 0x2865f750 |
-| `0x2971b950` | g_fontTables | H | 5 x 0x604 |
+| `0x2971b950` | g_fontTables | H | per font id (stride 0x604): tracking word, then 128 x {width, height, Entry 9 item} (item -1 = none); next object at 0x2971d764 |

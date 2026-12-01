@@ -7,8 +7,9 @@ and the app sits in SDRAM (`0x28xxxxxx`). ARM code is Thumb, so the addresses he
 addresses are SHARC addresses in Entry 2, which both SHARCs boot. DSP code addresses are short-word (`sw:`) addresses
 of the VISA code; DSP data addresses (`DM`) are normal-word (32-bit) data-memory addresses. The DSP's side of the
 messages (message loop, slot tables, heaps, memory map) is in [dsp_core.md](dsp_core.md); the ARM's block and routing
-layer that produces most of the messages is in [dsp_flow.md](dsp_flow.md). Every message type below was checked on
-both sides on 2026-12-01.
+layer that produces most of the messages is in [dsp_flow.md](dsp_flow.md); the model database and graph library the
+class blobs come from are in [model_db.md](model_db.md). Every message type below was checked on both sides on
+2026-12-01, and the context and cache layouts were read on a unit the same day ([verified on a unit] below).
 
 ## At a glance
 
@@ -19,6 +20,7 @@ sequenceDiagram
     participant APP as appDsp (ARM)
     participant K as DSP manager (ARM kernel)
     participant D as DSP
+    Note over APP,D: a preload sweep fills the cache ahead of use
     APP->>K: load class into slot 0x1000caf8
     K->>K: cache lookup 0x10011428
     alt cache hit
@@ -39,7 +41,10 @@ sequenceDiagram
   the veneer table at `0x281566e0..` into the kernel's DSP manager (`0x1000ca1c..0x1000e200`). The manager
   has one control client per DSP; its vtable at `0x1000f1c8` has 28 slots, one send method per message type plus
   receive and cork. Each client writes to a link channel: `0x110` for DSP 0, `0x210` for DSP 1. Per-DSP contexts
-  are at `0x28156d28` (DSP 0) and `0x281611d0` (DSP 1), `0xA4A8` bytes each.
+  are at `0x28156d28` (DSP 0) and `0x281611d0` (DSP 1), `0xA4A8` bytes each: +8 the DSP index, +`0x24C` the
+  reply listeners, +`0x250` the root slot node, +`0x478` the waiters, +`0x47C` the token counter, +`0x480` the slot
+  node pool, +`0x5480` its free list, +`0x5484` the resource cache, +`0xA4A0` the cork flag. On an idle unit both
+  contexts read: not corked, no waiters, no listeners. [verified on a unit]
 - **Message framing.** [verified offline] Every ARM->DSP message starts with two header words. Word 0 is
   `type << 24 | length in words`. Word 1 (w1) is a reply token, or -1 / -2 (see "Replies"). The payload follows.
   Stock code sends 16 types: `03 04 05 08 0E 0F 10 11 12 13 18 21 22 23 27 28`. The other client methods have no
@@ -61,7 +66,7 @@ sequenceDiagram
   | `0x18` | `{dsp + 1, root slot}` + graph stream | load the root graph at bring-up |
   | `0x21` | `{sub}` + value | sub-command (see below) |
   | `0x22` | `{0}` | handshake at bring-up (sync; the DSP replies 3 words, the ARM ignores them) |
-  | `0x23` | `{parent, source member, routing member}` | bind a routing position (pre / upper / lower / post) to a block's fx harness |
+  | `0x23` | `{parent, source member, routing member}` | move a block's fx harness object into an empty routing position (pre / upper / lower / post), which then runs it with its own buffers |
   | `0x27` | `{old key, offset, size, new key, offset, size}` | move a cache entry inside the cache (compaction) |
   | `0x28` | `{n}` + n x `{slot, param, value}` | batched parameter set |
 
@@ -74,7 +79,10 @@ sequenceDiagram
   where gen counts loads. After a class load, `0x1000ca1c` / `0x10010430` send one `0x04` (w1 = -2) per member of
   the new composite, skipping members with a single "no asset" option; the member index is word 4 of the member's
   Entry 4 group record. The DSP creates nothing for `0x04`: it registers an already-built member object under the new
-  slot id. `0x23` comes from `0x1000d904` (wrapper `0x281167b4`); both slots must share a parent. `0x0F` is sent by
+  slot id. `0x23` comes from `0x1000d904` (wrapper `0x281167b4`); both slots must share a parent. On the DSP it
+  takes effect only when the routing member is an empty placeholder with the same input and output counts as the
+  source: the position's render entry is pointed at the source's object, and the position runs it with the
+  position's own buffers ([dsp_core.md](dsp_core.md)). `0x0F` is sent by
   `0x1000fcb8` before a reload and on meter teardown; removing a single subscription (`0x1000d788`) sends nothing.
 - **Replies.** [verified offline] The DSP answers every message with `{w1 of the message, status, data...}`; a
   negative status is an error (codes in [dsp_core.md](dsp_core.md)). On the ARM, each DSP has a receive thread
@@ -94,8 +102,9 @@ sequenceDiagram
   `0x1000ceec` (veneer `0x28156c88`) corks both ports. Used around `0x03` and `0x11` blob uploads and around bulk
   preset updates (`0x28125fa4`).
 - **Bring-up.** [verified offline] After the links are attached, `0x1000e298` (called at `0x28115890`) starts each
-  DSP's receive thread and resets its resource cache; then each DSP gets the `0x22` handshake (`0x1000e034`) and the
-  `0x18` root graph (`0x1000e0c0`).
+  DSP's receive thread and resets its resource cache; then each DSP gets the `0x22` handshake (`0x1000e034`), the
+  `0x18` root graph (`0x1000e0c0`, Blob 0 with sel = DSP + 1) and its root class (`0x1000d9c8`, model 0 or 1). The
+  cache preload sweep runs from the app afterwards (below; exactly when is open).
 
 ## The resource cache
 
@@ -106,6 +115,9 @@ sequenceDiagram
 - **Reset and size.** [verified offline] `0x1001130c` sends `0x12` for every entry, sets the count to 0 and asks
   `0x10`; the DSP replies `{-1, 0x400000}`, so the ARM caps the entries at `0x400` and the capacity at `0x400000`
   words. Run at bring-up from `0x1000e298`.
+- **Keys.** [verified offline] The key is the model's Entry 5 blob index (model record word 13), which equals the
+  model index for every model except 0..3 ([model_db.md](model_db.md)). Blob 0, the root graph, is sent with `0x18`
+  and never cached.
 - **Class load** (`0x1000caf8`). [verified offline] Lookup `0x10011428` (takes the cache mutex, binary search; 0
   invalid, 1 miss, 2 hit; unlock `0x100114d8`):
   - hit: `0x13` from `0x100103a4`;
@@ -114,6 +126,19 @@ sequenceDiagram
   - no room: `0x03` from `0x100102fc`, the blob sent in the message, the port corked around it.
   Then the slot's generation goes up and the members get their slots (`0x04`). Before a reload, `0x100102fc` and
   `0x100103a4` free the slot's child nodes and send `0x0F` for any that were subscribed.
+- **Preload sweep.** [verified offline; that it ran over nearly every model verified on a unit] Besides loading on
+  demand, the main program fills both caches ahead of use: `0x281470a8` (called from `0x2813b398`) steps an index over
+  three model tables and, for each class, calls the wrapper `0x281167a4` -> `0x1000d81c`, which looks the class up on
+  one DSP and on a miss uploads it with `0x100114e4` (`0x11`) without loading it into a slot.
+- **The cache on a unit.** [verified on a unit] Capacity `0x400000` words, at most `0x400` entries, valid flag set,
+  mutex free. DSP 0 held 849 entries and DSP 1 848, about 63% of the words; both key words of each entry are equal,
+  the sorted index orders the entries by key, and the entries are packed back to back from offset 0 (each offset is the
+  previous offset + size), as the compaction in `0x100114e4` implies. Entry 0 on each DSP is its root class (key 1 =
+  `HD2_AppDSP0`'s blob, `0x5F56` words, on DSP 0; key 2 = `HD2_AppDSP1`'s, `0x71BE` words, on DSP 1: the sizes
+  match the Entry 5 directory) [verified offline]. Next come the init harness and looper classes, then the current
+  preset's classes in path order, then the sweep [inferred from the order]. Not cached: Blob 0, the other DSP's root
+  class, the null models, a few modulator and sub-models and one harness (on DSP 1 also the dual cab / IR harness).
+  So nearly every class is already on the DSP, and a block load is almost always a `0x13` hit [inferred].
 - **DSP side.** [verified offline] `0x03` and `0x13` end in the same loader: the blob is staged at `DM 0xED9000`
   (at most `0xD4FB` words; `0x13` copies it there from the cache), applied to the slot's existing object, and the
   slot's ready flag is cleared during the load and set after. The cache memory is `DM 0xEE64FC`, `0x400000` words:
@@ -219,6 +244,11 @@ sequenceDiagram
 5. Who registers the asynchronous reply listeners in the DSP context (ctx+`0x24C`). No direct writer has been found.
 6. Where the UI fills a `dynamicList` parameter (the IR names). A NAM select parameter with its own list
    needs this.
+7. When the preload sweep `0x281470a8` runs (boot, first preset load, or idle time) and whether it ever evicts: a
+   read of `0x2813b398`'s callers, or two cache reads, one right after boot and one later.
+8. Whether `0x23` leaves the source member `fx.i` itself in the active render list (so the block would run twice)
+   or the ARM disables it: a read of the DSP's render list for a loaded preset, or of the ARM's enable writes after
+   `0x28116eb8`.
 
 ## Addresses
 
@@ -226,19 +256,21 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 
 | Address | Name | | What |
 |---|---|---|---|
-| `0x1000ca1c` | dspSlot_createMembers | H | for each member record of the model (m\[5\] records at m\[9\], = group records) skip single-option NO_ASSET members (model m\[4\]==2), collect up to 12 and call 10010430 |
-| `0x1000caf8` | dspSlot_instantiate | H | confirmed: cache hit -> 0x13; miss+room -> upload then 0x13; no room -> 0x03 direct; then gen++ and createMembers |
+| `0x1000ca1c` | dspSlot_createMembers | H | Walks the model's group records; skips a one-option group whose default model has flag m\[4\] != 0; collects (group index, member index, default model) and binds them 12 ... |
+| `0x1000caf8` | dspSlot_instantiate | H | Refuses a model with m\[4\] != 0 (-2); blob = m\[13\]; cache hit -> 0x13, miss with room -> upload + 0x13, else 0x03; slot model = m\[3\]; then createMembers |
 | `0x1000cc74` | dspMgr_rxThread | H | per-DSP receive loop: kind 0 notification, -2 error, else reply token + listeners at ctx+0x24c |
 | `0x1000ceec` | dspMgr_setCork | H | dspCtx_setCork on both contexts (0x28156d28, 0x281611d0); veneer 28156c88; used by appDsp_bulkUpdate 28125fa4 |
 | `0x1000cf24` | dspMgr_batchBegin | H | ++batch depth |
-| `0x1000cf34` | dspMgr_batchEnd | H | --depth; at 0 flush queued params per DSP as type 0x28 |
+| `0x1000cf34` | dspMgr_batchEnd | H | depth-1; at 0 takes the DSP-manager mutex 0x28156D20 and sends the queued 0x28 batch per DSP (counts at 0x28171F78 DSP0 / 0x28171F7C DSP1), then flushes |
 | `0x1000d788` | dspSlot_unsubscribeOne | H | tail-jump (b.w) to 1000fc7c: unlink one subscription node from its slot list under the ctx lock; sends NOTHING to the DSP |
+| `0x1000d81c` | dspMgr_preloadClass | H | cache a model class on one DSP without a slot: lookup, on miss upload (0x100114e4); wrapper 0x281167a4 |
 | `0x1000d904` | dspSlot_bindPosition | H | (dst position slot, src slot) must share a parent; sends 0x23 {parentId, src group w4, dst group w4} w1=-2; DSP binds the position member to the src object |
+| `0x1000d9c8` | dspMgr_loadRootClass | H | Boot calls (0,0) and (1,1) (0x281158d8 / 0x281158e6): model 0 / 1 (HD2_AppDSP0 / 1) instantiated into the root slot |
 | `0x1000dc08` | dspMgr_setParams | M | partly read (cork/flush calls seen); unchanged |
 | `0x1000defc` | dspMgr_getParamSync | H | token=allocToken; prepareWait(value*); client vt+0x20 = type 0x08 {slot,param} w1=token; tail-calls waitReply |
 | `0x1000dfa0` | dspMgr_sendCmd | M | veneer 0x281567b0 -> 0x1000dfa1 confirmed; emulated irStore_sendToDsp calls it (dsp 0 then 1, 0xf0, {u8 6, ptr 0x2819323c}) with block {n+3, slot, n, count}; callee body ... |
 | `0x1000e034` | dspMgr_handshake | H | token, prepareWait(null), type 0x22 {0} w1=token, waitReply; DSP answers 3 words which the ARM discards |
-| `0x1000e0c0` | dspMgr_loadRootGraph | H | type 0x18 + Entry 5 blob 0 into new root slot; veneer 281569c8 |
+| `0x1000e0c0` | dspMgr_loadRootGraph | H | Blob 0 (directory entry 0) sent whole as type 0x18 with sel = dsp + 1 into a new root slot; boot calls it for DSP 0 and 1 (0x281158be / 0x281158ca) |
 | `0x1000e200` | dspMgr_init | H | dspRes_init (Entry 5), both contexts, rx tasks prio 0x41; veneer 28156a48 |
 | `0x1000e298` | dspMgr_startRx | H | bring-up after link attach (0x28115890): task_start(rx task DSP0) + dspResCache_reset(DSP0 cache), same for DSP1; task handles at 0x1000e31c\[2\] (init -1) |
 | `0x1000e324` | dspCtl_setCork | H | client vt+0x54: if client+8 callback set, tail-call it (cb 1000f238 -> port tx enable = !arg) |
@@ -266,17 +298,21 @@ The addresses this note uses (**M** = inferred). The full high-confidence lists 
 | `0x2809bf18` | irStore_write | H | emulated import: copy 1 first (seq 1), MD5 correct; wrong checksum -> raise -3, nothing written, returns 0 |
 | `0x2809c0d0` | ir_loadAll | H | boot: fills RAM table 0x2818f8c0 (128 x 0x70) |
 | `0x280dd7c8` | tapTempo_onTap | H | tap: interval from micros, >1714286 us restarts; average of up to the last 8; BPM=60e6/avg clamped 40..240; setting 16 (Tempo Select<2) or 15 (Global) via 0x28150914(src ... |
+| `0x2810bca0` | msgStreamPort_setSendEnable | H | (port, on): on=0 clears +0x1C6 bit 1 (cork); on=1 sets it and schedules the tx job if data is queued |
 | `0x28116710` | appDspIf_getRootSlot | H | -> 1000e1ac |
+| `0x281167a4` | appDspIf_preloadClass | M | -> 1000d81c |
 | `0x281167b4` | appDspIf_bindPosition | H | veneer -> 1000d904 |
 | `0x281167dc` | appDspIf_sendCommand | H | -> 1000dfa0 (type 0x21) |
 | `0x2811684c` | appDspIf_getParamRecord | M | -> 10010da8 |
+| `0x28116eb8` | appDspFlow_attachToPosition | H | (flow,rec,row,pos): disable old position (disable*.n=1), bind new position via 0x23, enable it (disable*.n=0), rec+0x9f0=entry |
 | `0x28125af4` | appDsp_sendTempoBracket | M | sub 0x10, setting 0x41 gate; DSP: nonzero -> DM 0xc74a1 flag, zero -> 0x17b537 |
 | `0x28125b88` | appDsp_sendTapEvent | M | sub 0x11 {int 0} under appDsp lock; DSP side calls 0x17b57d |
-| `0x28125be4` | appDsp_sendSnapFlag | M | sub 0x0F refcounted per DSP (+0x1687a); DSP stores at DM 0xc74a0, read by smoothers (jump to target while set) |
+| `0x28125be4` | appDsp_sendMute | H | sub 0x0F refcount per DSP (flow+0x1687A); sends under appDsp_lock; always returns 0 |
 | `0x28125ea8` | appDsp_sendSub12 | M | sub 0x12 {int (arg==0)}; DSP stores it at DM 0xc74a2 (gates event dispatch 0x183946 and a call in 0x177d2d) |
-| `0x28125fa4` | appDsp_bulkUpdate | H | begin: mute roots, cork both ports, sub 0x0F=1, clear all blocks, flush, cork, batch begin; end: batch end, sub 0x0F=0, ... |
+| `0x28125fa4` | appDsp_bulkUpdate | H | begin's early returns after setHold(1) leave both ports corked, roots muted and sub 0x0F raised; the caller 280fdeb4 ignores begin's result and always runs end, which ... |
 | `0x2813c5e0` | helixCoreInt_setGlobalDspSetting | M | ids 0xe/0xf/0x10 -> sub 0x84 (tempo) to both DSPs |
 | `0x2813eff0` | helixCoreInt_sendCabIr | M | builds 0x400-sample cab IR, sends as tag-6 param |
+| `0x281470a8` | helixCoreExt_preloadSweep | M | steps an index over three model tables and preloads each class into both DSPs; explains 849/848 cached classes on the unit; caller 0x2813b398 |
 | `0x28148154` | helixCoreExt_tempoBracket | M | (repo name BRACKET) |
 | `0x281481d0` | helixCoreExt_sendTapEvent | M | sends sub 0x11 to both DSPs; called on every tap from 280dd7c8 (both branches) |
 | `0x2814a620` | helixCoreExt_setSub12 | M | both DSPs; preset 'Rebuilding Preset' pass 28106fe8 sends 0 before and 1 after |
