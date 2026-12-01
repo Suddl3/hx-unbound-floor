@@ -30,9 +30,11 @@ import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
 import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
+import settings  # noqa: E402
 import nam_pedal  # noqa: E402
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
+E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
 TAB1_END_PTR = 0x28134DB8
 TAB1_CNT_INSN = 0x28134DC0
@@ -355,6 +357,30 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         ucode = unbound_info.build(ubase, ublocks, (mirror[0] + mirror[2]["fm_regall"]) if mirror else None)
         assert ubase + len(ucode) <= focus_emmc.END, "the unbound info module does not fit after segment 1"
         ui = (ubase, ucode, ublocks)
+    tail_next = tail_end + (((len(ui[1]) + 3) & ~3) if ui else 0)     # the next free word after segment 1's appended code
+    sett = None
+    feats = settings.loaded_features()                 # every imported feature module that declares SETTINGS
+    decl = settings.collect(feats)                     # the enabled ones' on-unit settings (settings.py)
+    if decl:
+        # placed as the page tables will be once the other features' patches are in (the DSP meter's own slots)
+        view = settings.View(im, dsp_meter.patches(meter[0], meter[2]) if meter else {})
+        placement = settings.place(view, decl)
+        pages = settings.page_tables({c: settings.table(view, c) for c in placement.new_pages}, placement)
+        counts = [len(pages[c]) // settings.PER_PAGE if c in pages else len(settings.table(view, c)) // settings.PER_PAGE
+                  for c in settings.CATEGORIES]
+        ub = settings.unbound_pages(feats)             # the Unbound category: a page per feature
+        text_next = 0                                  # (no feature keeps its own value text)
+        size = len(settings.build(decl, text_next, pages, ub, 0, counts)[0])   # (the module holds pointers to itself)
+        if CAVE + len(cave) + size <= CAVE_END:
+            sbase = CAVE + len(cave)
+            scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
+            assert put(scode) == sbase
+        else:                                          # the cave is full: after segment 1, behind the others
+            sbase = tail_next
+            scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
+            assert sbase + len(scode) <= focus_emmc.END, "the settings module does not fit after segment 1"
+            tail_next = sbase + ((len(scode) + 3) & ~3)
+        sett = (sbase, scode, ssyms, decl, placement)
     assert CAVE + len(cave) <= CAVE_END, f"cave {len(cave)} bytes, room {CAVE_END - CAVE}"
     fe = None
     if focus_emmc.ENABLED:                             # NAM_EMMC_ART=1: Focus View's pictures from the eMMC store
@@ -404,6 +430,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(f"clock-stop Transparent fix: wrappers {ck[0]:#x} ({len(ck[1])} B), {len(clk_stop.SITES)} sites")
     if ui:                                             # after the mirror: its trampoline is replaced, fm_regall still runs
         log.append(unbound_info.apply(im, ui[0], ui[2], mirror))
+    if sett:
+        log.append(settings.apply(im, sett[0], sett[2], sett[3], sett[4]))
     # splice the cave after seg0's bytes and move every later segment
     b, segs = im.b, im.segs
     h0, p0, l0, d0, n0 = segs[0]
@@ -414,7 +442,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         struct.pack_into('<3I', out, h + delta, l, d, n + delta)
     struct.pack_into('<I', out, 4, len(out))
     mtail = bool(mirror and PEDAL)                     # (NAM_PEDAL: the mirror module after segment 1)
-    if fe or ck or ui or mtail:                        # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info
+    stail = bool(sett and sett[0] >= focus_emmc.VA)    # (the settings module after segment 1 when the cave is full)
+    if fe or ck or ui or mtail or stail:               # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info, the settings
         tail = (fe[0] + bytes((-len(fe[0])) & 3)) if fe else b""
         if ck:
             assert focus_emmc.VA + len(tail) == ck[0], "clock-stop wrappers are not where the sites point"
@@ -425,6 +454,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         if ui:
             assert focus_emmc.VA + len(tail) == ui[0], "the unbound info module is not where the trampoline points"
             tail += ui[1]
+        if stail:
+            tail += bytes((-len(tail)) & 3)
+            assert focus_emmc.VA + len(tail) == sett[0], "the settings module is not where its patches point"
+            tail += sett[1]
         out = bytearray(focus_emmc.append_to_seg1(bytes(out), segments, tail))
         if fe:
             log.append(f"Focus View from the eMMC store: {len(fe[0])} B at {focus_emmc.VA:#x} (after segment 1); "
@@ -433,6 +466,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             log.append(f"clock-stop wrappers appended after segment 1 at {ck[0]:#x} ({len(ck[1])} B)")
         if ui:
             log.append(f"unbound info appended after segment 1 at {ui[0]:#x} ({len(ui[1])} B)")
+        if stail:
+            log.append(f"settings module appended after segment 1 at {sett[0]:#x} ({len(sett[1])} B)")
     out = l6ia.fix_internal_crcs(bytes(out))
     log.append(f"seg0 {l0:#x} -> {l0 + delta:#x} bytes (cave {CAVE:#x}..{CAVE + delta:#x}, "
                f"{CAVE_END - CAVE - delta} bytes left); Entry 0 {len(e0):#x} -> {len(out):#x}")
@@ -440,7 +475,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     log.append(f"IR-name title: caves {ca:#x} / {cb:#x} ({len(tcode)} B); sites {ir_title.SITE_A:#x}, "
                f"{ir_title.SITE_B:#x} (via relay {ir_title.RELAY:#x}) for preset ids {pids}")
     log.append(f"tables at Table 1 {a1:#x}, Table 2 {a2:#x}, lists " + ", ".join(f"({i // 4},{i % 4}) {v:#x}" for i, _, v in la))
-    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui)
+    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, sett)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -450,7 +485,13 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     n_t1 = 823 if E555 else 824 + nx
     ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
-    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui = addrs
+    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, sett = addrs
+    if sett:
+        sbase, scode, ssyms, decl, placement = sett
+        assert im.rd(sbase, len(scode)) == scode, "settings module"
+        for va, b in settings.patches(sbase, ssyms, decl, placement).items():
+            assert im.rd(va, len(b)) == b, f"settings patch at {va:#x}"
+        assert im.u32(sbase + ssyms["fs_next"]) == 0, "the settings module's value text goes on to the stock code"
     if fe:
         assert im.rd(focus_emmc.VA, len(fe[0])) == fe[0], "Focus View eMMC reader"
         assert all(im.rd(va, len(b)) == b for va, b in fe[1]), "Focus View eMMC reader's patches in the DSP meter"
@@ -500,8 +541,11 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
 def live_addresses(addrs):
     """What auto/floor_poke.py's live.json holds for this build (the build writes it beside its output, so no tool has to
     guess or keep a stale one): the mirror and meter modules' bases and the words the live tools use."""
-    mirror, meter = addrs[6], addrs[7]
+    mirror, meter, sett = addrs[6], addrs[7], addrs[11]
     live = {}
+    if sett:                                           # the module, and its table (per ID: the value carried over an install)
+        live["settings"] = hex(sett[0])
+        live["fs_tab"] = hex(sett[0] + sett[2]["fs_tab"])
     if mirror:
         live["mirror"] = hex(mirror[0])
         live["fm_ptr"] = hex(mirror[0] + mirror[2]["fm_ptr"])
@@ -538,7 +582,15 @@ def main():
     msg = verify(new0, src_ni, new_ni, addrs, xeno_ni, extras)
     # Entry 1 stays stock: on the Floor the app itself runs update mode ("Entered Update Mode!"),
     # so an untouched copy may be the way back if the patched one fails; it also shows which copy runs.
-    img, _, _ = l6ia.rebuild_archive(data, {E_MAIN: new0})
+    entries = {E_MAIN: new0}
+    sett = addrs[11]
+    if sett and sett[2].get("ub_pages"):            # the Unbound category's icon, over the stock Info pictures (settings.py)
+        e9 = pa.get_entry_swapped(data, E_PIXELS)
+        entries[E_PIXELS] = settings.icon_patch(pa.get_entry_swapped(data, E_PICTURES), e9)
+        assert len(entries[E_PIXELS]) == len(e9), "Entry 9 changed length"
+        log.append(f"Unbound icon: pictures {settings.ICON_GRID[0]}, {settings.ICON_GRID[1]}, {settings.ICON_PANEL[0]} "
+                   f"(the stock Info set) drawn over in place")
+    img, _, _ = l6ia.rebuild_archive(data, entries)
     assert pa.get_entry_swapped(img, E_COPY) == e0, "Entry 1 changed"
     open(out, 'wb').write(img)
     for line in log + [msg]:

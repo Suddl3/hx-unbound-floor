@@ -2,7 +2,8 @@
 
 The home view shows each block's DSP cost (whole per cent, grey) under its icon, and each path's blocks' sum against
 what blocks may use on that path's DSP as "P1 used/75" and "P2 used/75" (white) in the title bar, or as bar meters.
-Global Settings > Preferences page 2 gets "DSP Meter / Blocks" (Off/On) and "DSP Meter / Paths" (Off/Meters/Numbers).
+Global Settings > Unbound gets a "DSP Meter" page: "DSP Meter / Blocks" (On/Off) and "DSP Meter / Paths"
+(Off/Meters/Numbers), declared in SETTINGS for settings.py (labels, value strings, limits, the page, saving).
 The costs are the firmware's own declared ones (the ones it checks a preset against), not measured load.
 
 The code goes in the local-SRAM cave (stage_main). The home view's paint function pointer, a literal the boot passes
@@ -21,6 +22,8 @@ import subprocess
 import sys
 import tempfile
 
+import settings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "m4", "floor_dsp_meter.s")
 BIN = os.path.join(HERE, "m4", "floor_dsp_meter.bin")
@@ -32,12 +35,12 @@ ENABLED = os.environ.get("NAM_DSP_METER") == "1"
 FOCUS = ENABLED and (os.environ.get("NAM_FOCUS_VIEW") == "1" or os.environ.get("NAM_EMMC_ART") == "1")
 POST = 0x2808b668                           # the UI event post: Home flips Focus View (dm_event)
 PAINT_LIT, PAINT = 0x2809372c, 0x280d6be9    # the home view's paint, as the boot registers it (ldr r0 at 0x28093590)
-# Global Settings > Preferences, page 2 (Auto Impedance, Link Dual Cabs, then four empty slots): two spare main-store IDs
-# (empty labels, no stock read or write, the setter's plain path, saved with the other Global Settings) whose stock limits
-# already fit: 74 int 0..1 default 1, 122 int 0..2 default 1 (emulated from the limits function 0x2814ea2c)
-SETTINGS = ((74, b"DSP Meter\nBlocks", 0x280c3e9c), (122, b"DSP Meter\nPaths", 0x280c3e9e))
-LABELS_LONG, LABELS_SHORT, LABEL = 0x28097c58, 0x28098acc, 27     # 137 labels each (IDs 0..0x88), "Section\nName"
-TEXT_FN = 0x280941c0                         # the value-text function (id, value, out, size): trampoline to dm_text
+# Global Settings > Unbound > DSP Meter (settings.py): the values floor_dsp_meter.s reads with GET_VALUE, as before:
+# Blocks 0 = On, 1 = Off (default Off); Paths 0 Off, 1 Meters (default), 2 Numbers
+SETTINGS = (settings.Setting(74, "dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
+            settings.Setting(122, "dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
+SETTINGS_TITLE = "DSP Meter"
+TEXT_FN = 0x280941c0                         # the value-text function: dm_text (in the module) is no longer used
 
 # Every firmware address floor_dsp_meter.s uses, with its stock first bytes (from HXtra's Stomp addresses by masked
 # byte matching and the call graph; see docs/FINDINGS.md "DSP meter")
@@ -60,8 +63,6 @@ STOCK = (
     (0x28114a1c, "32f050bd", "the current preset (b.w to its body)"),
     (0x28148ccc, "f0b5064697b00846", "a block's descriptor (preset, block id, out): preset id at +1"),
     (POST, "f8b505461148124e", "the UI's event post (push {r3-r7, lr}; mov r5, r0; ldr r0, =mutex; ldr r6, =lists)"),
-    (0x280941c0, "2de9f0432ded028b", "the value-text function (push.w {r4-r9, lr}; vpush {d8})"),
-    (0x280c3e98, "7f0088007e017e017e017e01", "Preferences page 2: Auto Impedance, Link Dual Cabs, four empty slots"),
 )
 
 
@@ -133,33 +134,23 @@ def tramp(target):
 
 
 def patches(code_va, syms, focus=None):
-    """{address: bytes} of every change outside the cave (the event post only with Focus View)."""
-    out = {PAINT_LIT: struct.pack("<I", (code_va + syms["dm_paint"]) | 1),
-           TEXT_FN: tramp(code_va + syms["dm_text"])}
+    """{address: bytes} of every change outside the cave (the event post only with Focus View); the settings' labels,
+    page and value text are settings.py's."""
+    out = {PAINT_LIT: struct.pack("<I", (code_va + syms["dm_paint"]) | 1)}
     if FOCUS if focus is None else focus:
         out[POST] = tramp(code_va + syms["dm_event"])
-    for sid, label, slot in SETTINGS:
-        assert len(label) < LABEL
-        for table in (LABELS_LONG, LABELS_SHORT):
-            out[table + LABEL * sid] = label.ljust(LABEL, b"\0")
-        out[slot] = struct.pack("<H", sid)
     return out
 
 
 def apply(im, code_va, syms):
-    """Point the home view's paint at dm_paint, the value text at dm_text, and put the two settings on Preferences;
-    the code itself is already in the cave at code_va."""
+    """Point the home view's paint at dm_paint (its settings are settings.py's); the code itself is already in the cave
+    at code_va."""
     check_stock(im)
-    for sid, _, _ in SETTINGS:
-        for table in (LABELS_LONG, LABELS_SHORT):
-            assert im.rd(table + LABEL * sid, LABEL) == bytes(LABEL), f"ID {sid}'s label is not empty"
-    assert code_va % 4 == 0 and TEXT_FN % 4 == 0
+    assert code_va % 4 == 0
     for va, b in patches(code_va, syms).items():
         im.wr(va, b)
     return (f"DSP meter: {len(load()[0])} B at {code_va:#x}; home view paint {PAINT_LIT:#x} -> "
-            f"{(code_va + syms['dm_paint']) | 1:#x} (then the stock {PAINT:#x}); value text {TEXT_FN:#x} -> "
-            f"{(code_va + syms['dm_text']) | 1:#x}; Preferences page 2: " +
-            ", ".join(f"{sid} {label.decode()!r}" for sid, label, _ in SETTINGS))
+            f"{(code_va + syms['dm_paint']) | 1:#x} (then the stock {PAINT:#x}); its settings on Global Settings > Unbound")
 
 
 if __name__ == "__main__":

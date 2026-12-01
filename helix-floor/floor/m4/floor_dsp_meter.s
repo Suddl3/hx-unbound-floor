@@ -2,8 +2,8 @@
 @ The home view shows each block's DSP cost in whole per cent under its icon, in grey, and each path's blocks' sum against
 @ what blocks may use on its DSP (90% less the firmware's fixed 15%) as "P1 used/75" and "P2 used/75", in white, in the
 @ title bar left of the snapshot icon (the paths' own ends move with the layout: a full path 2 lifts its output), or as
-@ "Pn" and a bar (green, yellow, red). Global Settings > Preferences page 2 sets them: DSP Meter / Blocks (Off/On, ID 74)
-@ and DSP Meter / Paths (Off/Numbers/Meters, ID 122); dm_text gives their value strings.
+@ "Pn" and a bar (green, yellow, red). Global Settings > Unbound > DSP Meter sets them: DSP Meter / Blocks (On/Off, ID 74)
+@ and DSP Meter / Paths (Off/Meters/Numbers, ID 122), declared in dsp_meter.py for settings.py (dm_text is unused).
 @ The costs are the firmware's own declared ones (hundredths of a per cent), not measured load.
 @
 @ dm_paint takes the home view's paint function pointer (the literal 0x2809372c, which the boot registers at 0x28093592):
@@ -37,8 +37,8 @@
 .equ BLOCK_DESC, 0x28148ccd         @ (preset, block id, desc 0x34 B) -> < 0 when none
 .equ STOCK_PAINT, 0x280d6be9        @ the home view's paint (fb, view)
 .equ GET_VALUE, 0x28150829          @ (id, out): a Global Setting, value at out + 4
-.equ ID_BLOCKS, 74                  @ Preferences "DSP Meter / Blocks": a spare main-store ID, stock limits int 0..1, default 1
-.equ ID_PATHS, 122                  @ Preferences "DSP Meter / Paths": spare, stock limits int 0..2, default 1
+.equ ID_BLOCKS, 74                  @ Unbound "DSP Meter / Blocks" (settings.py: On / Off, default Off = 1)
+.equ ID_PATHS, 122                  @ Unbound "DSP Meter / Paths" (settings.py: Off / Meters / Numbers, default Meters = 1)
 .equ TEXT_REST, 0x280941c9          @ the value-text function (id, value, out, size) after its first 8 bytes
 .equ DSP_MODEL, 0x284e5758          @ -> the DSP model: block records of 0x54 bytes at +0x14, 32 of them
 .equ DSP_LOCK, 0x2813e63d           @ (0): its lock (mutex at model + 8), as the stock lookups take it
