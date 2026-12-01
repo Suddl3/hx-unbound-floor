@@ -82,6 +82,9 @@ flowchart TD
   stores the id; an id of 0x7C or more returns -3. Stock registration runs once at boot (librarian ids through
   `0x280ee594`, editor ids through `0x280f228c`); emulating both gives exactly 112 ids. (FINDINGS 2026-11-14's
   `{cmd, handler, params check, 0}` is wrong: `+4` is the validator, which runs first.)
+- **Checked on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] The live table holds the same 112 entries (validator, sync and async pointers)
+  as the emulated registration, plus the repo's own ids 0x4F-0x52. Read-only queries confirmed the store list
+  (0x69 / 0x6C), the setlist names in Globals file 3 (0x00) and 0x65 returning the Variax model name.
 - **Dispatch order.** [verified offline] On a request's first piece the dispatcher parses the map into a context
   (seq u16 at `+0xC`, id u8 at `+0xE`, validator results from `+0x10`). An id above 0x7B is a session
   pseudo-command (below) or -45; a missing validator also gives -45. The validator runs (negative = error reply),
@@ -196,7 +199,7 @@ parameter key, the block's bypass. Controller 0x4A (bypass also 0x47); options 0
 | 0x62 | 0x5C, 0x42 | Sets a per-snapshot byte; *(inferred)* the colour; nil (`0x280f35ac`) |
 | 0x66 | 0x62 (default selected block), 0x3B bool (default the opposite of now) | Sets a per-block flag and copies the block's on/off into all 8 snapshots; *(inferred)* "Snapshot Bypass"; nil (`0x280f3538`, validator `0x280f6478`) |
 
-**Backup** (store registry `0x281c500c`, 10 slots; *(inferred)* order 0 IR, 1 Globals, 2 Presets, 3 Raw Presets,
+**Backup** (store registry `0x281c500c`, 10 slots; read back on a unit: 0 Globals, 1 IR, 2 Presets, 3 Raw Presets,
 4 Factory Presets, 5 Setlists, 6 Factory Setlists). Store index in 0x6B or 0x7E; only 0-3 and 5 are allowed (-46).
 
 | Cmd | Params | Does / replies |

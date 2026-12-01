@@ -69,8 +69,9 @@ the store's repair path (shown in emulation, 2026-12-01).
   - [verified offline] The only other range no stock code refers to, 0x1927c..0x1cfbc, was partly written by
     FOCUS13. Do not use it.
 - **Store registry and backup.** [verified offline] Stores register by name in a 10-entry registry (`0x281c500c`).
-  [inferred] The boot order gives 0 IR, 1 Globals, 2 Presets, 3 Raw Presets, 4 Factory Presets, 5 Setlists,
-  6 Factory Setlists. [verified offline] The librarian's backup commands work on it: 0x69 lists the store names,
+  [verified on a unit] The registry holds 0 Globals, 1 IR, 2 Presets, 3 Raw Presets, 4 Factory Presets,
+  5 Setlists, 6 Factory Setlists (7-9 empty); the file counts read back as 8, 128, 1026, 1026 and 8, and stores 4
+  and 6 are refused with -46. Globals file 3 read back as the eight setlist names. [verified offline] The librarian's backup commands work on it: 0x69 lists the store names,
   0x6a streams every file of a store, 0x6b one file, 0x6c gives a store's name and file count. Only stores 0-3 and
   5 (the user stores) are allowed. USB service 1 (`usbFileManager.c`, `0x280eac14`) is a byte-command file manager
   over the same registry: list stores, open, read or write in chunks, close, sizes and geometry.
@@ -220,8 +221,8 @@ flowchart TD
 
 ## Open questions
 
-- What the two extra preset files (1024 and 1025) are for. No stock code computes these indices; a read-only look
-  at those slots would show what is there.
+- What the two extra preset files (1024 and 1025) are for. No stock code computes these indices, and both read back
+  empty on one unit [verified on a unit]; a unit with a long history might show otherwise.
 - Which physical switch each switch bit 0x20..0x2b is, and what reset bit 17 does: a static read of the key scan,
   or a power-on test.
 - What the Globals sets 0x96.., 0xbe.. and 0xfa.. hold: an HX Edit USB capture while changing settings.

@@ -73,6 +73,9 @@ flowchart LR
   (`0x28175a50`) widens min/max, and the value is `(clamp(raw, 1.1*min, 0.95*max) - lo) / (hi - lo)`; before that
   it is raw/1023. So the range is learned anew at every boot. The onboard treadle is inverted, and the polarity
   setting (68-70, `0x2808c280`) inverts again. A value is posted only when it moved by 0.01 or reached 0 or 1.
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] EXP 1 had auto-ranged to raw 242..750 since boot while EXP 2 and 3 still held the
+  starting 950 / 200; the deadband read 0.01 and the curve 0. The "last posted" word is a float. Two assignments were
+  in use (EXP 2 to a float parameter 0..1; FS 9 to an integer parameter 1..2), laid out as above.
 - **Jacks.** [verified offline] On EXP 2/3 a raw value of 1000 or more means unplugged (calibration reset, connected
   cleared); 30 ticks below 1000 (counters `0x28175a10`) mean plugged. `0x2808bdb0(p)` reads the connected flag.
 - **Toe switch.** [verified offline] The treadle posts as pedal 1 (EXP 2) when the toe state (perform view

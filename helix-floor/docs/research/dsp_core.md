@@ -155,15 +155,13 @@ flowchart TD
 - **Free-area status of `0x2F4202..0x2FFFFF`** (48,638 words). [inferred] No registered heap or pool covers it, no
   code immediate or initialised data word points into it, and no host message writes there (each writes only into
   the fixed areas above) [verified offline]. Two reads a minute apart with a light preset showed it unchanged
-  [verified on a unit]. But objects sit just above the external code from `0x30DAC0` (exactly its end) and nothing
-  in the image holds that base, so an allocator not yet found hands out memory there and might also reach below the
-  code. It stays a candidate, not a proven free area.
+  [verified on a unit]. The objects seen in the live reads just above the external code, from `0x30DAC0`, are the NAM build's own: the repo moves the DSP's 37-word object heap there (`stage_model.py`) and the reads were taken on a NAM build. On stock firmware nothing is placed there. It is still a candidate until it has been read with a heavy preset and
+  after a power cycle.
 
 ## Open questions
 
-1. The allocator that places objects from `0x30DAC0`, and whether it ever reaches below `0x300000`: a static trace
-   from the class loader (`sw:0017a95b`) and the event poster `sw:00179fa2`, or reads of `0x2F4202..0x327FFF` with a
-   heavy preset and after a power cycle.
+1. Whether `0x2F4202..0x2FFFFF` stays untouched with a heavy preset and after a power cycle: two reads with the
+   DSP memory reader would settle it.
 2. What H0, H1, H2 and H6 hold for each class: a read of `sw:001796f2` against one object record read from a unit.
 3. Whether `DM 0xC3B9B` is the idle percentage (the Floor's counterpart of the Stomp's idle word used for metering):
    a read while adding blocks of known cost.

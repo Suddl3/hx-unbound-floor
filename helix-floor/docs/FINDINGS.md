@@ -1086,9 +1086,9 @@ only (one NAM block per DSP); monitors down, it is full-scale noise. What it sho
 - `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: 2,048 nine-word records, rewritten between two reads
   a minute apart; the code shows it is the ring of the DSP's deferred-event queue [verified offline];
 - `0x2F4202..0x300000` (48,638 words) did not change between reads: a candidate free area, checked only with a light
-  preset. No registered heap or pool covers it and no code or data points into it [verified offline], but objects
-  are also placed just above the external code (from `0x30DAC0`) by an allocator not yet found, so it stays a
-  candidate;
+  preset. No registered heap or pool covers it and no code or data points into it [verified offline]; the objects
+  seen above the external code (from `0x30DAC0`) are the NAM build's moved object heap. Still a candidate until read
+  with a heavy preset and after a power cycle;
 - the external code at `0x300000..0x30DABF` (first read as tables; it is code, see the tooling note) is unchanged at
   run time, and only 502 words of the `0x200000` area differ (run-time objects);
 - on-chip blocks 0 and 1 are 48K words each and alias every `0xC000`; the code in them is **identical to the boot
@@ -1134,3 +1134,12 @@ note above). Results worth a note here:
   ([research/dsp_messages.md](research/dsp_messages.md), [research/dsp_core.md](research/dsp_core.md)).
 - **Editor command names corrected**: `0x76` / `0x77` (apply / save a favourite) were swapped, `0x07` swaps two
   presets, `0x34` / `0x35` move a block left / right ([research/editor_protocol.md](research/editor_protocol.md)).
+
+**Read-only checks on the unit (the same evening)** [verified on a unit]. Memory reads through the screen mirror's
+peek command and read-only librarian queries, nothing written: the live editor command table matches the emulated
+one entry for entry (112 stock ids, plus the repo's 0x4F-0x52); the scribble-strip and LED records hold what the
+unit shows (an LED ring's word is its blink period in ms: 500 on TAP at 120 BPM; mode 2 marks the selected preset);
+the snapshot and controller records read as laid out in [research/](research/README.md); the I/O meter levels are
+in dB; expression-pedal calibration had auto-ranged since boot (never saved); the store registry is 0 Globals,
+1 IR, 2 Presets, 3 Raw Presets, 4 Factory Presets, 5 Setlists, 6 Factory Setlists; Globals file 3 holds the
+setlist names; preset files 1024 / 1025 are empty.

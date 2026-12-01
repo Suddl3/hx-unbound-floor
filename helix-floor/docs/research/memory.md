@@ -32,6 +32,7 @@ on a reset, and what "running a build from RAM" can and can't mean on the Floor.
   - `0x27` + `0x28` give `0xe00` (bits 9-11);
   - `0x28` + `0x29` give `0xc0f00` (bits 8-11, 18, 19);
   - `0x24` + `0x2b` give `0x2000` (bit 13, "clear all").
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] The boot state word read 0 after a normal restart.
 
   An empty Globals file 3 adds `0xf00`. Then, when the persistent boot flag (the pending boot request read by
   `0x28110aac`) is set, it **replaces** the word with `flag << 8`, overriding the switches, and the flag is deleted.

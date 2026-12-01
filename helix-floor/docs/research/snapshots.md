@@ -42,6 +42,9 @@ flowchart TD
   - +0x2bb used flag (0 until the snapshot is first used or edited), +0x2bc custom-name flag, **+0x2c0 f32 tempo**
     (default 120.0), +0x2c4 a byte written by the LED-colour command [inferred: LED colour], +0x2c5 EXP 1/2 toe state
     (default 2), **+0x2c6 the name** ("SNAPSHOT n" by default, 10 visible characters).
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] The model read back with eight records named "SNAPSHOT 1".."SNAPSHOT 8", tempo 120.0,
+  EXP toggle 2, current snapshot 0 at `0x2818f2b3`, and a parameter-entry count of 2: the same as the number of
+  controller assignments in use (controllers.md).
 - **What a snapshot holds.** [verified offline] The parameter list holds **every parameter that has a controller
   assignment** (controllers.md, model `0x28180750`). A new assignment adds an entry to all 8 records
   (`0x280d9c34`, at most 64); clearing it removes the entry from all 8 (`0x280da8d4`). On recall an entry is applied

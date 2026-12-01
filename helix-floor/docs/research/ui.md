@@ -118,6 +118,8 @@ dirty and sends each one to the panel MCU through uiComm `0x100028c0`. What each
 - **LED records**: 12 x 12 bytes at `0x281751c0`, `{u8 index, u8 mode, u16 0, u32 word, u8 colour[3], 0}`, message
   type 3. Setters: `0x2808a130` (word `+4`), `0x2808a17c` (colour `+8`), `0x2808a1d8` (mode 0..3 stored as
   1 / 2 / 6 / 10; callers use 0 = off, 1 = on).
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] The strip and ring records hold the visible text and colours (footswitches.md has
+  the values); ring word +4 is a blink period in ms (500 on TAP at 120 BPM) and mode 2 marks the selected preset.
 - **Strip records**: 13 x `0x4a` bytes at `0x28174a38`, `{u8 index, u8, u16 flags, ..., +8 text[0x15], +0x21 line 0
   [12], +0x31 line 1 [12]}`, message type 2. Flags: 2 text, 4 line 0, 8 line 1, `0x40` whole record. Setters:
   `0x2808a420` (text), `0x2808a524(strip, line, str)`. `0x2808a264` asks for a whole-record resend: it sets `0x40`,

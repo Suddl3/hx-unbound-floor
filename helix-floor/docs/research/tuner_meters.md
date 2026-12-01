@@ -29,6 +29,8 @@ flowchart LR
   deviation = (x - note) x 1000, both truncated. The units were confirmed by emulating the firmware's soft-double
   helpers (`0x10001558` multiply, `0x100011ec` add, `0x100014a8` float to double, `0x10001a8c` double to int). When
   the value changes it calls the change callback at +0x210 with the context at +0x214.
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] With the tuner closed the object (pointer `0x282c69b4` = core + 0x42e0) held note
+  0x80 and deviation 0, as above.
 - **Per-string offsets.** [verified offline] When +0xc8 is set, six offsets (whole cents, at +0xf0 + 0x28*s) are
   subtracted, the string chosen by note band (38-43-48-53-57-62-67). Setters: `0x2813b134` offsets on (+0xc4/+0xc8),
   `0x2813b1bc(preset, s, cents)` one string. `0x2813b0ac` sets the float at +0x98 [inferred: the reference pitch].
@@ -53,6 +55,8 @@ flowchart LR
 - **Updates.** [verified offline] `0x2814bd60` receives the DSP values: output id 1 or 3 goes to +0x5c, id 2 to
   +0xa8, and only a move larger than 1e-5 is stored. It then builds a 0xa4-byte change record (`0x2813bbd8`: type
   0x280c, kind, output id, level, and a "present" flag = level > -1.0) and calls the core listener at core+0x42cc.
+- **The level unit is dB.** [verified on a unit, 2026-12-01, read-only memory reads] Input 0 read -81.7 (an idle input), output 0 -89.6 / -90.0 at +0x5c / +0xa8,
+  unused paths -120 (the floor); the word at +0xc read -60.0 in every record.
 - **Enabling.** [verified offline] `0x2814c1a8(preset, position, on)` subscribes or unsubscribes one position's
   meters (callback `0x2814bd60`). `0x2814ce3c(core, path, on)` does a whole path: its input and output positions
   (table `0x2814e854`: {0, 9, 10, 19} and {20, 29, 30, 39}) and its split/merge, per the path's topology
@@ -72,8 +76,6 @@ flowchart LR
 
 ## Open questions
 
-- **The meter unit**: is the level float in dB or linear (it counts as "present" above -1.0)? Settle with a DSP
-  memory read on the meter output, or a peek of core+0x47bc+0x5c with a known input level.
 - **Who turns the meters back on after a preset load.** Settle with a static read of the callers of `0x2814c1a8` /
   `0x2814ce3c`.
 - **Setting 100 and the two unnamed tuner setters** `0x2813b2d8` / `0x2813b250` (mode and one more). Settle with a

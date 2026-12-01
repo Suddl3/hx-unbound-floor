@@ -83,6 +83,11 @@ flowchart TD
   +2 changed-field bits (2 title, 4/8 line 0/1), +4..+7 style bytes, +8 title (21 characters), text lines of 12
   characters at +0x21 and +0x31, two 6-byte slots at +0x3d. Dirty bytes `0x28174a1c`. `0x2808a420(strip, str)` sets
   the title; `0x2808a524(strip, line, str)` sets a line.
+- **Seen on a unit.** [verified on a unit, 2026-12-01, read-only memory reads] In preset mode the strip records held what the strips show: the preset names as
+  titles with "01A".."02D" on line 0, "HOLD FOR TUNER" / "TAP", "HOLD TO EDIT", "BANK", "EXP 1" / "EXP 2"; byte +0
+  was 0 in every record. The preset rings were colour `ff0003` (the Amp family colour of `0x2808ad58`) in mode 1,
+  except the selected preset's ring in **mode 2**; the TAP ring was mode 2 with **word +4 = 500, the blink period
+  in ms at 120 BPM**.
 - **Panel task.** [verified offline] `0x28089844` waits on `0x281752fc`, copies dirty ring records and sends each
   with `0x28156a40(3, record, 0xc)`, then dirty strip records with `0x28156a40(2, record, 0x4a)` to the front-panel
   MCU. The other buttons' LEDs (codes 0-5, 8, TAP) use `0x2808c0a4`, not these records.
