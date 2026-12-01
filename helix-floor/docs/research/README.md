@@ -11,9 +11,16 @@ or data (see [CONTRIBUTING.md](../../../CONTRIBUTING.md)). The dated log of expe
 | [global_settings.md](global_settings.md) | the settings store, records and limits, saving, resets, the category grid and page tables |
 | [editor_protocol.md](editor_protocol.md) | the USB editor protocol: transport, framing, the command table, free command IDs, IR commands |
 | [storage.md](storage.md) | the eMMC map, the fixed-slot stores, IR files, presets and IRs, what each reset wipes |
-| [dsp_messages.md](dsp_messages.md) | ARM -> DSP messages, the IR load / clear path on both sides, slot bounds |
-| [ui.md](ui.md) | render loop, views and layers, framebuffers, events, widgets, the home view, the model browser |
-| [addresses/](addresses/) | the full high-confidence address lists for the editor protocol, storage, DSP messages and the UI (incl. the Global Settings screen): an index, not re-checked entry by entry |
+| [dsp_messages.md](dsp_messages.md) | ARM -> DSP messages, the resource cache, the IR load / clear path on both sides, slot bounds |
+| [dsp_flow.md](dsp_flow.md) | the ARM's flow layer: slots, routing rows, the 16 fx slots, block placement rules, the cost cap, input impedance |
+| [dsp_core.md](dsp_core.md) | the DSP side: the external code, the message loop and handlers, heaps, the SDRAM map, the event queue |
+| [ui.md](ui.md) | render loop and buffer flip, views and layers, events and key codes, widgets, the knob step, the model browser |
+| [footswitches.md](footswitches.md) | per-preset footswitch functions, labels and colours, the press chain, LED rings and scribble strips |
+| [controllers.md](controllers.md) | controller assignments, expression pedals, the Command Center |
+| [midi.md](midi.md) | MIDI ports, input path and settings, the CC map, Program Change, sending |
+| [snapshots.md](snapshots.md) | snapshots, tempo and tap, the looper's entry points |
+| [tuner_meters.md](tuner_meters.md) | the tuner's note and cents, the I/O level meters |
+| [addresses/](addresses/) | the full high-confidence address lists per area: an index, not re-checked entry by entry |
 
 ## How to read them
 
@@ -24,8 +31,10 @@ or data (see [CONTRIBUTING.md](../../../CONTRIBUTING.md)). The dated log of expe
   - **[verified offline]**: read directly from the code (disassembly, decompiler, emulation);
   - **[inferred]**: a strong inference from the code and how it is used, not checked further.
   Guesses are left out.
-- Most of the offline material comes from one mapping pass of the main program (Ghidra and capstone, 2026-12-01). The
-  address tables were not re-checked entry by entry; the facts used by a shipped feature or a unit test were.
+- The offline material comes from a mapping pass of the main program and the DSP code (Ghidra and capstone), then a
+  verification pass that re-read each entry and ran many of the functions in an emulator (unicorn) with chosen
+  inputs (both 2026-12-01; "emulated" in a tag). The address lists were not re-checked entry by entry; the facts in
+  the notes' text were.
 - Function names are ours. Many begin with the name of the source file the firmware's own error messages give for
   that code (e.g. `appGlobalParams_…`); they are labels for finding things, not Line 6's function names.
 - Each note's table lists the addresses its text uses (**H** high confidence, **M** inferred); the full

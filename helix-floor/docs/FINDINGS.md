@@ -1070,8 +1070,11 @@ the loader puts its 16-bit parcels in the chip's order (see below). Short-word c
 - `0x17461e`, called a stub table in earlier notes, is the reset code copying the interrupt vectors.
 - **Tooling note**: the ghidra-sharc `.ldr` loader places INIT_L16 (VISA) parcels pair-swapped (it takes the low 16
   bits of each stream word first; the chip takes the high half first, as HXtra's `SHARC_VISA.md` also says). With the
-  order fixed, all 67,281 boot VISA parcels match the chip's memory and about 95% of Entry 2's code decodes (487
-  functions); the "decoder gap" and desyncs go away.
+  order fixed, all 67,281 boot VISA parcels match the chip's memory and the on-chip code decodes; the "decoder gap"
+  and desyncs go away. **Also load the external code**: `0x300000..0x30DABF` (the INIT_EXT16 blocks) is VISA code run
+  in place from SDRAM, short-word address = 2 x normal-word address, and there the **low** 16 bits of each word are
+  the first parcel. It is about half of all DSP code; with it, 99.98% of Entry 2's code decodes (1,649 functions).
+  Checked against our live read of that area: 566 C prologues read low half first, none the other way.
 
 **Reading DSP memory through the audio output** [verified on a unit]. The ARM can't read DSP memory (the peek tools
 reach SDRAM only), so a test build's NAM kernel did it: when the Model slot holds a request (two marker floats, start,
@@ -1080,12 +1083,14 @@ the id and a checksum, one byte per sample (value (b + 1) / 512). The PC records
 decodes the frames: about 6,000 words a second, external RAM and on-chip RAM in separately checked ranges. Test build
 only (one NAM block per DSP); monitors down, it is full-scale noise. What it showed:
 - a capture sent to slot 128 read back **bit-exact** (all 2,048 words, top-down);
-- `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: a live table of 2,048 nine-word records, rewritten
-  between two reads a minute apart;
+- `0x2EFA02..0x2F4201` (just past the IR slots) is **in use**: 2,048 nine-word records, rewritten between two reads
+  a minute apart; the code shows it is the ring of the DSP's deferred-event queue [verified offline];
 - `0x2F4202..0x300000` (48,638 words) did not change between reads: a candidate free area, checked only with a light
-  preset;
-- the boot-initialised tables at `0x300000` are unchanged at run time, and only 502 words of the `0x200000` area
-  differ (run-time objects);
+  preset. No registered heap or pool covers it and no code or data points into it [verified offline], but objects
+  are also placed just above the external code (from `0x30DAC0`) by an allocator not yet found, so it stays a
+  candidate;
+- the external code at `0x300000..0x30DABF` (first read as tables; it is code, see the tooling note) is unchanged at
+  run time, and only 502 words of the `0x200000` area differ (run-time objects);
 - on-chip blocks 0 and 1 are 48K words each and alias every `0xC000`; the code in them is **identical to the boot
   image** (nothing patches DSP code at run time).
 
@@ -1107,8 +1112,25 @@ pattern over the free part was untouched after a session of use on two builds.
 - The editor command table entry (the "Bulk write" entry) is `{u8 id; +4 validator; +8 sync handler; +0xC async
   handler}`, 20 bytes; the register call copies the 12 bytes after the id. A sync handler gets continuation pieces of a
   long message with no parse, so keep sync commands to one piece (see [research/editor_protocol.md](research/editor_protocol.md)).
-- `0x22174e..0x2a3c07` (in "not in the table") is not free: it holds the stock appGlobalParams, marketplace, demo,
+- `0x22174e..0x2a3c07` (in "not in the table") is not free: it holds the stock appGlobalParams, marketplace, boot-request,
   favourites and model-list stores back to back. The unreferenced range is `0x3b7607..0x400000`
   ([research/storage.md](research/storage.md)).
 - The SRAM tail `0x1008ba38..0x10092000`: "whether the firmware uses it at run time is unproven" is now answered
   (above).
+
+**Verification pass (later the same day)** [verified offline]. Every medium- and low-confidence entry of the mapping
+was read again in full and, where possible, run in an emulator (unicorn) with chosen inputs: about 190 entries
+moved up, about 65 turned out wrong and were corrected (in place in [research/](research/README.md)), and the parts
+no note covered yet were mapped: footswitches and LEDs, controllers and pedals, MIDI, snapshots and tempo, the tuner
+and meters, and the DSP side (all handlers read; about half of the DSP code had never been loaded, see the tooling
+note above). Results worth a note here:
+- **A power cut during a store rewrite can leave a file holding another file's data** (emulated with the stock
+  store code, not seen on a unit). The store's repair step reads the backup copy from the store's first file instead
+  of the damaged file. For the IR store this means: a cut while the boot rewrites an IR slot (every boot rewrites all
+  of them) can leave that slot holding a copy of User IR 1, which the next boot commits. A 2-byte change fixed it in
+  emulation; it is described in [research/storage.md](research/storage.md) and has not been tried on a unit.
+- **The DSP answers every host message**, and the ARM keeps a resource cache in DSP memory (`0x10` / `0x11` /
+  `0x12` / `0x27`); `0x03` and `0x13` load a class from a message or from that cache
+  ([research/dsp_messages.md](research/dsp_messages.md), [research/dsp_core.md](research/dsp_core.md)).
+- **Editor command names corrected**: `0x76` / `0x77` (apply / save a favourite) were swapped, `0x07` swaps two
+  presets, `0x34` / `0x35` move a block left / right ([research/editor_protocol.md](research/editor_protocol.md)).

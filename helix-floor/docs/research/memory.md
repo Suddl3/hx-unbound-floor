@@ -24,12 +24,22 @@ on a reset, and what "running a build from RAM" can and can't mean on the Floor.
     5,808 on another (past the modules there), **0 changed** both times.
 - **Free SDRAM** for live tests is `0x29900000..0x2a000000` as FINDINGS says; the repo's tools use parts of it (see
   FINDINGS). `0x29a10000..0x29a20000` was used for module tests on 2026-12-01 without trouble [verified on a unit].
-- **The boot state word `0x282c574c`** [verified offline]: the boot clears it, then ORs in bits for power-on footswitch
-  combinations (read with `0x2808c034(key)`; keys `0x24` + `0x25` give `0x100`, the "reset Global Settings" combination),
-  then, when the persistent boot flag is set, **replaces** it with `flag << 8` and clears the flag. A firmware install
-  ends with flag 1, so an install's first boot and the footswitch globals reset both have state `0x100`; nothing later
-  tells them apart. The getters `0x28114a20..` test single bits (bit 8 Globals, 9 setlists, 10 presets, 11 IRs,
-  12 rebuild presets, 13 "clear all", 18 user model defaults / favourites; [storage.md](storage.md) lists what each wipes).
+- **The boot state word `0x282c574c`** [verified offline]: built in the boot `0x2811525c` at `0x28115688`. The boot
+  clears it, then ORs in bits for power-on footswitch combinations (read with `0x2808c034(key)`, a bit of the switch
+  bitmap; which physical switch each key is was not traced):
+  - keys `0x24` + `0x25` give `0x100` (bit 8, the "reset Global Settings" combination);
+  - `0x26` + `0x27` give `0x600` (bits 9, 10);
+  - `0x27` + `0x28` give `0xe00` (bits 9-11);
+  - `0x28` + `0x29` give `0xc0f00` (bits 8-11, 18, 19);
+  - `0x24` + `0x2b` give `0x2000` (bit 13, "clear all").
+
+  An empty Globals file 3 adds `0xf00`. Then, when the persistent boot flag (the pending boot request read by
+  `0x28110aac`) is set, it **replaces** the word with `flag << 8`, overriding the switches, and the flag is deleted.
+  A firmware install ends with flag 1, so an install's first boot and the footswitch globals reset both have state
+  `0x100`; nothing later tells them apart. The getters `0x28114a20..` test single bits (bit 8 Globals, 9 setlists,
+  10 presets, 11 IRs, 12 rebuild presets, 13 "clear all", 14 load-time measuring (no effect), 16 clear current preset,
+  18 user model defaults, 19 Favorites; [storage.md](storage.md) lists what each wipes). The boot shows a message for
+  each reset value (`0x28114acc`).
 - **The DSPs' memory is not readable from the ARM** with the repo's peek (SDRAM only). It can be read through the audio
   path instead; see FINDINGS 2026-12-01 ("Reading DSP memory through the audio output").
 
@@ -61,5 +71,5 @@ on a reset, and what "running a build from RAM" can and can't mean on the Floor.
 | `0x282c574c` | boot state | H | reset mode word; bit getters `0x28114a20` (Globals), `0x28114a30`, `0x28114a40`, `0x28114a50`, `0x28114a60`, `0x28114a70`, `0x28114aac` |
 | `0x28115688` | boot state set-up | H | inside the boot `0x2811525c`: clear, footswitch bits, then the boot flag |
 | `0x2808c034` | key held at boot | H | `(key code)` -> non-zero while held |
-| `0x28110aac` | boot flag read | H | the persistent flag (written by `0x28110b60`), cleared at boot by `0x28110c1c` |
+| `0x28110aac` | boot request read | H | the persistent boot request (a 1-file store; `demoMode.c` in the firmware's file names, but used only for this), written by `0x28110b60`, deleted at boot by `0x28110c1c` |
 | `0x28114acc` | reset message | H | the text shown for each reset value |
