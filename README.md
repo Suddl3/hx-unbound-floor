@@ -10,7 +10,7 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 The Floor's own screens in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s style, with input and output level meters and a QWERTY keyboard for names. Pictures from a Helix Floor, stretched to the shape of its screen.
 
-Not in the browser builder yet: [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. Tried on one Floor.
+In the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) as **New screens (Look A), preview**: off by default, and it needs the DSP meter. On a PC, [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. Tried on one Floor with an earlier build (before NAM Lite 16 / 14). The builder's mixes with it have run only in the emulator so far. Note your Global Settings before installing: on that Floor some went back to their defaults.
 
 | | |
 |---|---|

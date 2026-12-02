@@ -14,7 +14,7 @@ import floor_peek  # noqa: E402
 import floor_poke  # noqa: E402
 import io_meter as im  # noqa: E402
 
-PANEL_OLD_PRESENT = 0x1008E500 + 24     # look_panel's: the present it goes on to
+PANEL_OLD_PRESENT = 0x1008E540 + 24     # look_panel's: the present it goes on to
 DELAY_SLOT = 0x28156AF4                 # the target word of the delay's branch in SDRAM
 DELAY_STOCK = 0x1008971D
 STUB, DST = 0x29E00000, 0x29E10000      # a word copy for memory the peek cannot show (it reads SDRAM only)

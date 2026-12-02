@@ -17,8 +17,8 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "m4", "look_panel.c")
 BIN = os.path.join(HERE, "m4", "look_panel.bin")
-VA = 0x1008E500                 # after the header module, in the spare local SRAM stage 0 tested
-CODE_LIMIT = 0x10091000 - 0x1008E500    # up to the reserve at the top of the spare local SRAM
+VA = 0x1008E540                 # after the header module, in the spare local SRAM stage 0 tested
+CODE_LIMIT = 0x10091000 - 0x1008E540    # up to the reserve at the top of the spare local SRAM
 FAR_VA = 0x29F90000             # the part in SDRAM: watched unchanged through use before it was taken (watch_range.py)
 FAR_LIMIT = 0x10000
 FAR_BIN = os.path.join(HERE, "m4", "look_panel_far.bin")
