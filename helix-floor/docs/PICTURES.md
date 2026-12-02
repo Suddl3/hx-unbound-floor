@@ -15,7 +15,33 @@ The store is loaded once, from a PC. Without it:
 
 **Reflashing firmware leaves the store alone.** The Updater writes only the partitions, and the store sits past them. You only load it again to change the pictures.
 
-> **Coming:** a *Send to Floor* button in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s Floor look page, with a progress bar. Until then, the store is loaded with the command-line tools below. The easiest way is to let an AI coding assistant (Claude Code, for one) run them for you, with the prompt at the end.
+> **Send to Floor:** [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s Floor look page has a *Send to Floor* button. It runs `auto/floor_look.py` (below) with a progress bar, Cancel and Resume. The command-line steps further down still work.
+
+## Send everything once, then change the look in seconds (`auto/floor_look.py`)
+
+`floor_look.py send` writes the whole store in one go, about 30 minutes:
+
+- every gear picture once, **see-through**, so it sits on any background (hard edges for now);
+- every background in the scenes folder;
+- the chain icons;
+- a scene table with room for every stored preset.
+
+It goes on where it stopped after a Cancel or a lost USB link. It checks what it wrote, and leaves a record of what is on the Floor. Restart the Floor once afterwards.
+
+After that, `floor_look.py look` changes only the look:
+
+- which background each kind of block shows, the theme pack (set B) and set A or B, and each preset's own background;
+- it writes a few header sectors and, when Focus View has read the store already, the same bytes into its RAM copy;
+- Focus View shows the change the next time it draws (another block, or Home twice);
+- no restart and no firmware change. Look A's own change to that RAM copy is left alone.
+
+```
+python auto/floor_look.py send --input floor-send.json --record floor-sent.json
+python auto/floor_look.py look --input floor-send.json --record floor-sent.json
+python auto/floor_look.py status --record floor-sent.json
+```
+
+HX Edit must be closed for all three: it holds the Floor's only USB link while it runs. The tools need `HX_LIVE_JSON` (the builder's developer file) and `HX_EDIT_RES` if HX Edit is not in its default folder.
 
 ## What you need
 

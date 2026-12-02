@@ -14,6 +14,8 @@
         and each stored preset ("stored") shows. Written to the eMMC header (a few sectors) and, when Focus View has read
         the store already, into its RAM copy, so the Floor changes at the next paint: no restart, no firmware change.
         A scene that is not on the Floor yet: nothing is written, exit 3 (send again).
+  floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
+        what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
   floor_look.py status [--record FILE] [--json]
         what the Floor holds: the picture store, icons, scene table, and whether they are the ones RECORD says were sent.
 
@@ -395,8 +397,8 @@ def look(inp, record_path):
             ram = "live" if ram_stb is not None else "live-no-table"
     finally:
         p.close()
-    text = {"live": "The Floor shows the new look now.",
-            "live-no-table": "The Floor shows the new look now (per-preset scenes after a restart).",
+    text = {"live": "On the Floor now: Focus View shows it when it next draws (another block, or Home twice).",
+            "live-no-table": "On the Floor now (per-preset backgrounds after a restart): Focus View shows it when it next draws.",
             "next-open": "Saved on the Floor: it shows when Focus View opens.",
             "restart": "Saved on the Floor: restart it to see the new look."}[ram]
     say("look", text, ram=ram, emmc=emmc, mode=mode)
@@ -440,13 +442,13 @@ def main(argv=None):
     a = [x for x in a if x != "--json"]
     flag = lambda f: a[a.index(f) + 1] if f in a and a.index(f) + 1 < len(a) else None
     try:
-        if not a or a[0] not in ("send", "look", "status"):
+        if not a or a[0] not in ("send", "look", "status", "plan"):
             raise Stop(1, __doc__)
         record = flag("--record")
         if a[0] == "status":
             status(record)
             return 0
-        if not record or not flag("--input"):
+        if a[0] != "plan" and (not record or not flag("--input")):
             raise Stop(1, f"{a[0]} needs --input store.json and --record FILE")
         try:
             inp = store_input.load(flag("--input"))
@@ -455,7 +457,13 @@ def main(argv=None):
         fea.STORE_INPUT = inp
         if inp["models_dir"]:
             os.environ["HX_ART_DIR"] = inp["models_dir"]
-        if a[0] == "send":
+        if a[0] == "plan":
+            jobs, rec = plan(inp, "--no-look-a" not in a)
+            say("plan", f"{len(jobs)} pieces, {sum(len(b) for _, _, b in jobs) / 1e6:.1f} MB: {rec['pictures']} pictures of "
+                f"{rec['size']} px, {len(rec['scenes'])} backgrounds{', icons' if rec['icons'] else ''}",
+                pieces=len(jobs), bytes=sum(len(b) for _, _, b in jobs), pictures=rec["pictures"], size=rec["size"],
+                backgrounds=len(rec["scenes"]), icons=rec["icons"])
+        elif a[0] == "send":
             look_a = True if "--look-a" in a else False if "--no-look-a" in a else fea.look_a_running()
             send(inp, record, look_a)
         else:
