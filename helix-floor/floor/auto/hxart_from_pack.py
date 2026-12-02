@@ -8,29 +8,38 @@ clone maps one to the other. This copies each render to its HX Edit name, so
   python hxart_from_pack.py helix-gear-art/256 <clone>/src/helix_model_icons/icons.json OUT
   HX_ART_DIR=OUT NAM_ICON_PIX=nam-gear-art/256 NAM_CAPTURE_ICONS=<clone> python floor_emmc_art.py write 256 --scenes ... --cutout
 
-draws every model from his art (no Line 6 pictures at all). Nothing is overwritten that is not already in OUT's own set."""
+draws every model from his art (no Line 6 pictures at all). Nothing is overwritten that is not already in OUT's own set.
+
+Several folders may be given, first one first: each model takes its render from the first folder that has it. With
+"Real gear names" chosen and a local real-gear pack (any size, square, transparent; see helix-floor/docs/PICTURES.md),
+put it before the 3D set so the models it lacks keep the 3D picture rather than HX Edit's own:
+
+  python hxart_from_pack.py <real-gear pack>/named helix-gear-art/256 <clone>/src/helix_model_icons/icons.json OUT"""
 import json
 import os
 import shutil
 import sys
 
 
-def main(pack, icons, out):
+def main(*args):
+    *packs, icons, out = args
     table = json.load(open(icons, encoding="utf-8"))["icons"]
     os.makedirs(out, exist_ok=True)
-    copied, missing = 0, []
+    copied, missing = {pack: 0 for pack in packs}, []
     for stock, v in table.items():
-        src = os.path.join(pack, v["render"] + ".png")
-        if os.path.isfile(src):
-            shutil.copyfile(src, os.path.join(out, stock))
-            copied += 1
+        pack = next((p for p in packs if os.path.isfile(os.path.join(p, v["render"] + ".png"))), None)
+        if pack:
+            shutil.copyfile(os.path.join(pack, v["render"] + ".png"), os.path.join(out, stock))
+            copied[pack] += 1
         else:
             missing.append(stock)
-    print(f"{copied} pictures copied to {out}" + (f"; {len(missing)} missing: {missing[:5]}" if missing else ""))
+    print(f"{sum(copied.values())} pictures copied to {out}"
+          + ("".join(f"\n  {n} from {p}" for p, n in copied.items()) if len(packs) > 1 else "")
+          + (f"; {len(missing)} missing: {missing[:5]}" if missing else ""))
     return 1 if missing else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 4:
         sys.exit(__doc__)
     sys.exit(main(*sys.argv[1:]))

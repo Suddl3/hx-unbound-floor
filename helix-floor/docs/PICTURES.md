@@ -52,6 +52,28 @@ Don't play or edit on the Floor while it is writing, and leave Focus View off.
 
 **If the Floor stops responding during a run** (blank screen, dead footswitches), power-cycle it. Nothing is written to the storage before a piece has arrived intact. Then run the step again.
 
+### Real-gear pictures (when real-gear names are chosen)
+
+If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)) and have a real-gear art pack on
+your PC, the store can show the real products too. The pack is **not part of this repository, its releases, or HX Edit
+Unbound**: it is a local folder of `<render id>.png` pictures (any size, square, transparent background), with the same
+render ids as the 3D set (`bass_agua51.png`). Never commit it, attach it to a release, or put it in a fork. Only the steps
+below read it.
+
+1. **Make the models folder**, the real-gear pack first and the 3D set after it, so a model the pack lacks (Line 6's
+   own designs, utilities) keeps its 3D picture instead of falling back to HX Edit's:
+   ```
+   python helix-floor/floor/auto/hxart_from_pack.py <pack>/named <HX Edit Unbound>/art/helix-gear-art/256 <HX Edit Unbound>/src/helix_model_icons/icons.json <out folder>
+   ```
+   It prints how many pictures came from each folder. Use `<pack>/plain` for the set without brand logos. Keep
+   `<out folder>` outside this repository too.
+2. **Point the Floor look file at it.** Either set `"floorLook": {"modelsDir": "<out folder>"}` in HX Edit Unbound's
+   `settings.json` before pressing **Save** on the Floor look page, or edit `pictures.models_dir` in `floor-store.json`.
+3. **Run steps 4 to 6 above** as usual. The tool scales every picture to the store's size, so the pack's 1024 px
+   pictures need no resizing first.
+
+To go back to the 3D pictures, run step 1 with the 3D folder alone (or remove `modelsDir`) and write the store again.
+
 > Use the tools from this repository as of the Look A fix or later. Older copies of `floor_emmc.py` moved data through RAM that Look A's code now uses, which freezes a Floor with Look A installed.
 
 ## For an AI coding assistant
