@@ -2,6 +2,7 @@
 path 0 position 0. usage: namtest.py [load|show]   (any preset change afterwards discards it)"""
 import copy, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hx"))
+import usb_backend  # noqa: E402,F401  (libusb on Windows: libusb-package)
 import hx_ctl as hc
 
 NAM_MODEL = 380                      # 06C path 0 slot 4 (kind 17, 8 knobs: Model .. Polarity)
