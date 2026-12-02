@@ -46,6 +46,8 @@ The store is loaded once, from a PC. Without it:
    ```
 6. **Power-cycle the Floor.** It reads the store at start-up.
 
+On a Floor running Look A, the write step notices it and makes the pictures for Look A's Focus View, which is higher and shorter: 240 px pictures, centred higher. **If you switch Look A on or off later, run the write step again.** Otherwise the gear sits in a box whose background doesn't line up with the scene around it.
+
 Each step reads its data back and checks it before going on. The store's header is written last, so a run that stops part way leaves the old store, or none, in use. Run the step again.
 
 Don't play or edit on the Floor while it is writing, and leave Focus View off.
