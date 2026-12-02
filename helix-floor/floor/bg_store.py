@@ -39,6 +39,17 @@ import struct
 W, H = 800, 480
 Y0, ROWS = 52, 288                  # Focus View's area: m4/floor_dsp_meter.s FOCUS_Y / FOCUS_H
 CENTRE_X, CENTRE_Y = 400, 196       # where fe_img puts a picture's centre (m4/focus_emmc.s)
+PICTURE_ROWS = ROWS                 # the rows from Y0 a picture must fit in
+# Look A (look_boot.c, auto/look_panel_live.py) moves Focus View up: it ends at row 299 (ROWS_NEW 248) and the picture's centre
+# row is 177 (PICTURE_NEW: movs r2, #177). A picture composited for 196 lands 19 rows higher than its background crop: a box
+# shows round it. The stored backgrounds keep their 288 rows (Look A sets the drawn rows itself).
+LOOK_A_CENTRE_Y, LOOK_A_ROWS = 177, 248
+
+
+def use_look_a(on=True):
+    """Composite for Look A's Focus View (on) or the stock one."""
+    global CENTRE_Y, PICTURE_ROWS
+    CENTRE_Y, PICTURE_ROWS = (LOOK_A_CENTRE_Y, LOOK_A_ROWS) if on else (196, ROWS)
 BG_HDR = 2048
 SETB_MAP, SETB_SLOT = 3072, 5072        # set B's picture map (u16 per preset id) and slots (u8), absolute header offsets
 MAX_IDS = 1000
@@ -197,8 +208,8 @@ def composite(scene, gear, size):
     from PIL import Image
     g = gear.convert("RGBA").resize((size, size), Image.LANCZOS)
     left, top = CENTRE_X - size // 2, CENTRE_Y - size // 2
-    if top < Y0 or top + size > Y0 + ROWS or left < 0 or left + size > W:
-        raise SystemExit(f"a {size} px picture at the Focus View centre is outside the drawn area (rows {Y0}..{Y0 + ROWS})")
+    if top < Y0 or top + size > Y0 + PICTURE_ROWS or left < 0 or left + size > W:
+        raise SystemExit(f"a {size} px picture at the Focus View centre is outside the drawn area (rows {Y0}..{Y0 + PICTURE_ROWS})")
     crop = scene.crop((left, top - Y0, left + size, top - Y0 + size)).convert("RGBA")
     crop.alpha_composite(g)
     return rgb555(crop.convert("RGB"), left, top)

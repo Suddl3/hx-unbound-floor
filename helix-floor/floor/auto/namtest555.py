@@ -3,6 +3,7 @@ Xenomorph's value types: ten knobs in upstream order) at path 0 position 0.
 usage: namtest555.py [load|show]   (any preset change afterwards discards it)"""
 import copy, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hx"))
+import usb_backend  # noqa: E402,F401  (libusb on Windows: libusb-package)
 import hx_ctl as hc
 
 # Input, Treble, Output | Polarity, Bass, Mid | Model, Mid Freq, Q | High Cut: the same sound as the 06C block

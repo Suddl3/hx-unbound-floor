@@ -46,11 +46,35 @@ The store is loaded once, from a PC. Without it:
    ```
 6. **Power-cycle the Floor.** It reads the store at start-up.
 
+On a Floor running Look A, the write step notices it and makes the pictures for Look A's Focus View, which is higher and shorter: 240 px pictures, centred higher. **If you switch Look A on or off later, run the write step again.** Otherwise the gear sits in a box whose background doesn't line up with the scene around it.
+
 Each step reads its data back and checks it before going on. The store's header is written last, so a run that stops part way leaves the old store, or none, in use. Run the step again.
 
 Don't play or edit on the Floor while it is writing, and leave Focus View off.
 
 **If the Floor stops responding during a run** (blank screen, dead footswitches), power-cycle it. Nothing is written to the storage before a piece has arrived intact. Then run the step again.
+
+### Real-gear pictures (when real-gear names are chosen)
+
+If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
+products too. The real-gear pack lives in its own repository, [HX Unbound Art](https://github.com/Suddl3/hx-unbound-art):
+download `real-gear-named.zip` (with brand lettering) or `real-gear-plain.zip` (without) from its Releases and unzip
+it. It is a folder of `<render id>.png` pictures (1024 px, square, transparent background) with the same render ids as
+the 3D set (`bass_agua51.png`). Don't commit it to this repository or attach it to this repository's releases.
+
+1. **Make the models folder**, the real-gear pack first and the 3D set after it, so a model the pack lacks (Line 6's
+   own designs, utilities) keeps its 3D picture instead of falling back to HX Edit's:
+   ```
+   python helix-floor/floor/auto/hxart_from_pack.py <pack>/named <HX Edit Unbound>/art/helix-gear-art/256 <HX Edit Unbound>/src/helix_model_icons/icons.json <out folder>
+   ```
+   It prints how many pictures came from each folder. Use `<pack>/plain` for the set without brand logos. Keep
+   `<out folder>` outside this repository too.
+2. **Point the Floor look file at it.** Either set `"floorLook": {"modelsDir": "<out folder>"}` in HX Edit Unbound's
+   `settings.json` before pressing **Save** on the Floor look page, or edit `pictures.models_dir` in `floor-store.json`.
+3. **Run steps 4 to 6 above** as usual. The tool scales every picture to the store's size, so the pack's 1024 px
+   pictures need no resizing first.
+
+To go back to the 3D pictures, run step 1 with the 3D folder alone (or remove `modelsDir`) and write the store again.
 
 > Use the tools from this repository as of the Look A fix or later. Older copies of `floor_emmc.py` moved data through RAM that Look A's code now uses, which freezes a Floor with Look A installed.
 

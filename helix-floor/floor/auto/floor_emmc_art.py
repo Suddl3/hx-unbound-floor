@@ -6,6 +6,10 @@
                                    --scenes (a folder of <name>.png, 800 x 480) and --assign (bg_store.py's JSON) every
                                    picture is stored on the background of its model, and the backgrounds go to sector
                                    0x460000 (bg_store.py: the layout)
+  floor_emmc_art.py write ... [--look-a | --no-look-a]
+                                   Focus View's geometry: Look A's (picture centred on row 177, at most 240 px) or the
+                                   stock one (row 196). Without either flag the Floor is asked: Look A switched on or not.
+                                   Write the pictures again after switching Look A on or off.
   floor_emmc_art.py write [SIZE] --scenes DIR --assign FILE --cutout
                                    the gear stored alone, bit 15 set on its see-through pixels (hard edge): one picture for every
                                    background, which the per-preset scenes need
@@ -481,6 +485,27 @@ def erase():
     print("store header zeroed")
 
 
+LOOK_A_SIZE = 240               # the largest picture size (a multiple of 16) in Look A's 248 rows of Focus View
+
+
+def look_a_running():
+    """Whether the Floor runs Look A now: its boot module in SDRAM (as m4/look_a.json lists it) and its status 2 (switched
+    on). The pictures are composited where Look A's Focus View puts them (bg_store.use_look_a)."""
+    man = json.load(open(os.path.join(FLOOR, "m4", "look_a.json")))
+    va = int(man["boot_va"], 16)
+    pk = floor_peek.Peek()
+    try:
+        head = pk.read(va, 16)
+        for boot in man["boot"].values():
+            if head == open(os.path.join(FLOOR, "m4", boot["file"]), "rb").read(16):
+                status = struct.unpack("<I", pk.read(int(boot["symbols"]["lb_status"], 16), 4))[0]
+                return status == 2
+        return False
+    finally:
+        pk.screen()
+        pk.close()
+
+
 def main():
     global STORE_INPUT
     a = sys.argv[1:]
@@ -506,8 +531,16 @@ def main():
         if bool(scenes) != bool(assign) or (theme and not scenes):
             sys.exit("--scenes and --assign go together; --theme (a second assignment, the theme pack) needs both")
         cutout = "--cutout" in a or bool((STORE_INPUT or {}).get("cutout"))
-        rest = [x for x in rest if x not in ("--theme", flag("--theme"), "--cutout")]
+        rest = [x for x in rest if x not in ("--theme", flag("--theme"), "--cutout", "--look-a", "--no-look-a")]
         size = int(rest[0]) if rest else (STORE_INPUT or {}).get("size") or 128
+        look = True if "--look-a" in a else False if "--no-look-a" in a else look_a_running()
+        if look:                                  # Look A's Focus View: higher and shorter (bg_store.use_look_a)
+            import bg_store
+            bg_store.use_look_a()
+            if size > LOOK_A_SIZE:
+                print(f"Look A is on: pictures at {LOOK_A_SIZE} px instead of {size} (its Focus View is {bg_store.LOOK_A_ROWS} rows)")
+                size = LOOK_A_SIZE
+        print(f"Focus View: {'Look A' if look else 'stock'} (pictures centred on row {177 if look else 196}, {size} px)")
         write(size, scenes, assign, theme, cutout)
     elif a and a[0] == "stored":
         if "--clear" in a:
