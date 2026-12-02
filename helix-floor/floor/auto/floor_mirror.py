@@ -19,6 +19,7 @@ import zlib
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hx"))
+import usb_backend  # noqa: E402,F401  (libusb on Windows: libusb-package)
 import hx_ctl  # noqa: E402
 
 CMD = 0x52
