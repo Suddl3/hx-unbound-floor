@@ -7,7 +7,8 @@ so the tool imports no editor code and reads no editor memory file. Pure Python,
       "format": 1,
       "pictures": {"size": 256, "models_dir": "<folder with HX Edit's picture file names, or null: HX Edit's own res>"},
       "backgrounds": {"scenes_dir": "<folder of <name>.png, 800 x 480>",
-                      "assign": {"scenes": [], "default": null, "category": {}, "preset": {}, "stored": {}}, "theme": null},
+                      "assign": {"scenes": [], "default": null, "category": {}, "preset": {}, "stored": {}}, "theme": null,
+                      "cutout": false, "mode": 0},
       "nam": {"preset_ids": [380], "slots": {"1": {"picture": "<png>", "icon": "<png>"}, "2": {"picture": "<png>"}}},
       "icons": {"size": 36}
     }
@@ -63,7 +64,7 @@ def normalize(obj, check_files=True):
     bg = obj.get("backgrounds") or {}
     nam = obj.get("nam") or {}
     out = {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None,
-           "nam": {}, "icon_size": None, "cutout": False}
+           "nam": {}, "icon_size": None, "cutout": False, "mode": 0}
     if pic.get("size") is not None:
         out["size"] = _size(pic["size"], "pictures.size", MAX_PICTURE_SIZE)
     if pic.get("models_dir") is not None:
@@ -79,6 +80,12 @@ def normalize(obj, check_files=True):
             if not isinstance(bg["cutout"], bool):
                 raise StoreInputError("backgrounds.cutout must be true or false")
             out["cutout"] = bg["cutout"]
+        if bg.get("mode") is not None:              # which set the Floor shows: 0 = assign (set A), 1 = theme (set B)
+            if bg["mode"] not in (0, 1) or isinstance(bg["mode"], bool):
+                raise StoreInputError("backgrounds.mode must be 0 (assign) or 1 (theme)")
+            if bg["mode"] == 1 and bg.get("theme") is None:
+                raise StoreInputError("backgrounds.mode 1 needs backgrounds.theme")
+            out["mode"] = bg["mode"]
     elif bg.get("assign") is not None or bg.get("theme") is not None:
         raise StoreInputError("backgrounds.assign / theme need backgrounds.scenes_dir")
     ids = nam.get("preset_ids")

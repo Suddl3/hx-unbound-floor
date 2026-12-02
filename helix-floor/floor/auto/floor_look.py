@@ -1,0 +1,478 @@
+"""Send every picture to the Floor once, then change its look in seconds: the tool behind HX Edit Unbound's "Send to Floor".
+
+  floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--json]
+        the whole store in one go: every gear picture once, see-through (bit 15, docs/PICTURE_STORE.md "See-through gear"),
+        so one picture sits on any background; every background in the scenes folder; the chain icons; the per-preset
+        scene table (all 1016 entries, so any preset can get its own scene later). The old store's headers are cleared
+        first and the new ones written last, so a half-written store is never read. Every piece is checked in the Floor's
+        RAM before it goes to the eMMC; at the end the headers and a sample of pictures and backgrounds are read back.
+        Stopped (Cancel: the file RECORD.cancel, checked between pieces; or a lost USB link), the same command goes on where
+        it stopped, as long as the plan is the same (RECORD.partial holds it). Done: RECORD says what is on the Floor.
+        A restart of the Floor shows the new store (the firmware reads the headers once).
+  floor_look.py look --input store.json --record FILE [--json]
+        the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
+        and each stored preset ("stored") shows. Written to the eMMC header (a few sectors) and, when Focus View has read
+        the store already, into its RAM copy, so the Floor changes at the next paint: no restart, no firmware change.
+        A scene that is not on the Floor yet: nothing is written, exit 3 (send again).
+  floor_look.py status [--record FILE] [--json]
+        what the Floor holds: the picture store, icons, scene table, and whether they are the ones RECORD says were sent.
+
+The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR) and the scene table at 0x29902000
+(STB), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
+header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
+Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
+--json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}).
+"""
+import hashlib
+import json
+import os
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+FLOOR = os.environ.get("NAM_FLOOR_DIR", os.path.dirname(HERE))
+sys.path.insert(0, FLOOR)
+import floor_emmc_art as fea  # noqa: E402
+import store_input  # noqa: E402
+
+FORMAT = 1
+HDR = 0x29900000                # m4/focus_emmc.s HDR: the RAM copy of the store header (read once, at the first paint)
+STB = 0x29902000                # m4/focus_emmc.s STB: the RAM copy of the scene table
+BG_SLOTS = 2072                 # header: set A's u8 slot[preset id] (bg_store.section: BG_HDR + 24)
+BG_MODE = 2064                  # header: u16 mode, 0 set A, 1 set B
+LOOK_A_ROWS_AT = 2062           # header: u16 rows (Look A changes the RAM copy to 248): never written by this tool
+FULL_N = 1016                   # the scene table's entries (bg_store.STORED_MAX)
+PICTURES_END = 2048             # header bytes before the background section: pictures, maps and NAM table (a send changes them)
+
+JSON_OUT = False
+
+
+class Stop(Exception):
+    def __init__(self, code, message, **extra):
+        super().__init__(message)
+        self.code, self.extra = code, extra
+
+
+def say(event, text="", **data):
+    if JSON_OUT:
+        print(json.dumps(dict(event=event, message=text, **data)), flush=True)
+    elif text:
+        print(text, flush=True)
+
+
+# ---- the plan: everything a send writes, in order --------------------------------------------------------------------
+
+def scene_names(inp):
+    """The scenes in store order: the assignment's, a theme pack's extra ones, then every other <name>.png in the folder
+    (sorted), so any background can be chosen later without a send."""
+    names = list(inp["assign"]["scenes"]) + [x for x in (inp["theme"] or {}).get("scenes", []) if x not in inp["assign"]["scenes"]]
+    folder = inp["scenes_dir"]
+    rest = sorted(os.path.splitext(f)[0] for f in os.listdir(folder) if f.lower().endswith(".png"))
+    return names + [x for x in rest if x not in names]
+
+
+def full_table(stored, names):
+    """The scene table with all FULL_N entries (the firmware ignores an index past N, so a short table could never get a
+    new preset's scene live)."""
+    import bg_store
+    t = bytearray(bg_store.stored_table(stored, names))
+    n = struct.unpack_from("<H", t, 4)[0]
+    struct.pack_into("<H", t, 4, FULL_N)
+    t[8 + n:8 + FULL_N] = b"\xff" * (FULL_N - n)
+    return bytes(t)
+
+
+def stock_icons_available():
+    return os.path.isfile(fea.STOCK_L6IA) or os.path.isfile(os.path.join(FLOOR, "m4", "stock_blocks.json"))
+
+
+def plan(inp, look_a):
+    """[(what, sector, bytes)] in write order, and the record a finished send leaves."""
+    import bg_store
+    if not inp["scenes_dir"] or not inp["assign"]:
+        raise Stop(1, "the file names no backgrounds (backgrounds.scenes_dir and assign): a send needs them")
+    size = inp["size"] or 256
+    if look_a:
+        bg_store.use_look_a()
+        size = min(size, fea.LOOK_A_SIZE)
+    names = scene_names(inp)
+    assign = dict(inp["assign"], scenes=names)
+    theme = dict(inp["theme"], scenes=names) if inp["theme"] else None
+    hdr, pics, spp, bgs = fea.build(size, inp["scenes_dir"], assign, theme, cutout=True)
+    hdr = bytearray(hdr)
+    struct.pack_into("<H", hdr, BG_MODE, 1 if inp.get("mode") == 1 and theme else 0)
+    hdr = bytes(hdr)
+    total = len(pics) * spp
+    if fea.STORE + fea.HDR_SECTORS + total > fea.ICON_STORE:
+        raise Stop(1, f"{len(pics)} pictures of {size} px do not fit before the icon store: choose a smaller size")
+    end = bg_store.BG_STORE + len(bgs) * bg_store.sectors_per_bg()
+    if end > 0x760000:
+        raise Stop(1, f"{len(bgs)} backgrounds do not fit on the card")
+    step = fea.floor_emmc.MAX // spp * spp
+    jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512))]
+    icons = None
+    if stock_icons_available():
+        icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE)
+        jobs.append(("clear", fea.ICON_STORE, bytes(fea.ICON_HDR * 512)))
+    data = b"".join(pics)
+    for off in range(0, len(data), step * 512):
+        jobs.append(("pictures", fea.STORE + fea.HDR_SECTORS + off // 512, data[off:off + step * 512]))
+    bstep = max(1, fea.floor_emmc.MAX // bg_store.sectors_per_bg()) * bg_store.sectors_per_bg()
+    bdata = b"".join(bgs)
+    for off in range(0, len(bdata), bstep * 512):
+        jobs.append(("backgrounds", bg_store.BG_STORE + off // 512, bdata[off:off + bstep * 512]))
+    if icons:
+        ihdr, idata, ispp = icons
+        istep = fea.floor_emmc.MAX // ispp * ispp
+        for off in range(0, len(idata), istep * 512):
+            jobs.append(("icons", fea.ICON_STORE + fea.ICON_HDR + off // 512, idata[off:off + istep * 512]))
+    jobs.append(("scene table", bg_store.STORED_SEC, full_table(inp["assign"].get("stored"), names)))
+    if icons:
+        jobs.append(("icon header", fea.ICON_STORE, icons[0]))
+    jobs.append(("header", fea.STORE, hdr))
+    h = hashlib.sha256()
+    for what, sector, blob in jobs:
+        h.update(struct.pack("<I", sector) + hashlib.sha256(blob).digest())
+    record = {"format": FORMAT, "plan": h.hexdigest(), "size": size, "look_a": bool(look_a), "pictures": len(pics),
+              "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
+              "pictures_sha": hashlib.sha256(hdr[:PICTURES_END]).hexdigest(),
+              "nam": {str(k): v.get("picture") for k, v in sorted(inp["nam"].items()) if v.get("picture")},
+              "models_dir": inp["models_dir"]}
+    return jobs, record
+
+
+# ---- the Floor ---------------------------------------------------------------------------------------------------------
+
+def connect():
+    try:
+        p = fea.floor_poke.Poke()
+    except (Exception, SystemExit) as e:        # noqa: BLE001  (pyusb's errors have no common class; hx_ctl exits)
+        text = str(e.code if isinstance(e, SystemExit) else e)
+        if "Access denied" in text or "insufficient permissions" in text or "Errno 13" in text:
+            raise Stop(1, "The Floor's USB link is in use: close HX Edit, then try again.", busy=True) from None
+        raise Stop(1, f"No Floor on USB ({text}). Turn it on, wait for the home screen, and check the cable.") from None
+    try:
+        p.enable_bulk()
+    except (Exception, SystemExit) as e:        # noqa: BLE001
+        p.close()
+        raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
+                      f"and is the developer file (HX_LIVE_JSON) the one for that build?") from None
+    return p
+
+
+def probe(p, record_known):
+    """Refuse to write over anything that is not one of our stores (or blank)."""
+    import bg_store
+    checks = ((fea.STORE, fea.MAGIC, "picture store"), (fea.ICON_STORE, b"HXPI", "icon store"),
+              (bg_store.STORED_SEC, bg_store.STORED_MAGIC, "scene table"))
+    head = None
+    for sector, magic, what in checks:
+        d = fea.floor_emmc.read(p, sector, 1)
+        if sector == fea.STORE:
+            head = d
+        if any(d) and d[:4] != magic:
+            raise Stop(1, f"The Floor's {what} sectors hold something else: refusing to write over them.")
+    d = fea.floor_emmc.read(p, bg_store.BG_STORE, 1)
+    if any(d) and not record_known and head[:4] != fea.MAGIC:
+        raise Stop(1, "The Floor's background sectors hold something else: refusing to write over them.")
+
+
+def partial_path(record):
+    return record + ".partial"
+
+
+def cancel_path(record):
+    return record + ".cancel"
+
+
+def send(inp, record_path, look_a):
+    t0 = time.time()
+    say("progress", "Getting the pictures ready ...", phase="prepare", done=0, total=0)
+    jobs, record = plan(inp, look_a)
+    total = sum(len(b) for _, _, b in jobs)
+    start = 0
+    try:
+        part = json.load(open(partial_path(record_path), encoding="utf-8"))
+        if part.get("plan") == record["plan"] and 0 <= part.get("done", 0) <= len(jobs):
+            start = part["done"]
+    except (OSError, ValueError):
+        pass
+    try:
+        os.remove(cancel_path(record_path))
+    except OSError:
+        pass
+    done_bytes = sum(len(b) for _, _, b in jobs[:start])
+    say("progress", f"{len(jobs)} pieces, {total / 1e6:.1f} MB" + (f", going on from piece {start + 1}" if start else ""),
+        phase="start", done=done_bytes, total=total, resumed=start > 0, pictures=record["pictures"],
+        backgrounds=len(record["scenes"]), size=record["size"], look_a=record["look_a"])
+    p = connect()
+    try:
+        if start == 0:
+            probe(p, False)
+        sent, t_send = 0, time.time()
+        for k in range(start, len(jobs)):
+            if os.path.exists(cancel_path(record_path)):
+                os.remove(cancel_path(record_path))
+                raise Stop(2, "Stopped. Sending again goes on where it stopped.", done=done_bytes, total=total)
+            what, sector, blob = jobs[k]
+            fea.floor_emmc.write(p, sector, blob)
+            done_bytes += len(blob)
+            sent += len(blob)
+            with open(partial_path(record_path), "w", encoding="utf-8") as f:
+                json.dump({"plan": record["plan"], "done": k + 1, "jobs": len(jobs)}, f)
+            rate = sent / max(0.001, time.time() - t_send)
+            say("progress", f"  {what}: {done_bytes / 1e6:6.1f} / {total / 1e6:.1f} MB", phase=what, done=done_bytes,
+                total=total, rate=round(rate), eta=round((total - done_bytes) / rate) if rate else None)
+        say("progress", "Checking what was written ...", phase="check", done=total, total=total)
+        check(p, jobs, record)
+    finally:
+        p.close()
+    record["written"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    record["seconds"] = round(time.time() - t0)
+    with open(record_path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=1)
+    os.replace(record_path + ".tmp", record_path)
+    try:
+        os.remove(partial_path(record_path))
+    except OSError:
+        pass
+    say("done", f"Sent and checked in {record['seconds']} s: {record['pictures']} pictures, {len(record['scenes'])} "
+        f"backgrounds{', icons' if record['icons'] else ''}. Restart the Floor to see them.", **{k: record[k] for k in (
+            "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]))
+
+
+def check(p, jobs, record):
+    """Read back the headers, the scene table, the first and last piece of each kind and a few in between."""
+    picks = {0, len(jobs) - 1}
+    by_kind = {}
+    for k, (what, _, _) in enumerate(jobs):
+        by_kind.setdefault(what, []).append(k)
+    for ks in by_kind.values():
+        picks.update({ks[0], ks[-1], ks[len(ks) // 2]})
+    for k in sorted(picks):
+        what, sector, blob = jobs[k]
+        if what == "clear":
+            continue
+        n = len(blob) // 512
+        if n <= 16:
+            got, want = fea.floor_emmc.read(p, sector, n), blob
+        else:
+            got = fea.floor_emmc.read(p, sector, 8) + fea.floor_emmc.read(p, sector + n - 8, 8)
+            want = blob[:8 * 512] + blob[-8 * 512:]
+        if got != want:
+            raise Stop(1, f"Read back of the {what} at sector {sector:#x} differs: send again.")
+
+
+# ---- the look: a few header bytes and the scene table -------------------------------------------------------------------
+
+def look_bytes(inp, record):
+    """(set A slots, set B slots or None, mode, scene table) for the file's look against the scenes on the Floor."""
+    import bg_store
+    names = record["scenes"]
+    asg = inp["assign"]
+    used = [asg.get("default"), *asg.get("category", {}).values(), *asg.get("preset", {}).values(), *asg.get("stored", {}).values()]
+    if inp["theme"]:
+        th = inp["theme"]
+        used += [th.get("default"), *th.get("category", {}).values(), *th.get("preset", {}).values()]
+    missing = sorted({x for x in used if x is not None and x not in names})
+    if missing:
+        raise Stop(3, f"Not on the Floor yet: {', '.join(missing)}. Send to Floor first.", missing=missing)
+    cats, syms = bg_store.categories()
+    import art_map
+    n = len(art_map.build()["symbols"])
+    _, slots_a = bg_store.resolve(dict(asg, scenes=names), n, cats, syms)
+    slots_b = bg_store.resolve(dict(inp["theme"], scenes=names), n, cats, syms)[1] if inp["theme"] else None
+    mode = 1 if inp.get("mode") == 1 and slots_b else 0
+    return (bytes(0xFF if s is None else s for s in slots_a),
+            None if slots_b is None else bytes(0xFF if s is None else s for s in slots_b),
+            mode, full_table(asg.get("stored"), names))
+
+
+def patched_header(hdr, slots_a, slots_b, mode):
+    import bg_store
+    new = bytearray(hdr)
+    new[BG_SLOTS:BG_SLOTS + len(slots_a)] = slots_a
+    struct.pack_into("<H", new, BG_MODE, mode)
+    if slots_b is not None:
+        new[bg_store.SETB_SLOT:bg_store.SETB_SLOT + len(slots_b)] = slots_b
+    return bytes(new)
+
+
+def ram_writes(ram_hdr, ram_stb, new_hdr, table, set_b):
+    """[(address, bytes)]: the look bytes that differ between the RAM copies and what they must become. The rows word Look A
+    set (LOOK_A_ROWS_AT) and everything outside the slot bytes, the mode and the table are never included."""
+    import bg_store
+    out = []
+    spans = [(BG_MODE, BG_MODE + 2), (BG_SLOTS, BG_SLOTS + struct.unpack_from("<H", new_hdr, 18)[0])]
+    if new_hdr[bg_store.SETB_SLOT:bg_store.SETB_SLOT + 4] != b"\0\0\0\0" or ram_hdr[bg_store.SETB_SLOT:bg_store.SETB_SLOT + 4] != b"\0\0\0\0":
+        spans.append((bg_store.SETB_SLOT, bg_store.SETB_SLOT + struct.unpack_from("<H", new_hdr, 18)[0]))
+    for lo, hi in spans:
+        assert not (lo <= LOOK_A_ROWS_AT < hi)
+        out += _diff(HDR, lo, ram_hdr[lo:hi], new_hdr[lo:hi])
+    if ram_stb is not None:
+        out += _diff(STB, 4, ram_stb[4:8 + FULL_N], table[4:8 + FULL_N])
+    return out
+
+
+def _diff(base, lo, old, new):
+    """Runs of differing bytes as (address, bytes), runs closer than 16 bytes merged."""
+    out, k = [], 0
+    while k < len(new):
+        if old[k] == new[k]:
+            k += 1
+            continue
+        j = k
+        last = k
+        while j < len(new) and j - last < 16:
+            if old[j] != new[j]:
+                last = j
+            j += 1
+        out.append((base + lo + k, bytes(new[k:last + 1])))
+        k = last + 1
+    return out
+
+
+def ram_state(p):
+    """(RAM header, RAM scene table or None) as Focus View holds them now; None for the header when it has not read the
+    store (Focus View not opened since the restart, or no store when it did)."""
+    import floor_peek
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        w = pk.window(HDR)
+    finally:
+        pk.close()
+    hdr = w[:fea.HDR_SECTORS * 512]
+    stb = w[STB - HDR:STB - HDR + 1024]
+    return (hdr if hdr[:4] == fea.MAGIC else None), (stb if stb[:4] == b"HXSB" else None)
+
+
+def load_record(path):
+    try:
+        rec = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        raise Stop(4, "Nothing has been sent to this Floor from here yet: Send to Floor first.", never=True) from None
+    if rec.get("format") != FORMAT or not rec.get("cutout"):
+        raise Stop(4, "The Floor's pictures were not sent for live looks: Send to Floor first.")
+    return rec
+
+
+def look(inp, record_path):
+    import bg_store
+    rec = load_record(record_path)
+    slots_a, slots_b, mode, table = look_bytes(inp, rec)
+    p = connect()
+    try:
+        hdr = fea.floor_emmc.read(p, fea.STORE, fea.HDR_SECTORS)
+        if hdr[:4] != fea.MAGIC or hashlib.sha256(hdr[:PICTURES_END]).hexdigest() != rec["pictures_sha"] \
+                or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC \
+                or struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] != len(rec["scenes"]):
+            raise Stop(4, "The pictures on the Floor are not the ones last sent from here: Send to Floor again.")
+        new = patched_header(hdr, slots_a, slots_b, mode)
+        changed = [s for s in range(fea.HDR_SECTORS) if new[s * 512:(s + 1) * 512] != hdr[s * 512:(s + 1) * 512]]
+        emmc = []
+        if changed:                                     # only the sectors that changed (header sectors 4-5, 9-10)
+            lo, hi = changed[0], changed[-1] + 1
+            fea.floor_emmc.write(p, fea.STORE + lo, new[lo * 512:hi * 512])
+            emmc.append(f"header sectors {lo}..{hi - 1}")
+        cur = fea.floor_emmc.read(p, bg_store.STORED_SEC, 2)
+        if cur != table:
+            fea.floor_emmc.write(p, bg_store.STORED_SEC, table)
+            emmc.append("scene table")
+        ram_hdr, ram_stb = ram_state(p)
+        if ram_hdr is None:
+            ram = "next-open"                           # Focus View reads the new header when it first opens
+        elif ram_hdr[:PICTURES_END] != hdr[:PICTURES_END] or ram_hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12] != hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12]:
+            ram = "restart"                             # the Floor still shows an older store: a restart reads this one
+        else:
+            writes = ram_writes(ram_hdr, ram_stb, new, table, slots_b is not None)
+            for addr, blob in writes:
+                if len(blob) >= 32:
+                    p.write_bulk(addr, blob)
+                else:
+                    p.write(addr, blob)
+            ram = "live" if ram_stb is not None else "live-no-table"
+    finally:
+        p.close()
+    text = {"live": "The Floor shows the new look now.",
+            "live-no-table": "The Floor shows the new look now (per-preset scenes after a restart).",
+            "next-open": "Saved on the Floor: it shows when Focus View opens.",
+            "restart": "Saved on the Floor: restart it to see the new look."}[ram]
+    say("look", text, ram=ram, emmc=emmc, mode=mode)
+
+
+def status(record_path):
+    import bg_store
+    rec = None
+    if record_path:
+        try:
+            rec = load_record(record_path)
+        except Stop:
+            rec = None
+    p = connect()
+    try:
+        hdr = fea.floor_emmc.read(p, fea.STORE, fea.HDR_SECTORS)
+        ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 1)
+        tab = fea.floor_emmc.read(p, bg_store.STORED_SEC, 1)
+        ram_hdr, ram_stb = ram_state(p)
+    finally:
+        p.close()
+    out = {"store": hdr[:4] == fea.MAGIC, "icons": ihdr[:4] == b"HXPI", "table": tab[:4] == bg_store.STORED_MAGIC,
+           "focus_read": ram_hdr is not None}
+    if out["store"]:
+        out["pictures"], out["size"] = struct.unpack_from("<H", hdr, 6)[0], struct.unpack_from("<H", hdr, 16)[0]
+        bg = hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] == bg_store.MAGIC
+        out["backgrounds"] = struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] if bg else 0
+        out["mode"] = struct.unpack_from("<H", hdr, BG_MODE)[0] if bg else 0
+    out["matches_record"] = bool(rec and out["store"] and hashlib.sha256(hdr[:PICTURES_END]).hexdigest() == rec["pictures_sha"])
+    out["partial"] = os.path.exists(partial_path(record_path)) if record_path else False
+    words = ("no picture store" if not out["store"] else
+             f"{out['pictures']} pictures of {out['size']} px, {out['backgrounds']} backgrounds" +
+             (", sent from here (live looks work)" if out["matches_record"] else ", not the ones sent from here"))
+    say("status", words, **out)
+
+
+def main(argv=None):
+    global JSON_OUT
+    a = list(sys.argv[1:] if argv is None else argv)
+    JSON_OUT = "--json" in a
+    a = [x for x in a if x != "--json"]
+    flag = lambda f: a[a.index(f) + 1] if f in a and a.index(f) + 1 < len(a) else None
+    try:
+        if not a or a[0] not in ("send", "look", "status"):
+            raise Stop(1, __doc__)
+        record = flag("--record")
+        if a[0] == "status":
+            status(record)
+            return 0
+        if not record or not flag("--input"):
+            raise Stop(1, f"{a[0]} needs --input store.json and --record FILE")
+        try:
+            inp = store_input.load(flag("--input"))
+        except store_input.StoreInputError as e:
+            raise Stop(1, f"--input: {e}") from None
+        fea.STORE_INPUT = inp
+        if inp["models_dir"]:
+            os.environ["HX_ART_DIR"] = inp["models_dir"]
+        if a[0] == "send":
+            look_a = True if "--look-a" in a else False if "--no-look-a" in a else fea.look_a_running()
+            send(inp, record, look_a)
+        else:
+            look(inp, record)
+        return 0
+    except Stop as e:
+        say("cancelled" if e.code == 2 else "error", str(e), code=e.code, **e.extra)
+        return e.code
+    except SystemExit as e:                     # the shared tools stop with SystemExit(text) on a refused or failed step
+        if isinstance(e.code, str):
+            say("error", e.code, code=1)
+            return 1
+        raise
+    except Exception as e:                      # noqa: BLE001  (a lost USB link, a read that came back wrong)
+        say("error", f"{type(e).__name__}: {e}", code=1)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
