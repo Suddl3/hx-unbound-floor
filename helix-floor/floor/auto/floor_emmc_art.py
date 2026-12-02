@@ -342,7 +342,8 @@ def icons_live():
     print("block icons live: module uploaded, focus_img -> fe_img, dm_paint -> fe_hook (a Floor restart undoes it)")
 
 
-LIVE_VA = 0x29F20000            # dev mode: the focus module runs from free SDRAM (no write over the clock-stop wrappers)
+LIVE_VA = 0x29F1C000            # dev mode: the focus module runs from free SDRAM (no write over the clock-stop wrappers),
+                                # below floor_emmc's transfer buffer (BUF), which reads and writes must not run over
 
 
 def bg_live():
@@ -357,6 +358,7 @@ def bg_live():
     veneer = lambda target: bytes.fromhex("dff800f0") + struct.pack("<I", target | 1)      # ldr.w pc, [pc]; .word target
     with floor_poke.Poke() as p:
         p.enable_bulk()
+        assert LIVE_VA + len(code) <= floor_emmc.BUF, "the live focus module would reach the transfer buffer"
         p.write_bulk(LIVE_VA, code)                              # not referenced yet: nothing can run it half written
         for entry in (focus_emmc.HOOK, focus_emmc.IMG):
             p.patch_atomic(focus_emmc.VA + entry, veneer(LIVE_VA + entry))
