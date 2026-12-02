@@ -56,11 +56,11 @@ Don't play or edit on the Floor while it is writing, and leave Focus View off.
 
 ### Real-gear pictures (when real-gear names are chosen)
 
-If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)) and have a real-gear art pack on
-your PC, the store can show the real products too. The pack is **not part of this repository, its releases, or HX Edit
-Unbound**: it is a local folder of `<render id>.png` pictures (any size, square, transparent background), with the same
-render ids as the 3D set (`bass_agua51.png`). Never commit it, attach it to a release, or put it in a fork. Only the steps
-below read it.
+If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
+products too. The real-gear pack lives in its own repository, [HX Unbound Art](https://github.com/Suddl3/hx-unbound-art):
+download `real-gear-named.zip` (with brand lettering) or `real-gear-plain.zip` (without) from its Releases and unzip
+it. It is a folder of `<render id>.png` pictures (1024 px, square, transparent background) with the same render ids as
+the 3D set (`bass_agua51.png`). Don't commit it to this repository or attach it to this repository's releases.
 
 1. **Make the models folder**, the real-gear pack first and the 3D set after it, so a model the pack lacks (Line 6's
    own designs, utilities) keeps its 3D picture instead of falling back to HX Edit's:
