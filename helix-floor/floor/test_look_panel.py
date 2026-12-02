@@ -1603,7 +1603,7 @@ def headers_and_buttons(segs):
     import look_header as lh
     f = Floor(segs, True)
     mu = f.mu
-    draw, font = 0x1008CCC0 + 0x400, 0x29F80000
+    draw, font = lh.VA + 0x400, 0x29F80000
     number, name, edited, snap = (HOME_VIEW + o for o in (0x16C0, 0x16F0, 0x1820, 0x18BC))
     mu.mem_write(draw, bytes.fromhex("7047"))
     seen = []
@@ -1626,8 +1626,8 @@ def headers_and_buttons(segs):
     command = 0x28175388
 
     def paint(module, cc, assign):
-        mu.mem_write(0x1008CCC0 + 8, struct.pack("<I", font))
-        mu.mem_write(0x1008CCC0 + 88, struct.pack("<I", draw | 1 if module else 0))
+        mu.mem_write(lh.VA + 8, struct.pack("<I", font))
+        mu.mem_write(lh.VA + 88, struct.pack("<I", draw | 1 if module else 0))
         mu.mem_write(font, struct.pack("<I", 0x3546414C))
         mu.mem_write(command, struct.pack("<I", cc))
         mu.mem_write(HOME_VIEW, struct.pack("<I", assign))
@@ -2156,6 +2156,8 @@ def dials(segs, preview):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    import look_layout
+    look_layout.apply_from(sys.argv[1])        # the build's own modules' places
     segs = list(segments(sys.argv[1]))
     panel_layout(segs)
     setters(segs)

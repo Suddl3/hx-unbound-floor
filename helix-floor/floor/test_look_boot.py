@@ -35,6 +35,8 @@ import stage_look  # noqa: E402
 import test_look_panel as t  # noqa: E402
 import test_look_panel_live as tl  # noqa: E402
 
+import look_layout  # noqa: E402
+look_layout.apply_from(base_path)          # the build's own modules' places
 DM_CFG = int(json.load(open(base_path + ".live.json"))["dm_cfg"], 16)
 BASE, BUILT = list(t.segments(base_path)), list(t.segments(built_path))
 PARTS = lb.parts()

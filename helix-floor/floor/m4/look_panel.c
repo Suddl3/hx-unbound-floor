@@ -1179,8 +1179,8 @@ FAR static void geq_curve(u16 *fb, int n)
             dot(fb, dx[band], dy[band], line);
 }
 
-#define LH 0x1008ccc0u                  /* the header module: +8 its font, +88 its header's drawing */
-#define LH_END 0x1008e500u
+#define LH 0x1008cd00u                  /* the header module: +8 its font, +88 its header's drawing */
+#define LH_END 0x1008e540u
 #define LH_NUMBER (HOME_VIEW + 0x16c0)  /* the home view's preset number and name (text: +0 string), the edited dot and */
 #define LH_NAME (HOME_VIEW + 0x16f0)    /* the snapshot number (pictures: +0x1d shown) */
 #define LH_EDITED (HOME_VIEW + 0x1820)

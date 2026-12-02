@@ -18,6 +18,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "auto"))
 sys.path.insert(1, os.path.join(HERE, "auto", "hx"))
+try:
+    import hx_ctl  # noqa: E402,F401
+except ImportError:                      # the live tools' USB link (auto/hx, not in the repository): only their constants
+    import types                         # are read here
+    sys.modules["hx_ctl"] = types.ModuleType("hx_ctl")
 import io_meter as im  # noqa: E402
 import io_meter_live as ml  # noqa: E402
 import look_header as lh  # noqa: E402
@@ -29,7 +34,7 @@ M4 = os.path.join(HERE, "m4")
 VA = 0x29F60000                 # SDRAM, beside the live tools' stubs and under the meters: nothing else names it
 LIMIT = 0x8000
 METER_VA = im.VA
-RESET_VA, RESET_END = 0x1008E4A0, lp.VA                 # the gap the header module leaves
+RESET_VA, RESET_END = 0x1008E4E0, lp.VA                 # the gap the header module leaves
 BLOB_AT = 0x28156D20            # the end of segment 2, and the start of what the reset code zeroes
 ZERO = 0x10000145               # the reset code's zeroing routine (thumb)
 MAGIC = 0x3141414C              # "LAA1"
@@ -67,6 +72,8 @@ def config(dm_cfg, built):
     names = list(lp.HOOKS)
     assert tuple(names[:5]) == kinds, names
     assert ml.PANEL_OLD_PRESENT == lp.VA + 24 and hl.ENTRY == lh.VA | 1
+    c = open(lp.SRC).read()                     # the screen module names the header module's place itself
+    assert f"#define LH {lh.VA:#x}u " in c and f"#define LH_END {lp.VA:#x}u" in c, "m4/look_panel.c's LH, LH_END"
     out = []
 
     def d(name, v):

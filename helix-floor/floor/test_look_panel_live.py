@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "auto"))
 sys.path.insert(0, os.path.join(HERE, "auto", "hx"))
 import floor_poke  # noqa: E402
+import look_header as lh  # noqa: E402
 import look_panel as lp  # noqa: E402
 import look_panel_live as live  # noqa: E402
 import test_look_panel as t  # noqa: E402
@@ -58,6 +59,8 @@ class Look:
 
 
 def main(path):
+    import look_layout
+    look_layout.apply_from(path)               # the build's own modules' places
     segs = list(t.segments(path))
     f = t.Floor(segs, False)
     f.mu.mem_write(lp.VA, bytes(len(t.CODE)))
@@ -69,7 +72,7 @@ def main(path):
 
     node = 0x28175310                                   # the home view's layer node, shown
     f.mu.mem_write(live.NODE_AT, struct.pack("<I", node))
-    f.mu.mem_write(node, struct.pack("<4I", 1, 0x1008CCC1, live.HANDLER_STOCK, live.HOME_VIEW))
+    f.mu.mem_write(node, struct.pack("<4I", 1, (lh.VA | 1), live.HANDLER_STOCK, live.HOME_VIEW))
     f.mu.mem_write(live.HOME_VIEW, struct.pack("<I", 1))
     f.mu.mem_write(live.PRESETS_SLOT - 4, struct.pack("<4I", 0, live.PRESETS_PAINT, 0x280D1391, live.PRESETS_VIEW))
     f.mu.mem_write(live.SETTINGS_SLOT - 4, struct.pack("<4I", 0, live.SETTINGS_PAINT, 0x280C4131, live.SETTINGS_VIEW))
@@ -119,7 +122,7 @@ def main(path):
     assert f.word(lp.VA + 24) == struct.unpack("<I", before[watched.index((live.PRESENT_LITERAL, 4))])[0], "the old present was not kept"
     assert f.word(live.PROBE_AT) == live.PROBE_NEW
     order = [a for a, _ in p.patched]
-    assert f.word(node + 4) == (lp.VA + lp.HOME_AT) | 1 and f.word(lp.VA + lp.OLD_HOME_AT) == 0x1008CCC1
+    assert f.word(node + 4) == (lp.VA + lp.HOME_AT) | 1 and f.word(lp.VA + lp.OLD_HOME_AT) == (lh.VA | 1)
     assert f.word(lp.VA + lp.SETTINGS_BYTES_AT) == floor_poke.live()["dm_cfg"]
     assert f.word(live.POST_LITERAL) == (lp.VA + lp.POST_AT) | 1
     assert f.word(lp.VA + lp.OLD_POST_AT) == struct.unpack("<I", before[0])[0], "the old event target was not kept"
