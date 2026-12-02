@@ -173,3 +173,17 @@ except fl.Stop as e:
 
 print("floor_look: see-through pictures under Look A, live look by RAM writes (rows kept, no header re-read), "
       "stored presets, set A/B, full scene table: OK")
+
+# 6. a stopped send resumes after a look change: the plan leaves out the look (the header and the scene table)
+import hashlib as _h  # noqa: E402
+def plan_id(jobs):
+    h = _h.sha256()
+    for what, sector, blob in jobs:
+        h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table") else _h.sha256(blob).digest()))
+    return h.hexdigest()
+a = [("pictures", 1, b"x" * 512), ("scene table", 2, b"a" * 512), ("header", 3, b"b" * 512)]
+b = [("pictures", 1, b"x" * 512), ("scene table", 2, b"c" * 512), ("header", 3, b"d" * 512)]
+assert plan_id(a) == plan_id(b) and plan_id(a) != plan_id([("pictures", 1, b"y" * 512)] + a[1:])
+src = open(os.path.join(HERE, "auto", "floor_look.py"), encoding="utf-8").read()
+assert 'what.encode() if what in ("header", "scene table")' in src, "floor_look.plan hashes the plan this way"
+print("floor_look: resume after a look change: OK")

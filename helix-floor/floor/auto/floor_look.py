@@ -134,9 +134,9 @@ def plan(inp, look_a):
     if icons:
         jobs.append(("icon header", fea.ICON_STORE, icons[0]))
     jobs.append(("header", fea.STORE, hdr))
-    h = hashlib.sha256()
+    h = hashlib.sha256()                        # the plan: everything but the look (a look changed meanwhile still resumes)
     for what, sector, blob in jobs:
-        h.update(struct.pack("<I", sector) + hashlib.sha256(blob).digest())
+        h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table") else hashlib.sha256(blob).digest()))
     record = {"format": FORMAT, "plan": h.hexdigest(), "size": size, "look_a": bool(look_a), "pictures": len(pics),
               "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
               "pictures_sha": hashlib.sha256(hdr[:PICTURES_END]).hexdigest(),
@@ -152,7 +152,7 @@ def connect():
         p = fea.floor_poke.Poke()
     except (Exception, SystemExit) as e:        # noqa: BLE001  (pyusb's errors have no common class; hx_ctl exits)
         text = str(e.code if isinstance(e, SystemExit) else e)
-        if "Access denied" in text or "insufficient permissions" in text or "Errno 13" in text:
+        if any(x in text for x in ("Access denied", "insufficient permissions", "Errno 13", "cannot claim")):
             raise Stop(1, "The Floor's USB link is in use: close HX Edit, then try again.", busy=True) from None
         raise Stop(1, f"No Floor on USB ({text}). Turn it on, wait for the home screen, and check the cable.") from None
     try:
