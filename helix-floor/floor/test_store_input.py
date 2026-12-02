@@ -34,7 +34,7 @@ assert n["nam"] == {1: {"picture": "/p1.png", "icon": "/i1.png"}, 2: {"picture":
 # only the format key: every default stays the tool's
 e = si.normalize({"format": 1}, check_files=False)
 assert e == {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None, "nam": {},
-             "icon_size": None, "cutout": False}, e
+             "icon_size": None, "cutout": False, "mode": 0}, e
 
 # the pedal can share the table later: the first id is the one used today; unknown keys are ignored
 n = si.normalize({"format": 1, "nam": {"preset_ids": [380, 768]}, "future": {"x": 1}}, check_files=False)
@@ -76,3 +76,22 @@ with tempfile.TemporaryDirectory() as d:
     except si.StoreInputError:
         pass
 print("store input: shape, defaults, refusals and file checks: OK")
+
+# backgrounds.mode: which set the Floor shows (0 assign, 1 theme); 1 needs a theme
+import store_input  # noqa: E402
+base = {"format": store_input.FORMAT, "backgrounds": {"scenes_dir": ".", "assign": {"scenes": ["a"]}}}
+assert store_input.normalize(base, check_files=False)["mode"] == 0
+for bad in (2, True, "1"):
+    try:
+        store_input.normalize({**base, "backgrounds": {**base["backgrounds"], "mode": bad}}, check_files=False)
+        raise AssertionError(f"mode {bad!r} must be refused")
+    except store_input.StoreInputError:
+        pass
+try:
+    store_input.normalize({**base, "backgrounds": {**base["backgrounds"], "mode": 1}}, check_files=False)
+    raise AssertionError("mode 1 without a theme must be refused")
+except store_input.StoreInputError:
+    pass
+withb = {**base, "backgrounds": {**base["backgrounds"], "theme": {"scenes": ["a"]}, "mode": 1}}
+assert store_input.normalize(withb, check_files=False)["mode"] == 1
+print("store_input: backgrounds.mode OK")

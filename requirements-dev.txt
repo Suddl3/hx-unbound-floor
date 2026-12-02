@@ -3,3 +3,4 @@ pytest
 unicorn
 capstone
 pillow
+msgpack

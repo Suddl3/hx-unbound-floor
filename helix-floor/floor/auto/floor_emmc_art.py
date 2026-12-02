@@ -179,7 +179,11 @@ STOCK_L6IA = os.environ.get("NAM_STOCK_L6IA", os.path.join(FLOOR, "..", "build",
 def stock_blocks():
     """(bypassed-frame bitmap, category colours): for the stock 48 x 48 block frame images (Block_...), by image index (< 1024).
     Bitmap: the images whose name ends in Off. Colour: the most saturated pixel of the image (the icon's line colour: the
-    category colour, dimmer on the bypassed frames), RGB555; 0 for none."""
+    category colour, dimmer on the bypassed frames), RGB555; 0 for none. Without the stock image on this PC (a firmware
+    made with the browser builder): the same two tables as saved from it in m4/stock_blocks.json."""
+    if not os.path.isfile(STOCK_L6IA):
+        saved = json.load(open(os.path.join(FLOOR, "m4", "stock_blocks.json")))
+        return bytes.fromhex(saved["off_bitmap"]), list(saved["colours"])
     from upstream import TOOLS
     sys.path.insert(0, TOOLS)
     import patch_amp as pa
