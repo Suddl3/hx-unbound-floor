@@ -59,7 +59,12 @@ Independently reviewed on 2026-10-31. Corrections from that review are folded in
 - **Size budget** *(review)*:
   - add-model also relocates the two Amp+Cab lists that contain Clarity (95 × 48 B each). Total 55,312 B: **fits, with ~4 KB spare**.
   - add-fx-model appends another full Table 1 + Table 2 (~46 KB), and the ir-title cave comes after that. **Doesn't fit**: either drop the FX version, or relocate the tables only once with both new rows.
-- **Untested alternative:** seg2 starts with a byte-identical copy of Entry 2 (`0x28000000..0x2807bdc0`, ~495 KB) that no code literal points into. If it's really dead, it could hold the tables in SDRAM with no segment growth. Rule out any update or repair path that reads it before using it.
+- **SDRAM home (`NAM_TABLES_SDRAM=1`, off by default):** seg2 starts with a byte-identical copy of stock Entry 2 (`0x28000000..0x2807bdc0`, ~495 KB). Nothing uses it:
+  - no ldr-literal or movw/movt in any segment builds an address in it (the few hits are data read as code);
+  - in SDRAM dumps of a running unit the whole copy still equals the image;
+  - the SHARCs boot from the eMMC's Entry 2, not from this copy (NAM builds change Entry 2 and the copy stays stock).
+
+  With the flag, stage_main checks that the copy is still stock (MD5 `3d5ce0e0d159af36378595518a7f793d`) and writes Table 1, Table 2 and the relocated lists at `0x28001000` (clear of the copy's first 4 KB, which a reset literal pool names), in the cave's layout (55,312 B; 55,912 B with the NAM Pedal and Lite models). The same pointer words point there. The bootloader loads seg2 before the first app instruction, so the tables are in place before their first reader. The readers: `main`'s init `0x28134d84` (fills the reverse map `0x284c8758` and sorts Table 1 in place, so the home must be writable), the cost getter `0x28134e30`, the Table 2 reader `0x280e01d4`, and the browser through `BLIST_PTR_TAB`. The cave keeps their bytes as zeros (`0x100119a4..0x1001f1b4`, `..0x1001f40c` with the pedal), so every later cave module keeps its address and Look A's prebuilt parts still match. Segment sizes and destinations are unchanged. `tests/test_floor_tables_sdram.py` runs the firmware's own table code on both placements in unicorn and gets the same answers. A hardware boot of a flag-on image is still to come.
 - **Can't prove from the file:** whether the bootloader uses bank 0 above `0x10011870` while loading, or caps segment sizes. Needs the hardware recovery test.
 
 ## Model DB / graph library

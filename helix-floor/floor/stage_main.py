@@ -4,7 +4,9 @@
 - seg0 (local SRAM, 0x10000000 + 0x11870) grows into the cave from 0x10011870 (no code
   names it, no stack or heap there: floor-port-findings.md; the bootloader's view of a
   bigger seg0 needs the hardware test). The cave holds, in order: the guard HOOK
-  (floor/arm_guards.py, fixed at 0x10011870), then the relocated tables.
+  (floor/arm_guards.py, fixed at 0x10011870), then the relocated tables. With NAM_TABLES_SDRAM=1 the tables
+  go to SDRAM instead, into seg2's unused copy of Entry 2 (TABLES_HOME), and the cave keeps their bytes as zeros, so
+  every later module keeps its address.
 - The stock budget check 0x28135070 jumps to HOOK (8 bytes).
 - As upstream's add_model_entry0, with the Floor's addresses (no Table 2 "+5" pointer on
   the Floor): Table 1 + the NAM row (a free preset id), Table 2 + the NAM row (short name,
@@ -13,6 +15,7 @@
 
 usage: stage_main.py <in.l6ia> <out.l6ia>
 """
+import hashlib
 import json
 import struct
 import sys
@@ -43,6 +46,10 @@ BLIST_PTR_TAB, BLIST_CNT_TAB = 0x28134220, 0x28134350
 SUBCAT_CNT, SUBCAT_NAMES = 0x28134480, 0x281344CC
 CAVE, CAVE_END = 0x10011870, 0x10020000
 SEG0 = (0x10000000, 0x11870)
+# NAM_TABLES_SDRAM=1: seg2 (SDRAM, loaded with the program) starts with a byte-identical copy of stock Entry 2 that no
+# code reads (FINDINGS.md, "Where the relocated tables go"). The tables go there, clear of its first 4 KB.
+TABLES_SDRAM = os.environ.get("NAM_TABLES_SDRAM") == "1"
+TABLES_HOME, E2_COPY, E2_COPY_MD5 = 0x28001000, (0x28000000, 0x2807BDC0), "3d5ce0e0d159af36378595518a7f793d"
 # 2026-11-06: 2700 (~30%) was too low: the Floor meter reads ~37% a NAM call (55K of ~150K cycles),
 # plus ~1% graph overhead (Stomp). Upstream calibrated ~100 units a 1% real, the 9,000 cap at ~95.7%
 # real, and saw an overloaded DSP hang the UI/USB while audio plays on (the freezes seen on the test unit).
@@ -289,6 +296,21 @@ def cost_labels(im, t1, t2, lists):
     return f"cost labels: {n} browser items, {n2} Table 2 rows"
 
 
+def sdram_tables(im, cave, a1, a2, la):
+    """Move the tables just laid out in the cave (from a1 to the cave's end) to TABLES_HOME, in the same layout, and
+    leave zeros in their place. Returns the new a1, a2, la and the hole (start, end, MD5 of the Entry 2 copy as built)."""
+    copy = im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])
+    assert hashlib.md5(copy).hexdigest() == E2_COPY_MD5, "seg2 does not start with 3.80.0's unused copy of Entry 2"
+    lo, hi = a1, CAVE + len(cave)
+    blob = bytes(cave[lo - CAVE:hi - CAVE])
+    assert TABLES_HOME + len(blob) <= E2_COPY[1]
+    im.wr(TABLES_HOME, blob)
+    cave[lo - CAVE:hi - CAVE] = bytes(hi - lo)
+    at = TABLES_HOME - E2_COPY[0]
+    built = hashlib.md5(copy[:at] + blob + copy[at + len(blob):]).hexdigest()
+    return (TABLES_HOME, TABLES_HOME + a2 - lo, [(i, c, TABLES_HOME + va - lo) for i, c, va in la], (lo, hi, built))
+
+
 def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     im = Image(e0)
     name_log = rename(im, names) if names else None
@@ -315,6 +337,9 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
 
     a1, a2 = put(t1), put(t2)
     la = [(idx, cnt, put(raw)) for idx, cnt, raw in lists]
+    hole = None
+    if TABLES_SDRAM:                                   # NAM_TABLES_SDRAM=1: the tables in SDRAM, a hole of zeros here
+        a1, a2, la, hole = sdram_tables(im, cave, a1, a2, la)
     title_base = CAVE + len(cave)
     # 555 amp: Model is knob 6, a float (ir_title knob_pids); hybrid/fx: the item is an effect, not CAT_AMP: no title
     tcode, ca, cb = (ir_title.build(title_base, [], [pid], 6) if E555 and V555 == "amp" else
@@ -461,8 +486,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     log.append(f"guards: HOOK {len(hook)} bytes at {CAVE:#x}; 0x28135070 -> ldr.w pc, [pc] ; .word {CAVE | 1:#x}")
     log.append(f"IR-name title: caves {ca:#x} / {cb:#x} ({len(tcode)} B); sites {ir_title.SITE_A:#x}, "
                f"{ir_title.SITE_B:#x} (via relay {ir_title.RELAY:#x}) for preset ids {pids}")
-    log.append(f"tables at Table 1 {a1:#x}, Table 2 {a2:#x}, lists " + ", ".join(f"({i // 4},{i % 4}) {v:#x}" for i, _, v in la))
-    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt)
+    log.append(f"tables at Table 1 {a1:#x}, Table 2 {a2:#x}, lists " + ", ".join(f"({i // 4},{i % 4}) {v:#x}" for i, _, v in la)
+               + (f" (SDRAM, the Entry 2 copy); cave hole {hole[0]:#x}..{hole[1]:#x} ({hole[1] - hole[0]} B) free"
+                  if hole else ""))
+    return out, pid, log, (a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -472,7 +499,12 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     n_t1 = 823 if E555 else 824 + nx
     ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
-    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt = addrs
+    a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole = addrs
+    if hole:                                           # NAM_TABLES_SDRAM: the tables inside the Entry 2 copy, zeros in the cave
+        n = hole[1] - hole[0]
+        assert all(TABLES_HOME <= va < TABLES_HOME + n for va in [a1, a2] + [va for _, _, va in la])
+        assert not any(im.rd(hole[0], n)), "the cave hole is not zeros"
+        assert hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest() == hole[2], "the Entry 2 copy"
     if filt:
         assert im.rd(filt[0], len(filt[1])) == filt[1], "IR filter module"
         for va, b in ir_filter.site_patches(filt[0], filt[2]).items():
