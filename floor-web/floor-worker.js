@@ -2,7 +2,7 @@
 // Pyodide runs the repository's own Python on the user's stock Helix Floor 3.80.0 file, without the SHARC simulator check
 // (minutes here), then compares the result's MD5 with the same mix built on a PC.
 //
-// In:  { stock: ArrayBuffer, options: { splash, pedal, meter, names } }
+// In:  { stock: ArrayBuffer, options: { splash, pedal, meter, names, look } }
 // Out: { type: "progress", step, of, text } | { type: "log", text }
 //      { type: "done", file, bytes: ArrayBuffer, md5, mix, reference, tested, live } | { type: "error", text }
 //      live: the developer file (<file>.live.json, as build_floor2.py writes it) for helix-floor/floor/auto's live tools, or null
@@ -15,7 +15,8 @@ var NAMES_CSV = "helix-floor/names/real_names.csv";
 var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 
 // A mix is a letter per toggle that is on: S boot screen, P NAM Pedal + NAM Lite 16 / 14, M meter and Focus View,
-// N real-gear names. (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
+// N real-gear names, L the new screens (Look A, helix-floor/floor/stage_look.py; needs M).
+// (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
 var REFERENCE = {        // mix -> MD5 of the PC build of the same mix (build_floor2.py, same environment)
   "": "bdcdd0a4102283bedfce12d15c597426",
   "S": "63d72d4cbde76457e6551b3e3db0be97",
@@ -33,6 +34,14 @@ var REFERENCE = {        // mix -> MD5 of the PC build of the same mix (build_fl
   "SMN": "c6cb44b54e434fffcf3b7d047715c765",
   "PMN": "4e20d8ffc093a51a35d7ab3415047741",
   "SPMN": "c4cdd52bdf768402679cd664ee8211fe",
+  "ML": "a3e3ced718186dabadd859452046dae3",
+  "SML": "996aec8ce75c3190d1f534da68a32c24",
+  "PML": "531b313a3376c05e03685e62657ac9d8",
+  "SPML": "afca2544f59df1c10fe1dc7c0258b228",
+  "MNL": "2de098e870537b88f737eb8a1c53e410",
+  "SMNL": "992434fbab17e8104ee056035771b686",
+  "PMNL": "3af6eace2fc5c851dda7e2076e0a049f",
+  "SPMNL": "21a39fdc8c2fdef72eb668d283edce55",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
   "SPMN": "c4cdd52bdf768402679cd664ee8211fe",   // 2026-11-29: hands-on play test on one Floor: full, Light and Lighter
@@ -92,6 +101,18 @@ var SOURCES = [
   "helix-floor/floor/m4/ir_filter.json",
   "helix-floor/floor/m4/unbound_info.bin",
   "helix-floor/floor/m4/unbound_info.json",
+  "helix-floor/floor/stage_look.py",            // Look A: its parts compiled ahead of time (m4/look_a.json lists them)
+  "helix-floor/floor/look_layout.py",
+  "helix-floor/floor/m4/look_a.json",
+  "helix-floor/floor/m4/look_header.bin",
+  "helix-floor/floor/m4/look_font.bin",
+  "helix-floor/floor/m4/look_panel.bin",
+  "helix-floor/floor/m4/look_panel_far.bin",
+  "helix-floor/floor/m4/io_meter.bin",
+  "helix-floor/floor/m4/look_reset.bin",
+  "helix-floor/floor/m4/m0_idle.bin",
+  "helix-floor/floor/m4/look_boot_1001fb34.bin",
+  "helix-floor/floor/m4/look_boot_1001fedc.bin",
   "tools/hxf.py",
   "tools/l6ia.py",
   "tools/l6ia_verify.py",
@@ -156,10 +177,13 @@ async function boot() {
   py.runPython(DRIVER);
 }
 
-function mixOf(o) { return (o.splash ? "S" : "") + (o.pedal ? "P" : "") + (o.meter ? "M" : "") + (o.names ? "N" : ""); }
+function mixOf(o) {
+  return (o.splash ? "S" : "") + (o.pedal ? "P" : "") + (o.meter ? "M" : "") + (o.names ? "N" : "") + (o.look ? "L" : "");
+}
 
 async function build(stock, options) {
-  var mix = mixOf(options), total = 8 + (options.splash ? 1 : 0), n = 0;
+  if (options.look && !options.meter) throw new Error("The new screens need the DSP meter and Focus View: switch it on too.");
+  var mix = mixOf(options), total = 8 + (options.splash ? 1 : 0) + (options.look ? 1 : 0), n = 0;
   function step(text) { post({ type: "progress", step: ++n, of: total, text: text }); }
   step("Loading Python and the build tools (first time: about a minute)");
   if (!py) await boot();
@@ -193,17 +217,25 @@ async function build(stock, options) {
   stage("Assembling the NAM kernel", function (a, b) { return [F + "stage_kernel.py", a, b]; });
   stage("Patching the main program", function (a, b) { return [F + "stage_main.py", a, b]; });
   var live = null;                                   // the live tools' addresses for this image (stage_main writes it)
-  try { live = JSON.parse(py.FS.readFile(cur + ".live.json", { encoding: "utf8" })); py.FS.unlink(cur + ".live.json"); } catch (e) { }
+  try {
+    var liveText = py.FS.readFile(cur + ".live.json", { encoding: "utf8" });
+    live = JSON.parse(liveText); py.FS.unlink(cur + ".live.json");
+    py.FS.writeFile("/work/live.json", liveText);    // (stage_look reads the meter's addresses from it)
+  } catch (e) { }
   var v = run(py.toPy(["tools/l6ia_verify.py", cur]));
   if (v.indexOf("ALL OK") < 0) throw new Error("The firmware check failed:\n" + v);
   stage("Adding the faster DSP code", function (a, b) { return [F + "stage_dsp_opt.py", a, b, F + "dsp_opt_floor.json"]; });
   if (options.splash) stage("Adding the boot screen", function (a, b) { return [F + "stage_splash.py", a, b, SPLASH]; });
+  if (options.look) {
+    if (!live) throw new Error("The build left no addresses for the new screens (no .live.json).");
+    stage("Adding the new screens", function (a, b) { return [F + "stage_look.py", "--l6ia", a, b, "--live", "/work/live.json"]; });
+  }
   step("Packing the firmware file (checks every partition's size)");
   post({ type: "log", text: run(py.toPy([F + "floor_hxf.py", "pack", cur, "/work/out.hxf", "--donor", "/work/stock.hxf"])) });
   var out = md5("/work/out.hxf");
   if (live) live.hxf_md5 = out;                      // as build_floor2.py writes <out.hxf>.live.json
   var bytes = py.FS.readFile("/work/out.hxf");
-  ["/work/out.hxf", cur, "/work/stock.hxf"].forEach(function (p) { try { py.FS.unlink(p); } catch (e) { } });
+  ["/work/out.hxf", cur, "/work/stock.hxf", "/work/live.json"].forEach(function (p) { try { py.FS.unlink(p); } catch (e) { } });
   var buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   var ref = REFERENCE[mix];
   post({ type: "done", file: "Helix_Floor_v3.80.0_UNBOUND" + (mix ? "_" + mix : "") + ".hxf", bytes: buf, md5: out, mix: mix,

@@ -6,6 +6,10 @@
                                    --scenes (a folder of <name>.png, 800 x 480) and --assign (bg_store.py's JSON) every
                                    picture is stored on the background of its model, and the backgrounds go to sector
                                    0x460000 (bg_store.py: the layout)
+  floor_emmc_art.py write ... [--look-a | --no-look-a]
+                                   Focus View's geometry: Look A's (picture centred on row 177, at most 240 px) or the
+                                   stock one (row 196). Without either flag the Floor is asked: Look A switched on or not.
+                                   Write the pictures again after switching Look A on or off.
   floor_emmc_art.py write [SIZE] --scenes DIR --assign FILE --cutout
                                    the gear stored alone, bit 15 set on its see-through pixels (hard edge): one picture for every
                                    background, which the per-preset scenes need
@@ -175,7 +179,11 @@ STOCK_L6IA = os.environ.get("NAM_STOCK_L6IA", os.path.join(FLOOR, "..", "build",
 def stock_blocks():
     """(bypassed-frame bitmap, category colours): for the stock 48 x 48 block frame images (Block_...), by image index (< 1024).
     Bitmap: the images whose name ends in Off. Colour: the most saturated pixel of the image (the icon's line colour: the
-    category colour, dimmer on the bypassed frames), RGB555; 0 for none."""
+    category colour, dimmer on the bypassed frames), RGB555; 0 for none. Without the stock image on this PC (a firmware
+    made with the browser builder): the same two tables as saved from it in m4/stock_blocks.json."""
+    if not os.path.isfile(STOCK_L6IA):
+        saved = json.load(open(os.path.join(FLOOR, "m4", "stock_blocks.json")))
+        return bytes.fromhex(saved["off_bitmap"]), list(saved["colours"])
     from upstream import TOOLS
     sys.path.insert(0, TOOLS)
     import patch_amp as pa
@@ -342,7 +350,8 @@ def icons_live():
     print("block icons live: module uploaded, focus_img -> fe_img, dm_paint -> fe_hook (a Floor restart undoes it)")
 
 
-LIVE_VA = 0x29F20000            # dev mode: the focus module runs from free SDRAM (no write over the clock-stop wrappers)
+LIVE_VA = 0x29F1C000            # dev mode: the focus module runs from free SDRAM (no write over the clock-stop wrappers),
+                                # below floor_emmc's transfer buffer (BUF), which reads and writes must not run over
 
 
 def bg_live():
@@ -357,6 +366,7 @@ def bg_live():
     veneer = lambda target: bytes.fromhex("dff800f0") + struct.pack("<I", target | 1)      # ldr.w pc, [pc]; .word target
     with floor_poke.Poke() as p:
         p.enable_bulk()
+        assert LIVE_VA + len(code) <= floor_emmc.BUF, "the live focus module would reach the transfer buffer"
         p.write_bulk(LIVE_VA, code)                              # not referenced yet: nothing can run it half written
         for entry in (focus_emmc.HOOK, focus_emmc.IMG):
             p.patch_atomic(focus_emmc.VA + entry, veneer(LIVE_VA + entry))
@@ -479,6 +489,27 @@ def erase():
     print("store header zeroed")
 
 
+LOOK_A_SIZE = 240               # the largest picture size (a multiple of 16) in Look A's 248 rows of Focus View
+
+
+def look_a_running():
+    """Whether the Floor runs Look A now: its boot module in SDRAM (as m4/look_a.json lists it) and its status 2 (switched
+    on). The pictures are composited where Look A's Focus View puts them (bg_store.use_look_a)."""
+    man = json.load(open(os.path.join(FLOOR, "m4", "look_a.json")))
+    va = int(man["boot_va"], 16)
+    pk = floor_peek.Peek()
+    try:
+        head = pk.read(va, 16)
+        for boot in man["boot"].values():
+            if head == open(os.path.join(FLOOR, "m4", boot["file"]), "rb").read(16):
+                status = struct.unpack("<I", pk.read(int(boot["symbols"]["lb_status"], 16), 4))[0]
+                return status == 2
+        return False
+    finally:
+        pk.screen()
+        pk.close()
+
+
 def main():
     global STORE_INPUT
     a = sys.argv[1:]
@@ -504,8 +535,16 @@ def main():
         if bool(scenes) != bool(assign) or (theme and not scenes):
             sys.exit("--scenes and --assign go together; --theme (a second assignment, the theme pack) needs both")
         cutout = "--cutout" in a or bool((STORE_INPUT or {}).get("cutout"))
-        rest = [x for x in rest if x not in ("--theme", flag("--theme"), "--cutout")]
+        rest = [x for x in rest if x not in ("--theme", flag("--theme"), "--cutout", "--look-a", "--no-look-a")]
         size = int(rest[0]) if rest else (STORE_INPUT or {}).get("size") or 128
+        look = True if "--look-a" in a else False if "--no-look-a" in a else look_a_running()
+        if look:                                  # Look A's Focus View: higher and shorter (bg_store.use_look_a)
+            import bg_store
+            bg_store.use_look_a()
+            if size > LOOK_A_SIZE:
+                print(f"Look A is on: pictures at {LOOK_A_SIZE} px instead of {size} (its Focus View is {bg_store.LOOK_A_ROWS} rows)")
+                size = LOOK_A_SIZE
+        print(f"Focus View: {'Look A' if look else 'stock'} (pictures centred on row {177 if look else 196}, {size} px)")
         write(size, scenes, assign, theme, cutout)
     elif a and a[0] == "stored":
         if "--clear" in a:

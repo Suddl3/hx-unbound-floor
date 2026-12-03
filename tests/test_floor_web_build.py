@@ -7,7 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = (ROOT / "floor-web/floor-worker.js").read_text(encoding="utf-8")
 DIRS = ("helix-floor/floor", "tools", "tools/sharc")
-NOT_IN_BROWSER = {"capstone", "bench2"}             # capstone: stubbed (listing only); bench2: the kernels' --bench only
+NOT_IN_BROWSER = {"capstone", "bench2", "look_boot"}  # capstone: stubbed (listing only); bench2: the kernels' --bench only;
+                                                     # look_boot: compiles Look A's parts (zig), the browser uses them prebuilt
 
 
 def listed():
@@ -49,16 +50,42 @@ def test_data_files_listed():
     assert (ROOT / re.search(r'var SPLASH = "([^"]+)"', WORKER).group(1)).is_file()
 
 
+def test_look_a_parts_listed():
+    """stage_look.py reads its prebuilt parts as m4/look_a.json lists them; each must be fetched, and match its MD5."""
+    import hashlib
+    import json
+    have = listed()
+    man = json.loads((ROOT / "helix-floor/floor/m4/look_a.json").read_text(encoding="utf-8"))
+    entries = list(man["parts"].values()) + [man["reset"], man["m0"]] + list(man["boot"].values())
+    assert "helix-floor/floor/m4/look_a.json" in have
+    for e in entries:
+        p = f"helix-floor/floor/m4/{e['file']}"
+        assert p in have, f"{p} not in SOURCES"
+        assert hashlib.md5((ROOT / p).read_bytes()).hexdigest() == e["md5"], p
+
+
+def test_look_a_parts_not_stale():
+    """The prebuilt parts were made from the sources as they are now (else: stage_look.py --prebuild)."""
+    import json
+    import sys
+    sys.path.insert(0, str(ROOT / "helix-floor/floor"))
+    import stage_look
+    man = json.loads((ROOT / "helix-floor/floor/m4/look_a.json").read_text(encoding="utf-8"))
+    assert man["sources"] == stage_look.sources_md5(), "Look A's sources changed: run stage_look.py --prebuild"
+
+
 def test_every_toggle_mix_has_a_reference():
     letters = ("S", "P", "M", "N")
     mixes = {"".join(c) for n in range(5) for c in itertools.combinations(letters, n)}
+    mixes |= {m + "L" for m in mixes if "M" in m}           # Look A needs the meter
     table = WORKER.split("var REFERENCE")[1].split("};")[0]
-    assert set(re.findall(r'"([SPMN]*)": "[0-9a-f]{32}"', table)) == mixes
+    assert set(re.findall(r'"([SPMNL]*)": "[0-9a-f]{32}"', table)) == mixes
 
 
 def test_page_toggles_match_the_worker():
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
     assert re.findall(r'data-opt="(\w+)" checked', page) == ["splash", "pedal", "meter", "names"]
+    assert re.findall(r'<input type="checkbox" data-opt="(\w+)"', page) == ["splash", "pedal", "meter", "names", "look"]  # Look A off
     # one toggle builds the NAM Pedal and the NAM Lite 16 / 14 blocks together (layer code laid out for the pedal kernel)
     assert 'pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" }' in WORKER
     assert "NAM_LAYERS" not in WORKER.split("var BASE_ENV")[1].split("};")[0]

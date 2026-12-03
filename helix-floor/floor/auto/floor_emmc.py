@@ -2,7 +2,7 @@
 (0x1000504c(buffer, sector, count): bounds-checked against the card, under the card's mutex) into free SDRAM, then
 the peek reads it back. Nothing is written to the eMMC.
 
-  floor_emmc.py read SECTOR COUNT FILE     COUNT sectors (512 B; up to 1280 a call) from SECTOR into FILE
+  floor_emmc.py read SECTOR COUNT FILE     COUNT sectors (512 B) from SECTOR into FILE
   floor_emmc.py scan SECTOR [SECTOR ...]   for each, 64 sectors: blank (all 0x00 / all 0xff) or not
 """
 import os
@@ -15,10 +15,13 @@ import floor_poke  # noqa: E402
 
 READ = 0x1000504D               # (buffer, sector, count) -> 0 or < 0
 STUB = 0x29F02000
-BUF = 0x29F40000                # a peek window (128 KB aligned) in free SDRAM
+BUF = 0x29F20000                # a peek window (128 KB aligned) in free SDRAM
+LOOK_A = 0x29F60000             # look_boot.VA: Look A's boot module, then its meters, font and screen parts (to 0x29FA0000)
 RESULT = STUB + 0x40
 PENDING = 0x7FFFFFFF            # the result word before the call: still this afterwards = the stub did not run
-MAX = 1280                      # one peek window's useful part (655,360 bytes)
+MAX = (LOOK_A - BUF) // 512     # 512 sectors a transfer: the buffer must end below Look A. (It was 0x29F40000 + 1280
+assert STUB + 0x100 <= BUF and BUF + MAX * 512 <= LOOK_A    # sectors, to 0x29FE0000: over Look A's running code, which
+                                                            # froze a Floor with Look A installed, 2026-12-02.)
 
 
 def stub(sector, count):
@@ -32,8 +35,16 @@ WRITE_LO = 0x400000             # writes only here and above: past every partiti
 
 
 def write(p, sector, data):
-    """Write data (a whole number of sectors, up to MAX) at sector: only at WRITE_LO or above, below the card's end."""
-    assert len(data) % 512 == 0 and 0 < len(data) // 512 <= MAX
+    """Write data (a whole number of sectors) at sector: only at WRITE_LO or above, below the card's end. More than MAX
+    sectors go in pieces, each sent, checked and written on its own."""
+    assert len(data) % 512 == 0 and len(data) > 0
+    assert WRITE_LO <= sector and sector + len(data) // 512 <= 0x760000, hex(sector)
+    for off in range(0, len(data), MAX * 512):
+        _write(p, sector + off // 512, data[off:off + MAX * 512])
+
+
+def _write(p, sector, data):
+    assert len(data) % 512 == 0 and 0 < len(data) // 512 <= MAX and BUF + len(data) <= LOOK_A
     count = len(data) // 512
     assert WRITE_LO <= sector and sector + count <= 0x760000, hex(sector)
     p.write_bulk(BUF, data)
@@ -61,8 +72,13 @@ def write(p, sector, data):
 
 
 def read(p, sector, count):
-    """p: a floor_poke.Poke with the bulk write enabled."""
-    assert 0 < count <= MAX
+    """p: a floor_poke.Poke with the bulk write enabled. More than MAX sectors are read in pieces."""
+    assert count > 0
+    return b"".join(_read(p, sector + k, min(MAX, count - k)) for k in range(0, count, MAX))
+
+
+def _read(p, sector, count):
+    assert 0 < count <= MAX and BUF + count * 512 <= LOOK_A
     p.write_bulk(STUB, stub(sector, count))
     p.write(RESULT, struct.pack("<I", PENDING))
     p.call(STUB)

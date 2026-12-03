@@ -62,4 +62,22 @@ try:
     raise AssertionError("an unknown scene must be refused")
 except SystemExit:
     pass
-print("bg_store: dither anchored at frame coordinates, header section, assignment rules: OK")
+
+# 6. Look A's Focus View: the picture centred on row 177 in rows 52..299. A clear gear is the background exactly where Look A
+# draws it (no box), a 256 px picture no longer fits, and switching back restores the stock geometry
+bs.use_look_a()
+size = 240
+pic = bs.composite(scene, Image.new("RGBA", (size, size), (0, 0, 0, 0)), size)
+left, top = bs.CENTRE_X - size // 2, 177 - size // 2
+assert top == 57 and top + size <= 52 + 248
+for y in range(size):
+    want = bg[((top - bs.Y0 + y) * bs.W + left) * 2:][:size * 2]
+    assert pic[y * size * 2:(y + 1) * size * 2] == want, f"Look A row {y}: not the background under the picture"
+try:
+    bs.composite(scene, clear, 256)
+    raise AssertionError("a 256 px picture does not fit Look A's 248 rows")
+except SystemExit:
+    pass
+bs.use_look_a(False)
+assert (bs.CENTRE_Y, bs.PICTURE_ROWS) == (196, bs.ROWS)
+print("bg_store: dither anchored at frame coordinates, header section, assignment rules, Look A geometry: OK")
