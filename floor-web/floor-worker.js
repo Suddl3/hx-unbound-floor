@@ -69,6 +69,7 @@ var SOURCES = [
   "helix-floor/floor/dsp_meter.py",
   "helix-floor/floor/focus_emmc.py",
   "helix-floor/floor/clk_stop.py",
+  "helix-floor/floor/ir_filter.py",
   "helix-floor/floor/partition_guard.py",
   "helix-floor/floor/spec555.py",
   "helix-floor/floor/unbound_info.py",
@@ -96,6 +97,8 @@ var SOURCES = [
   "helix-floor/floor/m4/floor_mirror.bin",
   "helix-floor/floor/m4/floor_mirror.json",
   "helix-floor/floor/m4/focus_emmc.bin",
+  "helix-floor/floor/m4/ir_filter.bin",
+  "helix-floor/floor/m4/ir_filter.json",
   "helix-floor/floor/m4/unbound_info.bin",
   "helix-floor/floor/m4/unbound_info.json",
   "helix-floor/floor/stage_look.py",            // Look A: its parts compiled ahead of time (m4/look_a.json lists them)
