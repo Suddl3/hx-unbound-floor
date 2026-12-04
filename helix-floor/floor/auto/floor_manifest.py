@@ -104,12 +104,17 @@ def build(record, packs=None, written=None, backfill=None):
 
 def captures_of(cap):
     """The manifest's packs.captures from a record's captures (floor_look.py): the slots in use with their picture's short
-    hash (as the editor's floor_send._sha), and the capture set on the Floor, {id, version, count, ids_sha}, or null."""
+    hash (as the editor's floor_send._sha), the capture set on the Floor, {id, version, count, ids_sha}, or null, and, when the
+    send had them, the capture rules (auto/capture_rules.py), {keywords, choices, sha}."""
     slots = {str(k): v["picture"] for k, v in sorted(cap.get("slots", {}).items(), key=lambda kv: int(kv[0]))}
     st = cap.get("set")
-    return {"count": len(slots), "slots": slots,
-            "set": None if not st else {"id": st.get("id"), "version": st.get("version"), "count": len(st.get("ids", [])),
-                                        "ids_sha": ids_sha(st.get("ids", []))}}
+    rules = cap.get("rules")
+    out = {"count": len(slots), "slots": slots,
+           "set": None if not st else {"id": st.get("id"), "version": st.get("version"), "count": len(st.get("ids", [])),
+                                       "ids_sha": ids_sha(st.get("ids", []))}}
+    if rules:
+        out["rules"] = {k: rules.get(k) for k in ("keywords", "choices", "sha")}
+    return out
 
 
 def _dump(obj):
@@ -217,5 +222,8 @@ def write(p, floor_emmc, obj):
 
 def invalidate(p, floor_emmc):
     """Clear the manifest (all 8 sectors: a cleared magic over the old JSON would read as something else and stop the next
-    send's probe): for the tools that rewrite the pictures some other way."""
+    send's probe): for the tools that rewrite the pictures some other way. The capture rules area's header goes too: its
+    picture indexes are the last send's (auto/capture_rules.py)."""
+    import capture_rules
     floor_emmc.write(p, SECTOR, bytes(SIZE))
+    floor_emmc.write(p, capture_rules.SECTOR, bytes(512))

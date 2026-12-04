@@ -36,7 +36,7 @@ assert n["nam_set"] is None and n["nam_given"] is True
 # only the format key: every default stays the tool's
 e = si.normalize({"format": 1}, check_files=False)
 assert e == {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None, "nam": {},
-             "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None}, e
+             "nam_set": None, "nam_given": False, "nam_rules": None, "icon_size": None, "cutout": False, "mode": 0, "packs": None}, e
 
 # the pedal can share the table later: the first id is the one used today; unknown keys are ignored
 n = si.normalize({"format": 1, "nam": {"preset_ids": [380, 768]}, "future": {"x": 1}}, check_files=False)

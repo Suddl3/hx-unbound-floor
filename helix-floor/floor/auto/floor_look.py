@@ -10,12 +10,17 @@
         Stopped (Cancel: the file RECORD.cancel, checked between pieces; or a lost USB link), the same command goes on where
         it stopped, as long as the plan is the same (RECORD.partial holds it). Done: RECORD says what is on the Floor.
         A restart of the Floor shows the new store (the firmware reads the headers once).
+        With nam.rules (the editor's picking rules) it also writes the capture rules area (auto/capture_rules.py), so a
+        firmware built with NAM_CAPTURE_PICK=1 picks a picture for any capture by its slot's name, with no look; without
+        them the area is cleared.
   floor_look.py look --input store.json --record FILE [--json]
         the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
         and each stored preset ("stored") shows, and which capture picture each NAM capture slot shows (nam.slots: the
         slot tables of the picture and icon stores). Written to the eMMC headers (a few sectors) and, when Focus View and
         the chain icons have read the stores already, into their RAM copies, so the Floor changes at the next paint: no
-        restart, no firmware change. A changed slot table also rewrites the manifest's slots and RECORD.
+        restart, no firmware change. A changed slot table also rewrites the manifest's slots and RECORD. With capture
+        rules on the Floor, each link's guard (the hash of the slot's nam.slots name: the link wins only while that
+        capture is in the slot) goes to the rules area's sector 1 and its RAM copy (0x29908000 + 512) the same way.
         A scene or capture picture that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`.
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
@@ -49,6 +54,7 @@ FLOOR = os.environ.get("NAM_FLOOR_DIR", os.path.dirname(HERE))
 sys.path.insert(0, FLOOR)
 import floor_emmc_art as fea  # noqa: E402
 import floor_info  # noqa: E402
+import capture_rules as cr  # noqa: E402
 import floor_manifest as fm  # noqa: E402
 import store_input  # noqa: E402
 
@@ -193,11 +199,15 @@ def plan(inp, look_a):
         for off in range(0, len(idata), istep * 512):
             jobs.append(("icons", fea.ICON_STORE + fea.ICON_HDR + off // 512, idata[off:off + istep * 512]))
     jobs.append(("scene table", bg_store.STORED_SEC, full_table(inp["assign"].get("stored"), names)))
+    rules = rules_area(inp, captures)
+    jobs.append(("capture rules", cr.SECTOR, rules if rules else bytes(512)))      # none: cleared (the firmware then links only)
     if icons:
         jobs.append(("icon header", fea.ICON_STORE, icons[0]))
     jobs.append(("header", fea.STORE, hdr))
     h = hashlib.sha256()                        # the plan: everything but the look (a look changed meanwhile still resumes)
     for what, sector, blob in jobs:
+        if what == "capture rules":             # (its guards are the look's)
+            blob = blob[:cr.GUARDS] + bytes(512) + blob[cr.GUARDS + 512:]
         h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table", "icon header") else hashlib.sha256(blob).digest()))
     record = {"format": FORMAT, "plan": h.hexdigest(), "size": size, "look_a": bool(look_a), "pictures": len(pics),
               "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
@@ -205,6 +215,25 @@ def plan(inp, look_a):
               "nam": {str(k): v.get("picture") for k, v in sorted(inp["nam"].items()) if v.get("picture")},
               "captures": captures, "models_dir": inp["models_dir"]}
     return jobs, record
+
+
+def rules_area(inp, captures):
+    """The capture rules area for this send (auto/capture_rules.py), or None (no nam.rules, or no capture set). Its choices
+    are the set's pictures in ident order, each with its Focus View picture and chain icon index; captures (the record's) gets
+    "rules" (what the area holds) and "guards" (the links' name hashes by slot)."""
+    st = captures.get("set")
+    if not inp.get("nam_rules") or not st:
+        return None
+    choices = [(ident, captures["pictures"].get(st["sha"][ident]), (captures.get("icons") or {}).get(st["sha"][ident]))
+               for ident in st["ids"]]
+    guards = cr.guards_of(inp["nam"])
+    try:
+        area = cr.build(inp["nam_rules"], choices, guards)
+    except cr.RulesError as e:
+        raise Stop(1, f"nam.rules: {e}") from None
+    captures["rules"] = cr.summary(area, inp["nam_rules"], st["ids"])
+    captures["guards"] = {str(k): v for k, v in sorted(guards.items())}
+    return area
 
 
 # ---- the Floor ---------------------------------------------------------------------------------------------------------
@@ -253,6 +282,9 @@ def probe(p, record_known):
         raise Stop(1, "The Floor's background sectors hold something else: refusing to write over them.")
     if fm.parse(fea.floor_emmc.read(p, fm.SECTOR, 1))[0] == "foreign":
         raise Stop(1, "The Floor's manifest sectors hold something else: refusing to write over them.")
+    d = fea.floor_emmc.read(p, cr.SECTOR, 1)
+    if any(d) and d[:4] != cr.MAGIC:
+        raise Stop(1, "The Floor's capture rules sectors hold something else: refusing to write over them.")
 
 
 def partial_path(record):
@@ -543,6 +575,7 @@ def look(inp, record_path):
                 else:
                     p.write(addr, blob)
             ram = "live" if ram_stb is not None else "live-no-table"
+        rules_ram = _look_guards(p, inp, rec, emmc)
         manifest = None
         if nam_slots is not None and nam_slots != rec["captures"]["slots"]:
             rec["captures"]["slots"] = nam_slots
@@ -552,14 +585,51 @@ def look(inp, record_path):
                 emmc.append("manifest")
                 rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
             save_record(record_path, rec)
+        elif rules_ram not in (None, "same"):
+            save_record(record_path, rec)
     finally:
         p.close()
     text = {"live": "On the Floor now: Focus View shows it when it next draws (another block, or Home twice).",
             "live-no-table": "On the Floor now (per-preset backgrounds after a restart): Focus View shows it when it next draws.",
             "next-open": "Saved on the Floor: it shows when Focus View opens.",
             "restart": "Saved on the Floor: restart it to see the new look."}[ram]
-    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest,
+    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, rules_ram=rules_ram, manifest=manifest,
         slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None)
+
+
+def _look_guards(p, inp, rec, emmc):
+    """The links' guards (auto/capture_rules.py): the rules area's sector 1 on the eMMC, and its RAM copy (m4/capture_pick.s
+    CRB + 512) when the firmware has read this area. -> None (no rules on the Floor, or the file says nothing of the slots),
+    "same", "live", "next-open" (not read yet, or a firmware without capture picking) or "restart" (it holds another area)."""
+    cap = rec.get("captures") if isinstance(rec.get("captures"), dict) else {}
+    if not cap.get("rules") or not inp.get("nam_given"):
+        return None
+    guards = cr.guards_of(inp["nam"])
+    sector = cr.guards_sector(guards)
+    cur = fea.floor_emmc.read(p, cr.SECTOR, 2)
+    if cur[:4] != cr.MAGIC:
+        raise Stop(4, "The capture rules on the Floor are not the ones last sent from here: Send to Floor again.")
+    cap["guards"] = {str(k): v for k, v in sorted(guards.items())}
+    if cur[cr.GUARDS:cr.GUARDS + 512] == sector:
+        return "same"
+    fea.floor_emmc.write(p, cr.SECTOR + 1, sector)
+    emmc.append("capture guards")
+    import floor_peek
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        ram = pk.window(cr.RAM)[:cr.GUARDS + 512]
+    finally:
+        pk.close()
+    if ram[:4] != cr.MAGIC:
+        return "next-open"
+    if ram[:16] != cur[:16]:
+        return "restart"
+    for addr, blob in _diff(cr.RAM, cr.GUARDS, ram[cr.GUARDS:], sector):
+        if len(blob) >= 32:
+            p.write_bulk(addr, blob)
+        else:
+            p.write(addr, blob)
+    return "live"
 
 
 def _look_icons(p, icon_tab, rec, emmc):

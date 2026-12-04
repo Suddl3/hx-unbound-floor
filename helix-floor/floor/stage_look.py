@@ -36,6 +36,7 @@ import floor_hxf  # noqa: E402
 import hxf  # noqa: E402,F401
 import stage_main  # noqa: E402
 import look_layout  # noqa: E402
+import capture_pick  # noqa: E402
 
 M4 = os.path.join(HERE, "m4")
 MANIFEST = os.path.join(M4, "look_a.json")
@@ -153,12 +154,22 @@ def add(e0, live, p=None):
     layout = tuple((d, n) for _, _, n, d, _ in segs)
     assert len(layout) == 4 and tuple(d for d, _ in layout[:2]) == SEG01_BASES and layout[2:] == SEG23, \
         "not the segments of a Floor build: " + str([(hex(d), hex(n)) for d, n in layout])
+    picker = None
+    if live.get("capture_pick"):                       # NAM_CAPTURE_PICK: the picker sits at the top of segment 1 with zeros
+        picker = capture_pick.load()                   # before it; take it off, and put it back after Look A's parts
+        at, gap = int(live["capture_pick"]["at"], 16), int(live["capture_pick"]["gap"], 16)
+        assert at == capture_pick.VA and layout[1][0] + layout[1][1] == at + len(picker), "segment 1 does not end with the picker"
+        n1 = segs[1][2]
+        seg = e0[segs[1][1]:segs[1][1] + n1]
+        assert seg[at - layout[1][0]:] == picker and not any(seg[gap - layout[1][0]:at - layout[1][0]]), "the picker and its gap"
+        layout = layout[:1] + ((layout[1][0], gap - layout[1][0]),) + layout[2:]
     seg1_end = layout[1][0] + layout[1][1]
     if seg1_end > built["header"][0]:
         raise SystemExit(f"this build's segment 1 ends at {seg1_end:#x}, past Look A's header module at "
                          f"{built['header'][0]:#x}: Look A does not fit this mix")
     assert segs[-1][4] == len(e0), "bytes after the last segment"
     data = [bytearray(e0[q:q + n]) for _, q, n, _, _ in segs]
+    data[1] = data[1][:layout[1][1]]
     bases = [d for d, _ in layout]
     boot, syms, reset = p["boot"], p["symbols"], p["reset"]
     m0, m0_syms = p["m0"], p["m0_symbols"]
@@ -184,6 +195,8 @@ def add(e0, live, p=None):
     append(1, *built["header"], p["reset_va"])
     append(1, p["reset_va"], reset, p["reset_end"])
     append(1, *built["panel"], 0x10091000)
+    if picker:
+        append(1, capture_pick.VA, picker, capture_pick.END)
     # segment 2: the SDRAM parts after the program, for the reset copy
     sdram = [built["font"], built["far"], built["meter"], (p["boot_va"], boot)]
     spans = sorted((a, a + len(b)) for a, b in sdram)
