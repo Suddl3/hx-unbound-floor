@@ -451,7 +451,7 @@ def test_send_writes_the_manifest_last(floor, tmp_path, monkeypatch, capsys):
     spb = bg_store.sectors_per_bg()
     hdr = header(pictures=2, size=16, backgrounds=1, slots=(9,))
     pics = [bytes([k + 1]) * 512 for k in range(2)]
-    monkeypatch.setattr(fl.fea, "build", lambda size, scenes, assign, theme, cutout: (hdr, pics, 1, [bytes(spb * 512)]))
+    monkeypatch.setattr(fl.fea, "build", lambda size, scenes, assign, theme, cutout, nam=None: (hdr, pics, 1, [bytes(spb * 512)]))
     monkeypatch.setattr(fl, "stock_icons_available", lambda: False)
     scenes = tmp_path / "scenes"
     scenes.mkdir()

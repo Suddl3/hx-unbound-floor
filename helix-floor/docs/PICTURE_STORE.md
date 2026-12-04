@@ -12,7 +12,7 @@ the page. The test vectors at the bottom are checked by `test_picture_store_doc.
 | Area | First sector | Written by | What |
 |---|---|---|---|
 | Picture store | `0x400000` | `floor_emmc_art.py write SIZE [--scenes DIR --assign JSON [--theme JSON]]` | gear pictures for Focus View, composited on their backgrounds, plus the header that maps models to pictures and backgrounds to models |
-| Icon store | `0x440000` | `floor_emmc_art.py icons` | 36 px (up to 44 px) pictures for the block frames in the signal-flow view, one per NAM capture slot |
+| Icon store | `0x440000` | `floor_emmc_art.py icons` | 36 px (up to 44 px) pictures for the block frames in the signal-flow view, one per model and one per capture picture on the Floor |
 | Manifest | `0x45fff0` (8 sectors) | `floor_look.py send` (last), `status --backfill` | what the last finished send put on the Floor (art packs, captures, scenes), for HX Edit Unbound's Art packs tab |
 | Scene table | `0x45fffe` (2 sectors) | `floor_emmc_art.py stored` | which scene each stored preset (setlist x 128 + preset) shows behind its gear |
 | Background store | `0x460000` | `floor_emmc_art.py write --scenes` | the scenes: 288 rows of 800 pixels each, 900 sectors a scene |
@@ -33,7 +33,7 @@ The picture store may grow up to the icon store; `write` refuses when it would. 
 | 20 | u32 | sector of picture 0 (`0x400000 + 12`) |
 | 24 | u16 x N | `map[preset id]` = picture index, `0xffff` none |
 | 1784 | u16 | the NAM block's preset id + 1 (0: this store has no per-capture pictures) |
-| 1792 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none: the NAM block's own picture per capture |
+| 1792 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none: the NAM block's own picture per capture. A look rewrites it ([The capture set](#the-capture-set)) |
 | 2048 | | background section, below |
 | 3072 | u16 x N | set B: `map[preset id]` (theme pack) |
 | 5072 | u8 x N | set B: `slot[preset id]` |
@@ -104,7 +104,7 @@ anti-aliasing against the scene). A store written without `--cutout` is drawn ex
 | 16 | 128 | bitmap by stock frame image index: 1 = a bypassed ("Off") frame |
 | 144 | u16 x N | `map[preset id]` = picture index, `0xffff` none |
 | 1912 | u16 | the NAM block's preset id |
-| 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index |
+| 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index. A look rewrites it ([The capture set](#the-capture-set)) |
 | 2304 | u16 x 1024 | category colour (RGB555) by stock frame image index, 0 none |
 
 ## Manifest (8 sectors at `0x45fff0`)
@@ -131,7 +131,7 @@ The rest of the 8 sectors is zero.
 
 **When.**
 - `floor_look.py send` clears it with the store's headers, and writes it after the headers and the read-back check. So a manifest means a finished send.
-- `look` leaves it alone.
+- `look` rewrites it when it changes the capture slots (`packs.captures.slots` and `written`; the rest stays the send's).
 - The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `bg-test` / `bg-off` / `erase`, and `pedal_picture.py`.
 - `status --backfill` writes one for a Floor that has pictures but no manifest:
   - from this PC's record when its `pictures_sha` is the store's (`"backfill": "record"`);
@@ -141,17 +141,19 @@ The rest of the 8 sectors is zero.
 
 ```json
 {"v": 1, "written": "2026-12-03T14:02:11+01:00", "by": "hx-edit-unbound 0.8.0",
- "pictures_sha": "<sha-256 of the picture header's first 2048 bytes>",
+ "pictures_sha": "<sha-256 of the picture header's first 1792 bytes>",
  "store": {"pictures": 429, "size": 240, "backgrounds": 25, "icons": true, "cutout": true, "look_a": true},
  "packs": {"gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
-           "captures": {"count": 22, "slots": {"9": "a1b2c3d4e5f6", "19": "0123456789ab"}},
+           "captures": {"count": 22, "slots": {"9": "a1b2c3d4e5f6", "19": "0123456789ab"},
+                        "set": {"id": "nam-gear-art", "version": "gear-art-2026-11-22", "count": 108, "ids_sha": "c41f…"}},
            "scenes": {"count": 25, "ids": ["desert_dusk", "studio"], "ids_sha": "5f0e…"}},
  "names": "real", "backfill": null}
 ```
 
-- `pictures_sha` ties the manifest to the store. A reader that has the header (the eMMC way in) calls a manifest whose hash is not the header's "stale" and does not believe it.
+- `pictures_sha` ties the manifest to the store: the header's first 1792 bytes (the pictures, the maps and the NAM block's id), not the capture slot table or the background section, which a look changes. A store sent before the capture set has the hash of the first 2048 bytes; readers accept both (`floor_manifest.matches`). A reader that has the header (the eMMC way in) calls a manifest whose hash matches neither "stale" and does not believe it.
 - `packs.gear` comes from the editor (store input `packs.gear`). Without it, it comes from the models folder's name (`models-<variant>`, `models-3d` = no overlay). Otherwise it is null: not known.
-- A capture slot's hash is the first 12 hex digits of the SHA-256 of the picture file as sent.
+- A capture slot's hash is the first 12 hex digits of the SHA-256 of the picture file as sent (for a slot that names a picture of the set, that png's).
+- `captures.set` is the capture set on the Floor (null when the send had none): the editor's `id` and `version` (store input `packs.captures`), how many pictures, and `ids_sha` (SHA-256 of its sorted idents joined by `\n`, 12 hex digits). The full list is in the record.
 - `scenes.ids` are the scenes on the Floor, in slot order. `ids_sha` is the SHA-256 of the sorted ids joined by `\n`, 12 hex digits.
 - `names` is the editor's real-names choice when it sent (`"real"` / `"helix"`), or null.
 - If the JSON would pass 4084 bytes, `scenes.ids` goes first, then `captures.slots` (replaced by `captures.sha`).
@@ -225,6 +227,58 @@ A Floor that cannot be reached is an error line instead, exit code 1:
 - `"error"`.
 
 A send's `done` line carries the manifest it wrote as `manifest`.
+
+## The capture set
+
+A send puts every capture picture on the Floor at once, so changing which picture a capture slot shows is a look (seconds)
+instead of a send.
+
+**Store input.**
+- `nam.set` = `{ident: png}`: the whole capture picture set, e.g. the 108 of the editor's nam-gear-art `full/`. The id and version go in `packs.captures` (`{"id": "nam-gear-art", "version": "gear-art-2026-11-22"}`).
+- `nam.slots` = `{"<slot>": {"ident": "<a key of nam.set>"}}` or, as before, `{"<slot>": {"picture": png, "icon": png}}` for a picture of the slot's own.
+
+**The send.**
+- Each png of the set goes to the Floor once: a Focus View picture (picture store) and a chain icon (icon store, from the same png), used by a slot or not.
+- Then each slot's own pictures. A file that is already there (the same bytes) is not stored twice.
+- Store order: the set's pictures in ident order, then the slots' own, after the models' pictures.
+- The NAM table (1784 and 1792) is written even when no slot is in use, so a look can add one.
+
+**The record** (`--record FILE`) keeps what a look needs:
+
+```json
+"captures": {
+  "set": {"id": "nam-gear-art", "version": "gear-art-2026-11-22", "ids": ["<ident>", "..."], "sha": {"<ident>": "<12 hex>"}},
+  "pictures": {"<12 hex of the png>": <picture index>},
+  "icons": {"<12 hex of the png>": <icon index>},
+  "icon_pictures": <pictures in the icon store>,
+  "slots": {"<slot>": {"picture": "<12 hex>", "icon": "<12 hex>", "ident": "<ident> | null"}}
+}
+```
+
+- `set.ids` are the idents in store order.
+- `pictures` and `icons` hold every capture picture on the Floor, by the file's short hash.
+- `set` is null when the send had no `nam.set`.
+
+**The look** (`floor_look.py look`, when the file has `nam.slots`) checks every slot's picture against the record:
+- An ident must be in `set`, and a file's hash in `pictures` (and `icons`).
+- **Something missing:** nothing is written. It exits with code 3 and `missing`, as for a scene that isn't on the Floor (`missing_captures` lists the slots' idents or file names, `missing_scenes` the scenes).
+- **Everything there:** it writes both slot tables. That is picture header sector 3 (1792..2047) and icon header sectors 3..4 (1920..2175), on the eMMC, and into the RAM copies when Focus View and the chain icons have read them:
+  - `0x29900000 + 1792` (m4/focus_emmc.s `HDR`);
+  - `0x29A00000 + 1920` (`TBL`).
+
+  Both are read there at every paint (`fe_img` and `fe_hook`), so the change shows at the next paint, with no restart and no firmware change. `test_focus_emmc.py` and `test_block_icons.py` test exactly this.
+- **After a change:** the look writes the manifest again with the new slots, and the record too.
+- **Other cases:**
+  - A file without `nam.slots` leaves the slots alone.
+  - A store sent before the capture set (no `captures` in the record) keeps its slots. Changing them asks for a send.
+- **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
+- Look A only reads the icon header's NAM preset id (1912), never the slot tables.
+
+**Cost.** A Focus View picture at 240 px (Look A) is 225 sectors (115,200 bytes). A 36 px chain icon is 6 sectors (3,072 bytes).
+- Today's 17 capture pictures take 2.0 MB, about 1 minute at 36 KB/s.
+- The full 108 take 12.8 MB, about 6 minutes: 91 more pictures, **10.8 MB and about 5 minutes more** per send.
+- At 256 px it is 12.2 MB, about 5.6 minutes more.
+- Room is no problem. The picture store holds about 1160 pictures of 240 px before the icon store, and the icon RAM about 1700 icons of 36 px (MAXSEC 10230).
 
 ## What the firmware does with it
 

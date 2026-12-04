@@ -76,7 +76,7 @@ def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=
     if stored is not None:
         for j in range(2):
             emmc[STORED_SEC + j] = stored[512 * j:512 * (j + 1)]
-    st = {"pid": 0, "ok": 0, "reads": [], "fail": False, "slot": 0, "asked": 0, "sbreads": [], "preset": 0}
+    st = {"pid": 0, "ok": 0, "reads": [], "fail": False, "slot": 0, "asked": 0, "sbreads": [], "preset": 0, "mu": mu}
 
     def hook(mu, addr, size, _):
         name = STUBS.get(addr)
@@ -194,6 +194,15 @@ assert drawn(run(9, slot=4), 0) and drawn(run(9, slot=0), 0) and drawn(run(9, sl
 assert drawn(run(5), 2) and st["asked"] == 4                                    # another model: its own picture, no query
 run, st = machine(nam=False)
 assert drawn(run(9, slot=3), 0) and st["asked"] == 0                            # a store without NAM pictures: as before
+# a look (floor_look.py) rewrites the slot table in the header's RAM copy (0x29900000 + 1792): the next paint uses it, the
+# header is not read again; the picture cache is by picture, so the new one is read
+run, st = machine(nam=True)
+assert drawn(run(9, slot=3), 1)
+st["mu"].mem_write(0x29900000 + 1792 + 2 * 3, struct.pack("<H", 2))           # slot 4 -> picture 2
+st["mu"].mem_write(0x29900000 + 1792 + 2 * 2, struct.pack("<H", 0xFFFF))      # slot 3 -> none: the model's picture
+assert drawn(run(9, slot=4), 2) and st["reads"] == [(FIRST + 2 * SPP, SPP)]
+assert drawn(run(9, slot=3), 0) and (STORE, 12) not in st["reads"]
+print("focus_emmc: a capture slot table changed in RAM shows at the next paint: OK")
 
 # per-preset scenes: the table at STORED_SEC (read once) overrides the model's background; setlist * 128 + preset indexes it
 run, st = machine(bg=bg_section(), stored=stored_table({3: 0, 129: 1, 4: 0xFF}))

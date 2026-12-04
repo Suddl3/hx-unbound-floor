@@ -2,8 +2,9 @@
 
   floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--json]
         the whole store in one go: every gear picture once, see-through (bit 15, docs/PICTURE_STORE.md "See-through gear"),
-        so one picture sits on any background; every background in the scenes folder; the chain icons; the per-preset
-        scene table (all 1016 entries, so any preset can get its own scene later). The old store's headers are cleared
+        so one picture sits on any background; every background in the scenes folder; every NAM capture picture of the
+        capture set (nam.set) and each slot's own picture, as Focus View pictures and chain icons; the chain icons; the
+        per-preset scene table (all 1016 entries, so any preset can get its own scene later). The old store's headers are cleared
         first and the new ones written last, so a half-written store is never read. Every piece is checked in the Floor's
         RAM before it goes to the eMMC; at the end the headers and a sample of pictures and backgrounds are read back.
         Stopped (Cancel: the file RECORD.cancel, checked between pieces; or a lost USB link), the same command goes on where
@@ -11,9 +12,11 @@
         A restart of the Floor shows the new store (the firmware reads the headers once).
   floor_look.py look --input store.json --record FILE [--json]
         the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
-        and each stored preset ("stored") shows. Written to the eMMC header (a few sectors) and, when Focus View has read
-        the store already, into its RAM copy, so the Floor changes at the next paint: no restart, no firmware change.
-        A scene that is not on the Floor yet: nothing is written, exit 3 (send again).
+        and each stored preset ("stored") shows, and which capture picture each NAM capture slot shows (nam.slots: the
+        slot tables of the picture and icon stores). Written to the eMMC headers (a few sectors) and, when Focus View and
+        the chain icons have read the stores already, into their RAM copies, so the Floor changes at the next paint: no
+        restart, no firmware change. A changed slot table also rewrites the manifest's slots and RECORD.
+        A scene or capture picture that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`.
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
   floor_look.py status [--record FILE] [--backfill] [--full] [--json]
@@ -25,8 +28,9 @@
         --backfill: a Floor with pictures but no manifest (sent before manifests) gets one, from RECORD when its
         pictures_sha is the store's, else from the store's header alone (an eMMC write of 8 sectors; needs the developer file).
 
-The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR) and the scene table at 0x29902000
-(STB), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
+The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR: the background slots and mode, the
+capture slot table at +1792), the scene table at 0x29902000 (STB), the icon store's capture slot table at 0x29A00000 + 1920
+(m4/focus_emmc.s TBL), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
 header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
 A send's last step writes the manifest (8 sectors at 0x45fff0, cleared first with the headers).
 Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
@@ -56,6 +60,9 @@ BG_MODE = 2064                  # header: u16 mode, 0 set A, 1 set B
 LOOK_A_ROWS_AT = 2062           # header: u16 rows (Look A changes the RAM copy to 248): never written by this tool
 FULL_N = 1016                   # the scene table's entries (bg_store.STORED_MAX)
 PICTURES_END = 2048             # header bytes before the background section: pictures, maps and NAM table (a send changes them)
+SLOTS = 1792                    # header: u16 picture[128] by capture slot (floor_manifest.SLOTS_AT); +1784 the NAM block's id + 1
+ICON_RAM = 0x29A00000           # m4/focus_emmc.s TBL: the RAM copy of the icon store header (read at the first chain paint)
+ICON_SLOTS = 1920               # icon store header: u16 picture[128] by capture slot; +1912 the NAM block's preset id
 
 JSON_OUT = False
 
@@ -95,6 +102,44 @@ def full_table(stored, names):
     return bytes(t)
 
 
+def captures_plan(inp):
+    """The NAM capture pictures a send stores: every png of the capture set (nam.set, in ident order) and each slot's own
+    picture / icon, each once (the same file twice is one picture). -> (pictures (pngs, {slot: index}), icons (pngs,
+    {slot: index}), the record's "captures" with picture and icon indexes still relative to the first capture picture)."""
+    shas, pics, icons = {}, [], []
+
+    def add(lst, png):
+        sha = shas.get(png) or fm.file_sha(png)
+        if sha is None:
+            raise Stop(1, f"Can't read the capture picture {png}.")
+        shas[png] = sha
+        if sha not in [x for x, _ in lst]:
+            lst.append((sha, png))
+        return sha
+    set_ = inp.get("nam_set") or {}
+    ident_sha = {}
+    for ident in sorted(set_):
+        ident_sha[ident] = add(pics, set_[ident])
+        add(icons, set_[ident])
+    slots = {}
+    for slot, e in sorted(inp["nam"].items()):
+        if e.get("ident") is not None and e.get("picture") is None:
+            raise Stop(1, f"Capture slot {slot} names {e['ident']}, which is not in nam.set.")
+        pic = add(pics, e["picture"]) if e.get("picture") else None
+        icon = add(icons, e["icon"]) if e.get("icon") else None
+        if pic or icon:
+            slots[str(slot)] = {"picture": pic, "icon": icon, "ident": e.get("ident")}
+    meta = (inp.get("packs") or {}).get("captures") or {}
+    record = {"set": {"id": meta.get("id"), "version": meta.get("version"), "ids": sorted(set_), "sha": ident_sha}
+              if set_ else None,
+              "pictures": {sha: k for k, (sha, _) in enumerate(pics)}, "icons": {sha: k for k, (sha, _) in enumerate(icons)},
+              "slots": slots}
+    order = [x for x, _ in pics]
+    iorder = [x for x, _ in icons]
+    return (([png for _, png in pics], {int(k): order.index(v["picture"]) for k, v in slots.items() if v["picture"]}),
+            ([png for _, png in icons], {int(k): iorder.index(v["icon"]) for k, v in slots.items() if v["icon"]}), record)
+
+
 def stock_icons_available():
     return os.path.isfile(fea.STOCK_L6IA) or os.path.isfile(os.path.join(FLOOR, "m4", "stock_blocks.json"))
 
@@ -111,7 +156,10 @@ def plan(inp, look_a):
     names = scene_names(inp)
     assign = dict(inp["assign"], scenes=names)
     theme = dict(inp["theme"], scenes=names) if inp["theme"] else None
-    hdr, pics, spp, bgs = fea.build(size, inp["scenes_dir"], assign, theme, cutout=True)
+    nam_pics, nam_icons, captures = captures_plan(inp)
+    hdr, pics, spp, bgs = fea.build(size, inp["scenes_dir"], assign, theme, cutout=True, nam=nam_pics)
+    first = len(pics) - len(nam_pics[0])
+    captures["pictures"] = {sha: first + k for sha, k in captures["pictures"].items()}
     hdr = bytearray(hdr)
     struct.pack_into("<H", hdr, BG_MODE, 1 if inp.get("mode") == 1 and theme else 0)
     hdr = bytes(hdr)
@@ -125,8 +173,13 @@ def plan(inp, look_a):
     jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512)), ("clear", fm.SECTOR, bytes(fm.SIZE))]
     icons = None
     if stock_icons_available():
-        icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE)
+        icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE, nam=nam_icons)
         jobs.append(("clear", fea.ICON_STORE, bytes(fea.ICON_HDR * 512)))
+        ifirst = struct.unpack_from("<H", icons[0], 12)[0] - len(nam_icons[0])
+        captures["icons"] = {sha: ifirst + k for sha, k in captures["icons"].items()}
+        captures["icon_pictures"] = struct.unpack_from("<H", icons[0], 12)[0]
+    else:
+        captures["icons"], captures["icon_pictures"] = {}, None
     data = b"".join(pics)
     for off in range(0, len(data), step * 512):
         jobs.append(("pictures", fea.STORE + fea.HDR_SECTORS + off // 512, data[off:off + step * 512]))
@@ -145,12 +198,12 @@ def plan(inp, look_a):
     jobs.append(("header", fea.STORE, hdr))
     h = hashlib.sha256()                        # the plan: everything but the look (a look changed meanwhile still resumes)
     for what, sector, blob in jobs:
-        h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table") else hashlib.sha256(blob).digest()))
+        h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table", "icon header") else hashlib.sha256(blob).digest()))
     record = {"format": FORMAT, "plan": h.hexdigest(), "size": size, "look_a": bool(look_a), "pictures": len(pics),
               "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
-              "pictures_sha": hashlib.sha256(hdr[:PICTURES_END]).hexdigest(),
+              "pictures_sha": fm.pictures_sha(hdr),
               "nam": {str(k): v.get("picture") for k, v in sorted(inp["nam"].items()) if v.get("picture")},
-              "models_dir": inp["models_dir"]}
+              "captures": captures, "models_dir": inp["models_dir"]}
     return jobs, record
 
 
@@ -256,9 +309,7 @@ def send(inp, record_path, look_a):
     record["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
     record["written"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     record["seconds"] = round(time.time() - t0)
-    with open(record_path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(record, f, indent=1)
-    os.replace(record_path + ".tmp", record_path)
+    save_record(record_path, record)
     try:
         os.remove(partial_path(record_path))
     except OSError:
@@ -292,6 +343,57 @@ def check(p, jobs, record):
 
 # ---- the look: a few header bytes and the scene table -------------------------------------------------------------------
 
+def capture_slots(inp, record):
+    """(picture slot table, icon slot table or None, the record's new slots, missing) for the file's nam.slots against the
+    capture pictures on the Floor (RECORD's captures). None for the tables: nothing to change (a store sent before the
+    capture set whose slots are the file's). missing: the slots' pictures that are not on the Floor (an ident, or a file name)."""
+    cap = record.get("captures")
+    if not inp.get("nam_given"):                        # the file says nothing of the capture slots: they stay as they are
+        return None, None, None, []
+    if not isinstance(cap, dict):                       # a send from before the capture set: its slots can't change by a look
+        want = {str(k): v["picture"] for k, v in inp["nam"].items() if v.get("picture")}
+        if want == (record.get("nam") or {}) and not any(v.get("ident") and not v.get("picture") for v in inp["nam"].values()):
+            return None, None, None, []
+        old = record.get("nam") or {}
+        return None, None, None, sorted({v.get("ident") or os.path.basename(v.get("picture") or "") or str(k)
+                                         for k, v in inp["nam"].items() if old.get(str(k)) != v.get("picture")} |
+                                        {f"slot {k}" for k in old if int(k) not in inp["nam"]})
+    st = cap.get("set") or {}
+    shas = {}
+    missing = set()
+
+    def key(e, kind, have):
+        if e.get("ident") is not None:
+            sha = (st.get("sha") or {}).get(e["ident"])
+            if sha is None or sha not in have:
+                missing.add(e["ident"])
+            return sha
+        png = e.get(kind)
+        if not png:
+            return None
+        sha = shas.get(png) or fm.file_sha(png)
+        shas[png] = sha
+        if sha is None or sha not in have:
+            missing.add(os.path.basename(png))
+        return sha
+    slots = {}
+    for slot, e in sorted(inp["nam"].items()):
+        pic = key(e, "picture", cap["pictures"])
+        icon = key(e, "icon", cap["icons"]) if cap.get("icons") else None
+        if pic or icon:
+            slots[str(slot)] = {"picture": pic, "icon": icon, "ident": e.get("ident")}
+    if missing:
+        return None, None, None, sorted(missing)
+    tab = [0xFFFF] * 128
+    itab = [0xFFFF] * 128
+    for slot, v in slots.items():
+        if v["picture"]:
+            tab[int(slot) - 1] = cap["pictures"][v["picture"]]
+        if v["icon"]:
+            itab[int(slot) - 1] = cap["icons"][v["icon"]]
+    return (struct.pack("<128H", *tab), struct.pack("<128H", *itab) if cap.get("icons") else None, slots, [])
+
+
 def look_bytes(inp, record):
     """(set A slots, set B slots or None, mode, scene table) for the file's look against the scenes on the Floor."""
     import bg_store
@@ -302,8 +404,10 @@ def look_bytes(inp, record):
         th = inp["theme"]
         used += [th.get("default"), *th.get("category", {}).values(), *th.get("preset", {}).values()]
     missing = sorted({x for x in used if x is not None and x not in names})
-    if missing:
-        raise Stop(3, f"Not on the Floor yet: {', '.join(missing)}. Send to Floor first.", missing=missing)
+    caps = capture_slots(inp, record)[3]
+    if missing or caps:
+        raise Stop(3, f"Not on the Floor yet: {', '.join(missing + caps)}. Send to Floor first.", missing=missing + caps,
+                   missing_scenes=missing, missing_captures=caps)
     cats, syms = bg_store.categories()
     import art_map
     n = len(art_map.build()["symbols"])
@@ -315,9 +419,11 @@ def look_bytes(inp, record):
             mode, full_table(asg.get("stored"), names))
 
 
-def patched_header(hdr, slots_a, slots_b, mode):
+def patched_header(hdr, slots_a, slots_b, mode, nam_tab=None):
     import bg_store
     new = bytearray(hdr)
+    if nam_tab is not None:
+        new[SLOTS:SLOTS + 256] = nam_tab
     new[BG_SLOTS:BG_SLOTS + len(slots_a)] = slots_a
     struct.pack_into("<H", new, BG_MODE, mode)
     if slots_b is not None:
@@ -325,12 +431,15 @@ def patched_header(hdr, slots_a, slots_b, mode):
     return bytes(new)
 
 
-def ram_writes(ram_hdr, ram_stb, new_hdr, table, set_b):
+def ram_writes(ram_hdr, ram_stb, new_hdr, table, set_b, nam_slots=False):
     """[(address, bytes)]: the look bytes that differ between the RAM copies and what they must become. The rows word Look A
-    set (LOOK_A_ROWS_AT) and everything outside the slot bytes, the mode and the table are never included."""
+    set (LOOK_A_ROWS_AT) and everything outside the slot bytes, the mode, the capture slot table and the scene table are
+    never included."""
     import bg_store
     out = []
     spans = [(BG_MODE, BG_MODE + 2), (BG_SLOTS, BG_SLOTS + struct.unpack_from("<H", new_hdr, 18)[0])]
+    if nam_slots:
+        spans.insert(0, (SLOTS, SLOTS + 256))
     if new_hdr[bg_store.SETB_SLOT:bg_store.SETB_SLOT + 4] != b"\0\0\0\0" or ram_hdr[bg_store.SETB_SLOT:bg_store.SETB_SLOT + 4] != b"\0\0\0\0":
         spans.append((bg_store.SETB_SLOT, bg_store.SETB_SLOT + struct.unpack_from("<H", new_hdr, 18)[0]))
     for lo, hi in spans:
@@ -373,6 +482,12 @@ def ram_state(p):
     return (hdr if hdr[:4] == fea.MAGIC else None), (stb if stb[:4] == b"HXSB" else None)
 
 
+def save_record(path, rec):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(rec, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
 def load_record(path):
     try:
         rec = json.load(open(path, encoding="utf-8"))
@@ -387,17 +502,27 @@ def look(inp, record_path):
     import bg_store
     rec = load_record(record_path)
     slots_a, slots_b, mode, table = look_bytes(inp, rec)
+    nam_tab, icon_tab, nam_slots, _ = capture_slots(inp, rec)
     p = connect()
+    icons_ram = None
     try:
         hdr = fea.floor_emmc.read(p, fea.STORE, fea.HDR_SECTORS)
-        if hdr[:4] != fea.MAGIC or hashlib.sha256(hdr[:PICTURES_END]).hexdigest() != rec["pictures_sha"] \
+        if hdr[:4] != fea.MAGIC or not fm.matches(hdr, rec["pictures_sha"]) \
                 or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC \
                 or struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] != len(rec["scenes"]):
             raise Stop(4, "The pictures on the Floor are not the ones last sent from here: Send to Floor again.")
-        new = patched_header(hdr, slots_a, slots_b, mode)
+        if nam_tab is not None and nam_tab == hdr[SLOTS:SLOTS + 256]:
+            nam_tab = None                              # the slots stay as they are
+        if nam_tab is not None and not struct.unpack_from("<H", hdr, SLOTS - 8)[0]:     # no NAM table in this store
+            if nam_tab != bytes([0xFF]) * 256:
+                raise Stop(4, "The pictures on the Floor have no capture pictures: Send to Floor again.")
+            nam_tab = None
+        new = patched_header(hdr, slots_a, slots_b, mode, nam_tab)
         changed = [s for s in range(fea.HDR_SECTORS) if new[s * 512:(s + 1) * 512] != hdr[s * 512:(s + 1) * 512]]
         emmc = []
-        if changed:                                     # only the sectors that changed (header sectors 4-5, 9-10)
+        if icon_tab is not None:
+            icons_ram = _look_icons(p, icon_tab, rec, emmc)
+        if changed:                                     # only the sectors that changed (header sectors 3, 4-5, 9-10)
             lo, hi = changed[0], changed[-1] + 1
             fea.floor_emmc.write(p, fea.STORE + lo, new[lo * 512:hi * 512])
             emmc.append(f"header sectors {lo}..{hi - 1}")
@@ -408,23 +533,65 @@ def look(inp, record_path):
         ram_hdr, ram_stb = ram_state(p)
         if ram_hdr is None:
             ram = "next-open"                           # Focus View reads the new header when it first opens
-        elif ram_hdr[:PICTURES_END] != hdr[:PICTURES_END] or ram_hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12] != hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12]:
+        elif ram_hdr[:SLOTS] != hdr[:SLOTS] or ram_hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12] != hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12]:
             ram = "restart"                             # the Floor still shows an older store: a restart reads this one
         else:
-            writes = ram_writes(ram_hdr, ram_stb, new, table, slots_b is not None)
+            writes = ram_writes(ram_hdr, ram_stb, new, table, slots_b is not None, nam_tab is not None)
             for addr, blob in writes:
                 if len(blob) >= 32:
                     p.write_bulk(addr, blob)
                 else:
                     p.write(addr, blob)
             ram = "live" if ram_stb is not None else "live-no-table"
+        manifest = None
+        if nam_slots is not None and nam_slots != rec["captures"]["slots"]:
+            rec["captures"]["slots"] = nam_slots
+            rec["nam"] = {k: v["picture"] for k, v in nam_slots.items() if v["picture"]}   # (the record's file names: as sent)
+            if fm.parse(fm.read(p, fea.floor_emmc))[0] != "foreign":
+                manifest = fm.write(p, fea.floor_emmc, fm.build(rec, rec.get("packs") or {}))
+                emmc.append("manifest")
+                rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
+            save_record(record_path, rec)
     finally:
         p.close()
     text = {"live": "On the Floor now: Focus View shows it when it next draws (another block, or Home twice).",
             "live-no-table": "On the Floor now (per-preset backgrounds after a restart): Focus View shows it when it next draws.",
             "next-open": "Saved on the Floor: it shows when Focus View opens.",
             "restart": "Saved on the Floor: restart it to see the new look."}[ram]
-    say("look", text, ram=ram, emmc=emmc, mode=mode)
+    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest,
+        slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None)
+
+
+def _look_icons(p, icon_tab, rec, emmc):
+    """The icon store's capture slot table: its header sectors 3..4 on the eMMC, and the RAM copy when the chain icons have
+    loaded this store (else they read the new one at their first paint). -> "live", "next-open", "restart" or "same"."""
+    ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 5)
+    cap = rec["captures"]
+    if ihdr[:4] != b"HXPI" or struct.unpack_from("<H", ihdr, 12)[0] != cap.get("icon_pictures"):
+        raise Stop(4, "The chain icons on the Floor are not the ones last sent from here: Send to Floor again.")
+    if ihdr[ICON_SLOTS:ICON_SLOTS + 256] == icon_tab:
+        return "same"
+    new = bytearray(ihdr)
+    new[ICON_SLOTS:ICON_SLOTS + 256] = icon_tab
+    lo, hi = ICON_SLOTS // 512, (ICON_SLOTS + 256 + 511) // 512
+    fea.floor_emmc.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
+    emmc.append(f"icon header sectors {lo}..{hi - 1}")
+    import floor_peek
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        ram = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
+    finally:
+        pk.close()
+    if ram[:4] != b"HXPI":
+        return "next-open"
+    if ram[:ICON_SLOTS] != ihdr[:ICON_SLOTS]:
+        return "restart"
+    for addr, blob in _diff(ICON_RAM, ICON_SLOTS, ram[ICON_SLOTS:], icon_tab):
+        if len(blob) >= 32:
+            p.write_bulk(addr, blob)
+        else:
+            p.write(addr, blob)
+    return "live"
 
 
 def status(record_path, backfill=False, full=False):
@@ -486,7 +653,7 @@ def _from_manifest(out, man, rec):
     st = man.get("store") if isinstance(man.get("store"), dict) else {}
     out.update(store=True, pictures=st.get("pictures"), size=st.get("size"), backgrounds=st.get("backgrounds"),
                icons=st.get("icons"), manifest=man, manifest_state="ok",
-               matches_record=bool(rec and rec.get("pictures_sha") == man["pictures_sha"]))
+               matches_record=bool(rec and rec.get("pictures_sha") == man["pictures_sha"]))     # (one send wrote both)
 
 
 def _from_emmc(out, rec, hdr, ihdr, tail):
@@ -502,7 +669,7 @@ def _from_emmc(out, rec, hdr, ihdr, tail):
         bg = hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] == bg_store.MAGIC
         out["backgrounds"] = struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] if bg else 0
         out["mode"] = struct.unpack_from("<H", hdr, BG_MODE)[0] if bg else 0
-    out["matches_record"] = bool(rec and out["store"] and hashlib.sha256(hdr[:PICTURES_END]).hexdigest() == rec["pictures_sha"])
+    out["matches_record"] = bool(rec and out["store"] and fm.matches(hdr, rec["pictures_sha"]))
     state, man, why = fm.parse(tail[:fm.SIZE])
     state = fm.check(state, man, hdr)
     if state == "stale":
