@@ -9,18 +9,26 @@ so the tool imports no editor code and reads no editor memory file. Pure Python,
       "backgrounds": {"scenes_dir": "<folder of <name>.png, 800 x 480>",
                       "assign": {"scenes": [], "default": null, "category": {}, "preset": {}, "stored": {}}, "theme": null,
                       "cutout": false, "mode": 0},
-      "nam": {"preset_ids": [380], "slots": {"1": {"picture": "<png>", "icon": "<png>"}, "2": {"picture": "<png>"}}},
+      "nam": {"preset_ids": [380],
+              "set": {"small_blackface_combo": "<png>", "tweed_bassman": "<png>", ...},
+              "slots": {"21": {"ident": "small_blackface_combo"}, "1": {"picture": "<png>", "icon": "<png>"},
+                        "2": {"picture": "<png>"}}},
       "icons": {"size": 36},
       "packs": {"by": "hx-edit-unbound 0.8.0", "names": "real",
-                "gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}}}
+                "gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
+                "captures": {"id": "nam-gear-art", "version": "gear-art-2026-11-22"}}
     }
 
 Anything left out falls back to what the tool does without a file. `assign` / `theme` are inline, in the shape of
-auto/assign_default.json. `nam.slots` keys are capture slots "1".."128"; a slot left out (or without `picture` / `icon`) keeps
-the model's picture. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
+auto/assign_default.json. `nam.set` is the whole capture picture set ({ident: png}): floor_look.py send puts every one of them
+on the Floor (picture and chain icon, from the same png), so a look can point any capture slot at any of them later.
+`nam.slots` keys are capture slots "1".."128"; a slot is either {"ident": a key of the set} (it takes the set's png as
+picture and icon) or {"picture": png, "icon": png} (a picture of its own, sent as well); a slot left out (or without
+`picture` / `icon`) keeps the model's picture. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
 today, so the first is used. `packs` is what the editor knows of the art packs it sends (floor_look.py keeps it in the
-Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`; anything else
-in it (the editor's captures and scenes) is ignored, because the tool records what it really sent. `format` changes only when a key changes meaning. Unknown keys are ignored.
+Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`, and of `captures` only
+the set's `id` and `version`; anything else in it (the editor's capture slots and scenes) is ignored, because the tool records
+what it really sent. `format` changes only when a key changes meaning. Unknown keys are ignored.
 """
 import json
 import os
@@ -78,7 +86,15 @@ def _packs(value):
         out["names"] = value["names"]
     if value.get("by") is not None:
         out["by"] = _short(value["by"], 64)
+    if isinstance(value.get("captures"), dict) and isinstance(value["captures"].get("id"), str):    # the set's name (nam.set)
+        out["captures"] = {"id": _short(value["captures"].get("id")), "version": _short(value["captures"].get("version"))}
     return out
+
+
+def _ident(value, what):
+    if not isinstance(value, str) or not 1 <= len(value) <= 64 or not all(c.isalnum() or c in "_-." for c in value):
+        raise StoreInputError(f"{what}: a picture name (1..64 letters, digits, _ - .) is expected, got {value!r}")
+    return value
 
 
 def _short(value, n=32):
@@ -87,7 +103,9 @@ def _short(value, n=32):
 
 def normalize(obj, check_files=True):
     """The file's content as the tool uses it: {size, models_dir, scenes_dir, assign, theme, nam_pid, nam: {slot: {picture,
-    icon}}, icon_size, cutout, mode, packs}; None where the file says nothing."""
+    icon, ident}}, nam_set: {ident: png} or None, nam_given (the file has nam.slots), icon_size, cutout, mode, packs}; None where the file says nothing. A slot
+    naming an ident of the set gets the set's png as its picture and icon (None when the file has no set: a look checks
+    the ident against what is on the Floor)."""
     if not isinstance(obj, dict):
         raise StoreInputError("the file must hold one JSON object")
     if obj.get("format") != FORMAT:
@@ -96,7 +114,7 @@ def normalize(obj, check_files=True):
     bg = obj.get("backgrounds") or {}
     nam = obj.get("nam") or {}
     out = {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None,
-           "nam": {}, "icon_size": None, "cutout": False, "mode": 0, "packs": None}
+           "nam": {}, "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None}
     if pic.get("size") is not None:
         out["size"] = _size(pic["size"], "pictures.size", MAX_PICTURE_SIZE)
     if pic.get("models_dir") is not None:
@@ -125,15 +143,30 @@ def normalize(obj, check_files=True):
         if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) and 0 < i < 1000 for i in ids):
             raise StoreInputError("nam.preset_ids: a non-empty list of preset ids (1..999) is expected")
         out["nam_pid"] = ids[0]
+    if nam.get("set") is not None:
+        if not isinstance(nam["set"], dict):
+            raise StoreInputError("nam.set: an object {picture name: png} is expected")
+        out["nam_set"] = {_ident(k, "nam.set"): _path(v, f"nam.set[{k}]", check_files) for k, v in nam["set"].items()}
+    out["nam_given"] = "slots" in nam                   # a look changes the capture slots only when the file lists them
     for key, entry in (nam.get("slots") or {}).items():
         try:
             slot = int(key)
         except (TypeError, ValueError):
             raise StoreInputError(f"nam.slots: key {key!r} is not a capture slot") from None
         if not 1 <= slot <= 128 or not isinstance(entry, dict):
-            raise StoreInputError(f"nam.slots[{key}]: slots are 1..128, each an object with picture / icon")
+            raise StoreInputError(f"nam.slots[{key}]: slots are 1..128, each an object with ident, or picture / icon")
+        if entry.get("ident") is not None:
+            if entry.get("picture") is not None or entry.get("icon") is not None:
+                raise StoreInputError(f"nam.slots[{key}]: either an ident of nam.set, or picture / icon, not both")
+            ident = _ident(entry["ident"], f"nam.slots[{key}].ident")
+            if out["nam_set"] is not None and ident not in out["nam_set"]:
+                raise StoreInputError(f"nam.slots[{key}].ident: {ident} is not in nam.set")
+            png = (out["nam_set"] or {}).get(ident)
+            out["nam"][slot] = {"picture": png, "icon": png, "ident": ident}
+            continue
         out["nam"][slot] = {k: _path(entry[k], f"nam.slots[{key}].{k}", check_files) if entry.get(k) is not None else None
                             for k in ("picture", "icon")}
+        out["nam"][slot]["ident"] = None
     if (obj.get("icons") or {}).get("size") is not None:
         out["icon_size"] = _size(obj["icons"]["size"], "icons.size", MAX_ICON_SIZE)
     if obj.get("packs") is not None:

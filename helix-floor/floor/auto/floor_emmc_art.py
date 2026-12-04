@@ -55,11 +55,13 @@ HDR_SECTORS = 12                # header sectors (m4/focus_emmc.s HDR_SECS, bg_s
 MAGIC = b"HXPC"
 
 
-def build(size, scenes=None, assign=None, theme=None, cutout=False):
+def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
     """(header, pictures, sectors a picture, backgrounds). assign = set A (scene per category, the default); theme = an optional
     set B (a theme pack) in the same assignment format: its own composited pictures, map and slots; the header's mode word
     (0 = A) picks the set (bg-mode switches it without rewriting anything else). cutout: the gear is stored alone, with bit 15
-    set on its see-through pixels (bg_store.cutout), so one picture serves every background and the per-preset scenes."""
+    set on its see-through pixels (bg_store.cutout), so one picture serves every background and the per-preset scenes.
+    nam: (pngs, {capture slot: index in pngs}): the NAM capture pictures to store, in this order after the models' (all of
+    them, used by a slot or not: floor_look.py's capture set), else each slot's picture from nam_images()."""
     import art_map
     from stage_art import rgb555
     m = art_map.build()
@@ -98,30 +100,33 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False):
         pics = [bg_store.cutout(art_map.open_picture(p), size) if cutout else rgb555(art_map.open_picture(p), size)
                 for p in m["pictures"]]
     spp = (size * size * 2 + 511) // 512
-    nam = b""
-    by_slot = nam_images("picture")                      # each NAM capture's own big picture (m4/focus_emmc.s fe_img, FNAM_*)
-    if by_slot:
+    nam_blob = b""
+    if nam is None:
+        by_slot = nam_images("picture")                  # each NAM capture's own big picture (m4/focus_emmc.s fe_img, FNAM_*)
+        order = sorted(set(by_slot.values()))
+        nam = (order, {sl: order.index(png) for sl, png in by_slot.items()})
+    order, tab_of = nam
+    if order:
         from PIL import Image
         nam_pid = nam_preset_id()
         slot = slots_a[nam_pid] if scenes and nam_pid < n else None
         if cutout:
             import bg_store
-        at = {}
-        for ident in sorted(set(by_slot.values())):
-            img = Image.open(ident)
-            at[ident] = len(pics)
+        first = len(pics)
+        for png in order:
+            img = Image.open(png)
             pics.append(bg_store.cutout(img, size) if cutout else
                         rgb555(img, size) if slot is None else bg_store.composite(scn[slot], img, size))
         tab = [0xFFFF] * 128
-        for sl, ident in by_slot.items():
-            tab[sl - 1] = at[ident]
-        nam = struct.pack("<H", nam_pid + 1) + bytes(6) + struct.pack("<128H", *tab)    # at 1784 (u16 pid + 1) and 1792 (table)
-        print(f"{len(at)} NAM capture pictures for {len(by_slot)} capture slots")
+        for sl, k in tab_of.items():
+            tab[sl - 1] = first + k
+        nam_blob = struct.pack("<H", nam_pid + 1) + bytes(6) + struct.pack("<128H", *tab)   # at 1784 (u16 pid + 1), 1792 (table)
+        print(f"{len(order)} NAM capture pictures for {len(tab_of)} capture slots")
     hdr = MAGIC + struct.pack("<HH", 1, len(pics)) + bytes(8)
     hdr += struct.pack("<HHI", size, n, STORE + HDR_SECTORS) + struct.pack(f"<{n}H", *mp)
-    if nam:
+    if nam_blob:
         assert len(hdr) <= 1784
-        hdr += bytes(1784 - len(hdr)) + nam
+        hdr += bytes(1784 - len(hdr)) + nam_blob
     assert len(hdr) <= (bg_store.BG_HDR if bgs else HDR_SECTORS * 512)
     if bgs:
         hdr += bytes(bg_store.BG_HDR - len(hdr)) + bg_store.section(slots_a, len(bgs), bg_store.BG_STORE, 0, map_b, slots_b)
@@ -270,7 +275,9 @@ ICON_MAX_SIZE = 44              # the frame's inside (m4/focus_emmc.s: the firmw
 ICON_MAX_SECTORS = 10230        # picture sectors that fit the RAM set aside, 0x29a00000 + header up to the live code at 0x29f00000
 
 
-def icons_build(size=ICON_SIZE):
+def icons_build(size=ICON_SIZE, nam=None):
+    """(header, picture data, sectors a picture) of the chain icon store. nam: as build()'s (the icons in this order after the
+    models', and the slot table), else each slot's icon from nam_images()."""
     if not 1 <= size <= ICON_MAX_SIZE:
         raise SystemExit(f"icon size {size}: must be 1..{ICON_MAX_SIZE} (it is drawn inside the 48 x 48 block frame)")
     import art_map
@@ -284,14 +291,17 @@ def icons_build(size=ICON_SIZE):
     pics = []
     for pth in m["pictures"]:
         pics.append(rgb555(art_map.open_picture(pth), size))
-    by_slot = nam_images("icon", always=True)
-    ids = sorted(set(by_slot.values()))
+    if nam is None:
+        by_slot = nam_images("icon", always=True)
+        ids = sorted(set(by_slot.values()))
+        nam = (ids, {sl: ids.index(png) for sl, png in by_slot.items()})
+    ids, tab_of = nam
+    by_slot = tab_of
     nam_table = [0xFFFF] * 128
-    for k, ident in enumerate(ids):
-        pics.append(rgb555(Image.open(ident), size))
-        for slot, i in by_slot.items():
-            if i == ident:
-                nam_table[slot - 1] = len(m["pictures"]) + k
+    for png in ids:
+        pics.append(rgb555(Image.open(png), size))
+    for slot, k in tab_of.items():
+        nam_table[slot - 1] = len(m["pictures"]) + k
     bitmap, cols = stock_blocks()
     hdr = struct.pack("<4sHHIHH", b"HXPI", size, n, first, len(pics), spp) + bitmap
     hdr += struct.pack(f"<{n}H", *mp)

@@ -33,12 +33,20 @@ MAGIC = b"HXMF"
 FORMAT = 1
 MAX_JSON = SIZE - 12
 STATES = ("ok", "none", "bad", "foreign", "stale", "unread")
+SLOTS_AT = 1792                 # the picture store header's capture slot table (u16[128]): a look changes it
 
 
 def pictures_sha(header):
-    """The hash a manifest and floor_look's record keep of the picture store header's first 2048 bytes (pictures, maps,
-    NAM table; not the background section, which a look changes)."""
-    return hashlib.sha256(bytes(header[:2048])).hexdigest()
+    """The hash a manifest and floor_look's record keep of the picture store header's first 1792 bytes: the pictures, the
+    maps and the NAM block's preset id; not the capture slot table (1792..2047) nor the background section, which a look
+    changes."""
+    return hashlib.sha256(bytes(header[:SLOTS_AT])).hexdigest()
+
+
+def matches(header, sha):
+    """Whether sha is this header's pictures_sha: today's, or the one sends made before the capture set (the first 2048
+    bytes, slot table included; those stores never change their slots by a look, so it still holds for them)."""
+    return bool(sha) and header is not None and sha in (pictures_sha(header), hashlib.sha256(bytes(header[:2048])).hexdigest())
 
 
 def file_sha(path):
@@ -76,7 +84,9 @@ def build(record, packs=None, written=None, backfill=None):
     record's capture pictures; the scenes are always the record's (what was sent)."""
     packs = packs or {}
     gear = packs.get("gear") if "gear" in packs else gear_from_models_dir(record.get("models_dir"))
-    if isinstance(packs.get("captures"), dict):
+    if isinstance(record.get("captures"), dict):         # floor_look.py's record since the capture set: what is on the Floor
+        captures = captures_of(record["captures"])
+    elif isinstance(packs.get("captures"), dict) and "count" in packs["captures"]:
         captures = packs["captures"]
     else:
         slots = {str(k): file_sha(v) for k, v in sorted((record.get("nam") or {}).items(), key=lambda kv: int(kv[0]))}
@@ -90,6 +100,16 @@ def build(record, packs=None, written=None, backfill=None):
                       "scenes": {"count": len(scenes), "ids": scenes, "ids_sha": ids_sha(scenes)}},
             "names": packs.get("names") if packs.get("names") in ("real", "helix") else None,
             "backfill": backfill}
+
+
+def captures_of(cap):
+    """The manifest's packs.captures from a record's captures (floor_look.py): the slots in use with their picture's short
+    hash (as the editor's floor_send._sha), and the capture set on the Floor, {id, version, count, ids_sha}, or null."""
+    slots = {str(k): v["picture"] for k, v in sorted(cap.get("slots", {}).items(), key=lambda kv: int(kv[0]))}
+    st = cap.get("set")
+    return {"count": len(slots), "slots": slots,
+            "set": None if not st else {"id": st.get("id"), "version": st.get("version"), "count": len(st.get("ids", [])),
+                                        "ids_sha": ids_sha(st.get("ids", []))}}
 
 
 def _dump(obj):
@@ -154,7 +174,7 @@ def parse(blob):
 def check(state, manifest, header):
     """parse()'s state against the picture store header read from the same Floor: an ok manifest whose pictures_sha is not
     the header's becomes "stale" (another tool rewrote the store, or there is no store)."""
-    if state == "ok" and (header is None or bytes(header[:4]) != b"HXPC" or pictures_sha(header) != manifest["pictures_sha"]):
+    if state == "ok" and (header is None or bytes(header[:4]) != b"HXPC" or not matches(header, manifest["pictures_sha"])):
         return "stale"
     return state
 
@@ -164,8 +184,8 @@ def from_store(header, icon_header, record=None):
     its pictures_sha is the header's (backfill "record"), else from the header alone (backfill "store": what can be counted,
     not what the pictures are)."""
     sha = pictures_sha(header)
-    if record and record.get("pictures_sha") == sha:
-        return build(record, record.get("packs") or {}, backfill="record")
+    if record and matches(header, record.get("pictures_sha")):
+        return build(dict(record, pictures_sha=sha), record.get("packs") or {}, backfill="record")
     pictures, size = struct.unpack_from("<HH", header, 6)[0], struct.unpack_from("<H", header, 16)[0]
     bg = header[2048:2052] == b"HXBG"
     backgrounds = struct.unpack_from("<H", header, 2052)[0] if bg else 0

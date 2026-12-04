@@ -177,6 +177,18 @@ drawn(fb, 103, 126, 0x40)                  # slot 1 -> picture 3
 drawn(fb, 188, 126, 0x20)                  # slot 5 -> picture 1 (a bypassed frame)
 assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6])           # slot 77: no picture
 assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2 + 0:][:0]) or True
+# a look (floor_look.py) rewrites the slot table in the icon store's RAM copy (0x29A00000 + 1920): the next paint uses it,
+# nothing is read again; an index past the stored pictures draws nothing
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 0))                          # slot 1 -> picture 0
+fb = run()
+assert st["reads"] == [], st["reads"]
+drawn(fb, 103, 126, 0x10)
+drawn(fb, 188, 126, 0x20)                  # slot 5 unchanged
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", NPIC))                       # past the pictures: nothing
+fb = run()
+assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
+print("block icons: a capture slot table changed in RAM shows at the next paint: OK")
 st["ids"] = {1: 3, 2: 9, 11: 7, 21: 99, 38: 7}
 
 
