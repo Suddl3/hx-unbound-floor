@@ -35,6 +35,7 @@ import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
 import nam_pedal  # noqa: E402
+import nam_cost  # noqa: E402
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -573,6 +574,7 @@ def live_addresses(addrs):
 
 
 def main():
+    nam_cost.check()                 # (a cost below what the block measures lets a DSP be overloaded: issue #21)
     src, out = sys.argv[1], sys.argv[2]
     data, _ = pa.load_l6ia_from_any(src)
     db = pa.parse_entry3_full(pa.get_entry_swapped(data, E_DB))
