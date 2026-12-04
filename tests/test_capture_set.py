@@ -64,6 +64,10 @@ def setup(floor, tmp_path, monkeypatch):
     monkeypatch.setattr(fl.fea, "build", fake_build)
     monkeypatch.setattr(fl.fea, "icons_build", fake_icons)
     monkeypatch.setattr(fl, "stock_icons_available", lambda: True)
+    import art_map
+    import bg_store                         # HX Edit's catalog (Helix.sym, HX_ModelCatalog.json) is not needed: no categories
+    monkeypatch.setattr(art_map, "build", lambda: {"symbols": [None] * N, "ids": {}, "pictures": []})
+    monkeypatch.setattr(bg_store, "categories", lambda: ({}, [None] * N))
     scenes = tmp_path / "scenes"
     scenes.mkdir()
     (scenes / "studio.png").write_bytes(b"")
