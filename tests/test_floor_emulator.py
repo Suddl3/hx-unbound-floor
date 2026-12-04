@@ -40,3 +40,19 @@ def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+
+
+# The pedal + meter + Look A mixes leave little room after segment 1: Look A's header module is at 0x1008cd00. Before the
+# identify query (2026-12) those mixes had 52 bytes free there; the query took 44 (48 with the names list). The editor
+# info module (code and table) may not grow past this without measuring those mixes again (builder mixes PML..SPMNL).
+INFO_MODULE_MAX = 404
+LOOK_A_ENV = {"NAM_PAIR": "1", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1", "NAM_PEDAL": "1", "NAM_LAYERS": "1",
+              "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": "/work/names.csv"}
+
+
+def test_info_module_fits_before_look_a():
+    sys.path.insert(0, FLOOR)
+    import unbound_info
+    blocks = [(380, 3250), (381, 3250), (382, 3250), (383, 3250)]
+    got = len(unbound_info.build(0x10080000, blocks, None, LOOK_A_ENV))
+    assert got <= INFO_MODULE_MAX, f"the info module is {got} bytes: measure the P+M+L builder mixes (Look A) again"

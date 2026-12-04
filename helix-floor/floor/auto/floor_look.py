@@ -16,12 +16,19 @@
         A scene that is not on the Floor yet: nothing is written, exit 3 (send again).
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
-  floor_look.py status [--record FILE] [--json]
-        what the Floor holds: the picture store, icons, scene table, and whether they are the ones RECORD says were sent.
+  floor_look.py status [--record FILE] [--backfill] [--full] [--json]
+        what the Floor holds: its manifest (what the last finished send put there: auto/floor_manifest.py), the picture
+        store, icons, scene table, whether they are the ones RECORD says were sent, and what the firmware says of itself.
+        Fast, for HX Edit Unbound's every start: a firmware with the identify query (unbound_info.py, editor command 0x4f
+        with the "mf" key) answers in one request; otherwise the eMMC is read through the poke with one peek window (a few
+        seconds; no developer file needed). --full: always the eMMC, and Focus View's RAM copy too.
+        --backfill: a Floor with pictures but no manifest (sent before manifests) gets one, from RECORD when its
+        pictures_sha is the store's, else from the store's header alone (an eMMC write of 8 sectors; needs the developer file).
 
 The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR) and the scene table at 0x29902000
 (STB), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
 header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
+A send's last step writes the manifest (8 sectors at 0x45fff0, cleared first with the headers).
 Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
 --json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}).
 """
@@ -37,6 +44,8 @@ sys.path.insert(0, HERE)
 FLOOR = os.environ.get("NAM_FLOOR_DIR", os.path.dirname(HERE))
 sys.path.insert(0, FLOOR)
 import floor_emmc_art as fea  # noqa: E402
+import floor_info  # noqa: E402
+import floor_manifest as fm  # noqa: E402
 import store_input  # noqa: E402
 
 FORMAT = 1
@@ -113,7 +122,7 @@ def plan(inp, look_a):
     if end > 0x760000:
         raise Stop(1, f"{len(bgs)} backgrounds do not fit on the card")
     step = fea.floor_emmc.MAX // spp * spp
-    jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512))]
+    jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512)), ("clear", fm.SECTOR, bytes(fm.SIZE))]
     icons = None
     if stock_icons_available():
         icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE)
@@ -147,21 +156,31 @@ def plan(inp, look_a):
 
 # ---- the Floor ---------------------------------------------------------------------------------------------------------
 
-def connect():
+def connect(bulk=True):
     try:
         p = fea.floor_poke.Poke()
     except (Exception, SystemExit) as e:        # noqa: BLE001  (pyusb's errors have no common class; hx_ctl exits)
         text = str(e.code if isinstance(e, SystemExit) else e)
         if any(x in text for x in ("Access denied", "insufficient permissions", "Errno 13", "cannot claim")):
-            raise Stop(1, "The Floor's USB link is in use: close HX Edit, then try again.", busy=True) from None
-        raise Stop(1, f"No Floor on USB ({text}). Turn it on, wait for the home screen, and check the cable.") from None
+            raise Stop(1, "The Floor's USB link is in use: close HX Edit, then try again.", busy=True, why="busy") from None
+        raise Stop(1, f"No Floor on USB ({text}). Turn it on, wait for the home screen, and check the cable.",
+                   why="not-connected") from None
+    if bulk:
+        enable_bulk(p)
+    return p
+
+
+def enable_bulk(p):
     try:
         p.enable_bulk()
     except (Exception, SystemExit) as e:        # noqa: BLE001
         p.close()
         raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
-                      f"and is the developer file (HX_LIVE_JSON) the one for that build?") from None
-    return p
+                      f"and is the developer file (HX_LIVE_JSON) the one for that build?", why="no-developer-file") from None
+
+
+def have_developer_file():
+    return os.path.isfile(fea.floor_poke.LIVE)
 
 
 def probe(p, record_known):
@@ -179,6 +198,8 @@ def probe(p, record_known):
     d = fea.floor_emmc.read(p, bg_store.BG_STORE, 1)
     if any(d) and not record_known and head[:4] != fea.MAGIC:
         raise Stop(1, "The Floor's background sectors hold something else: refusing to write over them.")
+    if fm.parse(fea.floor_emmc.read(p, fm.SECTOR, 1))[0] == "foreign":
+        raise Stop(1, "The Floor's manifest sectors hold something else: refusing to write over them.")
 
 
 def partial_path(record):
@@ -229,8 +250,10 @@ def send(inp, record_path, look_a):
                 total=total, rate=round(rate), eta=round((total - done_bytes) / rate) if rate else None)
         say("progress", "Checking what was written ...", phase="check", done=total, total=total)
         check(p, jobs, record)
+        manifest = fm.write(p, fea.floor_emmc, fm.build(record, inp.get("packs")))     # last: a manifest = a finished send
     finally:
         p.close()
+    record["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
     record["written"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     record["seconds"] = round(time.time() - t0)
     with open(record_path + ".tmp", "w", encoding="utf-8") as f:
@@ -242,7 +265,7 @@ def send(inp, record_path, look_a):
         pass
     say("done", f"Sent and checked in {record['seconds']} s: {record['pictures']} pictures, {len(record['scenes'])} "
         f"backgrounds{', icons' if record['icons'] else ''}. Restart the Floor to see them.", **{k: record[k] for k in (
-            "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]))
+            "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]), manifest=manifest)
 
 
 def check(p, jobs, record):
@@ -404,35 +427,119 @@ def look(inp, record_path):
     say("look", text, ram=ram, emmc=emmc, mode=mode)
 
 
-def status(record_path):
-    import bg_store
+def status(record_path, backfill=False, full=False):
+    """One "status" event (the shape is in docs/PICTURE_STORE.md "status --json"). The ways in, fastest first: the
+    firmware's identify query (its manifest, one request); the eMMC through the poke (one peek window; also says whether
+    there is a store when there is no manifest). A Floor that answers neither: firmware.artPacks false."""
     rec = None
     if record_path:
         try:
             rec = load_record(record_path)
         except Stop:
             rec = None
-    p = connect()
+    out = {"via": None, "store": None, "pictures": None, "size": None, "backgrounds": None, "mode": None, "icons": None,
+           "table": None, "focus_read": None, "matches_record": False,
+           "partial": os.path.exists(partial_path(record_path)) if record_path else False,
+           "manifest": None, "manifest_state": "unread", "manifest_why": "", "verified": False, "backfilled": None}
+    p = connect(bulk=False)
     try:
-        hdr = fea.floor_emmc.read(p, fea.STORE, fea.HDR_SECTORS)
-        ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 1)
-        tab = fea.floor_emmc.read(p, bg_store.STORED_SEC, 1)
-        ram_hdr, ram_stb = ram_state(p)
+        try:
+            reply = floor_info.identify(p.ctl)
+        except Exception:                       # noqa: BLE001  (no answer in time: as a firmware without 0x4f)
+            reply = None
+        out["firmware"] = dict(floor_info.firmware(reply), artPacks=False)
+        if out["firmware"]["feat"] is not None and "art" not in out["firmware"]["feat"]:
+            out["manifest_why"] = "this firmware has no Floor pictures (built without the DSP meter and Focus View)"
+            return _report(out)
+        if out["firmware"]["identify"]:
+            out["firmware"]["artPacks"] = True
+            state, man, why = fm.parse(reply.get("mf"))
+            out.update(via="identify", manifest_state=state, manifest_why=why)
+            if state == "ok":
+                _from_manifest(out, man, rec)
+                if not (full or backfill):
+                    return _report(out)
+        try:
+            hdr, ihdr, tail = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, 1),
+                                                           (fm.SECTOR, 16)])
+        except (SystemExit, fea.floor_poke.hx_ctl.HxError) as e:
+            text = str(e.code if isinstance(e, SystemExit) else e)
+            if isinstance(e, fea.floor_poke.hx_ctl.HxError) and not any(w in text for w in ("refused", "unexpected reply")):
+                raise                           # a lost link: an error, not a firmware that cannot be read
+            if backfill:
+                raise Stop(1, f"Can't read the Floor's eMMC for a back-fill ({text}).", why="unsupported") from None
+            if not out["firmware"]["identify"]:
+                out["manifest_why"] = f"this firmware cannot be read: no identify query, and the eMMC read failed ({text})"
+            return _report(out)
+        _from_emmc(out, rec, hdr, ihdr, tail)
+        if full:
+            ram_hdr, _ = ram_state(p)
+            out["focus_read"] = ram_hdr is not None
+        if backfill:
+            _backfill(p, out, rec, hdr, ihdr)
     finally:
         p.close()
-    out = {"store": hdr[:4] == fea.MAGIC, "icons": ihdr[:4] == b"HXPI", "table": tab[:4] == bg_store.STORED_MAGIC,
-           "focus_read": ram_hdr is not None}
+    return _report(out)
+
+
+def _from_manifest(out, man, rec):
+    st = man.get("store") if isinstance(man.get("store"), dict) else {}
+    out.update(store=True, pictures=st.get("pictures"), size=st.get("size"), backgrounds=st.get("backgrounds"),
+               icons=st.get("icons"), manifest=man, manifest_state="ok",
+               matches_record=bool(rec and rec.get("pictures_sha") == man["pictures_sha"]))
+
+
+def _from_emmc(out, rec, hdr, ihdr, tail):
+    """The store's facts from its headers, and the manifest (checked against the header) from the 16 sectors at fm.SECTOR,
+    the last two of which are the scene table."""
+    import bg_store
+    out.update(via="emmc", store=hdr[:4] == fea.MAGIC, icons=ihdr[:4] == b"HXPI", verified=True,
+               table=tail[(bg_store.STORED_SEC - fm.SECTOR) * 512:][:4] == bg_store.STORED_MAGIC)
+    out["firmware"]["artPacks"] = True
+    out.update(pictures=None, size=None, backgrounds=None, mode=None)
     if out["store"]:
         out["pictures"], out["size"] = struct.unpack_from("<H", hdr, 6)[0], struct.unpack_from("<H", hdr, 16)[0]
         bg = hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] == bg_store.MAGIC
         out["backgrounds"] = struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] if bg else 0
         out["mode"] = struct.unpack_from("<H", hdr, BG_MODE)[0] if bg else 0
     out["matches_record"] = bool(rec and out["store"] and hashlib.sha256(hdr[:PICTURES_END]).hexdigest() == rec["pictures_sha"])
-    out["partial"] = os.path.exists(partial_path(record_path)) if record_path else False
-    words = ("no picture store" if not out["store"] else
-             f"{out['pictures']} pictures of {out['size']} px, {out['backgrounds']} backgrounds" +
-             (", sent from here (live looks work)" if out["matches_record"] else ", not the ones sent from here"))
+    state, man, why = fm.parse(tail[:fm.SIZE])
+    state = fm.check(state, man, hdr)
+    if state == "stale":
+        why = "left from an older store: the pictures on the Floor are not the ones it describes"
+    out.update(manifest=man if state == "ok" else None, manifest_state=state, manifest_why=why)
+
+
+def _backfill(p, out, rec, hdr, ihdr):
+    """A manifest for a store that has none (or a stale or damaged one). Never over something that is not a manifest."""
+    if not out["store"] or out["manifest_state"] == "ok":
+        return
+    if out["manifest_state"] == "foreign":
+        raise Stop(1, "The Floor's manifest sectors hold something else: no back-fill.", why="error")
+    try:
+        p.enable_bulk()
+    except (Exception, SystemExit) as e:        # noqa: BLE001
+        raise Stop(1, f"A back-fill writes to the Floor and needs the developer file (HX_LIVE_JSON) for this build ({e}).",
+                   why="no-developer-file") from None
+    man = fm.write(p, fea.floor_emmc, fm.from_store(hdr, ihdr, rec))
+    out.update(manifest=man, manifest_state="ok", manifest_why="", backfilled=man["backfill"])
+
+
+def _report(out):
+    if out["via"] is None:
+        words = "Can't read what is on this Floor: its firmware has no Art packs (" + (out["manifest_why"] or "no answer") + ")"
+    elif out["store"] is False:
+        words = "no picture store"
+    else:
+        what = (f"{out['pictures']} pictures of {out['size']} px, {out['backgrounds']} backgrounds"
+                if out["pictures"] is not None else "pictures not counted (no manifest, eMMC not read)")
+        man = out["manifest"]
+        words = what + (f"; manifest written {man.get('written')}" + (f" (back-filled from the {out['backfilled']})"
+                                                                     if out["backfilled"] else "")
+                        if man else f"; no manifest ({out['manifest_state']}: {out['manifest_why']})")
+        words += ", sent from here (live looks work)" if out["matches_record"] else ", not the ones sent from here"
     say("status", words, **out)
+    return out
 
 
 def main(argv=None):
@@ -446,7 +553,7 @@ def main(argv=None):
             raise Stop(1, __doc__)
         record = flag("--record")
         if a[0] == "status":
-            status(record)
+            status(record, backfill="--backfill" in a, full="--full" in a)
             return 0
         if a[0] != "plan" and (not record or not flag("--input")):
             raise Stop(1, f"{a[0]} needs --input store.json and --record FILE")

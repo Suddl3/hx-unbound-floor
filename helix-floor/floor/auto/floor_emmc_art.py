@@ -43,6 +43,7 @@ sys.path.insert(0, HERE)
 FLOOR = os.environ.get("NAM_FLOOR_DIR", os.path.dirname(HERE))
 sys.path.insert(0, FLOOR)
 import floor_emmc  # noqa: E402
+import floor_manifest  # noqa: E402
 import floor_peek  # noqa: E402
 import floor_poke  # noqa: E402
 import store_input  # noqa: E402
@@ -150,6 +151,7 @@ def write(size, scenes=None, assign=None, theme=None, cutout=False):
         probe = floor_emmc.read(p, STORE, 1) + floor_emmc.read(p, STORE + HDR_SECTORS + total, 8)      # a store of ours, or blank
         if any(probe) and probe[:4] != MAGIC:
             raise SystemExit("the picture store's sectors are not blank and hold no picture store: refusing to write over them")
+        floor_manifest.invalidate(p, floor_emmc)        # the Floor's manifest (floor_look.py) no longer says what is there
         step = floor_emmc.MAX // spp * spp * 512
         for off in range(0, len(data), step):
             floor_emmc.write(p, STORE + HDR_SECTORS + off // 512, data[off:off + step])
@@ -402,6 +404,7 @@ def bg_test(scenes, assign):
         probe = floor_emmc.read(p, bg_store.BG_STORE, 8)
         if any(probe) and hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC:
             raise SystemExit("the background area is not blank and has no background section: refusing to write over it")
+        floor_manifest.invalidate(p, floor_emmc)
         step = floor_emmc.MAX // bg_store.sectors_per_bg() * bg_store.sectors_per_bg() * 512
         for off in range(0, len(data), step):
             floor_emmc.write(p, bg_store.BG_STORE + off // 512, data[off:off + step])
@@ -472,6 +475,7 @@ def bg_off():
         if struct.unpack_from("<I", hdr, 20)[0] < STORE + HDR_SECTORS:
             raise SystemExit("this store's pictures start inside the 12 header sectors: refusing to rewrite them")
         new = hdr[:bg_store.BG_HDR] + bytes(HDR_SECTORS * 512 - bg_store.BG_HDR)
+        floor_manifest.invalidate(p, floor_emmc)
         floor_emmc.write(p, STORE, new)
         assert floor_emmc.read(p, STORE, HDR_SECTORS) == new
     print("background section removed")
@@ -485,6 +489,7 @@ def json_sym(name):
 def erase():
     with floor_poke.Poke() as p:
         p.enable_bulk()
+        floor_manifest.invalidate(p, floor_emmc)
         floor_emmc.write(p, STORE, bytes(HDR_SECTORS * 512))
     print("store header zeroed")
 

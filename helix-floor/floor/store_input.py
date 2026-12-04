@@ -10,13 +10,17 @@ so the tool imports no editor code and reads no editor memory file. Pure Python,
                       "assign": {"scenes": [], "default": null, "category": {}, "preset": {}, "stored": {}}, "theme": null,
                       "cutout": false, "mode": 0},
       "nam": {"preset_ids": [380], "slots": {"1": {"picture": "<png>", "icon": "<png>"}, "2": {"picture": "<png>"}}},
-      "icons": {"size": 36}
+      "icons": {"size": 36},
+      "packs": {"by": "hx-edit-unbound 0.8.0", "names": "real",
+                "gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}}}
     }
 
 Anything left out falls back to what the tool does without a file. `assign` / `theme` are inline, in the shape of
 auto/assign_default.json. `nam.slots` keys are capture slots "1".."128"; a slot left out (or without `picture` / `icon`) keeps
 the model's picture. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
-today, so the first is used. `format` changes only when a key changes meaning. Unknown keys are ignored.
+today, so the first is used. `packs` is what the editor knows of the art packs it sends (floor_look.py keeps it in the
+Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`; anything else
+in it (the editor's captures and scenes) is ignored, because the tool records what it really sent. `format` changes only when a key changes meaning. Unknown keys are ignored.
 """
 import json
 import os
@@ -53,9 +57,37 @@ def _assign(value, what):
     return out
 
 
+def _packs(value):
+    if not isinstance(value, dict):
+        raise StoreInputError("packs: an object is expected")
+    out = {}
+    if "gear" in value:
+        gear = value["gear"]
+        if gear is not None:
+            overlay = gear.get("overlay") if isinstance(gear, dict) else None
+            if not isinstance(gear, dict) or not isinstance(gear.get("base"), str) or not (
+                    overlay is None or isinstance(overlay, dict) and isinstance(overlay.get("id"), str)):
+                raise StoreInputError("packs.gear: {base, overlay: {id, variant, version, count} or null} is expected")
+            gear = {"base": gear["base"][:32], "overlay": None if overlay is None else {
+                "id": overlay["id"][:32], "variant": _short(overlay.get("variant")), "version": _short(overlay.get("version")),
+                "count": overlay.get("count") if isinstance(overlay.get("count"), int) and not isinstance(overlay.get("count"), bool) else None}}
+        out["gear"] = gear
+    if value.get("names") is not None:
+        if value["names"] not in ("real", "helix"):
+            raise StoreInputError("packs.names must be \"real\" or \"helix\"")
+        out["names"] = value["names"]
+    if value.get("by") is not None:
+        out["by"] = _short(value["by"], 64)
+    return out
+
+
+def _short(value, n=32):
+    return value[:n] if isinstance(value, str) else None
+
+
 def normalize(obj, check_files=True):
     """The file's content as the tool uses it: {size, models_dir, scenes_dir, assign, theme, nam_pid, nam: {slot: {picture,
-    icon}}, icon_size}; None where the file says nothing."""
+    icon}}, icon_size, cutout, mode, packs}; None where the file says nothing."""
     if not isinstance(obj, dict):
         raise StoreInputError("the file must hold one JSON object")
     if obj.get("format") != FORMAT:
@@ -64,7 +96,7 @@ def normalize(obj, check_files=True):
     bg = obj.get("backgrounds") or {}
     nam = obj.get("nam") or {}
     out = {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None,
-           "nam": {}, "icon_size": None, "cutout": False, "mode": 0}
+           "nam": {}, "icon_size": None, "cutout": False, "mode": 0, "packs": None}
     if pic.get("size") is not None:
         out["size"] = _size(pic["size"], "pictures.size", MAX_PICTURE_SIZE)
     if pic.get("models_dir") is not None:
@@ -104,6 +136,8 @@ def normalize(obj, check_files=True):
                             for k in ("picture", "icon")}
     if (obj.get("icons") or {}).get("size") is not None:
         out["icon_size"] = _size(obj["icons"]["size"], "icons.size", MAX_ICON_SIZE)
+    if obj.get("packs") is not None:
+        out["packs"] = _packs(obj["packs"])
     return out
 
 

@@ -18,34 +18,33 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // N real-gear names, L the new screens (Look A, helix-floor/floor/stage_look.py; needs M).
 // (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
 var REFERENCE = {        // mix -> MD5 of the PC build of the same mix (build_floor2.py, same environment)
-  "": "bdcdd0a4102283bedfce12d15c597426",
-  "S": "63d72d4cbde76457e6551b3e3db0be97",
-  "P": "6c581f99fa64ee91a9a17a8268c0f502",
-  "M": "c4ceb17be76784ce4a22dc79f970847b",
-  "SP": "431760371e32de45d38b74cea490da52",
-  "SM": "3fad37d1feda6ed020b472cab1dfaaf7",
-  "PM": "423a755971f39f0a96eac4ae9721abf7",
-  "SPM": "7b8f4af2848baa4afa5aec5d5d54acdb",
-  "N": "ce258672b0bdfcb6669496aa5e08a0ef",
-  "SN": "397376c8433e946648c99f24d5f51b42",
-  "PN": "55d627a57e75f79b0960453c71260146",
-  "MN": "142697c334d77c802ebbeefa8e1ad539",
-  "SPN": "5d32378e86e59a73eb89e25312b6792d",
-  "SMN": "c6cb44b54e434fffcf3b7d047715c765",
-  "PMN": "4e20d8ffc093a51a35d7ab3415047741",
-  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",
-  "ML": "a3e3ced718186dabadd859452046dae3",
-  "SML": "996aec8ce75c3190d1f534da68a32c24",
-  "PML": "531b313a3376c05e03685e62657ac9d8",
-  "SPML": "afca2544f59df1c10fe1dc7c0258b228",
-  "MNL": "2de098e870537b88f737eb8a1c53e410",
-  "SMNL": "992434fbab17e8104ee056035771b686",
-  "PMNL": "3af6eace2fc5c851dda7e2076e0a049f",
-  "SPMNL": "21a39fdc8c2fdef72eb668d283edce55",
+  "": "574d809dc34413ece835bb6611078217",
+  "S": "7090592fefb02564b936f8118c9fd26c",
+  "P": "a6ab1a494ee5fe50f42227a6c7575f9c",
+  "M": "54b49eaa5364ff109a89948dfba5db57",
+  "SP": "6640bf365a831b02872567e03993f7be",
+  "SM": "55df437a9c1ffa8c288dbbc6c302fc4f",
+  "PM": "3799f73c48edb10784b77aed1e04f24a",
+  "SPM": "1c3ae154a83343c516b28244dc25d418",
+  "N": "d39d1f1f6c2457a7e101e0acc21e9242",
+  "SN": "f6cf28061797319600d6797fac80bd46",
+  "PN": "9b584b272ddeb28f00f69347def8af8f",
+  "MN": "332ce0a4d0cb3e230f1acd1716c9e1c0",
+  "SPN": "d39e4f1534629a0f17a21aac8a2e206f",
+  "SMN": "6c1c3ddb1de4ccdbda318dd822030b43",
+  "PMN": "306bcb5268f92a639ef72109f7ff9315",
+  "SPMN": "9c08879e2efd9a7b2d8abf5e82ef99f4",
+  "ML": "a606d85e8f91e49a9262d28366be5f88",
+  "SML": "c4ebbd1682ab6371e4e9187bd34a205e",
+  "PML": "48fdcbda5d552c52d8735abbe55ca746",
+  "SPML": "6f1907ac87e8efaf211c97cad6a696f4",
+  "MNL": "369c318bc6a16d4e4cea30b7ebc8e0a7",
+  "SMNL": "8695b7f9108517b8a0e5cc9e81425035",
+  "PMNL": "aa69258c911486de42eddd510e5e58ae",
+  "SPMNL": "3d1e4ede461155301ccaeeb68e9c4059",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
-  "SPMN": "c4cdd52bdf768402679cd664ee8211fe",   // 2026-11-29: hands-on play test on one Floor: full, Light and Lighter
-                                                // captures (no unattended soak). (Before P had Lite: aee26983, 2026-11-27.)
+  // (none of this build yet: the identify query changed every image; SPMN c4cdd52b was play-tested 2026-11-29)
 };
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix.

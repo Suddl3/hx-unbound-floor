@@ -2,7 +2,11 @@
 @
 @ The reply's result is a MessagePack map the build writes after this code (ui_len, then the bytes): the NAM blocks' preset
 @ ids and DSP costs, the optional features and a format number, so the editor can offer the blocks this image has and
-@ declare their real loads. Nothing on the unit changes: the command only reads its own table.
+@ declare their real loads. It is also HX Edit Unbound's identify query: before the reply begins, the manifest's 8 sectors
+@ (auto/floor_manifest.py, at MFSEC) are read into MFBUF with the firmware's own eMMC read (as Focus View's, under the card's
+@ mutex), and go out after the table as the value of its last key, "mf" (the table ends with the key and a bin 16 head of
+@ 4096 bytes). Whatever the sectors hold goes out as it is: the PC checks the magic, the length and the CRC (a failed read
+@ sends what the buffer held). Nothing on the unit changes.
 @
 @ ui_regall replaces the first 8 bytes of the editor's command registrations (0x280ee594, by a trampoline). It calls
 @ ui_impl (the screen mirror's fm_regall when the mirror is built in, which runs the registrations and registers its own
@@ -25,6 +29,10 @@
 .equ REPLY_HEAD, 0x280ed621         @ (writer, seq, status): the reply map's head
 .equ LOCK, 0x10089149               @ (stream - 8)
 .equ UNLOCK, 0x10089169
+.equ READ, 0x1000504d               @ (buffer, sector, count) -> < 0 on error: the firmware's eMMC read (as m4/focus_emmc.s)
+.equ MFBUF, 0x29904000              @ free SDRAM between Focus View's scene table (0x29902000, 1 KB) and its picture cache
+.equ MFSEC, 0x45fff0                @ the manifest: 8 sectors (4096 bytes) just below the scene table (0x45fffe)
+.equ MFSIZE, 4096
 
 ui_regall:                          @ the registrations (entered by the trampoline at REGALL), then CMD
     push {r4, lr}
@@ -36,15 +44,16 @@ ui_regall:                          @ the registrations (entered by the trampoli
 
 ui_stock:                           @ the stock registrations as a function (fm_regall's frame trick, without its commands)
     push {r3, lr}                   @ the caller's frame, popped by ui_stock_after
-    adr r12, ui_stock_after
-    orr r12, r12, #1
-    push.w {r3, r12}                @ REGALL's own frame: its pop {r3, pc} comes back to ui_stock_after
+    adr r4, ui_stock_after          @ (r4 is free: ui_regall saved it)
+    adds r4, #1
+    push {r3, r4}                   @ REGALL's own frame: its pop {r3, pc} comes back to ui_stock_after
     ldr r3, =REGALL_A
     blx r3
     ldr r3, =REGALL_B
     blx r3
     ldr r3, =REGALL_REST
     bx r3
+.balign 4
 ui_stock_after:
     movs r0, #0
     pop {r3, pc}
@@ -53,7 +62,7 @@ ui_register:
     push {r4, lr}
     sub sp, #16
     adr r0, ui_cmd
-    orr r0, r0, #1
+    adds r0, #1
     ldr r1, =NO_PARAMS
     movs r2, #0
     str r0, [sp, #4]
@@ -71,6 +80,11 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     sub sp, #16
     mov r10, r0
     ldrh r4, [r1, #0xc]
+    ldr r0, =MFBUF                  @ the manifest's sectors, before the reply begins
+    ldr r1, =MFSEC
+    movs r2, #(MFSIZE / 512)
+    ldr r3, =READ
+    blx r3
     movs r0, #SERVICE
     ldr r3, =WRITER
     blx r3
@@ -101,7 +115,8 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     ldr r0, [r6]
     ldr r1, ui_len
     add r0, r1
-    str r0, [sp, #12]               @ the message's length: the prefix (the map's head) and the table
+    add.w r0, r0, #MFSIZE
+    str r0, [sp, #12]               @ the message's length: the prefix (the map's head), the table and the manifest
     add r1, sp, #8
     movs r2, #8
     bl ui_write
@@ -110,6 +125,9 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     bl ui_write
     adr r1, ui_table
     ldr r2, ui_len
+    bl ui_write
+    ldr r1, =MFBUF
+    mov.w r2, #MFSIZE
     bl ui_write
     mov r0, r10
     movs r1, #0
