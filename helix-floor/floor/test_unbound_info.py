@@ -11,6 +11,8 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_R7, UC_ARM_REG_R10, UC_ARM_REG_R11)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto"))
+import floor_manifest  # noqa: E402
 import screen_mirror  # noqa: E402
 import unbound_info  # noqa: E402
 
@@ -18,7 +20,7 @@ BASE = 0x1008c544                       # after segment 1 (any 4-aligned local S
 MIRROR = 0x1001f208
 STUB = dict(REGISTER=0x280ee19c, NO_PARAMS=0x280f77fc, WRITER=0x280ed570, PREFIX_LEN=0x280ed594, PREFIX=0x280ed5b8,
             PREFIX_RESET=0x280ed5dc, REPLY_HEAD=0x280ed620, LOCK=0x10089148, UNLOCK=0x10089168,
-            REGALL_A=0x280f0528, REGALL_B=0x280f01a4, REGALL_REST=0x280ee59e,
+            REGALL_A=0x280f0528, REGALL_B=0x280f01a4, REGALL_REST=0x280ee59e, READ=0x1000504c,
             S_WRITE=0x20001000, S_DONE=0x20001010, W_WRITE=0x20001020, CALLER=0x20001030)
 ADDR = {v: k for k, v in STUB.items()}
 STREAM, VTAB, WRITER_OBJ, PFX, PFX_LEN = 0x20002000, 0x20002100, 0x20002200, 0x20002300, 0x20002400
@@ -39,7 +41,7 @@ def machine(module, mirror=False):
     mu.mem_write(STREAM, struct.pack("<I", VTAB))
     mu.mem_write(VTAB, struct.pack("<4I", 0, STUB["S_WRITE"] | 1, 0, STUB["S_DONE"] | 1))
     mu.mem_write(WRITER_OBJ, struct.pack("<2I", 0xC0FFEE, STUB["W_WRITE"] | 1))
-    st = {"log": [], "out": bytearray()}
+    st = {"log": [], "out": bytearray(), "emmc": {}, "read_result": 0}
 
     def r(reg):
         return mu.reg_read(reg)
@@ -77,6 +79,11 @@ def machine(module, mirror=False):
         elif name == "REPLY_HEAD":
             log.append(("head", a0, a1, a2))
             ret(0)
+        elif name == "READ":                # the firmware's eMMC read: (buffer, sector, count)
+            log.append(("read", a0, a1, a2))
+            if st["read_result"] >= 0:
+                uc.mem_write(a0, b"".join(st["emmc"].get(a1 + k, bytes(512)) for k in range(a2)))
+            ret(st["read_result"] & 0xFFFFFFFF)
         elif name == "W_WRITE":
             log.append(("wwrite", bytes(uc.mem_read(a1, a2))))
             ret(0)
@@ -124,15 +131,24 @@ code, syms = unbound_info.load()
 blocks = [(380, 3250)]
 tab = unbound_info.table(blocks, ENV)
 
-# the table: a MessagePack map the editor reads (checked against msgpack when it is installed)
-assert tab == bytes.fromhex("83a3666d7401a6626c6f636b739192cd017ccd0cb2a46665617493a470616972a66d6972726f72a56d65746572"), tab.hex()
+# the table: a MessagePack map the editor reads (checked against msgpack when it is installed); the map's head counts
+# the last key, "mf", whose 4096 bytes the module sends after the table
+assert tab == bytes.fromhex("85a3666d7401a6626c6f636b739192cd017ccd0cb2a46665617493a470616972a66d6972726f72a56d65746572"
+                            "a376657201" "a26d66c51000"), tab.hex()           # ..., "ver": 1, "mf": bin 16 of 4096 bytes
+MF = bytes(range(256)) * 16
 try:
     import msgpack
-    assert msgpack.unpackb(tab) == {"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter"]}
 except ImportError:
-    pass
+    msgpack = None
+if msgpack:
+    assert msgpack.unpackb(tab + MF) == {"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter"], "ver": 1,
+                                         "mf": MF}
 assert unbound_info.pack({"feat": ["focus", "art"]})[-14:] in unbound_info.table(blocks, {"NAM_EMMC_ART": "1"})   # implied focus
-assert unbound_info.table([(380, 3600)], {}) == unbound_info.pack({"fmt": 1, "blocks": [[380, 3600]], "feat": []})
+assert unbound_info.table([(380, 3600)], {}) == (bytes([0x85]) + unbound_info.pack({"fmt": 1, "blocks": [[380, 3600]], "feat": [],
+                                                                          "ver": 1})[1:] + bytes.fromhex("a26d66c51000"))
+assert unbound_info.pack(["real"]) in unbound_info.table(blocks, {"NAM_NAMES": "/work/names.csv"})     # built with names
+assert b"real" not in tab
+assert unbound_info.MANIFEST == (floor_manifest.SECTOR, floor_manifest.SECTORS) and unbound_info.VERSION == 1
 
 # alone: the stock registrations run (A, B, then the rest), then 0x4f with {ui_cmd, NO_PARAMS, 0}
 module = unbound_info.build(BASE, blocks, None, ENV)
@@ -154,7 +170,41 @@ assert ("head", WRITER_OBJ, 0x1234, 0) in log
 assert log.index("LOCK") < log.index("done") < log.index("UNLOCK")
 assert not [x for x in log if isinstance(x, tuple) and x[0] == "wwrite"]
 m = bytes(st["out"])
-assert m == struct.pack("<HHI", 0, 6, len(pfx) + len(tab)) + pfx + tab, m.hex()
+assert len(m) == 8 + len(pfx) + len(tab) + 4096 and m[:8 + len(pfx) + len(tab)] == (
+    struct.pack("<HHI", 0, 6, len(pfx) + len(tab) + 4096) + pfx + tab), m[:120].hex()
+
+
+# the identify query: the manifest's 8 sectors read before the reply begins, sent after the table as they are
+def ask(sectors, result=0):
+    st["emmc"] = {floor_manifest.SECTOR + k: sectors[512 * k:512 * (k + 1)] for k in range(len(sectors) // 512)}
+    st["read_result"] = result
+    mu.mem_write(req, bytes(12) + struct.pack("<H", 0x0042))
+    assert call(BASE + syms["ui_cmd"], STREAM, req) == 0x55
+    log, m = st["log"], bytes(st["out"])
+    reads = [x for x in log if isinstance(x, tuple) and x[0] == "read"]
+    assert reads == [("read", unbound_info.MFBUF, floor_manifest.SECTOR, floor_manifest.SECTORS)], reads
+    assert log.index(reads[0]) < log.index("REPLY_HEAD") < log.index("LOCK"), "the read comes before the reply is begun"
+    assert m[:8] == struct.pack("<HHI", 0, 6, len(m) - 8) and m[8:8 + len(pfx)] == pfx
+    body = m[8 + len(pfx):]
+    assert body[:len(tab)] == tab and len(body) == len(tab) + 4096
+    if msgpack:
+        assert msgpack.unpackb(body)["mf"] == body[len(tab):]
+    return body[len(tab):]
+
+
+man = {"v": 1, "written": "2026-12-03T14:02:11+01:00", "by": "test", "pictures_sha": "ab" * 32,
+       "store": {"pictures": 429, "size": 240, "backgrounds": 25}, "names": None, "backfill": None,
+       "packs": {"gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
+                 "captures": {"count": 2, "slots": {"9": "a1b2c3d4e5f6", "19": "0123456789ab"}},
+                 "scenes": {"count": 2, "ids": ["desert_dusk", "studio"], "ids_sha": "x"}}}
+blob = floor_manifest.pack(man)
+assert ask(blob) == blob and floor_manifest.parse(ask(blob)) == ("ok", man, "")
+assert floor_manifest.parse(ask(bytes(4096)))[0] == "none", "blank sectors: no manifest"
+cut = bytearray(blob)
+cut[20] ^= 1
+assert floor_manifest.parse(ask(bytes(cut)))[0] == "bad", "a damaged manifest goes out as it is: the PC's CRC check"
+mu.mem_write(unbound_info.MFBUF, bytes(4096))
+assert floor_manifest.parse(ask(blob, result=-5))[0] == "none", "a failed read sends what the buffer held"
 
 # with the screen mirror: its fm_regall runs the registrations and registers 0x52, 0x51, 0x50; then 0x4f
 msyms = screen_mirror.load()[1]
@@ -198,4 +248,5 @@ except AssertionError as e:
     assert "mirror's trampoline" in str(e)
 
 unbound_info.assemble(check=True) if "--assemble-check" in sys.argv else None
-print("unbound_info: registration alone and after the mirror, 0x4f reply and table, trampoline placing: OK")
+print("unbound_info: registration alone and after the mirror, 0x4f reply and table, the manifest (identify), "
+      "trampoline placing: OK")

@@ -95,6 +95,49 @@ def _read(p, sector, count):
     return data
 
 
+def read_many(p, spans):
+    """[bytes] for each (sector, count) in spans, with one peek window for all of them (a window is ~2 s; read() takes two
+    a call). Works without the fast transfer, so without the developer file: the stub goes in by the poke's single-byte
+    writes (the whole stub once, then 20 bytes of literals a span), each span to its own place in BUF and its own result
+    word. The window then shows the stub (checked: a build without the poke writes nothing), every result and the data."""
+    assert 0 < len(spans) <= 16
+    offs, at = [], 0
+    for sector, count in spans:
+        assert 0 < count and sector >= 0
+        offs.append(at)
+        at += count * 512
+    assert BUF + at <= LOOK_A and BUF - 0x29F00000 + at <= floor_peek.FRAME, "the spans do not fit one window"
+    put = p.write_bulk if getattr(p, "bulk", False) else p.write
+    code = None
+    for k, ((sector, count), off) in enumerate(zip(spans, offs)):
+        new = bytearray(stub(sector, count))
+        struct.pack_into("<I", new, 24, BUF + off)
+        struct.pack_into("<I", new, 40, RESULT + 4 * k)
+        if code is None:
+            put(STUB, bytes(new))
+        else:
+            put(STUB + 24, bytes(new[24:]))
+        code = bytes(new)
+        put(RESULT + 4 * k, struct.pack("<I", PENDING))
+        p.call(STUB)
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        w = pk.window(0x29F00000)
+    finally:
+        pk.close()
+    if w[STUB - 0x29F00000:][:len(code)] != code:
+        raise SystemExit("the read stub did not arrive (a build without the poke?): nothing read")
+    out = []
+    for k, ((sector, count), off) in enumerate(zip(spans, offs)):
+        res = struct.unpack_from("<i", w, RESULT + 4 * k - 0x29F00000)[0]
+        if res == PENDING:
+            raise SystemExit(f"read {sector:#x} x {count}: the stub did not run (no result)")
+        if res < 0:
+            raise SystemExit(f"read {sector:#x} x {count}: error {res}")
+        out.append(bytes(w[BUF - 0x29F00000 + off:BUF - 0x29F00000 + off + count * 512]))
+    return out
+
+
 def main():
     a = sys.argv[1:]
     if not a:

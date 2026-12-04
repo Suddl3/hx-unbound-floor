@@ -1,10 +1,22 @@
-"""Editor command 0x4f for HX Edit Unbound: which firmware this is (on in every build; env NAM_UNBOUND_INFO=0 leaves it out).
+"""Editor command 0x4f for HX Edit Unbound, the identify query: which firmware this is and, with the Floor's pictures, what
+art is on it (on in every build; env NAM_UNBOUND_INFO=0 leaves it out).
 
 HX Edit sums each block's DSP load from its own catalog, so the editor has to know the NAM blocks this image has and
 their costs (3600 standard, 3250 with the PAIR kernel, and later the NAM Pedal block). The reply's result is a fixed
 MessagePack map the build writes after the code:
 
-    {"fmt": 1, "blocks": [[preset id, DSP cost], ...], "feat": ["mirror", "meter", ...]}
+    {"fmt": 1, "blocks": [[preset id, DSP cost], ...], "feat": ["mirror", "meter", ...], "ver": 1, "mf": <4096 bytes>}
+
+It is also the identify query of HX Edit Unbound's Art packs: "mf" holds the 8 sectors of the Floor's manifest
+(auto/floor_manifest.py, at 0x45fff0), read from the eMMC when the command comes. The build ends the table with the key
+"mf" and a bin 16 head of 4096 bytes (and counts it in the map's head); the code reads the sectors into MFBUF before the
+reply begins and sends them after the table, as they are. The PC checks them (magic, length, CRC): blank sectors are "no
+manifest". So HX Edit Unbound learns what art is on the Floor in one request over its own link, with no developer file. A
+reply without "mf" (older builds) or no reply (stock) cannot say. Whether the Floor shows pictures at all is "art" in
+`feat`. `ver` is VERSION, the HX Unbound firmware's release number for HX Edit: 1 is the first with the identify query;
+it goes up when something HX Edit relies on changes. "real" in `feat`: the build has a names list (NAM_NAMES, the
+builder's "Show real-gear names"). (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
+table may grow by at most what tests/test_floor_emulator.py's budget check allows.)
 
 `fmt` changes only when a key changes meaning; the editor ignores keys it does not know. Stock firmware and older
 builds answer 0x4f with an error status, and the editor then falls back to its own setting. auto/floor_info.py asks
@@ -31,11 +43,16 @@ ENABLED = os.environ.get("NAM_UNBOUND_INFO") != "0"      # on by default; NAM_UN
 CMD = 0x4f                              # stock uses 0x53; 0x50..0x52 are the mirror's
 FORMAT = 1
 REGALL = 0x280ee594
-MAX_TABLE = 200                         # the reply stays far below an editor message's size
+MAX_TABLE = 200                         # the reply stays far below an editor message's size (the manifest adds 4 KB)
+VERSION = 1                             # the HX Unbound firmware's release number for HX Edit (1: the identify query)
+MANIFEST = (0x45FFF0, 8)                # auto/floor_manifest.py SECTOR, SECTORS (m4/unbound_info.s MFSEC, MFSIZE / 512)
+MFBUF = 0x29904000                      # m4/unbound_info.s: free SDRAM between Focus View's scene table and its picture cache
 
-# Build flags reported as features (the editor shows them; only "blocks" changes what it offers)
+# Build flags reported as features (the editor shows them; only "blocks" changes what it offers). "real": built with a
+# names list (NAM_NAMES is a path, not "1")
 FEATURES = (("pair", "NAM_PAIR"), ("mirror", "NAM_SCREEN_MIRROR"), ("meter", "NAM_DSP_METER"),
-            ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"), ("irfilter", "NAM_IR_FILTER"))
+            ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"), ("irfilter", "NAM_IR_FILTER"),
+            ("real", "NAM_NAMES"))
 
 # The addresses unbound_info.s uses, with their stock first bytes (the same ones the screen mirror checks)
 STOCK = (
@@ -62,8 +79,9 @@ def pack(value):
     if value is True or value is False:
         return b"\xc3" if value else b"\xc2"
     if isinstance(value, int):
-        assert 0 <= value < 1 << 16, value
-        return bytes([value]) if value < 0x80 else b"\xcd" + struct.pack(">H", value)
+        assert 0 <= value < 1 << 32, value
+        return (bytes([value]) if value < 0x80 else b"\xcd" + struct.pack(">H", value) if value < 1 << 16
+                else b"\xce" + struct.pack(">I", value))
     if isinstance(value, str):
         raw = value.encode("ascii")
         assert len(raw) < 32
@@ -78,13 +96,17 @@ def pack(value):
 
 
 def table(blocks, env=None):
-    """The reply's map. blocks: [(preset id, DSP cost), ...] of the NAM blocks this image has."""
+    """The reply's map. blocks: [(preset id, DSP cost), ...] of the NAM blocks this image has. It ends with the key "mf"
+    and the head of its value (bin 16, 4096 bytes), which the module sends after it; the map's head counts it."""
     env = os.environ if env is None else env
     data = {"fmt": FORMAT, "blocks": [[int(pid), int(cost)] for pid, cost in blocks],
             "feat": [name for name, flag in FEATURES if env.get(flag) == "1"
-                     or (name == "focus" and env.get("NAM_EMMC_ART") == "1")]}     # the eMMC pictures imply Focus View
+                     or (name == "focus" and env.get("NAM_EMMC_ART") == "1")     # the eMMC pictures imply Focus View
+                     or (name == "real" and env.get(flag))],
+            "ver": VERSION}
     raw = pack(data)
-    assert len(raw) <= MAX_TABLE, f"the info table is {len(raw)} bytes"
+    raw = bytes([raw[0] + 1]) + raw[1:] + pack("mf") + b"\xc5" + struct.pack(">H", MANIFEST[1] * 512)
+    assert raw[0] <= 0x8F and len(raw) <= MAX_TABLE, f"the info table is {len(raw)} bytes"
     return raw
 
 

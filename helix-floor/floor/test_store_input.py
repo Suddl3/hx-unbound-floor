@@ -34,7 +34,7 @@ assert n["nam"] == {1: {"picture": "/p1.png", "icon": "/i1.png"}, 2: {"picture":
 # only the format key: every default stays the tool's
 e = si.normalize({"format": 1}, check_files=False)
 assert e == {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None, "nam": {},
-             "icon_size": None, "cutout": False, "mode": 0}, e
+             "icon_size": None, "cutout": False, "mode": 0, "packs": None}, e
 
 # the pedal can share the table later: the first id is the one used today; unknown keys are ignored
 n = si.normalize({"format": 1, "nam": {"preset_ids": [380, 768]}, "future": {"x": 1}}, check_files=False)
@@ -95,3 +95,19 @@ except store_input.StoreInputError:
 withb = {**base, "backgrounds": {**base["backgrounds"], "theme": {"scenes": ["a"]}, "mode": 1}}
 assert store_input.normalize(withb, check_files=False)["mode"] == 1
 print("store_input: backgrounds.mode OK")
+
+# packs: the editor's art-pack facts, kept in the Floor's manifest (gear, names, by); its captures and scenes are ignored
+gear = {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}}
+got = store_input.normalize({**base, "packs": {"gear": gear, "names": "real", "by": "hx-edit-unbound 0.8.0",
+                                               "captures": {"count": 1}, "scenes": {"ids": ["a"]}}}, check_files=False)["packs"]
+assert got == {"gear": gear, "names": "real", "by": "hx-edit-unbound 0.8.0"}, got
+assert store_input.normalize(base, check_files=False)["packs"] is None
+assert store_input.normalize({**base, "packs": {"gear": None}}, check_files=False)["packs"] == {"gear": None}
+assert store_input.normalize({**base, "packs": {}}, check_files=False)["packs"] == {}, "no gear key: the tool decides"
+for bad in ([], {"names": "fancy"}, {"gear": {"overlay": None}}, {"gear": {"base": "3d", "overlay": {"variant": "x"}}}):
+    try:
+        store_input.normalize({**base, "packs": bad}, check_files=False)
+        raise AssertionError(f"packs {bad!r} must be refused")
+    except store_input.StoreInputError:
+        pass
+print("store_input: packs OK")

@@ -181,6 +181,8 @@ def main():
             assert psec >= first + count * spp and psec + spp <= ICON_STORE, "the new picture would leave the picture store's area"
         if icur == NONE:
             assert isec >= ifirst + icount * ispp and isec + ispp <= ICON_STORE + ICON_HDR + 10230 and isec + ispp <= 0x460000,                 "the new icon would leave the icon store's area (the firmware loads at most 10230 sectors of icons)"
+        import floor_manifest
+        floor_manifest.invalidate(p, floor_emmc)        # the Floor's manifest (floor_look.py) no longer says what is there
         put(p, floor_emmc, psec, px)
         put(p, floor_emmc, isec, ipx)
         if cur == NONE:

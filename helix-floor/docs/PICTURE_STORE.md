@@ -13,6 +13,7 @@ the page. The test vectors at the bottom are checked by `test_picture_store_doc.
 |---|---|---|---|
 | Picture store | `0x400000` | `floor_emmc_art.py write SIZE [--scenes DIR --assign JSON [--theme JSON]]` | gear pictures for Focus View, composited on their backgrounds, plus the header that maps models to pictures and backgrounds to models |
 | Icon store | `0x440000` | `floor_emmc_art.py icons` | 36 px (up to 44 px) pictures for the block frames in the signal-flow view, one per NAM capture slot |
+| Manifest | `0x45fff0` (8 sectors) | `floor_look.py send` (last), `status --backfill` | what the last finished send put on the Floor (art packs, captures, scenes), for HX Edit Unbound's Art packs tab |
 | Scene table | `0x45fffe` (2 sectors) | `floor_emmc_art.py stored` | which scene each stored preset (setlist x 128 + preset) shows behind its gear |
 | Background store | `0x460000` | `floor_emmc_art.py write --scenes` | the scenes: 288 rows of 800 pixels each, 900 sectors a scene |
 
@@ -106,6 +107,125 @@ anti-aliasing against the scene). A store written without `--cutout` is drawn ex
 | 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index |
 | 2304 | u16 x 1024 | category colour (RGB555) by stock frame image index, 0 none |
 
+## Manifest (8 sectors at `0x45fff0`)
+
+What the last finished send put on the Floor, kept on the Floor, so HX Edit Unbound can say what art is on *this* Floor
+(sent from another PC, by the command line, or before a reinstall) instead of what this PC last sent.
+`auto/floor_manifest.py` writes and reads it.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | `"HXMF"` |
+| 4 | u16 | format, 1 |
+| 6 | u16 | n, the JSON's length (at most 4084) |
+| 8 | n | UTF-8 JSON, below |
+| 8 + n | u32 | CRC-32 (zlib, as `zlib.crc32`) of bytes 0 .. 8 + n |
+
+The rest of the 8 sectors is zero.
+
+**Why there.** Nothing else reads or writes `0x442800..0x45fffd`:
+- the icon store's firmware read ends by `0x442800` (10 header sectors and at most 10230 picture sectors, `m4/focus_emmc.s` MAXSEC);
+- `pedal_picture.py` stays inside that too;
+- the scene table is `0x45fffe..0x45ffff`;
+- the backgrounds start at `0x460000`.
+
+**When.**
+- `floor_look.py send` clears it with the store's headers, and writes it after the headers and the read-back check. So a manifest means a finished send.
+- `look` leaves it alone.
+- The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `bg-test` / `bg-off` / `erase`, and `pedal_picture.py`.
+- `status --backfill` writes one for a Floor that has pictures but no manifest:
+  - from this PC's record when its `pictures_sha` is the store's (`"backfill": "record"`);
+  - else from the header alone (`"backfill": "store"`: counts, no names).
+
+**The JSON** (keys added later are ignored by readers; `v` changes only when a key changes meaning):
+
+```json
+{"v": 1, "written": "2026-12-03T14:02:11+01:00", "by": "hx-edit-unbound 0.8.0",
+ "pictures_sha": "<sha-256 of the picture header's first 2048 bytes>",
+ "store": {"pictures": 429, "size": 240, "backgrounds": 25, "icons": true, "cutout": true, "look_a": true},
+ "packs": {"gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
+           "captures": {"count": 22, "slots": {"9": "a1b2c3d4e5f6", "19": "0123456789ab"}},
+           "scenes": {"count": 25, "ids": ["desert_dusk", "studio"], "ids_sha": "5f0e…"}},
+ "names": "real", "backfill": null}
+```
+
+- `pictures_sha` ties the manifest to the store. A reader that has the header (the eMMC way in) calls a manifest whose hash is not the header's "stale" and does not believe it.
+- `packs.gear` comes from the editor (store input `packs.gear`). Without it, it comes from the models folder's name (`models-<variant>`, `models-3d` = no overlay). Otherwise it is null: not known.
+- A capture slot's hash is the first 12 hex digits of the SHA-256 of the picture file as sent.
+- `scenes.ids` are the scenes on the Floor, in slot order. `ids_sha` is the SHA-256 of the sorted ids joined by `\n`, 12 hex digits.
+- `names` is the editor's real-names choice when it sent (`"real"` / `"helix"`), or null.
+- If the JSON would pass 4084 bytes, `scenes.ids` goes first, then `captures.slots` (replaced by `captures.sha`).
+
+## What HX Edit Unbound reads
+
+### The identify query (editor command 0x4f, no developer file)
+
+`unbound_info.py` / `m4/unbound_info.s`. Every HX Unbound build answers 0x4f over HX Edit's own link with a MessagePack
+map. From firmware `ver` 1 it is:
+
+```
+{"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter", "focus", "art", "clk", "real"],
+ "ver": 1, "mf": <bin 16, 4096 bytes>}
+```
+
+- `ver`: the HX Unbound firmware's release number for HX Edit, an integer. 1 is the first with this query. It goes up
+  when something HX Edit relies on changes.
+- `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
+  is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
+- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with
+  a names list (builder's "Show real-gear names").
+
+A reply without `mf` (older builds) cannot say what is on the Floor; stock firmware refuses 0x4f. For those, `status`
+tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without Art packs.
+
+### `floor_look.py status --json`
+
+One JSON line. Every key is always there:
+
+```json
+{"event": "status", "message": "429 pictures of 240 px, 25 backgrounds; manifest written 2026-12-03T14:02:11+01:00, sent from here (live looks work)",
+ "via": "identify",
+ "store": true, "pictures": 429, "size": 240, "backgrounds": 25, "mode": null, "icons": true, "table": null,
+ "focus_read": null, "matches_record": true, "partial": false,
+ "manifest": {"v": 1, "...": "the manifest above"},
+ "manifest_state": "ok", "manifest_why": "", "verified": false, "backfilled": null,
+ "firmware": {"artPacks": true, "answers": true, "identify": true, "version": 1, "names": "helix",
+              "feat": ["pair", "mirror", "meter", "focus", "art", "clk"]}}
+```
+
+| Key | Meaning |
+|---|---|
+| `via` | `"identify"`: the firmware's query (one request, well under a second). `"emmc"`: read through the poke (one peek window, about 3 s; no developer file needed). `null`: neither worked. |
+| `store`, `pictures`, `size`, `backgrounds`, `icons` | The picture store. From the header via `emmc`; from the manifest's `store` via `identify`. `null` = not known. |
+| `mode`, `table` | Only via `emmc` (set A / B, scene table present); else `null`. |
+| `focus_read` | Only with `--full` (Focus View has read the store since the restart); else `null`. |
+| `matches_record` | The store, or the manifest's `pictures_sha`, is the one `--record` says this PC sent. |
+| `partial` | A send from this PC stopped part way (`RECORD.partial`). |
+| `manifest` | The manifest object when `manifest_state` is `"ok"`, else `null`. |
+| `manifest_state` | `ok`; `none` (no manifest); `bad` (cut, CRC, not JSON); `foreign` (something else in its sectors); `stale` (its `pictures_sha` is not the store's: via `emmc` only); `unread` (could not read). |
+| `manifest_why` | Words for a state that is not `ok`. |
+| `verified` | The manifest was checked against the store header (`emmc`). |
+| `backfilled` | `"record"` / `"store"` when this run wrote the manifest (`--backfill`), else `null`. |
+| `firmware.artPacks` | `false`: firmware without Art packs. Either its `feat` has no `"art"` (no Floor pictures), or it cannot say what art it has (no identify query, and the eMMC read did not work). |
+| `firmware.answers` | The firmware answered 0x4f at all. |
+| `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
+| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
+
+A Floor that cannot be reached is an error line instead, exit code 1:
+
+```json
+{"event": "error", "message": "The Floor's USB link is in use: close HX Edit, then try again.", "code": 1, "busy": true, "why": "busy"}
+```
+
+`why` is one of:
+- `"busy"`;
+- `"not-connected"`;
+- `"no-developer-file"` (only for `--backfill`, which writes);
+- `"unsupported"` (`--backfill` on a Floor that cannot be read);
+- `"error"`.
+
+A send's `done` line carries the manifest it wrote as `manifest`.
+
 ## What the firmware does with it
 
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
@@ -142,5 +262,11 @@ bytes; N = 130, scene 1 at stored preset 0, scene 0 at 5):
 
 ```
 48585342 8200 0000 01ffffffff00ffff
+```
+
+Manifest for `{"v": 1, "pictures_sha": "ab"}` (compact JSON, 27 bytes; the CRC last):
+
+```
+48584d46 0100 1b00 7b2276223a312c2270696374757265735f736861223a226162227d e8ff45a0
 ```
 
