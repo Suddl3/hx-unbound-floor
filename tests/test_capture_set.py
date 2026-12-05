@@ -362,3 +362,23 @@ def test_the_manifest_after_a_look_cut_off_in_its_ram_writes(setup, monkeypatch)
     assert out["manifest_state"] == "ok"
     assert set(out["manifest"]["packs"]["captures"]["slots"]) == on_floor,         f"the manifest reads ok but names slots {sorted(out['manifest']['packs']['captures']['slots'])}"
     assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == on_floor
+
+
+def test_a_look_refuses_an_index_past_the_store(setup):
+    """Capture-set review F5: Focus View does not check a slot's picture index, so the tool does. A damaged or hand-edited
+    record (a picture or icon index past the store) stops the look with exit 4 before anything is written."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    for part in ("pictures", "icons"):
+        rec = json.loads(Path(path).read_text(encoding="utf-8"))
+        good = dict(rec["captures"][part])
+        rec["captures"][part][sha(art / "tweed_bassman.png")] = 60000
+        Path(path).write_text(json.dumps(rec), encoding="utf-8")
+        before = list(floor.writes)
+        with pytest.raises(fl.Stop) as e:
+            fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)
+        assert e.value.code == 4 and floor.writes == before, part
+        rec["captures"][part] = good
+        Path(path).write_text(json.dumps(rec), encoding="utf-8")
+    fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)  # (the record put right: the look goes)
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[6] == 4

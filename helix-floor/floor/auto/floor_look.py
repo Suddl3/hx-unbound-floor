@@ -525,6 +525,10 @@ def look(inp, record_path):
                 or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC \
                 or struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] != len(rec["scenes"]):
             raise Stop(4, "The pictures on the Floor are not the ones last sent from here: Send to Floor again.")
+        if nam_tab is not None and any(v != 0xFFFF and v >= struct.unpack_from("<H", hdr, 6)[0]
+                                       for v in struct.unpack("<128H", nam_tab)):
+            # (Focus View does not check a slot's picture index: a record that names one past the store is not this store's)
+            raise Stop(4, "This PC's record names a capture picture the Floor's store does not have: Send to Floor again.")
         if nam_tab is not None and nam_tab == hdr[SLOTS:SLOTS + 256]:
             nam_tab = None                              # the slots stay as they are
         if nam_tab is not None and not struct.unpack_from("<H", hdr, SLOTS - 8)[0]:     # no NAM table in this store
@@ -593,6 +597,8 @@ def _look_icons_emmc(p, icon_tab, rec, emmc):
     cap = rec["captures"]
     if ihdr[:4] != b"HXPI" or struct.unpack_from("<H", ihdr, 12)[0] != cap.get("icon_pictures"):
         raise Stop(4, "The chain icons on the Floor are not the ones last sent from here: Send to Floor again.")
+    if any(v != 0xFFFF and v >= cap["icon_pictures"] for v in struct.unpack("<128H", icon_tab)):
+        raise Stop(4, "This PC's record names a chain icon the Floor's store does not have: Send to Floor again.")
     same = ihdr[ICON_SLOTS:ICON_SLOTS + 256] == icon_tab
     if not same:
         new = bytearray(ihdr)
