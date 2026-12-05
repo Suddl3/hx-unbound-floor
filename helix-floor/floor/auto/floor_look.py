@@ -35,8 +35,7 @@ capture slot table at +1792), the scene table at 0x29902000 (STB), the icon stor
 (m4/focus_emmc.s TBL), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
 header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
 A send's last step writes the manifest (8 sectors at 0x45fff0, cleared first with the headers).
-Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor (or, with a record from before the capture set, a
-capture slot changed), 4 the Floor's store is not the recorded one.
+Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
 --json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}).
 """
 import hashlib
@@ -355,6 +354,8 @@ def capture_slots(inp, record):
     if not inp.get("nam_given"):                        # the file says nothing of the capture slots: they stay as they are
         return None, None, None, []
     if not isinstance(cap, dict):                       # a send from before the capture set: its slots can't change by a look
+        # (they stay as sent, and the rest of the look goes on, as before the capture set: editors from before it list
+        # every capture slot in every look file. A changed slot is named in missing_captures: it needs a send)
         want = {str(k): v["picture"] for k, v in inp["nam"].items() if v.get("picture")}
         if want == (record.get("nam") or {}) and not any(v.get("ident") and not v.get("picture") for v in inp["nam"].values()):
             return None, None, None, []
@@ -417,8 +418,8 @@ def look_bytes(inp, record):
     missing = sorted({x for x in used if x is not None and x not in names})
     caps = capture_slots(inp, record)[3]
     # (a capture picture not on the Floor holds back only its own slot: look() says so with the rest. A scene not there
-    # stops the whole look, as before the capture set; so does a changed slot with a record from before the set)
-    if missing or (caps and not isinstance(record.get("captures"), dict)):
+    # stops the whole look, as before the capture set)
+    if missing:
         raise Stop(3, f"Not on the Floor yet: {', '.join(missing + caps)}. Send to Floor first.", missing=missing + caps,
                    missing_scenes=missing, missing_captures=caps)
     cats, syms = bg_store.categories()

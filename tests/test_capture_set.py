@@ -250,8 +250,9 @@ def test_a_look_changes_only_the_slots_it_lists(setup):
     assert json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"] == {}
 
 
-def test_a_store_sent_before_the_set(setup):
-    """A record without "captures" (sent before this): its slots stay; a change asks for a send."""
+def test_a_store_sent_before_the_set(setup, monkeypatch):
+    """A record without "captures" (sent before this): its slots stay; a changed one is named (it needs a send), and the
+    rest of the look goes on."""
     floor, inp, path, art, own, _ = setup
     fl.send(inp({"5": {"picture": str(own)}}, with_set=False), path, False)
     rec = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -261,10 +262,42 @@ def test_a_store_sent_before_the_set(setup):
     rec["pictures_sha"] = hashlib.sha256(hdr[:2048]).hexdigest()            # the hash sends made before the set
     Path(path).write_text(json.dumps(rec), encoding="utf-8")
     assert fm.matches(hdr, rec["pictures_sha"])
+    lines = said(monkeypatch)
     fl.look(inp({"5": {"picture": str(own)}}, with_set=False), path)       # the same slots: the look goes on
-    with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"6": {"picture": str(own)}}, with_set=False), path)
-    assert e.value.code == 3 and e.value.extra["missing_captures"]
+    assert lines[-1][2]["missing_captures"] == []
+    fl.look(inp({"6": {"picture": str(own)}}, with_set=False), path)
+    assert lines[-1][0] == "look" and lines[-1][2]["missing_captures"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == table(hdr, 1792), "the slots stay as sent"
+
+
+def test_the_released_editors_look_on_a_store_sent_before_the_set(floor, tmp_path, monkeypatch):
+    """Capture-set review X2: the editor as released before the set (its look file lists every capture slot, by file),
+    a Floor sent before the set (slot 9), a capture added since (slot 29), and a background changed. The background
+    change reaches the Floor, as it did with the tools before the set."""
+    import art_map
+    import bg_store
+    from test_floor_manifest import header, record, stored_floor
+    monkeypatch.setattr(art_map, "build", lambda: {"symbols": [None] * 10, "ids": {}, "pictures": []})
+    monkeypatch.setattr(bg_store, "categories", lambda: ({}, [None] * 10))
+    stored_floor(floor)
+    import hashlib
+    path, rec = record(tmp_path, pictures_sha=hashlib.sha256(header()[:2048]).hexdigest())
+    new = tmp_path / "slot29.png"
+    new.write_bytes(b"capture twenty-nine")
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    for name in ("desert_dusk", "studio"):
+        (scenes / f"{name}.png").write_bytes(b"")
+    look = {"format": 1, "pictures": {"size": 240},
+            "backgrounds": {"scenes_dir": str(scenes), "cutout": True, "mode": 0,
+                            "assign": {"scenes": ["desert_dusk", "studio"], "default": "studio", "stored": {"5": "studio"}}},
+            "nam": {"preset_ids": [380], "slots": {"9": {"picture": rec["nam"]["9"], "icon": rec["nam"]["9"]},
+                                                   "29": {"picture": str(new), "icon": str(new)}}}}
+    before = floor.sectors(bg_store.STORED_SEC, 2)
+    lines = said(monkeypatch)
+    fl.look(store_input.normalize(look), path)
+    assert floor.sectors(bg_store.STORED_SEC, 2) != before, "the background change reached the Floor"
+    assert lines[-1][0] == "look" and lines[-1][2]["missing_captures"] == ["slot29.png"]
 
 
 def test_plan_counts_the_set(setup):

@@ -272,7 +272,7 @@ instead of a send.
 - **Other cases:**
   - A file without `nam.slots` leaves the slots alone.
   - A slot that `nam.slots` does not list stays as it is: a look changes only the slots it lists. (HX Edit Unbound lists the slots it remembers; one renamed on the Floor and not read back yet must not lose its picture.) `"<slot>": null` takes a slot's picture off.
-  - A store sent before the capture set (no `captures` in the record) keeps its slots. Changing them asks for a send.
+  - A store sent before the capture set (no `captures` in the record) keeps its slots, and the rest of the look goes on (editors from before the set list every slot in every look). A changed slot is named in `missing_captures`: it needs a send.
 - **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
 - Look A only reads the icon header's NAM preset id (1912), never the slot tables.
 
