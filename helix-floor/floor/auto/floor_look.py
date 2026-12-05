@@ -16,7 +16,9 @@
         slot tables of the picture and icon stores; only the slots listed change, null takes a slot's picture off). Written to the eMMC headers (a few sectors) and, when Focus View and
         the chain icons have read the stores already, into their RAM copies, so the Floor changes at the next paint: no
         restart, no firmware change. A changed slot table also rewrites the manifest's slots and RECORD.
-        A scene or capture picture that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`.
+        A scene that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`. A capture picture
+        that is not: that slot keeps what it shows, the rest of the look goes on, and the look event says
+        `missing_captures` (send again for those).
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
   floor_look.py status [--record FILE] [--backfill] [--full] [--json]
@@ -33,7 +35,8 @@ capture slot table at +1792), the scene table at 0x29902000 (STB), the icon stor
 (m4/focus_emmc.s TBL), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
 header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
 A send's last step writes the manifest (8 sectors at 0x45fff0, cleared first with the headers).
-Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
+Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor (or, with a record from before the capture set, a
+capture slot changed), 4 the Floor's store is not the recorded one.
 --json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}).
 """
 import hashlib
@@ -346,7 +349,8 @@ def check(p, jobs, record):
 def capture_slots(inp, record):
     """(picture slot table, icon slot table or None, the record's new slots, missing) for the file's nam.slots against the
     capture pictures on the Floor (RECORD's captures). None for the tables: nothing to change (a store sent before the
-    capture set whose slots are the file's). missing: the slots' pictures that are not on the Floor (an ident, or a file name)."""
+    capture set whose slots are the file's). missing: the slots' pictures that are not on the Floor (an ident, or a file
+    name); those slots keep what they show, the others change."""
     cap = record.get("captures")
     if not inp.get("nam_given"):                        # the file says nothing of the capture slots: they stay as they are
         return None, None, None, []
@@ -362,11 +366,11 @@ def capture_slots(inp, record):
     shas = {}
     missing = set()
 
-    def key(e, kind, have):
+    def key(e, kind, have, lost):
         if e.get("ident") is not None:
             sha = (st.get("sha") or {}).get(e["ident"])
             if sha is None or sha not in have:
-                missing.add(e["ident"])
+                lost.append(e["ident"])
             return sha
         png = e.get(kind)
         if not png:
@@ -374,21 +378,23 @@ def capture_slots(inp, record):
         sha = shas.get(png) or fm.file_sha(png)
         shas[png] = sha
         if sha is None or sha not in have:
-            missing.add(os.path.basename(png))
+            lost.append(os.path.basename(png))
         return sha
     # A look changes only the slots the file lists: one left out keeps what the record says it shows. (HX Edit Unbound
     # lists the slots it remembers; one renamed on the Floor and not read back yet, or all of them when its memory file is
     # lost, must not lose its picture.) A slot listed as null, or without a picture, goes back to the model's picture.
     slots = {str(k): dict(v) for k, v in (cap.get("slots") or {}).items() if isinstance(v, dict)}
     for slot, e in sorted(inp["nam"].items()):
-        pic = key(e, "picture", cap["pictures"])
-        icon = key(e, "icon", cap["icons"]) if cap.get("icons") else None
+        lost = []
+        pic = key(e, "picture", cap["pictures"], lost)
+        icon = key(e, "icon", cap["icons"], lost) if cap.get("icons") else None
+        if lost:                                        # (its picture is not on the Floor: the slot keeps what it shows,
+            missing.update(lost)                        # and only a send brings it; the rest of the look goes on)
+            continue
         if pic or icon:
             slots[str(slot)] = {"picture": pic, "icon": icon, "ident": e.get("ident")}
         else:
             slots.pop(str(slot), None)
-    if missing:
-        return None, None, None, sorted(missing)
     tab = [0xFFFF] * 128
     itab = [0xFFFF] * 128
     for slot, v in slots.items():
@@ -396,7 +402,7 @@ def capture_slots(inp, record):
             tab[int(slot) - 1] = cap["pictures"][v["picture"]]
         if v.get("icon") in (cap.get("icons") or {}):
             itab[int(slot) - 1] = cap["icons"][v["icon"]]
-    return (struct.pack("<128H", *tab), struct.pack("<128H", *itab) if cap.get("icons") else None, slots, [])
+    return (struct.pack("<128H", *tab), struct.pack("<128H", *itab) if cap.get("icons") else None, slots, sorted(missing))
 
 
 def look_bytes(inp, record):
@@ -410,7 +416,9 @@ def look_bytes(inp, record):
         used += [th.get("default"), *th.get("category", {}).values(), *th.get("preset", {}).values()]
     missing = sorted({x for x in used if x is not None and x not in names})
     caps = capture_slots(inp, record)[3]
-    if missing or caps:
+    # (a capture picture not on the Floor holds back only its own slot: look() says so with the rest. A scene not there
+    # stops the whole look, as before the capture set; so does a changed slot with a record from before the set)
+    if missing or (caps and not isinstance(record.get("captures"), dict)):
         raise Stop(3, f"Not on the Floor yet: {', '.join(missing + caps)}. Send to Floor first.", missing=missing + caps,
                    missing_scenes=missing, missing_captures=caps)
     cats, syms = bg_store.categories()
@@ -507,7 +515,7 @@ def look(inp, record_path):
     import bg_store
     rec = load_record(record_path)
     slots_a, slots_b, mode, table = look_bytes(inp, rec)
-    nam_tab, icon_tab, nam_slots, _ = capture_slots(inp, rec)
+    nam_tab, icon_tab, nam_slots, caps = capture_slots(inp, rec)
     p = connect()
     icons_ram = None
     try:
@@ -563,7 +571,9 @@ def look(inp, record_path):
             "live-no-table": "On the Floor now (per-preset backgrounds after a restart): Focus View shows it when it next draws.",
             "next-open": "Saved on the Floor: it shows when Focus View opens.",
             "restart": "Saved on the Floor: restart it to see the new look."}[ram]
-    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest,
+    if caps:
+        text += f" Not on the Floor yet, so those slots show what they did: {', '.join(caps)}. Send to Floor first for them."
+    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest, missing_captures=caps,
         slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None)
 
 

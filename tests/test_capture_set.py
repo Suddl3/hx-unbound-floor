@@ -168,21 +168,51 @@ def test_a_look_points_slots_at_the_set_live(setup):
     assert out["matches_record"] and out["manifest"]["packs"]["captures"]["count"] == 4
 
 
-def test_a_look_says_what_is_missing(setup, capsys):
+def said(monkeypatch):
+    """The look's event, as --json gives it: [(event, text, data)]."""
+    lines = []
+    monkeypatch.setattr(fl, "say", lambda event, text="", **data: lines.append((event, text, data)))
+    return lines
+
+
+def test_a_look_says_what_is_missing(setup, monkeypatch):
+    """Capture-set review E2: a capture picture not on the Floor holds back only its own slot. The rest of the look goes
+    on, and its event names the missing picture (the editor then asks for one send)."""
+    import bg_store
     floor, inp, path, art, own, tmp = setup
     fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
-    before = list(floor.writes)
+    opened(floor)
+    lines = said(monkeypatch)
+    tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
     other = tmp / "other.png"
     other.write_bytes(b"a picture never sent")
-    with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"21": {"ident": "small_blackface_combo"}, "30": {"picture": str(other)}}), path)
-    assert e.value.code == 3 and e.value.extra["missing_captures"] == ["other.png"] and e.value.extra["missing"] == ["other.png"]
-    assert floor.writes == before, "nothing written"
+    look = inp({"21": {"ident": "small_blackface_combo"}, "30": {"picture": str(other)}, "7": {"ident": "tweed_bassman"}})
+    look["assign"]["stored"] = {"5": "studio"}             # (and a preset's own background, in the same look)
+    before = floor.sectors(bg_store.STORED_SEC, 2)
+    fl.look(look, path)
+    event, text, data = lines[-1]
+    assert event == "look" and data["missing_captures"] == ["other.png"] and "other.png" in text
+    assert floor.sectors(bg_store.STORED_SEC, 2) != before, "the background change reached the Floor"
+    now = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    assert now[29] == tab[29] == 0xFFFF and now[6] == 4 and now[20] == tab[20], "slot 30 as it was, slot 7 linked"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == {"7", "21"}
+    # slot 21 already linked, now naming a picture not on the Floor: it keeps the one it shows
+    fl.look(inp({"21": {"picture": str(other), "icon": str(other)}, "7": {"ident": "tweed_bassman"}}), path)
+    assert lines[-1][2]["missing_captures"] == ["other.png"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[20] == tab[20]
     # an ident the editor knows but this Floor's set does not (an older set): as missing; the file has no set (look only)
+    fl.look(inp({"21": {"ident": "new_one_2027"}}, with_set=False), path)
+    assert lines[-1][2]["missing_captures"] == ["new_one_2027"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[20] == tab[20]
+    # a scene not on the Floor still stops the whole look: nothing written
+    writes = list(floor.writes)
+    look = inp({"30": {"picture": str(other)}})
+    look["assign"]["stored"] = {"6": "no_such_scene"}
     with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"21": {"ident": "new_one_2027"}}, with_set=False), path)
-    assert e.value.extra["missing_captures"] == ["new_one_2027"]
-    assert floor.writes == before
+        fl.look(look, path)
+    assert e.value.code == 3 and e.value.extra["missing_scenes"] == ["no_such_scene"]
+    assert e.value.extra["missing_captures"] == ["other.png"]
+    assert floor.writes == writes
 
 
 def test_a_look_without_slots_leaves_them(setup):
