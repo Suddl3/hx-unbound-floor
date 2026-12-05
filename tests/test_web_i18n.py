@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-PAGE = (Path(__file__).resolve().parent.parent / "web/index.html").read_text()
+PAGE = (Path(__file__).resolve().parent.parent / "web/index.html").read_text(encoding="utf-8")
 
 
 class _Keys(HTMLParser):
