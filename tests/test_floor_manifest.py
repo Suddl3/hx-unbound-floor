@@ -512,3 +512,14 @@ def test_read_many(floor):
         floor_emmc.read_many(Poke(floor), [(0x400000, 1)])
     with pytest.raises(AssertionError):
         floor_emmc.read_many(Poke(floor), [(0x400000, 600)])     # past one window / into Look A
+
+
+def test_backfill_of_a_store_sent_before_the_capture_set_still_matches(floor, tmp_path):
+    """A record with the older 2048-byte pictures_sha: the back-filled manifest keeps that hash, so the identify query's
+    reading (which compares the two as text) still says the pictures are the ones sent from here."""
+    stored_floor(floor)
+    path, rec = record(tmp_path, pictures_sha=hashlib.sha256(header()[:2048]).hexdigest())
+    assert fl.status(path, backfill=True)["backfilled"] == "record"
+    again = fl.status(path)
+    assert again["via"] == "identify" and again["matches_record"]
+    assert fl.status(path, full=True)["manifest_state"] == "ok", "and the eMMC way still believes it"

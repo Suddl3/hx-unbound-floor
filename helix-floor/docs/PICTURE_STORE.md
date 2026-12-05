@@ -261,7 +261,8 @@ instead of a send.
 
 **The look** (`floor_look.py look`, when the file has `nam.slots`) checks every slot's picture against the record:
 - An ident must be in `set`, and a file's hash in `pictures` (and `icons`).
-- **Something missing:** nothing is written. It exits with code 3 and `missing`, as for a scene that isn't on the Floor (`missing_captures` lists the slots' idents or file names, `missing_scenes` the scenes).
+- **A capture picture missing:** that slot keeps what it shows; the rest of the look goes on, and the look event lists the missing pictures in `missing_captures` (the slots' idents or file names). Only a send puts them there.
+- **A scene missing:** nothing is written. It exits with code 3 and `missing` (`missing_scenes` the scenes, `missing_captures` any capture pictures missing too).
 - **Everything there:** it writes both slot tables. That is picture header sector 3 (1792..2047) and icon header sectors 3..4 (1920..2175), on the eMMC, and into the RAM copies when Focus View and the chain icons have read them:
   - `0x29900000 + 1792` (m4/focus_emmc.s `HDR`);
   - `0x29A00000 + 1920` (`TBL`).
@@ -270,7 +271,8 @@ instead of a send.
 - **After a change:** the look writes the manifest again with the new slots, and the record too.
 - **Other cases:**
   - A file without `nam.slots` leaves the slots alone.
-  - A store sent before the capture set (no `captures` in the record) keeps its slots. Changing them asks for a send.
+  - A slot that `nam.slots` does not list stays as it is: a look changes only the slots it lists. (HX Edit Unbound lists the slots it remembers; one renamed on the Floor and not read back yet must not lose its picture.) `"<slot>": null` takes a slot's picture off.
+  - A store sent before the capture set (no `captures` in the record) keeps its slots, and the rest of the look goes on (editors from before the set list every slot in every look). A changed slot is named in `missing_captures`: it needs a send.
 - **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
 - Look A only reads the icon header's NAM preset id (1912), never the slot tables.
 

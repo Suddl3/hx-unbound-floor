@@ -142,7 +142,7 @@ def test_a_look_points_slots_at_the_set_live(setup):
     fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
     opened(floor)
     before = list(floor.writes)
-    fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"},
+    fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}, "5": None,
                  "6": {"picture": str(own), "icon": str(own)}, "7": {"ident": "tweed_bassman"}}), path)
     hdr = floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
     want = [0xFFFF] * 128
@@ -168,21 +168,51 @@ def test_a_look_points_slots_at_the_set_live(setup):
     assert out["matches_record"] and out["manifest"]["packs"]["captures"]["count"] == 4
 
 
-def test_a_look_says_what_is_missing(setup, capsys):
+def said(monkeypatch):
+    """The look's event, as --json gives it: [(event, text, data)]."""
+    lines = []
+    monkeypatch.setattr(fl, "say", lambda event, text="", **data: lines.append((event, text, data)))
+    return lines
+
+
+def test_a_look_says_what_is_missing(setup, monkeypatch):
+    """Capture-set review E2: a capture picture not on the Floor holds back only its own slot. The rest of the look goes
+    on, and its event names the missing picture (the editor then asks for one send)."""
+    import bg_store
     floor, inp, path, art, own, tmp = setup
     fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
-    before = list(floor.writes)
+    opened(floor)
+    lines = said(monkeypatch)
+    tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
     other = tmp / "other.png"
     other.write_bytes(b"a picture never sent")
-    with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"21": {"ident": "small_blackface_combo"}, "30": {"picture": str(other)}}), path)
-    assert e.value.code == 3 and e.value.extra["missing_captures"] == ["other.png"] and e.value.extra["missing"] == ["other.png"]
-    assert floor.writes == before, "nothing written"
+    look = inp({"21": {"ident": "small_blackface_combo"}, "30": {"picture": str(other)}, "7": {"ident": "tweed_bassman"}})
+    look["assign"]["stored"] = {"5": "studio"}             # (and a preset's own background, in the same look)
+    before = floor.sectors(bg_store.STORED_SEC, 2)
+    fl.look(look, path)
+    event, text, data = lines[-1]
+    assert event == "look" and data["missing_captures"] == ["other.png"] and "other.png" in text
+    assert floor.sectors(bg_store.STORED_SEC, 2) != before, "the background change reached the Floor"
+    now = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    assert now[29] == tab[29] == 0xFFFF and now[6] == 4 and now[20] == tab[20], "slot 30 as it was, slot 7 linked"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == {"7", "21"}
+    # slot 21 already linked, now naming a picture not on the Floor: it keeps the one it shows
+    fl.look(inp({"21": {"picture": str(other), "icon": str(other)}, "7": {"ident": "tweed_bassman"}}), path)
+    assert lines[-1][2]["missing_captures"] == ["other.png"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[20] == tab[20]
     # an ident the editor knows but this Floor's set does not (an older set): as missing; the file has no set (look only)
+    fl.look(inp({"21": {"ident": "new_one_2027"}}, with_set=False), path)
+    assert lines[-1][2]["missing_captures"] == ["new_one_2027"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[20] == tab[20]
+    # a scene not on the Floor still stops the whole look: nothing written
+    writes = list(floor.writes)
+    look = inp({"30": {"picture": str(other)}})
+    look["assign"]["stored"] = {"6": "no_such_scene"}
     with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"21": {"ident": "new_one_2027"}}, with_set=False), path)
-    assert e.value.extra["missing_captures"] == ["new_one_2027"]
-    assert floor.writes == before
+        fl.look(look, path)
+    assert e.value.code == 3 and e.value.extra["missing_scenes"] == ["no_such_scene"]
+    assert e.value.extra["missing_captures"] == ["other.png"]
+    assert floor.writes == writes
 
 
 def test_a_look_without_slots_leaves_them(setup):
@@ -191,12 +221,38 @@ def test_a_look_without_slots_leaves_them(setup):
     tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
     fl.look(inp(None), path)                               # backgrounds only: the file has no nam.slots
     assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
-    fl.look(inp({}), path)                                 # an empty nam.slots: every slot back to the model's picture
+    fl.look(inp({}), path)                                 # an empty nam.slots: nothing listed, nothing changes
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
+
+
+def test_a_look_changes_only_the_slots_it_lists(setup):
+    """Capture-set review E1: the editor lists the capture slots it remembers. One it has forgotten (renamed on the Floor,
+    not read back yet), or all of them (its memory file lost), keeps its picture; null takes one off."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
+    opened(floor)
+    tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    itab = table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920)
+    fl.look(inp({}), path)                                 # (the editor remembers no slot)
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == itab
+    fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)  # one slot listed: the others stay
+    now = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    assert now[20] == tab[20] and now[4] == tab[4] and now[6] == 4 and now.count(0xFFFF) == 125
+    assert table(floor.mem, fl.HDR - LO + 1792) == now, "and in Focus View's RAM copy"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == {"5", "7", "21"}
+    assert set(fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))[1]["packs"]["captures"]["slots"]) == {"5", "7", "21"}
+    fl.look(inp({"21": None, "7": None, "5": None}), path)  # null: back to the model's picture
     assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == [0xFFFF] * 128
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == [0xFFFF] * 128
+    assert table(floor.mem, fl.ICON_RAM - LO + 1920) == [0xFFFF] * 128
+    assert fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))[1]["packs"]["captures"]["slots"] == {}
+    assert json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"] == {}
 
 
-def test_a_store_sent_before_the_set(setup):
-    """A record without "captures" (sent before this): its slots stay; a change asks for a send."""
+def test_a_store_sent_before_the_set(setup, monkeypatch):
+    """A record without "captures" (sent before this): its slots stay; a changed one is named (it needs a send), and the
+    rest of the look goes on."""
     floor, inp, path, art, own, _ = setup
     fl.send(inp({"5": {"picture": str(own)}}, with_set=False), path, False)
     rec = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -206,10 +262,42 @@ def test_a_store_sent_before_the_set(setup):
     rec["pictures_sha"] = hashlib.sha256(hdr[:2048]).hexdigest()            # the hash sends made before the set
     Path(path).write_text(json.dumps(rec), encoding="utf-8")
     assert fm.matches(hdr, rec["pictures_sha"])
+    lines = said(monkeypatch)
     fl.look(inp({"5": {"picture": str(own)}}, with_set=False), path)       # the same slots: the look goes on
-    with pytest.raises(fl.Stop) as e:
-        fl.look(inp({"6": {"picture": str(own)}}, with_set=False), path)
-    assert e.value.code == 3 and e.value.extra["missing_captures"]
+    assert lines[-1][2]["missing_captures"] == []
+    fl.look(inp({"6": {"picture": str(own)}}, with_set=False), path)
+    assert lines[-1][0] == "look" and lines[-1][2]["missing_captures"]
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == table(hdr, 1792), "the slots stay as sent"
+
+
+def test_the_released_editors_look_on_a_store_sent_before_the_set(floor, tmp_path, monkeypatch):
+    """Capture-set review X2: the editor as released before the set (its look file lists every capture slot, by file),
+    a Floor sent before the set (slot 9), a capture added since (slot 29), and a background changed. The background
+    change reaches the Floor, as it did with the tools before the set."""
+    import art_map
+    import bg_store
+    from test_floor_manifest import header, record, stored_floor
+    monkeypatch.setattr(art_map, "build", lambda: {"symbols": [None] * 10, "ids": {}, "pictures": []})
+    monkeypatch.setattr(bg_store, "categories", lambda: ({}, [None] * 10))
+    stored_floor(floor)
+    import hashlib
+    path, rec = record(tmp_path, pictures_sha=hashlib.sha256(header()[:2048]).hexdigest())
+    new = tmp_path / "slot29.png"
+    new.write_bytes(b"capture twenty-nine")
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    for name in ("desert_dusk", "studio"):
+        (scenes / f"{name}.png").write_bytes(b"")
+    look = {"format": 1, "pictures": {"size": 240},
+            "backgrounds": {"scenes_dir": str(scenes), "cutout": True, "mode": 0,
+                            "assign": {"scenes": ["desert_dusk", "studio"], "default": "studio", "stored": {"5": "studio"}}},
+            "nam": {"preset_ids": [380], "slots": {"9": {"picture": rec["nam"]["9"], "icon": rec["nam"]["9"]},
+                                                   "29": {"picture": str(new), "icon": str(new)}}}}
+    before = floor.sectors(bg_store.STORED_SEC, 2)
+    lines = said(monkeypatch)
+    fl.look(store_input.normalize(look), path)
+    assert floor.sectors(bg_store.STORED_SEC, 2) != before, "the background change reached the Floor"
+    assert lines[-1][0] == "look" and lines[-1][2]["missing_captures"] == ["slot29.png"]
 
 
 def test_plan_counts_the_set(setup):
@@ -218,3 +306,79 @@ def test_plan_counts_the_set(setup):
     assert rec["pictures"] == MODELS + 3 and rec["captures"]["slots"] == {}
     assert struct.unpack_from("<H", [b for w, _, b in jobs if w == "header"][0], 1784)[0] == NAM_PID + 1, \
         "the NAM table is there with no slot in use, so a look can add one"
+
+
+def _cut_once(monkeypatch, lo, hi):
+    """The next RAM write into lo..hi fails (a lost USB link): a look cut off after its eMMC write."""
+    import test_floor_manifest as tfm
+    armed = [True]
+
+    def wrap(real):
+        def write(self, addr, data):
+            if armed[0] and lo <= addr < hi:
+                armed[0] = False
+                raise OSError("USB link lost")
+            return real(self, addr, data)
+        return write
+    monkeypatch.setattr(tfm.Poke, "write", wrap(tfm.Poke.write))
+    monkeypatch.setattr(tfm.Poke, "write_bulk", wrap(tfm.Poke.write_bulk))
+    return armed
+
+
+@pytest.mark.parametrize("ram, at", [("HDR", 1792), ("ICON_RAM", 1920)])
+def test_a_look_cut_off_before_its_ram_write_is_finished_by_the_next(setup, monkeypatch, ram, at):
+    """Capture-set review F3: the USB link drops during Apply now after the header sectors are written. The look that
+    goes again at the next start finishes Focus View's (HDR) or the chain icons' (ICON_RAM) RAM copy of the slot table."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+    base = getattr(fl, ram)
+    armed = _cut_once(monkeypatch, base, base + 0x2000)
+    two = {"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}}
+    with pytest.raises(OSError):
+        fl.look(inp(two), path)
+    assert not armed[0], "the cut happened"
+    store = (fl.fea.STORE, fl.fea.HDR_SECTORS) if ram == "HDR" else (fl.fea.ICON_STORE, fl.fea.ICON_HDR)
+    assert table(floor.sectors(*store), at)[28] == 3, "the eMMC table was written before the cut"
+    assert table(floor.mem, base - LO + at)[28] == 0xFFFF, "the RAM copy was not"
+    fl.look(inp(two), path)                                 # the editor tries the look again at its next start
+    assert table(floor.mem, fl.HDR - LO + 1792)[28] == 3, "Focus View's RAM copy finished"
+    assert table(floor.mem, fl.ICON_RAM - LO + 1920)[28] == 3, "the chain icons' RAM copy finished"
+
+
+def test_the_manifest_after_a_look_cut_off_in_its_ram_writes(setup, monkeypatch):
+    """Capture-set review F4: a look cut off after its header write (a lost USB link). A reading (Art packs, another PC)
+    must not find an "ok" manifest naming other slots than the header links."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+    _cut_once(monkeypatch, fl.HDR, fl.HDR + 0x2000)
+    with pytest.raises(OSError):
+        fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}}), path)
+    out = fl.status(path, full=True)
+    hdr = floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
+    on_floor = {str(k + 1) for k, v in enumerate(table(hdr, 1792)) if v != 0xFFFF}
+    assert on_floor == {"21", "29"}
+    assert out["manifest_state"] == "ok"
+    assert set(out["manifest"]["packs"]["captures"]["slots"]) == on_floor,         f"the manifest reads ok but names slots {sorted(out['manifest']['packs']['captures']['slots'])}"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == on_floor
+
+
+def test_a_look_refuses_an_index_past_the_store(setup):
+    """Capture-set review F5: Focus View does not check a slot's picture index, so the tool does. A damaged or hand-edited
+    record (a picture or icon index past the store) stops the look with exit 4 before anything is written."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    for part in ("pictures", "icons"):
+        rec = json.loads(Path(path).read_text(encoding="utf-8"))
+        good = dict(rec["captures"][part])
+        rec["captures"][part][sha(art / "tweed_bassman.png")] = 60000
+        Path(path).write_text(json.dumps(rec), encoding="utf-8")
+        before = list(floor.writes)
+        with pytest.raises(fl.Stop) as e:
+            fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)
+        assert e.value.code == 4 and floor.writes == before, part
+        rec["captures"][part] = good
+        Path(path).write_text(json.dumps(rec), encoding="utf-8")
+    fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)  # (the record put right: the look goes)
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[6] == 4
