@@ -306,3 +306,41 @@ def test_plan_counts_the_set(setup):
     assert rec["pictures"] == MODELS + 3 and rec["captures"]["slots"] == {}
     assert struct.unpack_from("<H", [b for w, _, b in jobs if w == "header"][0], 1784)[0] == NAM_PID + 1, \
         "the NAM table is there with no slot in use, so a look can add one"
+
+
+def _cut_once(monkeypatch, lo, hi):
+    """The next RAM write into lo..hi fails (a lost USB link): a look cut off after its eMMC write."""
+    import test_floor_manifest as tfm
+    armed = [True]
+
+    def wrap(real):
+        def write(self, addr, data):
+            if armed[0] and lo <= addr < hi:
+                armed[0] = False
+                raise OSError("USB link lost")
+            return real(self, addr, data)
+        return write
+    monkeypatch.setattr(tfm.Poke, "write", wrap(tfm.Poke.write))
+    monkeypatch.setattr(tfm.Poke, "write_bulk", wrap(tfm.Poke.write_bulk))
+    return armed
+
+
+@pytest.mark.parametrize("ram, at", [("HDR", 1792), ("ICON_RAM", 1920)])
+def test_a_look_cut_off_before_its_ram_write_is_finished_by_the_next(setup, monkeypatch, ram, at):
+    """Capture-set review F3: the USB link drops during Apply now after the header sectors are written. The look that
+    goes again at the next start finishes Focus View's (HDR) or the chain icons' (ICON_RAM) RAM copy of the slot table."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+    base = getattr(fl, ram)
+    armed = _cut_once(monkeypatch, base, base + 0x2000)
+    two = {"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}}
+    with pytest.raises(OSError):
+        fl.look(inp(two), path)
+    assert not armed[0], "the cut happened"
+    store = (fl.fea.STORE, fl.fea.HDR_SECTORS) if ram == "HDR" else (fl.fea.ICON_STORE, fl.fea.ICON_HDR)
+    assert table(floor.sectors(*store), at)[28] == 3, "the eMMC table was written before the cut"
+    assert table(floor.mem, base - LO + at)[28] == 0xFFFF, "the RAM copy was not"
+    fl.look(inp(two), path)                                 # the editor tries the look again at its next start
+    assert table(floor.mem, fl.HDR - LO + 1792)[28] == 3, "Focus View's RAM copy finished"
+    assert table(floor.mem, fl.ICON_RAM - LO + 1920)[28] == 3, "the chain icons' RAM copy finished"

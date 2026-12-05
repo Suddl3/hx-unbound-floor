@@ -550,7 +550,10 @@ def look(inp, record_path):
         elif ram_hdr[:SLOTS] != hdr[:SLOTS] or ram_hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12] != hdr[bg_store.BG_HDR:bg_store.BG_HDR + 12]:
             ram = "restart"                             # the Floor still shows an older store: a restart reads this one
         else:
-            writes = ram_writes(ram_hdr, ram_stb, new, table, slots_b is not None, nam_tab is not None)
+            # (the capture slot table whenever the file lists the slots, not only when the eMMC's changed: a look cut
+            # off after its eMMC write left the RAM copy behind, and the next look must finish it)
+            writes = ram_writes(ram_hdr, ram_stb, new, table, slots_b is not None,
+                                nam_slots is not None and bool(struct.unpack_from("<H", hdr, SLOTS - 8)[0]))
             for addr, blob in writes:
                 if len(blob) >= 32:
                     p.write_bulk(addr, blob)
@@ -585,29 +588,30 @@ def _look_icons(p, icon_tab, rec, emmc):
     cap = rec["captures"]
     if ihdr[:4] != b"HXPI" or struct.unpack_from("<H", ihdr, 12)[0] != cap.get("icon_pictures"):
         raise Stop(4, "The chain icons on the Floor are not the ones last sent from here: Send to Floor again.")
-    if ihdr[ICON_SLOTS:ICON_SLOTS + 256] == icon_tab:
-        return "same"
-    new = bytearray(ihdr)
-    new[ICON_SLOTS:ICON_SLOTS + 256] = icon_tab
-    lo, hi = ICON_SLOTS // 512, (ICON_SLOTS + 256 + 511) // 512
-    fea.floor_emmc.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
-    emmc.append(f"icon header sectors {lo}..{hi - 1}")
+    same = ihdr[ICON_SLOTS:ICON_SLOTS + 256] == icon_tab
+    if not same:
+        new = bytearray(ihdr)
+        new[ICON_SLOTS:ICON_SLOTS + 256] = icon_tab
+        lo, hi = ICON_SLOTS // 512, (ICON_SLOTS + 256 + 511) // 512
+        fea.floor_emmc.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
+        emmc.append(f"icon header sectors {lo}..{hi - 1}")
     import floor_peek
-    pk = floor_peek.Peek(p.ctl)
-    try:
+    pk = floor_peek.Peek(p.ctl)                 # (also when the eMMC had the table already: a look cut off after its eMMC
+    try:                                        # write left the RAM copy behind, and this look finishes it)
         ram = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
     finally:
         pk.close()
     if ram[:4] != b"HXPI":
-        return "next-open"
+        return "same" if same else "next-open"
     if ram[:ICON_SLOTS] != ihdr[:ICON_SLOTS]:
-        return "restart"
-    for addr, blob in _diff(ICON_RAM, ICON_SLOTS, ram[ICON_SLOTS:], icon_tab):
+        return "same" if same else "restart"
+    writes = _diff(ICON_RAM, ICON_SLOTS, ram[ICON_SLOTS:], icon_tab)
+    for addr, blob in writes:
         if len(blob) >= 32:
             p.write_bulk(addr, blob)
         else:
             p.write(addr, blob)
-    return "live"
+    return "live" if writes or not same else "same"
 
 
 def status(record_path, backfill=False, full=False):
