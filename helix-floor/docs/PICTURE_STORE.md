@@ -13,6 +13,7 @@ the page. The test vectors at the bottom are checked by `test_picture_store_doc.
 |---|---|---|---|
 | Picture store | `0x400000` | `floor_emmc_art.py write SIZE [--scenes DIR --assign JSON [--theme JSON]]` | gear pictures for Focus View, composited on their backgrounds, plus the header that maps models to pictures and backgrounds to models |
 | Icon store | `0x440000` | `floor_emmc_art.py icons` | 36 px (up to 44 px) pictures for the block frames in the signal-flow view, one per model and one per capture picture on the Floor |
+| Capture rules | `0x45ffb0` (64 sectors) | `floor_look.py send` (with `nam.rules`), `look` (sector 1) | the rules a firmware built with `NAM_CAPTURE_PICK=1` picks a capture's picture by, from the slot's name (docs/CAPTURE_PICK.md) |
 | Manifest | `0x45fff0` (8 sectors) | `floor_look.py send` (last), `status --backfill` | what the last finished send put on the Floor (art packs, captures, scenes), for HX Edit Unbound's Art packs tab |
 | Scene table | `0x45fffe` (2 sectors) | `floor_emmc_art.py stored` | which scene each stored preset (setlist x 128 + preset) shows behind its gear |
 | Background store | `0x460000` | `floor_emmc_art.py write --scenes` | the scenes: 288 rows of 800 pixels each, 900 sectors a scene |
@@ -280,11 +281,43 @@ instead of a send.
 - At 256 px it is 12.2 MB, about 5.6 minutes more.
 - Room is no problem. The picture store holds about 1160 pictures of 240 px before the icon store, and the icon RAM about 1700 icons of 36 px (MAXSEC 10230).
 
+## Capture rules
+
+For firmware built with `NAM_CAPTURE_PICK=1` (docs/CAPTURE_PICK.md): the Floor picks a capture slot's picture from the
+slot's name when the editor's link does not stand. `auto/capture_rules.py` writes and reads it.
+
+**Store input** (both optional):
+- `nam.rules`: the editor's picking rules in icons.json's shape (`{"icons": [{"id", "group", "keywords"}], "weak": [...],
+  "generic": {"other": [...]}}`), a path to such a file, or a list of them (the first wins ties and gives the generic pool).
+- `nam.slots.<slot>.name`: the capture name the slot's link was made for.
+
+**The send** (with `nam.rules` and `nam.set`) writes the area after the capture set; without `nam.rules` it writes one zero
+sector there (no area: the links only). `probe` refuses data it did not write. The record gets `captures.rules` (rows,
+keywords, choices, generic, skipped idents, sha) and `captures.guards`; the manifest `packs.captures.rules`
+(`keywords`, `choices`, `sha`).
+
+**The look** (when the record has rules and the file has `nam.slots`) rewrites sector 1 (the guards) when they changed, and
+the RAM copy at `0x29908000 + 512` when the firmware has read the area (`rules_ram`: `live`, `next-open`, `restart`, `same`).
+
+**Area** (64 sectors, little-endian):
+
+| Offset | What |
+|---|---|
+| 0 | `HXCR`, u16 format 1, u16 sectors in use, u16 P choices (at most 1024), u16 G generic (at most 256), 4 zero bytes |
+| 512 | u32 guard[128] by capture slot - 1: FNV-1a (32 bit) of the name the slot's link was made for (UTF-8, cut at NUL and at 63 bytes; 0 becomes 1); 0 = the link always wins |
+| 1024 | {u16 picture, u16 icon}[P] by choice (`0xffff` none): the capture set's idents in store order |
+| then | u16 generic[G]: choices for a name no keyword matches (by the name's hash mod G) |
+| then | rows, then a 0 byte: u8 size (even), u8 keyword length L, u8 flags (1: ends in a digit; 2: a cab cue), i8 score, i8 score with a cab cue, 0, u16 choice, L keyword bytes (lowercase, `#` = any digit) |
+
+The firmware reads it once, at the first NAM paint, and checks magic, format, sectors in use (at most 64) and the counts;
+anything else, or a failed read: the links only, as before.
+
 ## What the firmware does with it
 
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
   1). For the NAM block (preset id at 1784, minus 1) it asks the block's knob 0 for the capture slot and takes `nam[slot-1]`
-  when that is not `0xffff`. The background comes from `slot[preset id]`. The header is read once, at the first call.
+  when that is not `0xffff` (with `NAM_CAPTURE_PICK=1`: when its guard stands, else the name's pick; see "Capture rules").
+  The background comes from `slot[preset id]`. The header is read once, at the first call.
 - `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store, dimmed 0 % on a bypassed frame,
   with a category-coloured outline.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.

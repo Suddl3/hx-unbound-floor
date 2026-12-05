@@ -11,8 +11,9 @@ so the tool imports no editor code and reads no editor memory file. Pure Python,
                       "cutout": false, "mode": 0},
       "nam": {"preset_ids": [380],
               "set": {"small_blackface_combo": "<png>", "tweed_bassman": "<png>", ...},
-              "slots": {"21": {"ident": "small_blackface_combo"}, "1": {"picture": "<png>", "icon": "<png>"},
-                        "2": {"picture": "<png>"}}},
+              "slots": {"21": {"ident": "small_blackface_combo", "name": "Deluxe Reverb Clean"},
+                        "1": {"picture": "<png>", "icon": "<png>"}, "2": {"picture": "<png>"}},
+              "rules": "<icons.json>" or {"icons": [...], "weak": [...], "generic": {...}} or a list of them},
       "icons": {"size": 36},
       "packs": {"by": "hx-edit-unbound 0.8.0", "names": "real",
                 "gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
@@ -24,7 +25,12 @@ auto/assign_default.json. `nam.set` is the whole capture picture set ({ident: pn
 on the Floor (picture and chain icon, from the same png), so a look can point any capture slot at any of them later.
 `nam.slots` keys are capture slots "1".."128"; a slot is either {"ident": a key of the set} (it takes the set's png as
 picture and icon) or {"picture": png, "icon": png} (a picture of its own, sent as well); a slot left out (or without
-`picture` / `icon`) keeps the model's picture. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
+`picture` / `icon`) keeps the model's picture. A slot's `name` is the capture's name as the Floor holds it (its User IR
+name, as HX Edit lists it): with capture rules on the Floor, the slot's link then wins only while that capture is in the
+slot (docs/CAPTURE_PICK.md). `nam.rules` are the editor's picking rules for the set (the shape of the editor's
+nam_capture_icons/icons.json: icons {id, group, keywords}, weak, generic), inline or a path, or a list of them for several
+capture packs (earlier ones win ties); floor_look.py send compiles them for the Floor (auto/capture_rules.py), so a firmware
+built with NAM_CAPTURE_PICK=1 picks a picture for any capture by its name. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
 today, so the first is used. `packs` is what the editor knows of the art packs it sends (floor_look.py keeps it in the
 Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`, and of `captures` only
 the set's `id` and `version`; anything else in it (the editor's capture slots and scenes) is ignored, because the tool records
@@ -97,13 +103,31 @@ def _ident(value, what):
     return value
 
 
+def _name(entry, key):
+    name = entry.get("name")
+    if name is not None and (not isinstance(name, str) or len(name) > 255):
+        raise StoreInputError(f"nam.slots[{key}].name: the capture's name (text, at most 255 characters) is expected")
+    return name or None
+
+
+def _rules(value):
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto"))
+    import capture_rules
+    try:
+        return capture_rules.load_packs(value)
+    except capture_rules.RulesError as e:
+        raise StoreInputError(str(e)) from None
+
+
 def _short(value, n=32):
     return value[:n] if isinstance(value, str) else None
 
 
 def normalize(obj, check_files=True):
     """The file's content as the tool uses it: {size, models_dir, scenes_dir, assign, theme, nam_pid, nam: {slot: {picture,
-    icon, ident}}, nam_set: {ident: png} or None, nam_given (the file has nam.slots), icon_size, cutout, mode, packs}; None where the file says nothing. A slot
+    icon, ident, and name when given}}, nam_set: {ident: png} or None, nam_given (the file has nam.slots), nam_rules ([rules objects]),
+    icon_size, cutout, mode, packs}; None where the file says nothing. A slot
     naming an ident of the set gets the set's png as its picture and icon (None when the file has no set: a look checks
     the ident against what is on the Floor)."""
     if not isinstance(obj, dict):
@@ -114,7 +138,8 @@ def normalize(obj, check_files=True):
     bg = obj.get("backgrounds") or {}
     nam = obj.get("nam") or {}
     out = {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None,
-           "nam": {}, "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None}
+           "nam": {}, "nam_set": None, "nam_given": False, "nam_rules": None, "icon_size": None, "cutout": False, "mode": 0,
+           "packs": None}
     if pic.get("size") is not None:
         out["size"] = _size(pic["size"], "pictures.size", MAX_PICTURE_SIZE)
     if pic.get("models_dir") is not None:
@@ -163,10 +188,16 @@ def normalize(obj, check_files=True):
                 raise StoreInputError(f"nam.slots[{key}].ident: {ident} is not in nam.set")
             png = (out["nam_set"] or {}).get(ident)
             out["nam"][slot] = {"picture": png, "icon": png, "ident": ident}
+            if _name(entry, key):
+                out["nam"][slot]["name"] = _name(entry, key)
             continue
         out["nam"][slot] = {k: _path(entry[k], f"nam.slots[{key}].{k}", check_files) if entry.get(k) is not None else None
                             for k in ("picture", "icon")}
         out["nam"][slot]["ident"] = None
+        if _name(entry, key):
+            out["nam"][slot]["name"] = _name(entry, key)
+    if nam.get("rules") is not None:
+        out["nam_rules"] = _rules(nam["rules"])
     if (obj.get("icons") or {}).get("size") is not None:
         out["icon_size"] = _size(obj["icons"]["size"], "icons.size", MAX_ICON_SIZE)
     if obj.get("packs") is not None:

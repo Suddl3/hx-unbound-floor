@@ -31,6 +31,7 @@ import ir_title  # noqa: E402
 import screen_mirror  # noqa: E402
 import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
+import capture_pick  # noqa: E402
 import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
@@ -407,6 +408,9 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         fe = (focus_emmc.with_literals(focus_emmc.load(), meter[0] + meter[2]["dm_cfg"], focus_fill,
                                        pre_ret),
               [(meter[0] + off, jb) for off, jb in mpatch.items()])
+        if capture_pick.ENABLED:                       # NAM_CAPTURE_PICK=1: fe_img / fe_hook ask capture_pick for a NAM slot's picture
+            fe = (capture_pick.patched(fe[0], focus_emmc.VA), fe[1])
+    assert fe or not capture_pick.ENABLED, "NAM_CAPTURE_PICK needs NAM_EMMC_ART"
     # pointers and counts (all in seg2: the file offsets don't move with seg0's growth... they do,
     # so everything is written before the cave is spliced in)
     for p in TAB1_BASE_PTRS:
@@ -470,6 +474,15 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             tail += bytes((-len(tail)) & 3)
             assert focus_emmc.VA + len(tail) == filt[0], "the IR filter is not where its patches point"
             tail += filt[1]
+        cp = None
+        if capture_pick.ENABLED:                       # the capture picker in the top 4 KB of local SRAM, the gap zero
+            gap = focus_emmc.VA + len(tail)
+            assert gap <= capture_pick.VA, f"segment 1's tail ends at {gap:#x}, past the capture picker's {capture_pick.VA:#x}"
+            code = capture_pick.load()
+            assert capture_pick.VA + len(code) <= capture_pick.END
+            tail += bytes(capture_pick.VA - gap) + code
+            cp = (gap, code)
+            fe = (fe[0], fe[1], gap)                   # (live_addresses: where the zeros start, for stage_look.py)
         out = bytearray(focus_emmc.append_to_seg1(bytes(out), segments, tail))
         if fe:
             log.append(f"Focus View from the eMMC store: {len(fe[0])} B at {focus_emmc.VA:#x} (after segment 1); "
@@ -480,6 +493,9 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             log.append(f"unbound info appended after segment 1 at {ui[0]:#x} ({len(ui[1])} B)")
         if ftail:
             log.append(f"IR filter appended after segment 1 at {filt[0]:#x} ({len(filt[1])} B)")
+        if cp:
+            log.append(f"capture picker at {capture_pick.VA:#x} ({len(cp[1])} B; zeros from {cp[0]:#x}); "
+                       "fe_img and fe_hook call it for a NAM slot's picture (docs/CAPTURE_PICK.md)")
     out = l6ia.fix_internal_crcs(bytes(out))
     log.append(f"seg0 {l0:#x} -> {l0 + delta:#x} bytes (cave {CAVE:#x}..{CAVE + delta:#x}, "
                f"{CAVE_END - CAVE - delta} bytes left); Entry 0 {len(e0):#x} -> {len(out):#x}")
@@ -512,6 +528,11 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     if fe:
         assert im.rd(focus_emmc.VA, len(fe[0])) == fe[0], "Focus View eMMC reader"
         assert all(im.rd(va, len(b)) == b for va, b in fe[1]), "Focus View eMMC reader's patches in the DSP meter"
+        if capture_pick.ENABLED:
+            code = capture_pick.load()
+            assert im.rd(capture_pick.VA, len(code)) == code, "capture picker"
+            for off, b in capture_pick.patches(focus_emmc.load(), focus_emmc.VA).items():
+                assert im.rd(focus_emmc.VA + off, len(b)) == b, f"the Focus View reader's capture picker call at +{off:#x}"
     for va, b in ir_title.site_patches(ca, cb).items():
         assert im.rd(va, len(b)) == b
     assert im.rd(ca, len(tcode)) == tcode
@@ -560,6 +581,8 @@ def live_addresses(addrs):
     guess or keep a stale one): the mirror and meter modules' bases and the words the live tools use."""
     mirror, meter, filt = addrs[6], addrs[7], addrs[11]
     live = {}
+    if capture_pick.ENABLED and addrs[8]:              # stage_look.py moves the picker past Look A's parts: where its zeros start
+        live["capture_pick"] = {"at": hex(capture_pick.VA), "gap": hex(addrs[8][2])}
     if filt:
         live["ir_cls"] = hex(filt[0] + filt[2]["if_cls"])
     if mirror:

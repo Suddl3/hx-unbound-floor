@@ -14,7 +14,7 @@ import pytest
 FLOOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helix-floor", "floor")
 
 EMULATOR = ["test_dsp_meter", "test_focus_emmc", "test_block_icons", "test_emmc_art", "test_clk_stop", "test_screen_mirror", "test_unbound_info", "test_floor_look",
-            "test_ir_filter"]
+            "test_ir_filter", "test_capture_pick"]
 
 
 def run(*args):
@@ -35,7 +35,7 @@ def test_background_store(script):
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
 
 
-@pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "unbound_info.py", "ir_filter.py"])
+@pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "unbound_info.py", "ir_filter.py", "capture_pick.py"])
 def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")
