@@ -534,8 +534,11 @@ def look(inp, record_path):
         new = patched_header(hdr, slots_a, slots_b, mode, nam_tab)
         changed = [s for s in range(fea.HDR_SECTORS) if new[s * 512:(s + 1) * 512] != hdr[s * 512:(s + 1) * 512]]
         emmc = []
-        if icon_tab is not None:
-            icons_ram = _look_icons(p, icon_tab, rec, emmc)
+        # Order: every eMMC write first (icon header, picture header, scene table), then the manifest and RECORD, and the
+        # RAM copies last. A look cut off in its RAM writes (a lost USB link) leaves a manifest that names the slots the
+        # headers have, and the next look finishes the RAM copies. (Between the header and the manifest writes a cut
+        # still leaves the manifest one look behind until the next look: two eMMC writes apart.)
+        icons = _look_icons_emmc(p, icon_tab, rec, emmc) if icon_tab is not None else None
         if changed:                                     # only the sectors that changed (header sectors 3, 4-5, 9-10)
             lo, hi = changed[0], changed[-1] + 1
             fea.floor_emmc.write(p, fea.STORE + lo, new[lo * 512:hi * 512])
@@ -544,6 +547,17 @@ def look(inp, record_path):
         if cur != table:
             fea.floor_emmc.write(p, bg_store.STORED_SEC, table)
             emmc.append("scene table")
+        manifest = None
+        if nam_slots is not None and nam_slots != rec["captures"]["slots"]:
+            rec["captures"]["slots"] = nam_slots
+            rec["nam"] = {k: v["picture"] for k, v in nam_slots.items() if v["picture"]}   # (the record's file names: as sent)
+            if fm.parse(fm.read(p, fea.floor_emmc))[0] != "foreign":
+                manifest = fm.write(p, fea.floor_emmc, fm.build(rec, rec.get("packs") or {}))
+                emmc.append("manifest")
+                rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
+            save_record(record_path, rec)
+        if icons is not None:
+            icons_ram = _look_icons_ram(p, icon_tab, *icons)
         ram_hdr, ram_stb = ram_state(p)
         if ram_hdr is None:
             ram = "next-open"                           # Focus View reads the new header when it first opens
@@ -560,15 +574,6 @@ def look(inp, record_path):
                 else:
                     p.write(addr, blob)
             ram = "live" if ram_stb is not None else "live-no-table"
-        manifest = None
-        if nam_slots is not None and nam_slots != rec["captures"]["slots"]:
-            rec["captures"]["slots"] = nam_slots
-            rec["nam"] = {k: v["picture"] for k, v in nam_slots.items() if v["picture"]}   # (the record's file names: as sent)
-            if fm.parse(fm.read(p, fea.floor_emmc))[0] != "foreign":
-                manifest = fm.write(p, fea.floor_emmc, fm.build(rec, rec.get("packs") or {}))
-                emmc.append("manifest")
-                rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
-            save_record(record_path, rec)
     finally:
         p.close()
     text = {"live": "On the Floor now: Focus View shows it when it next draws (another block, or Home twice).",
@@ -581,9 +586,9 @@ def look(inp, record_path):
         slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None)
 
 
-def _look_icons(p, icon_tab, rec, emmc):
-    """The icon store's capture slot table: its header sectors 3..4 on the eMMC, and the RAM copy when the chain icons have
-    loaded this store (else they read the new one at their first paint). -> "live", "next-open", "restart" or "same"."""
+def _look_icons_emmc(p, icon_tab, rec, emmc):
+    """The icon store's capture slot table on the eMMC (its header sectors 3..4). -> (the icon header as it was, whether
+    the eMMC had the table already), for _look_icons_ram."""
     ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 5)
     cap = rec["captures"]
     if ihdr[:4] != b"HXPI" or struct.unpack_from("<H", ihdr, 12)[0] != cap.get("icon_pictures"):
@@ -595,6 +600,12 @@ def _look_icons(p, icon_tab, rec, emmc):
         lo, hi = ICON_SLOTS // 512, (ICON_SLOTS + 256 + 511) // 512
         fea.floor_emmc.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
         emmc.append(f"icon header sectors {lo}..{hi - 1}")
+    return ihdr, same
+
+
+def _look_icons_ram(p, icon_tab, ihdr, same):
+    """The RAM copy of the icon store's capture slot table, when the chain icons have loaded this store (else they read
+    the new one at their first paint). -> "live", "next-open", "restart" or "same"."""
     import floor_peek
     pk = floor_peek.Peek(p.ctl)                 # (also when the eMMC had the table already: a look cut off after its eMMC
     try:                                        # write left the RAM copy behind, and this look finishes it)

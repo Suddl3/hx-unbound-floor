@@ -344,3 +344,21 @@ def test_a_look_cut_off_before_its_ram_write_is_finished_by_the_next(setup, monk
     fl.look(inp(two), path)                                 # the editor tries the look again at its next start
     assert table(floor.mem, fl.HDR - LO + 1792)[28] == 3, "Focus View's RAM copy finished"
     assert table(floor.mem, fl.ICON_RAM - LO + 1920)[28] == 3, "the chain icons' RAM copy finished"
+
+
+def test_the_manifest_after_a_look_cut_off_in_its_ram_writes(setup, monkeypatch):
+    """Capture-set review F4: a look cut off after its header write (a lost USB link). A reading (Art packs, another PC)
+    must not find an "ok" manifest naming other slots than the header links."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+    _cut_once(monkeypatch, fl.HDR, fl.HDR + 0x2000)
+    with pytest.raises(OSError):
+        fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}}), path)
+    out = fl.status(path, full=True)
+    hdr = floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
+    on_floor = {str(k + 1) for k, v in enumerate(table(hdr, 1792)) if v != 0xFFFF}
+    assert on_floor == {"21", "29"}
+    assert out["manifest_state"] == "ok"
+    assert set(out["manifest"]["packs"]["captures"]["slots"]) == on_floor,         f"the manifest reads ok but names slots {sorted(out['manifest']['packs']['captures']['slots'])}"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == on_floor
