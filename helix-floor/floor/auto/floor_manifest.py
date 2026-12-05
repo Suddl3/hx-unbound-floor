@@ -185,7 +185,9 @@ def from_store(header, icon_header, record=None):
     not what the pictures are)."""
     sha = pictures_sha(header)
     if record and matches(header, record.get("pictures_sha")):
-        return build(dict(record, pictures_sha=sha), record.get("packs") or {}, backfill="record")
+        # (the record's own hash, today's or the older 2048-byte one: status compares the manifest's with the record's as
+        # text when it comes by the identify query, which has no header to hash)
+        return build(record, record.get("packs") or {}, backfill="record")
     pictures, size = struct.unpack_from("<HH", header, 6)[0], struct.unpack_from("<H", header, 16)[0]
     bg = header[2048:2052] == b"HXBG"
     backgrounds = struct.unpack_from("<H", header, 2052)[0] if bg else 0
