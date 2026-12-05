@@ -13,7 +13,7 @@
   floor_look.py look --input store.json --record FILE [--json]
         the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
         and each stored preset ("stored") shows, and which capture picture each NAM capture slot shows (nam.slots: the
-        slot tables of the picture and icon stores). Written to the eMMC headers (a few sectors) and, when Focus View and
+        slot tables of the picture and icon stores; only the slots listed change, null takes a slot's picture off). Written to the eMMC headers (a few sectors) and, when Focus View and
         the chain icons have read the stores already, into their RAM copies, so the Floor changes at the next paint: no
         restart, no firmware change. A changed slot table also rewrites the manifest's slots and RECORD.
         A scene or capture picture that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`.
@@ -376,20 +376,25 @@ def capture_slots(inp, record):
         if sha is None or sha not in have:
             missing.add(os.path.basename(png))
         return sha
-    slots = {}
+    # A look changes only the slots the file lists: one left out keeps what the record says it shows. (HX Edit Unbound
+    # lists the slots it remembers; one renamed on the Floor and not read back yet, or all of them when its memory file is
+    # lost, must not lose its picture.) A slot listed as null, or without a picture, goes back to the model's picture.
+    slots = {str(k): dict(v) for k, v in (cap.get("slots") or {}).items() if isinstance(v, dict)}
     for slot, e in sorted(inp["nam"].items()):
         pic = key(e, "picture", cap["pictures"])
         icon = key(e, "icon", cap["icons"]) if cap.get("icons") else None
         if pic or icon:
             slots[str(slot)] = {"picture": pic, "icon": icon, "ident": e.get("ident")}
+        else:
+            slots.pop(str(slot), None)
     if missing:
         return None, None, None, sorted(missing)
     tab = [0xFFFF] * 128
     itab = [0xFFFF] * 128
     for slot, v in slots.items():
-        if v["picture"]:
+        if v.get("picture") in cap["pictures"]:
             tab[int(slot) - 1] = cap["pictures"][v["picture"]]
-        if v["icon"]:
+        if v.get("icon") in (cap.get("icons") or {}):
             itab[int(slot) - 1] = cap["icons"][v["icon"]]
     return (struct.pack("<128H", *tab), struct.pack("<128H", *itab) if cap.get("icons") else None, slots, [])
 

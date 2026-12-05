@@ -142,7 +142,7 @@ def test_a_look_points_slots_at_the_set_live(setup):
     fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
     opened(floor)
     before = list(floor.writes)
-    fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"},
+    fl.look(inp({"21": {"ident": "small_blackface_combo"}, "29": {"ident": "small_blackface_combo"}, "5": None,
                  "6": {"picture": str(own), "icon": str(own)}, "7": {"ident": "tweed_bassman"}}), path)
     hdr = floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
     want = [0xFFFF] * 128
@@ -191,8 +191,33 @@ def test_a_look_without_slots_leaves_them(setup):
     tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
     fl.look(inp(None), path)                               # backgrounds only: the file has no nam.slots
     assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
-    fl.look(inp({}), path)                                 # an empty nam.slots: every slot back to the model's picture
+    fl.look(inp({}), path)                                 # an empty nam.slots: nothing listed, nothing changes
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
+
+
+def test_a_look_changes_only_the_slots_it_lists(setup):
+    """Capture-set review E1: the editor lists the capture slots it remembers. One it has forgotten (renamed on the Floor,
+    not read back yet), or all of them (its memory file lost), keeps its picture; null takes one off."""
+    floor, inp, path, art, own, _ = setup
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
+    opened(floor)
+    tab = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    itab = table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920)
+    fl.look(inp({}), path)                                 # (the editor remembers no slot)
+    assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == tab
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == itab
+    fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)  # one slot listed: the others stay
+    now = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
+    assert now[20] == tab[20] and now[4] == tab[4] and now[6] == 4 and now.count(0xFFFF) == 125
+    assert table(floor.mem, fl.HDR - LO + 1792) == now, "and in Focus View's RAM copy"
+    assert set(json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"]) == {"5", "7", "21"}
+    assert set(fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))[1]["packs"]["captures"]["slots"]) == {"5", "7", "21"}
+    fl.look(inp({"21": None, "7": None, "5": None}), path)  # null: back to the model's picture
     assert table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792) == [0xFFFF] * 128
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == [0xFFFF] * 128
+    assert table(floor.mem, fl.ICON_RAM - LO + 1920) == [0xFFFF] * 128
+    assert fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))[1]["packs"]["captures"]["slots"] == {}
+    assert json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"] == {}
 
 
 def test_a_store_sent_before_the_set(setup):

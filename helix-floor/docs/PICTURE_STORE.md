@@ -270,6 +270,7 @@ instead of a send.
 - **After a change:** the look writes the manifest again with the new slots, and the record too.
 - **Other cases:**
   - A file without `nam.slots` leaves the slots alone.
+  - A slot that `nam.slots` does not list stays as it is: a look changes only the slots it lists. (HX Edit Unbound lists the slots it remembers; one renamed on the Floor and not read back yet must not lose its picture.) `"<slot>": null` takes a slot's picture off.
   - A store sent before the capture set (no `captures` in the record) keeps its slots. Changing them asks for a send.
 - **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
 - Look A only reads the icon header's NAM preset id (1912), never the slot tables.

@@ -23,8 +23,9 @@ Anything left out falls back to what the tool does without a file. `assign` / `t
 auto/assign_default.json. `nam.set` is the whole capture picture set ({ident: png}): floor_look.py send puts every one of them
 on the Floor (picture and chain icon, from the same png), so a look can point any capture slot at any of them later.
 `nam.slots` keys are capture slots "1".."128"; a slot is either {"ident": a key of the set} (it takes the set's png as
-picture and icon) or {"picture": png, "icon": png} (a picture of its own, sent as well); a slot left out (or without
-`picture` / `icon`) keeps the model's picture. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
+picture and icon), {"picture": png, "icon": png} (a picture of its own, sent as well), or null. A send gives a slot left
+out (or null, or without `picture` / `icon`) the model's picture; a look changes only the slots listed: one left out
+keeps what it shows on the Floor, and null (or no `picture` / `icon`) takes its picture off. `nam.preset_ids` is a list so the pedal block (768) can share the table later; the firmware takes one id
 today, so the first is used. `packs` is what the editor knows of the art packs it sends (floor_look.py keeps it in the
 Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`, and of `captures` only
 the set's `id` and `version`; anything else in it (the editor's capture slots and scenes) is ignored, because the tool records
@@ -34,6 +35,10 @@ import json
 import os
 
 FORMAT = 1
+# What the editor may rely on, beyond FORMAT (HX Edit Unbound's floor_send.TOOLS_CONTRACT and setup.ps1 read this line;
+# the tools of #48 read nam.set and name no number, contract 1): 2, a look changes only the capture slots its file lists
+# and null unlinks one.
+CONTRACT = 2
 MAX_PICTURE_SIZE = 256          # the picture store's limit (docs/PICTURE_STORE.md)
 MAX_ICON_SIZE = 44              # the signal-flow frame's inside
 
@@ -153,8 +158,11 @@ def normalize(obj, check_files=True):
             slot = int(key)
         except (TypeError, ValueError):
             raise StoreInputError(f"nam.slots: key {key!r} is not a capture slot") from None
-        if not 1 <= slot <= 128 or not isinstance(entry, dict):
-            raise StoreInputError(f"nam.slots[{key}]: slots are 1..128, each an object with ident, or picture / icon")
+        if not 1 <= slot <= 128 or not (entry is None or isinstance(entry, dict)):
+            raise StoreInputError(f"nam.slots[{key}]: slots are 1..128, each an object with ident, or picture / icon, or null")
+        if entry is None:                               # (a look takes the slot's picture off: the model's own shows)
+            out["nam"][slot] = {"picture": None, "icon": None, "ident": None}
+            continue
         if entry.get("ident") is not None:
             if entry.get("picture") is not None or entry.get("icon") is not None:
                 raise StoreInputError(f"nam.slots[{key}]: either an ident of nam.set, or picture / icon, not both")
