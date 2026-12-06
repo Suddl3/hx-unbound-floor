@@ -85,6 +85,29 @@ def test_the_override_builds_with_a_warning():
     assert out.getvalue() == ""                                             # nothing to warn about
 
 
+def test_the_message_names_the_tested_cost_and_the_lower_bound():
+    text = refused({**PAIR, "NAM_DSP_COST": "3000"})
+    assert "3162 is a lower bound" in text and "tested on a Floor for this layout is 3250" in text and "CYCLES" in text
+    for lay, costs in nam_cost.TESTED.items():
+        env = PAIR if lay == "pair" else {}
+        assert all(int(c) >= nam_cost.floor(v, env) for v, c in costs.items()), lay
+
+
+def test_stage_main_writes_the_defaults_the_guard_checks():
+    """One source: stage_main's costs with no NAM_*_COST set are nam_cost.DEFAULTS (a default edited in stage_main
+    alone would otherwise ship unchecked)."""
+    pytest.importorskip("capstone")
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("NAM_")}
+    probe = ("import stage_main as s; print(s.DSP_COST, s.PEDAL_COST, s.LITE_MODELS[0][3], s.LITE_MODELS[1][3])")
+    r = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=FLOOR,
+                       env={**clean, "PYTHONUTF8": "1", "NAM_PEDAL": "1", "NAM_LAYERS": "1", **PAIR})
+    assert r.returncode == 0, r.stderr[-2000:]
+    d = nam_cost.DEFAULTS
+    assert r.stdout.split() == [str(d[v]) for v in ("NAM_DSP_COST", "NAM_PEDAL_COST", "NAM_LITE16_COST", "NAM_LITE14_COST")]
+    src = (FLOOR / "stage_main.py").read_text(encoding="utf-8")
+    assert not re.search(r'NAM_(DSP|PEDAL|LITE16|LITE14)_COST",\s*"\d+"', src)   # no literal default left beside it
+
+
 @pytest.mark.parametrize("script", ["stage_main.py", "build_floor2.py"])
 def test_the_build_scripts_stop_before_reading_anything(script, tmp_path):
     pytest.importorskip("capstone")

@@ -33,7 +33,9 @@ are recorded in [the November 12 review](../REVIEW-2026-11-12.md).
   The build refuses a cost below what the block measures for the kernel layout being built (`floor/nam_cost.py`:
   3,520 default, 3,162 PAIR; NAM Pedal 660, NAM Lite 16 / 14 2,711 / 2,490): a cost set too low switches the
   Floor's overload protection off, and an overloaded DSP leaves the screen and USB dead until a power cycle
-  (issue #21). `NAM_COST_UNSAFE=1` builds it anyway, for an experiment.
+  (issue #21). `NAM_COST_UNSAFE=1` builds it anyway, for an experiment. These floors are lower bounds (the kernel
+  call alone, on one unit), not costs to ship: the tested costs are 3,600 default and 3,250 PAIR. A new measurement
+  on a unit goes into `CYCLES` in `floor/nam_cost.py`; `stage_main.py` takes its default costs from that file.
 - **Optional kernel path** (off by default, verified bit-exact in the simulator and on the unit):
   `NAM_GATHER=1` fetches each far layer's taps with one scatter/gather (tap-list) DMA and writes
   them back with scatter DMA. No measurable speed gain on hardware; kept for reference.
