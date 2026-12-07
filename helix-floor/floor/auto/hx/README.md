@@ -23,11 +23,14 @@ HX Edit Unbound's link bridge (hx-edit-unbound `docs/LINK_SHARING.md`) lets thes
 | `HX_LINK` unset or `auto` | the bridge when its pipe exists, else USB |
 | `HXU_LINK_PIPE` | the pipe's name (tests) |
 | `HX_LINK_HOST` | the bridge's host address, `0x10F0` (default) to `0x10F3` |
+| `HX_LINK_NUDGE` | the bridge's stalled-reply nudge, in seconds: `0.25` (default); `0` turns it off |
 
 Through the bridge, `HxCtl` opens only the editor stream, from the host address to port `0x03F1`: no notify stream (HX Edit services its own) and no librarian. It sends only reads and the HX Unbound poke (`0x16`, `0x17`, `0x4f`, `0x50`, `0x52`; `hx_ctl.BRIDGE_COMMANDS`). Its errors, all `hx_dfu_reboot.ProtocolError`s with a `why`:
 
 - `NoBridgePort` (`no-bridge-port`): the SYN to `0x03F1` was not answered within 1.5 s. A FIN closes the half-open stream. The Floor's firmware has no bridge port.
 - `BridgeBusy` (`bridge-busy`): another program has the pipe (it takes one client).
 - `BridgeGone` (`bridge-gone`): the pipe closed during the run (HX Edit closed), or `HX_LINK=pipe` and there is no pipe.
+
+**A reply that stalls part way** (session A's step 5, 2026-12-07: the Floor sent 16 of a reply's 17 bytes, in the same millisecond as a reply to HX Edit, and the 17th never came). Through the bridge, `hx_ctl.Channel` waits `HX_LINK_NUDGE` seconds with no new byte in the middle of a message, then takes what it has and sends one window update, as HX Edit does after every read. `hx_ctl.NUDGES` records each one, and whether the rest then came. A timeout now says how many bytes it had and shows them. `bridge_stress.py` (in `auto/`) sends that same small `0x50` request flat out while HX Edit is used, to catch it; `--no-nudge` lets a stall stop the run, with the proxy's `HXU_PROXY_LOG_FRAMES=2` logging the frames' bytes.
 
 **Pacing** (`floor_poke.Poke`, `hx_link.Pacer`): after each write request, a pause of `took * (1 - duty) / duty`, during which the link keeps being read and heartbeats go on. The duty is `Poke(pace=...)` (`floor_look.py --pace`), else `HX_LINK_PACE`, else 0.5 through the bridge and 1 (no pause) on USB. Reads are not paced.

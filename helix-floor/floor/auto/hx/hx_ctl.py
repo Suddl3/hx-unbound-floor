@@ -456,6 +456,14 @@ class _Quiet:
 # Routed: every message goes to the stream it is for; every open stream keeps its heartbeat.
 _STREAMS = []
 
+# The link bridge's stalled-reply nudge (Channel._take): seconds with no new byte in the middle of a message before a
+# window update goes out; HX_LINK_NUDGE=0 turns it off. NUDGES: one dict per nudge, with 'rest_came' when it worked.
+try:
+    NUDGE = float(os.environ.get('HX_LINK_NUDGE', '0.25'))
+except ValueError:
+    NUDGE = 0.25
+NUDGES = []
+
 
 def _routed_poll(self, timeout_ms=100):
     b = self.link.read(timeout_ms)
@@ -535,12 +543,52 @@ class Channel:
         for i in range(0, len(data), mx):
             self.st.write(data[i:i + mx], 'msg', self.timeout)
 
+    def _take(self, n, timeout, what, mid=False):
+        """n bytes of the stream (hxu.Stream.read), and on the link bridge two more things, for a reply that stalls part
+        way (session A's step 5, 2026-12-07: the Floor sent 16 of a reply's 17 bytes while it answered HX Edit in the
+        same millisecond, and the last byte never came):
+          - a timeout says how far it got and shows the bytes it has, so the next one can be told apart;
+          - after NUDGE seconds with no new byte in the middle of a message, the bytes that are there are taken and a
+            window update goes out, once, as HX Edit sends one after every read. NUDGES counts these, and whether the
+            rest then came. HX_LINK_NUDGE=0 turns this off (to catch the stall itself)."""
+        st = self.st
+        if not self.bridge:
+            return st.read(n, timeout, what)
+        end = time.monotonic() + timeout
+        got, seen, since, nudged = b'', len(st.rxbuf), time.monotonic(), None
+        while len(got) + len(st.rxbuf) < n:
+            now = time.monotonic()
+            if len(st.rxbuf) != seen:
+                seen, since = len(st.rxbuf), now
+            if (NUDGE and nudged is None and (mid or got or st.rxbuf) and now - since >= NUDGE):
+                part, st.rxbuf = st.rxbuf, b''
+                st.consumed += len(part)
+                got += part
+                seen = 0
+                st._send(hxu.F_WIN, what='window update (a stalled reply)')
+                nudged = {'what': what, 'had': len(got), 'of': n, 'after': round(now - since, 3)}
+                NUDGES.append(nudged)
+                sys.stderr.write('link bridge: %s stalled at %d of %d bytes for %.2f s; window update sent\n'
+                                 % (what, len(got), n, now - since))
+            if now > end:
+                have = got + st.rxbuf
+                raise hxu.ProtocolError('timed out after %.1f s waiting for %s (%d of %d bytes%s): %s'
+                                        % (timeout, what, len(have), n, ', after a window update' if nudged else '',
+                                           have[:64].hex() or '-'))
+            st.poll()
+        k = n - len(got)
+        out, st.rxbuf = got + st.rxbuf[:k], st.rxbuf[k:]
+        st.consumed += k
+        if nudged is not None:
+            nudged['rest_came'] = True
+        return out
+
     def _read_msg(self, timeout):
-        hdr = self.st.read(8, timeout, 'message header')
+        hdr = self._take(8, timeout, 'message header')
         a, s, ln = struct.unpack('<HHI', hdr)
         body = b''
         while len(body) < ln:
-            body += self.st.read(min(ln - len(body), 0x400), timeout, 'message body')
+            body += self._take(min(ln - len(body), 0x400), timeout, 'message body', mid=True)
             self.st.window_update()
         if not ln:
             self.st.window_update()

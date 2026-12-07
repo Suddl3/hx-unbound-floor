@@ -16061,6 +16061,17 @@
    "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:606",
    "offline_evidence": "",
    "floor_evidence": ""
+  },
+  {
+   "name": "HX_LINK_NUDGE",
+   "default": "0.25",
+   "what": "hx_ctl on the link bridge: seconds a reply may stall part way before one window update goes out; 0 turns it off (bridge_stress.py --no-nudge)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:462",
+   "offline_evidence": "test_floor_link.py",
+   "floor_evidence": ""
   }
  ],
  "stages": [

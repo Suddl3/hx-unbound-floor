@@ -211,6 +211,63 @@ def test_bridge_gone_mid_run(bridge, monkeypatch):
     hx.close()                                  # closing after it is quiet
 
 
+def test_a_stalled_reply_gets_a_window_update(bridge, monkeypatch):
+    """A reply that stops one byte short (session A's step 5): after hx_ctl.NUDGE seconds the client takes what it has
+    and sends a window update, as HX Edit does after every read; a Floor that was waiting for one sends the rest."""
+    f = bridge(hold_cmd=sim.CMD_PEEK)
+    monkeypatch.setenv("HX_LINK", "pipe")
+    monkeypatch.setattr(hx_ctl, "NUDGE", 0.2)
+    monkeypatch.setattr(hx_ctl, "NUDGES", [])
+    hx = hx_ctl.HxCtl(timeout=3.0)
+    t = time.monotonic()
+    hx.ed.request(0x50)
+    assert time.monotonic() - t < 2.0
+    assert f.held == "sent"
+    assert len(hx_ctl.NUDGES) == 1 and hx_ctl.NUDGES[0]["rest_came"] and hx_ctl.NUDGES[0]["what"] == "message body"
+    hx.ed.request(0x50)                         # and the stream goes on in step
+    assert len(hx_ctl.NUDGES) == 1
+    hx.close()
+
+
+def test_a_stalled_reply_without_the_nudge_says_what_it_has(bridge, monkeypatch):
+    """HX_LINK_NUDGE=0 (to catch the stall itself): the timeout names how far the reply got and shows its bytes."""
+    f = bridge(hold_cmd=sim.CMD_PEEK)
+    monkeypatch.setenv("HX_LINK", "pipe")
+    monkeypatch.setattr(hx_ctl, "NUDGE", 0.0)
+    hx = hx_ctl.HxCtl(timeout=1.0)
+    with pytest.raises(hxu.ProtocolError, match=r"message body \((\d+) of \d+ bytes\): [0-9a-f]+$"):
+        hx.ed.request(0x50)
+    assert f.held == "holding"
+    hx.close()
+
+
+def test_bridge_stress_counts_a_stall_that_the_nudge_ends(bridge, monkeypatch, capsys):
+    """bridge_stress.py: the same small 0x50 request flat out; a reply held one byte short is nudged and the run passes,
+    with the stall in its summary, and the peek window goes back to the screen at the end."""
+    import bridge_stress
+    f = bridge(hold_cmd=sim.CMD_PEEK)
+    monkeypatch.setattr(hx_ctl, "NUDGE", 0.2)
+    monkeypatch.setattr(hx_ctl, "NUDGES", [])
+    monkeypatch.setenv("HX_LINK", "pipe")      # (main sets it when unset; monkeypatch puts it back)
+    assert bridge_stress.main(["--seconds", "1", "--json"]) == 0
+    out = __import__("json").loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["link"] == "bridge" and out["requests"] > 5 and out["error"] is None
+    assert len(out["stalls"]) == 1 and out["stalls"][0]["rest_came"]
+    assert f.peek == 0                          # the window back on the screen
+
+
+def test_bridge_stress_without_the_nudge_stops_with_the_bytes(bridge, monkeypatch, capsys):
+    import bridge_stress
+    bridge(hold_cmd=sim.CMD_PEEK)
+    monkeypatch.setattr(hx_ctl, "NUDGES", [])
+    monkeypatch.setattr(hx_ctl, "NUDGE", hx_ctl.NUDGE)
+    monkeypatch.setenv("HX_LINK", "pipe")
+    monkeypatch.setenv("HX_LINK_NUDGE", "0")    # (main sets it for --no-nudge; monkeypatch puts it back)
+    assert bridge_stress.main(["--seconds", "5", "--no-nudge", "--timeout", "1", "--json"]) == 1
+    out = __import__("json").loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["requests"] == 0 and "message body" in out["error"] and out["stalls"] == []
+
+
 # ---- USB, as before ---------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("env", [{}, {"HX_LINK": "usb"}, {"HX_LINK": "auto"}])

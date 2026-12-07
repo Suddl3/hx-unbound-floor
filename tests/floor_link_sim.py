@@ -86,11 +86,14 @@ class SimFloor:
     """The listener and the Floor's side. Records every frame from the client (frames), the time each poke request came
     and was answered (pokes: [(t_in, t_out, kind)], kind "write" | "peek"), and the commands (commands)."""
 
-    def __init__(self, state=None, bridge_port=True, noise=True, write_delay=0.0, die_after=None):
+    def __init__(self, state=None, bridge_port=True, noise=True, write_delay=0.0, die_after=None, hold_cmd=None):
         from multiprocessing.connection import Listener
         self.state = state or State()
         self.bridge_port, self.noise, self.write_delay = bridge_port, noise, write_delay
         self.die_after = die_after              # close the pipe after this many poke writes (HX Edit closed mid-run)
+        # the first reply to this command goes out without its last byte, which follows only when the client sends a
+        # window update (session A's step 5, 2026-12-07: 16 of 17 bytes, and the 17th never came)
+        self.hold_cmd, self.held = hold_cmd, None
         self.name = address()
         self.listener = Listener(self.name, family="AF_PIPE" if os.name == "nt" else "AF_UNIX")
         self.frames, self.commands, self.pokes = [], [], []
@@ -173,8 +176,11 @@ class SimFloor:
         st["seq"] = (st["seq"] + 1) & 0xFF
         self.out.append(frame(BRIDGE_PORT, st["host"], flags, st["seq"], 0x2000 + st["consumed"], data, syn))
 
-    def reply(self, st, svc, payload):
+    def reply(self, st, svc, payload, hold=False):
         message = struct.pack("<HHI", 0, svc, len(payload)) + payload
+        if hold:
+            message, st["held"] = message[:-1], message[-1:]
+            self.held = "holding"
         for i in range(0, len(message), MTU - 16):
             self.send(st, F_DATA, message[i:i + MTU - 16])
 
@@ -194,6 +200,9 @@ class SimFloor:
         if m["flags"] & F_FIN:
             del self.streams[m["src"]]
             return
+        if m["flags"] & F_WIN and not m["flags"] & F_DATA and st.get("held"):
+            self.send(st, F_DATA, st.pop("held"))
+            self.held = "sent"
         if m["flags"] & F_DATA:
             st["rx"] += m["data"]
         while len(st["rx"]) >= 8:
@@ -235,7 +244,8 @@ class SimFloor:
             result, status = {0x6F: 1}, 255
         if kind == "write" and self.write_delay:
             time.sleep(self.write_delay)        # an eMMC write holding the Floor's command queue
-        self.reply(st, svc, msgpack.packb({0x66: rid, 0x67: status, 0x68: result}, use_bin_type=True))
+        hold = self.hold_cmd is not None and cmd == self.hold_cmd and self.held is None
+        self.reply(st, svc, msgpack.packb({0x66: rid, 0x67: status, 0x68: result}, use_bin_type=True), hold)
         if kind:
             self.pokes.append((t_in, time.monotonic(), kind))
         if kind == "write":
