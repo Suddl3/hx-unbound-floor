@@ -1,0 +1,275 @@
+"""A simulated Floor behind HX Edit Unbound's link bridge pipe, for the Floor tools' bridge mode (helix-floor/floor/auto/hx
+hx_link.py). No USB, no Floor: a thread listens where the proxy's pipe would be (a Windows named pipe, or an AF_UNIX
+socket on Linux) and plays the Floor's side of the bridge's stream, one transport frame per message each way, as the
+proxy WinUSB.dll hands them over (hx-edit-unbound src/link_bridge/winusb_proxy.c).
+
+    bridge_port=True    a Floor built with NAM_BRIDGE_PORT=1: port 0x03F1 answers a SYN, the service select (6 only),
+                        and the editor commands the tools send: 0x17, 0x4f (identify), 0x50 (the HX Unbound poke and
+                        peek: m4/floor_mirror.s fm_peekset, with m4/live_bulk.s once enabled) and 0x52 (a screen
+                        mirror frame: the peek window's 768,000 bytes)
+    bridge_port=False   a Floor without the port: 0x03F1 stays silent
+
+All the while it sends frames that are not the bridge's: HX Edit's editor stream (0x03ED -> 0x1001), another bridge
+host's (0x03F1 -> 0x10F1) and a non-stream message, some in the same message order as a bridge reply.
+
+The Floor's RAM and eMMC are a state object's (mem: bytearray from 0x28000000, emmc: {sector: 512 bytes}, put, sectors,
+reply() for 0x4f, writes): test_floor_manifest.Floor's, so a send can stop on the bridge and go on over its USB stand-in.
+The stub calls run as test_floor_manifest's Poke.call runs them: the firmware's eMMC read or write, by the stub's literals.
+"""
+import os
+import struct
+import tempfile
+import threading
+import time
+import uuid
+
+import msgpack
+
+LO = 0x28000000
+BRIDGE_PORT = 0x03F1
+BRIDGE_HOSTS = range(0x10F0, 0x10F4)
+F_SYN, F_FIN, F_DATA, F_WIN, F_HB = 0x01, 0x02, 0x04, 0x08, 0x10
+MTU = 512
+CMD_CURRENT, CMD_IDENTIFY, CMD_PEEK, CMD_FRAME = 0x17, 0x4F, 0x50, 0x52
+BULK_AT, BULK_SET = 0x29F00800, 68          # floor_poke.BULK_AT, BULK_SET
+READ, WRITE = 0x1000504D, 0x10005195        # floor_emmc.READ, WRITE
+LOOK_A = (0x29F60000, 0x29FA0000)
+FRAME_ROWS, FRAME_W = 480, 800
+
+
+class State:
+    """The Floor's RAM and eMMC, when a test needs no more (test_floor_manifest.Floor has the same shape)."""
+
+    def __init__(self):
+        self.mem = bytearray(0x2000000)
+        self.emmc = {}
+        self.writes = []
+
+    def sectors(self, s, n):
+        return b"".join(self.emmc.get(s + k, bytes(512)) for k in range(n))
+
+    def put(self, s, data):
+        for k in range(len(data) // 512):
+            self.emmc[s + k] = bytes(data[512 * k:512 * (k + 1)])
+
+    def reply(self):
+        return {b"fmt": 1, b"ver": 1, b"feat": [b"sim"]}
+
+
+def address():
+    if os.name == "nt":
+        return r"\\.\pipe\hxu-sim-" + uuid.uuid4().hex
+    return os.path.join(tempfile.gettempdir(), "hxu-%s.sock" % uuid.uuid4().hex[:10])
+
+
+def frame(src, dst, flags, seq, window, payload=b"", syn=False):
+    body = (struct.pack("<I", MTU << 16) if syn else b"") + struct.pack("<II", flags << 24 | (seq & 0xFF) << 8, window) \
+        + payload
+    raw = struct.pack("<II", (2 if syn else 1) << 28 | 2 << 26 | len(body), src | dst << 16) + body
+    return raw + b"\0" * (-len(raw) % 4)
+
+
+def parse(f):
+    """One transport frame -> dict(type, src, dst, flags, seq, data); flags None for a non-stream message."""
+    w0, w1 = struct.unpack_from("<II", f)
+    n = w0 & 0xFFFF
+    body = f[8:8 + n]
+    at = 4 if w0 >> 28 == 2 else 0
+    out = dict(type=w0 >> 28, src=w1 & 0xFFFF, dst=w1 >> 16, flags=None, seq=None, data=b"")
+    if len(body) >= at + 8:
+        s0, _s1 = struct.unpack_from("<II", body, at)
+        out.update(flags=s0 >> 24, seq=(s0 >> 8) & 0xFF, data=body[at + 8:])
+    return out
+
+
+class SimFloor:
+    """The listener and the Floor's side. Records every frame from the client (frames), the time each poke request came
+    and was answered (pokes: [(t_in, t_out, kind)], kind "write" | "peek"), and the commands (commands)."""
+
+    def __init__(self, state=None, bridge_port=True, noise=True, write_delay=0.0, die_after=None):
+        from multiprocessing.connection import Listener
+        self.state = state or State()
+        self.bridge_port, self.noise, self.write_delay = bridge_port, noise, write_delay
+        self.die_after = die_after              # close the pipe after this many poke writes (HX Edit closed mid-run)
+        self.name = address()
+        self.listener = Listener(self.name, family="AF_PIPE" if os.name == "nt" else "AF_UNIX")
+        self.frames, self.commands, self.pokes = [], [], []
+        self.streams = {}
+        self.ptr, self.peek, self.bulk = 0, 0, False
+        self.write_count = 0
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.clients = 0
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    # ---- the pipe
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                conn = self.listener.accept()
+            except OSError:
+                return
+            self.clients += 1
+            try:
+                self.serve(conn)
+            except (OSError, EOFError):
+                pass
+            finally:
+                conn.close()
+                self.streams.clear()
+
+    def serve(self, conn):
+        self.out = []
+        tick, hx_seq = time.monotonic(), 0
+        while not self.stop.is_set():
+            if conn.poll(0.002):
+                data = conn.recv_bytes()
+                with self.lock:
+                    self.frames.append(data)
+                if self.handle(data) == "die":
+                    return
+            if self.noise and time.monotonic() >= tick:
+                tick = time.monotonic() + 0.005
+                hx_seq += 1
+                conn.send_bytes(frame(0x03ED, 0x1001, F_DATA, hx_seq, 0x1000, bytes([hx_seq & 0xFF]) * (1 + hx_seq % 40)))
+                if hx_seq % 3 == 0:
+                    conn.send_bytes(frame(BRIDGE_PORT, 0x10F1, F_HB, hx_seq, 0x1000))
+                if hx_seq % 7 == 0:
+                    conn.send_bytes(struct.pack("<II", 1 << 28 | 2 << 26 | 4, 0x03ED | 0x1001 << 16) + b"\0" * 4)
+            while self.out:
+                conn.send_bytes(self.out.pop(0))
+                if self.noise and len(self.out) % 64 == 1:          # HX Edit's frames between a reply's frames
+                    hx_seq += 1
+                    conn.send_bytes(frame(0x03ED, 0x1001, F_DATA, hx_seq, 0x1000, b"hx"))
+
+    def close(self):
+        from multiprocessing.connection import Client
+        self.stop.set()
+        if self.thread.is_alive():
+            try:                                # (a client in, so a waiting accept returns)
+                Client(self.name, family="AF_PIPE" if os.name == "nt" else "AF_UNIX").close()
+            except OSError:
+                pass
+        self.thread.join(5)
+        try:
+            self.listener.close()
+        except OSError:
+            pass
+
+    def bridge_frames(self):
+        with self.lock:
+            return [parse(f) for f in self.frames]
+
+    # ---- the Floor's stream
+    def send(self, st, flags, data=b"", syn=False):
+        st["seq"] = (st["seq"] + 1) & 0xFF
+        self.out.append(frame(BRIDGE_PORT, st["host"], flags, st["seq"], 0x2000 + st["consumed"], data, syn))
+
+    def reply(self, st, svc, payload):
+        message = struct.pack("<HHI", 0, svc, len(payload)) + payload
+        for i in range(0, len(message), MTU - 16):
+            self.send(st, F_DATA, message[i:i + MTU - 16])
+
+    def handle(self, data):
+        m = parse(data)
+        assert m["src"] in BRIDGE_HOSTS, "the proxy sends nothing else to the Floor from the pipe"
+        if m["flags"] is None:
+            return
+        if m["flags"] & F_SYN:
+            if self.bridge_port and m["dst"] == BRIDGE_PORT & 0x3FF:
+                st = self.streams[m["src"]] = dict(host=m["src"], seq=0, rx=b"", consumed=0, selected=False)
+                self.send(st, F_SYN, syn=True)
+            return
+        st = self.streams.get(m["src"])
+        if st is None:
+            return
+        if m["flags"] & F_FIN:
+            del self.streams[m["src"]]
+            return
+        if m["flags"] & F_DATA:
+            st["rx"] += m["data"]
+        while len(st["rx"]) >= 8:
+            _a, svc, n = struct.unpack_from("<HHI", st["rx"])
+            if len(st["rx"]) < 8 + n:
+                break
+            body, st["rx"] = st["rx"][8:8 + n], st["rx"][8 + n:]
+            st["consumed"] += 8 + n
+            if not st["selected"]:
+                st["selected"] = svc == 6
+                self.send(st, F_DATA, struct.pack("<HHIB", 0, 0, 1, svc))
+                continue
+            if self.command(st, svc, body) == "die":
+                return "die"
+
+    def command(self, st, svc, body):
+        req = msgpack.unpackb(body, raw=True, strict_map_key=False)
+        cmd, rid, params = req.get(0x64), req.get(0x66), req.get(0x65)
+        self.commands.append(cmd)
+        result, status = None, 0
+        t_in = time.monotonic()
+        kind = None
+        if cmd == CMD_CURRENT:
+            result = {0x6B: 0, 0x6C: 3, 0x6D: b"Sim"}
+        elif cmd == CMD_IDENTIFY:
+            try:
+                result = self.state.reply()
+            except Exception:                   # noqa: BLE001  (a firmware without 0x4f)
+                result, status = {0x6F: 1}, 255
+        elif cmd == CMD_PEEK:
+            kind = self.poke(rid, params)
+            result = 0
+        elif cmd == CMD_FRAME and self.peek:
+            off = self.peek - LO
+            rows = bytes(self.state.mem[off:off + FRAME_ROWS * FRAME_W * 2])
+            result = struct.pack("<4H2I", 0xF100, FRAME_W, FRAME_ROWS, FRAME_ROWS, self.peek, 0x82C) \
+                + struct.pack("<30H", *[0xFFFF] * 30) + rows + bytes(12)
+        else:
+            result, status = {0x6F: 1}, 255
+        if kind == "write" and self.write_delay:
+            time.sleep(self.write_delay)        # an eMMC write holding the Floor's command queue
+        self.reply(st, svc, msgpack.packb({0x66: rid, 0x67: status, 0x68: result}, use_bin_type=True))
+        if kind:
+            self.pokes.append((t_in, time.monotonic(), kind))
+        if kind == "write":
+            self.write_count += 1
+            if self.die_after is not None and self.write_count >= self.die_after:
+                return "die"
+
+    def poke(self, seq, params):
+        """m4/floor_mirror.s fm_peekset, with m4/live_bulk.s as 0x50's params check once set_check ran."""
+        copied = self.bulk and isinstance(params, bytes)
+        if copied:
+            self.store(self.ptr, params)
+            self.ptr += len(params)
+        if not seq & 0x8000:
+            self.peek = (seq & 0x7FFF) << 17            # (seq 0, as a bulk chunk has it: the window back to the screen)
+            return "write" if copied else "peek"
+        if seq & 0x4000:
+            self.ptr = ((self.ptr << 14) | (seq & 0x3FFF)) & 0xFFFFFFFF
+        elif not seq & 0x2000:
+            self.store(self.ptr, bytes([seq & 0xFF]))
+            self.ptr += 1
+        else:
+            self.call(self.ptr)
+        return "write"
+
+    def store(self, addr, data):
+        assert LO <= addr and addr + len(data) <= LO + 0x2000000, hex(addr)
+        assert addr + len(data) <= LOOK_A[0] or addr >= LOOK_A[1], "a write over Look A at %#x" % addr
+        self.state.mem[addr - LO:addr - LO + len(data)] = data
+
+    def call(self, addr):
+        if addr == BULK_AT + BULK_SET:
+            self.bulk = True
+            return
+        mem = self.state.mem
+        buf, sector, count, fn, result = struct.unpack_from("<5I", mem, addr - LO + 24)
+        assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
+        if fn == READ:
+            mem[buf - LO:buf - LO + count * 512] = self.state.sectors(sector, count)
+        else:
+            assert fn == WRITE and sector >= 0x400000
+            self.state.put(sector, mem[buf - LO:buf - LO + count * 512])
+            self.state.writes.append((sector, count))
+        struct.pack_into("<i", mem, result - LO, 0)

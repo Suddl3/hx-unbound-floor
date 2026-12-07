@@ -1,8 +1,19 @@
 import json
+import uuid
 
 import pytest
 
 import nam_lite
+
+
+@pytest.fixture(autouse=True)
+def no_real_link_bridge(monkeypatch):
+    """No test reaches HX Edit's real link bridge (helix-floor/floor/auto/hx/hx_link.py): with HX Edit running on this PC
+    its pipe exists, and HX_LINK unset would use it. Every test gets a pipe name nobody made, and today's link settings
+    cleared; a test that wants a bridge sets them itself."""
+    monkeypatch.setenv("HXU_LINK_PIPE", r"\\.\pipe\hxu-test-none-" + uuid.uuid4().hex)
+    for name in ("HX_LINK", "HX_LINK_HOST", "HX_LINK_PACE"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def nam_json(weights, slimmable=False, metadata=None, **layer):
