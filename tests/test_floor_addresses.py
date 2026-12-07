@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parent.parent
 FLOOR = ROOT / "helix-floor" / "floor"
 AUTO = FLOOR / "auto"
 sys.path[:0] = [str(AUTO), str(AUTO / "hx"), str(FLOOR)]
-pytest.importorskip("usb")
 
 import floor_addresses as fa  # noqa: E402
 import floor_peek  # noqa: E402
