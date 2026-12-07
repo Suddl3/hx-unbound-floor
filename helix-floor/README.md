@@ -43,6 +43,10 @@ are recorded in [the November 12 review](../REVIEW-2026-11-12.md).
 Details, measurements and the full history: [docs/FINDINGS.md](docs/FINDINGS.md) and
 [docs/DESIGN_2NAM.md](docs/DESIGN_2NAM.md).
 
+Where everything lives (memory, patch sites, Global Settings IDs, editor commands, the eMMC store, build flags), to read before adding a feature:
+[docs/FIRMWARE_MAP.md](docs/FIRMWARE_MAP.md), checked by `tests/test_firmware_map.py`; open questions in
+[docs/FIRMWARE_MAP_UNKNOWNS.md](docs/FIRMWARE_MAP_UNKNOWNS.md).
+
 ## Build
 
 Needs Python 3.10+ and `capstone` (`pip install capstone`), plus Line 6's stock Helix Floor
@@ -120,6 +124,6 @@ experimental model layout. Keep independent NAM-preserving records and check the
 |---|---|
 | `floor/` | The build: stages (`stage_*.py`), kernels (`nam_floor*.py`, current `nam_floor5.py`), tests |
 | `dsp/`, `alloc/`, `scope/`, `scripts/` | Research tools used to map the Floor firmware (read-only analysis) |
-| `docs/` | Findings and design notes |
+| `docs/` | Findings, design notes and the firmware map (`FIRMWARE_MAP.md` + `firmware_map.json`) |
 
 The scripts find upstream's `tools/` one level up (this folder sits at the repository root).
