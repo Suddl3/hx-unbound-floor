@@ -1,7 +1,7 @@
 # A second editor port for the link bridge (`NAM_BRIDGE_PORT`)
 
-Status: experimental, **off by default**, not in the browser builder. Built and tested offline (2026-12-06); **not run
-on a Floor yet**.
+Status: experimental, **off by default**, not in the browser builder. Built and tested offline (2026-12-06), and
+**passed live on one Floor (2026-12-07)**: see "Live result" at the end.
 
 ## Why
 
@@ -126,3 +126,13 @@ with the same other flags as the build the Floor runs now. Please don't share a 
    opens HX Edit's three streams and the bridge's fourth on `0x03F1`, and alternates `0x17` (editor) and `0x4f`
    (bridge) for 60 s. Expected: PASS, no stalls. Then the same with `--pipeline` (a request in flight on each port).
 5. Back to the previous build if wanted (Updater, or 6 + 12 and the stock file).
+
+## Live result (2026-12-07, Nick's Floor)
+
+- **What was flashed:** his running firmware (builder mix SPMNL with Look A, built at `6e7b23e`, MD5 `21a39fdc`) plus only this module. The file was `bridge-port-20261206-SPMNL.hxf` (MD5 `b79d4c1a`), built from branch `claude/bridge-port-on-6e7b23e`, whose `helix-floor/scripts/build_mix.py` rebuilds `21a39fdc` byte for byte without the flag.
+- **The flash:** Line 6 Updater reported success. The flash changed 4 Global Settings rows: id 56 (preset numbering, back to its default) and ids 27 to 29 (the last setlist and preset).
+- **State words** at `0x28078498`: `1 0 0x15`. The port is up, with no error and 21 free task slots at boot. They read the same after the tests. Look A came up as before.
+- **HX Edit:** HX Edit Unbound connected normally: 33 IR slots checked, preset names and setlists read.
+- **Step 1, plain** (hx-edit-unbound, `step1_four_streams.py --live --bridge-port 0x03F1`): **PASS**. HX Edit's three streams and the bridge's on `0x03F1` were open together. 59 replies to `0x17` (editor port) and 59 to `0x4f` (bridge port) in 60 s, slowest 16 ms, 0 stalls.
+- **Step 1, `--pipeline`** (a request in flight on each port at once): **PASS**. 118 + 118 replies, slowest 16 ms, 0 stalls.
+- **Afterwards:** the Floor was fine.
