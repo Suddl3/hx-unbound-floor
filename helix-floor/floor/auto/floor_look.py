@@ -425,8 +425,9 @@ def look_bytes(inp, record):
     cats, syms = bg_store.categories()
     import art_map
     n = len(art_map.build()["symbols"])
-    _, slots_a = bg_store.resolve(dict(asg, scenes=names), n, cats, syms)
-    slots_b = bg_store.resolve(dict(inp["theme"], scenes=names), n, cats, syms)[1] if inp["theme"] else None
+    nams = bg_store.nam_ids(inp.get("nam_pid"))      # (NAM blocks take the Amp rule: the editor files them under Amp)
+    _, slots_a = bg_store.resolve(dict(asg, scenes=names), n, cats, syms, nams)
+    slots_b = bg_store.resolve(dict(inp["theme"], scenes=names), n, cats, syms, nams)[1] if inp["theme"] else None
     mode = 1 if inp.get("mode") == 1 and slots_b else 0
     return (bytes(0xFF if s is None else s for s in slots_a),
             None if slots_b is None else bytes(0xFF if s is None else s for s in slots_b),

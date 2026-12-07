@@ -77,7 +77,7 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
         bgs = [bg_store.background_bytes(sc) for sc in scn]
 
         def compose(asg):
-            _, slots = bg_store.resolve(dict(asg, scenes=names), n, cats, syms)
+            _, slots = bg_store.resolve(dict(asg, scenes=names), n, cats, syms, bg_store.nam_ids(nam_preset_id()))
             mp, done = [0xFFFF] * n, {}
             for pid in range(n):                          # one stored picture per (picture, background)
                 if base[pid] == 0xFFFF:
@@ -408,7 +408,7 @@ def bg_test(scenes, assign):
             raise SystemExit("this store's pictures start inside the 12 header sectors: rewrite it first (write)")
         print(f"existing store: {size} x {size} pictures, {n} preset ids")
         cats, syms = bg_store.categories()
-        names, slots = bg_store.resolve(assign, n, cats, syms)
+        names, slots = bg_store.resolve(assign, n, cats, syms, bg_store.nam_ids(nam_preset_id()))
         bgs = [bg_store.background_bytes(bg_store.scene_rgb(os.path.join(scenes, nm + ".png"))) for nm in names]
         data = b"".join(bgs)
         probe = floor_emmc.read(p, bg_store.BG_STORE, 8)
