@@ -37,8 +37,10 @@ import os
 FORMAT = 1
 # What the editor may rely on, beyond FORMAT (HX Edit Unbound's floor_send.TOOLS_CONTRACT and setup.ps1 read this line;
 # the tools of #48 read nam.set and name no number, contract 1): 2, a look changes only the capture slots its file lists
-# and null unlinks one.
-CONTRACT = 2
+# and null unlinks one. 3, floor_look.py takes the link HX_LINK names: usb, or pipe (HX Edit Unbound's link bridge, while
+# HX Edit runs); every --json line says "link" ("bridge" | "usb"), and the bridge's errors have the why "no-bridge-port",
+# "bridge-busy" or "bridge-gone" (auto/hx/hx_link.py).
+CONTRACT = 3
 MAX_PICTURE_SIZE = 256          # the picture store's limit (docs/PICTURE_STORE.md)
 MAX_ICON_SIZE = 44              # the signal-flow frame's inside
 

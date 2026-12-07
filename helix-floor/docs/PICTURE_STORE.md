@@ -192,7 +192,8 @@ One JSON line. Every key is always there:
  "manifest": {"v": 1, "...": "the manifest above"},
  "manifest_state": "ok", "manifest_why": "", "verified": false, "backfilled": null,
  "firmware": {"artPacks": true, "answers": true, "identify": true, "version": 1, "names": "helix",
-              "feat": ["pair", "mirror", "meter", "focus", "art", "clk"]}}
+              "feat": ["pair", "mirror", "meter", "focus", "art", "clk"]},
+ "link": "usb"}
 ```
 
 | Key | Meaning |
@@ -211,22 +212,42 @@ One JSON line. Every key is always there:
 | `firmware.artPacks` | `false`: firmware without Art packs. Either its `feat` has no `"art"` (no Floor pictures), or it cannot say what art it has (no identify query, and the eMMC read did not work). |
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
+| `link` | The link the run used: `"usb"` (the Floor's own USB link, HX Edit closed) or `"bridge"` (through HX Edit, below). Every `--json` line of `send`, `look` and `status` has it. |
 | `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
 
 A Floor that cannot be reached is an error line instead, exit code 1:
 
 ```json
-{"event": "error", "message": "The Floor's USB link is in use: close HX Edit, then try again.", "code": 1, "busy": true, "why": "busy"}
+{"event": "error", "message": "The Floor's USB link is in use: close HX Edit, then try again.", "code": 1, "busy": true, "why": "busy", "link": "usb"}
 ```
 
 `why` is one of:
-- `"busy"`;
+- `"busy"` (the USB link is in use: HX Edit holds it; `"busy": true` too);
+- `"no-bridge-port"`, `"bridge-busy"`, `"bridge-gone"` (through HX Edit, below);
 - `"not-connected"`;
 - `"no-developer-file"` (only for `--backfill`, which writes);
 - `"unsupported"` (`--backfill` on a Floor that cannot be read);
 - `"error"`.
 
 A send's `done` line carries the manifest it wrote as `manifest`.
+
+### Through HX Edit (the link bridge)
+
+`floor_look.py` (`send`, `look`, `status`) takes the link `HX_LINK` names (`helix-floor/floor/auto/hx/README.md`):
+
+- `HX_LINK=usb`: the Floor's own USB link, as before; HX Edit must be closed.
+- `HX_LINK=pipe`: HX Edit Unbound's link bridge, while HX Edit runs. It needs a Floor firmware with the bridge port (`NAM_BRIDGE_PORT=1`, `BRIDGE_PORT.md`).
+- Unset or `auto`: the bridge when its pipe is there, else USB.
+
+The bridge's errors, as `error` lines with code 1:
+
+| `why` | |
+|---|---|
+| `"no-bridge-port"` | The pipe is there, but this Floor's firmware has no bridge port: `0x03F1` did not answer. |
+| `"bridge-busy"` | Another program has the bridge. |
+| `"bridge-gone"` | The bridge closed during the run (HX Edit closed), or `HX_LINK=pipe` and there is no bridge. |
+
+A send stopped by any of them, or cancelled, keeps `RECORD.partial`. The same `send` goes on where it stopped, by either link. `store_input.CONTRACT` 3 says the tools do all this.
 
 ## The capture set
 

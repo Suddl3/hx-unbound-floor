@@ -123,12 +123,8 @@ class SimFloor:
         self.out = []
         tick, hx_seq = time.monotonic(), 0
         while not self.stop.is_set():
-            if conn.poll(0.002):
-                data = conn.recv_bytes()
-                with self.lock:
-                    self.frames.append(data)
-                if self.handle(data) == "die":
-                    return
+            if conn.poll(0.002) and self.receive(conn) == "die":
+                return
             if self.noise and time.monotonic() >= tick:
                 tick = time.monotonic() + 0.005
                 hx_seq += 1
@@ -138,10 +134,21 @@ class SimFloor:
                 if hx_seq % 7 == 0:
                     conn.send_bytes(struct.pack("<II", 1 << 28 | 2 << 26 | 4, 0x03ED | 0x1001 << 16) + b"\0" * 4)
             while self.out:
+                # (read while sending, as the proxy does: the client's window updates must not fill the pipe while a
+                # long reply goes out, or both ends wait on each other)
+                while conn.poll(0):
+                    if self.receive(conn) == "die":
+                        return
                 conn.send_bytes(self.out.pop(0))
                 if self.noise and len(self.out) % 64 == 1:          # HX Edit's frames between a reply's frames
                     hx_seq += 1
                     conn.send_bytes(frame(0x03ED, 0x1001, F_DATA, hx_seq, 0x1000, b"hx"))
+
+    def receive(self, conn):
+        data = conn.recv_bytes()
+        with self.lock:
+            self.frames.append(data)
+        return self.handle(data)
 
     def close(self):
         from multiprocessing.connection import Client
