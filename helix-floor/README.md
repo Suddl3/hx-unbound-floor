@@ -78,6 +78,9 @@ editor's slot value, presets, snapshots) is taken as it is (`ir_filter.py`, `m4/
 Focus View.
 `NAM_TABLES_SDRAM=1` puts the NAM model tables in SDRAM, in seg2's unused copy of Entry 2, instead of the seg0 cave, and
 leaves their 55 KB of the cave free (zeros) for other modules (FINDINGS.md, "Where the relocated tables go").
+`NAM_BRIDGE_PORT=1` (experimental, not run on a Floor yet) serves the editor a second time, on port `0x03F1`, for HX Edit
+Unbound's link bridge: a second program can then talk to the Floor while HX Edit holds `0x03ED` (`bridge_port.py`,
+`m4/bridge_port.s`, `test_bridge_port.py`; [docs/BRIDGE_PORT.md](docs/BRIDGE_PORT.md)).
 Every build prints the partition guard's table (each entry against its partition; `floor_hxf.py pack` refuses an image
 that does not fit, whatever script calls it) and, when the mirror or meter is on, writes `<out>.hxf.live.json` (the
 modules' addresses and the image's MD5: copy it to `floor/auto/live.json` or set `HX_LIVE_JSON` for the live tools).

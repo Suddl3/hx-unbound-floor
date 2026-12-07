@@ -316,6 +316,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · · `arm-sdram-tables` | `0x28001000..0x28010a68` | 62 KB | nam-core | NAM_TABLES_SDRAM=1 | Table 1, Table 2 and relocated browser lists (55,912 B with NAM Pedal and Lite models; 55,312 B without) placed in the unused Entry 2 copy instead of the seg0 cave. | Floor |
 | · · · · · `nam-tables-sdram-home-4models` | `0x28001000..0x2800ea68` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 NAM_PEDAL=1 NAM_LAYERS=1 | NAM_TABLES_SDRAM=1 with NAM_PEDAL=1 NAM_LAYERS=1 (4 models): Table 1 0x28001000, Table 2 0x280036c4, lists 0x2800c4e8 / 0x2800d748 / folder 0x2800e9a8 (192 B); cave hole … | code |
 | · · · · · · `nam-tables-sdram-home-plain` | `0x28001000..0x2800e810` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 | NAM_TABLES_SDRAM=1, one-model (plain) mix: Table 1 0x28001000, Table 2 0x280036a0, lists 0x2800c440 / 0x2800d610 / folder 0x2800e7e0, copied from the cave (whose 55,312 … | code |
+| · · · · `bridge-port` | `0x28078000..0x2807a800` | 10 KB | bridge-port | NAM_BRIDGE_PORT=1 | NAM_BRIDGE_PORT's module: bp_init (320 B of code) at 0x28078000, then its data, zeros in the image: the service-table copy (+0x400), service 0's buffer (+0x490), the … | emulator |
 | · · `stock-sdram-code` | `0x2807bdc0..0x28156d20` | 875 KB | stock |  | Main M4 code, rodata and veneers (rest of seg2). | stock |
 | · · · `stock-settings-long-labels` | `0x28097c58..0x28098acb` | 3,699 B | stock |  | Long setting labels, 27 bytes x IDs 0..0x88 (end computed) | code |
 | · · · `stock-settings-short-labels` | `0x28098acc..0x2809993f` | 3,699 B | stock |  | Short setting labels, 27 bytes x IDs 0..0x88 (end computed) | code |
@@ -574,6 +575,7 @@ the check lists that clash so it is visible until the PR is reconciled (see Glob
 | `0x280ee594` | 8 | unbound-info | editor command registrations: push {r3,lr}; bl 0x280f0528; bl 0x280f01a4; ... | ldr.w pc,[pc,#-0]; .word ui_regall\|1 (ui_regall calls ui_impl = fm_regall when the mirror is built, else ui_stock which replays the registrations; then registers 0x4f). | build | emulator | hash |
 | `0x28114d8c` |  | dfu-probe | reset tail of 0x28114d88 (only internal branches reach it) | jump to the probe, which writes "BootIntoDfu!" to 0x1001ff00, then waits 2 s and resets as stock | build | Floor |  |
 | `0x28114d9c` | 8 | dfu-probe | bl 0x28110b60; b 0x28114d8c; nop (update-mode branch of the reset routine) | ldr.w pc,[pc]; .word 0x10011871 (probe writes "BootIntoDfu!" to 0x1001ff00 then continues as stock) | build | Floor | hash |
+| `0x28115982` | 4 | bridge-port | bl 0x280e9080 (the boot's call of the editor server's init, appEditServer.c: server 0x281bb7d0, port 0xED, its task) | bl 0x28078000 (bp_init: stock's init, its result returned unchanged, then a second editor server bound to 0xF1 = port 0x03F1, with its own service-table copy, mask word … | build | emulator | hash |
 | `0x281342d0` | 4 | nam-core | BLIST_PTR_TAB slot 44 (11,0) list pointer | relocated list address | build | stock | hash |
 | `0x281342d8` | 4 | nam-core | BLIST_PTR_TAB slot 46 (11,2) list pointer | relocated list address | build | stock | hash |
 | `0x281342e8` | 4 | nam-core | BLIST_PTR_TAB slot 50 (12,2) list pointer (empty in stock) | new NAM folder list address | build | stock | hash |
@@ -2140,6 +2142,7 @@ Memory section's table of measured sizes. Groups:
 | `HX_STOMP_HXF` | tool | the Stomp 3.80.0 .hxf in the repo root | Stomp stock file hx_ctl reads factory presets from |  | helix-floor/floor/auto/hx/hx_ctl.py:202 |  |  |
 | `HX_NO_NOTIFY` | tool | off | hx_ctl: do not open the notify channel |  | helix-floor/floor/auto/hx/hx_ctl.py:594 |  |  |
 | `HX_SHOW_NOTIFY` | tool | off | hx_ctl: print the notify messages at close |  | helix-floor/floor/auto/hx/hx_ctl.py:606 |  |  |
+| `NAM_BRIDGE_PORT` | experimental | off | Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md) |  | helix-floor/floor/bridge_port.py:25 | helix-floor/floor/test_bridge_port.py; tests/test_bridge_port_firmware.py | not run on a Floor |
 <!-- END TABLE -->
 
 Everyday flags. "Default" is the stage's own default; the builder's value follows in brackets.

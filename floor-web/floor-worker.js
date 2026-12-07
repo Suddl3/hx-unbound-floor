@@ -72,6 +72,7 @@ var SOURCES = [
   "helix-floor/floor/partition_guard.py",
   "helix-floor/floor/spec555.py",
   "helix-floor/floor/unbound_info.py",
+  "helix-floor/floor/bridge_port.py",           // NAM_BRIDGE_PORT (off; the page has no box for it)
   "helix-floor/floor/floor_hxf.py",
   "helix-floor/floor/nam_floor.py",
   "helix-floor/floor/nam_floor2.py",
@@ -101,6 +102,8 @@ var SOURCES = [
   "helix-floor/floor/m4/ir_filter.json",
   "helix-floor/floor/m4/unbound_info.bin",
   "helix-floor/floor/m4/unbound_info.json",
+  "helix-floor/floor/m4/bridge_port.bin",
+  "helix-floor/floor/m4/bridge_port.json",
   "helix-floor/floor/stage_look.py",            // Look A: its parts compiled ahead of time (m4/look_a.json lists them)
   "helix-floor/floor/look_layout.py",
   "helix-floor/floor/m4/look_a.json",

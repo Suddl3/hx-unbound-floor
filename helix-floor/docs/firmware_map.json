@@ -513,7 +513,7 @@
    "start": "0x28001000",
    "end": "0x2807bdc0",
    "owner": "nam-core",
-   "what": "Where NAM_TABLES_SDRAM=1 puts the NAM model tables: inside the unused DSP-program copy, clear of its first 4 KB. The tables take about 56 KB from 0x28001000; the remaining ~446 KB of the copy are unclaimed.",
+   "what": "Where NAM_TABLES_SDRAM=1 puts the NAM model tables: inside the unused DSP-program copy, clear of its first 4 KB. The tables take about 56 KB from 0x28001000; the remaining ~446 KB of the copy are unclaimed, except NAM_BRIDGE_PORT's 10 KB at 0x28078000.",
    "kind": "zone",
    "within": "e2-copy",
    "persist": "image",
@@ -527,6 +527,28 @@
    ],
    "evidence": "FLOOR",
    "evidence_note": "tables at 0x28001000 checked on headnoodle's unit 2026-12-03 (FINDINGS, 'Where the relocated tables go'); not yet run with Look A"
+  },
+  {
+   "id": "bridge-port",
+   "space": "arm",
+   "start": "0x28078000",
+   "end": "0x2807a800",
+   "owner": "bridge-port",
+   "what": "NAM_BRIDGE_PORT's module: bp_init (320 B of code) at 0x28078000, then its data, zeros in the image: the service-table copy (+0x400), service 0's buffer (+0x490), the state word (+0x498: 1 = port 0x03F1 up, 2/3 = nothing added, 0x81..0x84 = a step failed; +0x49c its result; +0x4a0 the free task slots seen at boot), the second editor server object (+0x500, 0x50c B), service 6's buffer (+0xa10, 0x200 B) and the server task's stack (+0xc10, 0x1800 B, to +0x2410).",
+   "kind": "fixed",
+   "within": "tables-sdram-zone",
+   "persist": "image",
+   "when": "NAM_BRIDGE_PORT=1",
+   "source": "helix-floor/floor/m4/bridge_port.s:27-35; helix-floor/floor/bridge_port.py:27-30",
+   "code_check": [
+    {
+     "file": "helix-floor/floor/m4/bridge_port.s",
+     "regex": "\\.equ BASE, (0x[0-9A-Fa-f]+)",
+     "field": "start"
+    }
+   ],
+   "evidence": "EMU",
+   "evidence_note": "tests/test_bridge_port_firmware.py runs the built image's own init, port and session code with it (2026-12-06); bridge_port.apply checks the 10 KB still hold the stock copy (REGION_MD5); not run on a Floor"
   },
   {
    "id": "sdram-bss",
@@ -6339,6 +6361,22 @@
    "source": "helix-floor/docs/FINDINGS.md:417",
    "evidence": "FLOOR",
    "evidence_note": "kernel entry 0xe404c in the first build; NAM plays on the unit 2026-11-03 (diag v4 / NAM2_SHARE, FINDINGS.md:580-582)"
+  },
+  {
+   "id": "bridge-port-call",
+   "space": "arm",
+   "addr": "0x28115982",
+   "len": 4,
+   "stock": "bl 0x280e9080 (the boot's call of the editor server's init, appEditServer.c: server 0x281bb7d0, port 0xED, its task)",
+   "becomes": "bl 0x28078000 (bp_init: stock's init, its result returned unchanged, then a second editor server bound to 0xF1 = port 0x03F1, with its own service-table copy, mask word 0x12 and task)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (STOCK, INIT_CALLS, apply)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes, the init's 8 calls and the service table asserted (check_stock); EMU helix-floor/floor/test_bridge_port.py and tests/test_bridge_port_firmware.py; not run on a Floor",
+   "stock_sha": "8c20d3a226e99aa8"
   }
  ],
  "stock_symbols": [
@@ -14402,7 +14440,8 @@
   "streams": {
    "editor": "host 0x1000 <-> device 0x03ED, service 6",
    "librarian": "host 0x1001 <-> device 0x03EF, service 2",
-   "notify": "host 0x1002 <-> device 0x03F0, service 4"
+   "notify": "host 0x1002 <-> device 0x03F0, service 4",
+   "bridge": "host (the link bridge uses 0x10F0) <-> device 0x03F1, service 6; NAM_BRIDGE_PORT=1 builds only"
   },
   "service_select": "{u16 1, u16 svc, u32 1, u8 svc}; device answers {u16 0, u16 0, u32 1, u8 svc}",
   "message_framing": "request {u16 1, u16 svc, u32 len} + MessagePack {0x66: seq, 0x64: cmd, 0x65: params}; reply {u16 0, u16 svc, u32 len} + {0x66: seq, 0x67: status (0 ok, 255 error), 0x68: result or {0x6f: errcode}}",
@@ -16061,6 +16100,17 @@
    "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:606",
    "offline_evidence": "",
    "floor_evidence": ""
+  },
+  {
+   "name": "NAM_BRIDGE_PORT",
+   "default": "off",
+   "what": "Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md)",
+   "needs": [],
+   "excludes": [],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/bridge_port.py:25",
+   "offline_evidence": "helix-floor/floor/test_bridge_port.py; tests/test_bridge_port_firmware.py",
+   "floor_evidence": "not run on a Floor"
   }
  ],
  "stages": [
