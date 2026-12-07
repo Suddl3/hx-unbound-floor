@@ -120,6 +120,8 @@ def _win_connect(name, wait=CONNECT_WAIT):
 def connect_pipe(name):
     """A multiprocessing Connection to the pipe (one message a frame); OSError when there is none or it is taken."""
     if name.lower().startswith(PIPE_PREFIX):
+        if os.name != 'nt':
+            raise FileNotFoundError(ERROR_FILE_NOT_FOUND, 'no Windows pipes here', name)
         return _win_connect(name)
     from multiprocessing.connection import Client
     return Client(name, family='AF_UNIX')
