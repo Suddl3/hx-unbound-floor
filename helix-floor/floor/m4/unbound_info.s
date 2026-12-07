@@ -11,7 +11,8 @@
 @ ui_regall replaces the first 8 bytes of the editor's command registrations (0x280ee594, by a trampoline). It calls
 @ ui_impl (the screen mirror's fm_regall when the mirror is built in, which runs the registrations and registers its own
 @ commands; else ui_stock, which runs the registrations the same way), then registers CMD. So the mirror needs no change
-@ and only one trampoline sits at 0x280ee594.
+@ and only one trampoline sits at 0x280ee594. ui_stock and its literals come last: a build with the mirror leaves them
+@ out and puts the table there (ui_tab says where), which is the room the table's "la" key takes (unbound_info.py).
 .syntax unified
 .thumb
 
@@ -41,22 +42,6 @@ ui_regall:                          @ the registrations (entered by the trampoli
     bl ui_register
     movs r0, #0
     pop {r4, pc}
-
-ui_stock:                           @ the stock registrations as a function (fm_regall's frame trick, without its commands)
-    push {r3, lr}                   @ the caller's frame, popped by ui_stock_after
-    adr r4, ui_stock_after          @ (r4 is free: ui_regall saved it)
-    adds r4, #1
-    push {r3, r4}                   @ REGALL's own frame: its pop {r3, pc} comes back to ui_stock_after
-    ldr r3, =REGALL_A
-    blx r3
-    ldr r3, =REGALL_B
-    blx r3
-    ldr r3, =REGALL_REST
-    bx r3
-.balign 4
-ui_stock_after:
-    movs r0, #0
-    pop {r3, pc}
 
 ui_register:
     push {r4, lr}
@@ -123,7 +108,7 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     mov r1, r7
     ldr r2, [r6]
     bl ui_write
-    adr r1, ui_table
+    ldr r1, ui_tab
     ldr r2, ui_len
     bl ui_write
     ldr r1, =MFBUF
@@ -152,6 +137,27 @@ ui_write:                           @ r1 bytes, r2 how many: to the stream r10
 .balign 4
 ui_impl:                            @ the build writes the mirror's fm_regall | 1 here, else ui_stock | 1 (its address)
     .word 0
-ui_len:                             @ the table's length, then the table (written by the build)
+ui_len:                             @ the table's length (written by the build)
     .word 0
-ui_table:
+ui_tab:                             @ the table's address (written by the build): right after ui_stock's pool, or, with the
+    .word 0                         @ mirror built in, in ui_stock's place (unused then: the mirror's fm_regall runs instead)
+
+ui_stock:                           @ the stock registrations as a function (fm_regall's frame trick, without its commands)
+    push {r3, lr}                   @ the caller's frame, popped by ui_stock_after
+    adr r4, ui_stock_after          @ (r4 is free: ui_regall saved it)
+    adds r4, #1
+    push {r3, r4}                   @ REGALL's own frame: its pop {r3, pc} comes back to ui_stock_after
+    ldr r3, =REGALL_A
+    blx r3
+    ldr r3, =REGALL_B
+    blx r3
+    ldr r3, =REGALL_REST
+    bx r3
+.balign 4
+ui_stock_after:
+    movs r0, #0
+    pop {r3, pc}
+.ltorg
+.balign 4
+
+ui_table:                           @ the table, without the mirror (with it, the build puts the table at ui_stock)

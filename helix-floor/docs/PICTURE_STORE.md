@@ -167,11 +167,15 @@ map. From firmware `ver` 1 it is:
 
 ```
 {"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter", "focus", "art", "clk", "real"],
- "ver": 1, "mf": <bin 16, 4096 bytes>}
+ "ver": 2, "la": [mirror, fm_ptr, meter, dm_imgs, dm_cfg], "mf": <bin 16, 4096 bytes>}
 ```
 
-- `ver`: the HX Unbound firmware's release number for HX Edit, an integer. 1 is the first with this query. It goes up
-  when something HX Edit relies on changes.
+- `ver`: the HX Unbound firmware's release number for HX Edit, an integer. 1 is the first with this query, 2 the first
+  with `la`. It goes up when something HX Edit relies on changes.
+- `la` (from `ver` 2, builds with the screen mirror): the live addresses, the same five the builder's `.live.json`
+  holds, as integers in this order; nil for a module the build does not have. The PC tools take them from here first
+  (see "Live addresses" below). They cost 29 bytes, paid for by leaving out the info module's `ui_stock`, which a
+  build with the mirror never runs.
 - `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
   is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
 - `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with

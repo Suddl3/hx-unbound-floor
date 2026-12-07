@@ -5,7 +5,8 @@ HX Edit sums each block's DSP load from its own catalog, so the editor has to kn
 their costs (3600 standard, 3250 with the PAIR kernel, and later the NAM Pedal block). The reply's result is a fixed
 MessagePack map the build writes after the code:
 
-    {"fmt": 1, "blocks": [[preset id, DSP cost], ...], "feat": ["mirror", "meter", ...], "ver": 1, "mf": <4096 bytes>}
+    {"fmt": 1, "blocks": [[preset id, DSP cost], ...], "feat": ["mirror", "meter", ...], "ver": 2,
+     "la": [mirror, fm_ptr, meter, dm_imgs, dm_cfg], "mf": <4096 bytes>}
 
 It is also the identify query of HX Edit Unbound's Art packs: "mf" holds the 8 sectors of the Floor's manifest
 (auto/floor_manifest.py, at 0x45fff0), read from the eMMC when the command comes. The build ends the table with the key
@@ -13,8 +14,12 @@ It is also the identify query of HX Edit Unbound's Art packs: "mf" holds the 8 s
 reply begins and sends them after the table, as they are. The PC checks them (magic, length, CRC): blank sectors are "no
 manifest". So HX Edit Unbound learns what art is on the Floor in one request over its own link, with no developer file. A
 reply without "mf" (older builds) or no reply (stock) cannot say. Whether the Floor shows pictures at all is "art" in
-`feat`. `ver` is VERSION, the HX Unbound firmware's release number for HX Edit: 1 is the first with the identify query;
-it goes up when something HX Edit relies on changes. "real" in `feat`: the build has a names list (NAM_NAMES, the
+`feat`. `ver` is VERSION, the HX Unbound firmware's release number for HX Edit: 1 is the first with the identify query,
+2 the first with "la"; it goes up when something HX Edit relies on changes. "la": the live addresses the PC tools need,
+the ones build_floor2.py writes to <out.hxf>.live.json (stage_main.live_addresses): the screen mirror's base, the poke's
+pointer, the DSP meter's base and its two words, nil for a module the build does not have. With them no user needs the
+developer file (auto/floor_addresses.py; older builds are probed for fm_ptr). They cost 29 bytes, which come from
+ui_stock: a build with the mirror leaves that dead code out and puts the table in its place. "real" in `feat`: the build has a names list (NAM_NAMES, the
 builder's "Show real-gear names"). (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
 table may grow by at most what tests/test_floor_emulator.py's budget check allows.)
 
@@ -44,7 +49,9 @@ CMD = 0x4f                              # stock uses 0x53; 0x50..0x52 are the mi
 FORMAT = 1
 REGALL = 0x280ee594
 MAX_TABLE = 200                         # the reply stays far below an editor message's size (the manifest adds 4 KB)
-VERSION = 1                             # the HX Unbound firmware's release number for HX Edit (1: the identify query)
+VERSION = 2                             # the HX Unbound firmware's release number for HX Edit (1: the identify query,
+                                        # 2: the live addresses, "la")
+LIVE_KEYS = ("mirror", "fm_ptr", "meter", "dm_imgs", "dm_cfg")    # "la"'s order (auto/floor_addresses.py KEYS)
 MANIFEST = (0x45FFF0, 8)                # auto/floor_manifest.py SECTOR, SECTORS (m4/unbound_info.s MFSEC, MFSIZE / 512)
 MFBUF = 0x29904000                      # m4/unbound_info.s: free SDRAM between Focus View's scene table and its picture cache
 
@@ -95,15 +102,18 @@ def pack(value):
     raise TypeError(type(value))
 
 
-def table(blocks, env=None):
-    """The reply's map. blocks: [(preset id, DSP cost), ...] of the NAM blocks this image has. It ends with the key "mf"
-    and the head of its value (bin 16, 4096 bytes), which the module sends after it; the map's head counts it."""
+def table(blocks, env=None, live=None):
+    """The reply's map. blocks: [(preset id, DSP cost), ...] of the NAM blocks this image has. live: {LIVE_KEYS: address}
+    (stage_main.live_addresses' values as ints; a missing one is nil), or None to leave "la" out. It ends with the key
+    "mf" and the head of its value (bin 16, 4096 bytes), which the module sends after it; the map's head counts it."""
     env = os.environ if env is None else env
     data = {"fmt": FORMAT, "blocks": [[int(pid), int(cost)] for pid, cost in blocks],
             "feat": [name for name, flag in FEATURES if env.get(flag) == "1"
                      or (name == "focus" and env.get("NAM_EMMC_ART") == "1")     # the eMMC pictures imply Focus View
                      or (name == "real" and env.get(flag))],
             "ver": VERSION}
+    if live is not None:
+        data["la"] = [live.get(key) for key in LIVE_KEYS]
     raw = pack(data)
     raw = bytes([raw[0] + 1]) + raw[1:] + pack("mf") + b"\xc5" + struct.pack(">H", MANIFEST[1] * 512)
     assert raw[0] <= 0x8F and len(raw) <= MAX_TABLE, f"the info table is {len(raw)} bytes"
@@ -159,16 +169,19 @@ def load():
     return open(BIN, "rb").read(), json.load(open(SYMS))
 
 
-def build(code_va, blocks, mirror_regall=None, env=None):
-    """The module's bytes at code_va: the code, ui_impl (the mirror's fm_regall, or ui_stock), ui_len and the table."""
+def build(code_va, blocks, mirror_regall=None, env=None, live=None):
+    """The module's bytes at code_va: the code, ui_impl (the mirror's fm_regall, or ui_stock), ui_len, ui_tab and the
+    table. With the mirror, ui_stock (the last code, with its own literals) is left out and the table goes there."""
     code, syms = load()
     assert len(code) == syms["ui_table"], "the table must follow the code"
+    assert syms["ui_impl"] < syms["ui_len"] < syms["ui_tab"] < syms["ui_stock"] < syms["ui_table"]
     assert code_va % 4 == 0
-    raw = table(blocks, env)
+    raw = table(blocks, env, live)
     impl = (mirror_regall if mirror_regall is not None else code_va + syms["ui_stock"]) | 1
-    out = bytearray(code)
-    struct.pack_into("<II", out, syms["ui_impl"], impl, len(raw))
-    assert syms["ui_len"] == syms["ui_impl"] + 4
+    keep = syms["ui_stock"] if mirror_regall is not None else syms["ui_table"]
+    out = bytearray(code[:keep])
+    struct.pack_into("<III", out, syms["ui_impl"], impl, len(raw), code_va + keep)
+    assert syms["ui_len"] == syms["ui_impl"] + 4 and syms["ui_tab"] == syms["ui_len"] + 4
     return bytes(out) + raw + bytes(-len(raw) % 4)
 
 
@@ -195,7 +208,7 @@ def apply(im, code_va, blocks, mirror):
         check_stock(im)
     im.wr(REGALL, tramp(code_va + syms["ui_regall"]))
     return (f"unbound info: {code_va:#x}; {REGALL:#x} -> ldr.w pc, [pc] ; .word {(code_va + syms['ui_regall']) | 1:#x}; "
-            f"editor command 0x4f, table " + table(blocks).hex())
+            f"editor command 0x4f, table " + table(blocks).hex() + (" (and the live addresses, \"la\")" if mirror else ""))
 
 
 def check_stock_after_mirror(im):

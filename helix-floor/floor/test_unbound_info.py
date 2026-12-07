@@ -134,26 +134,38 @@ tab = unbound_info.table(blocks, ENV)
 # the table: a MessagePack map the editor reads (checked against msgpack when it is installed); the map's head counts
 # the last key, "mf", whose 4096 bytes the module sends after the table
 assert tab == bytes.fromhex("85a3666d7401a6626c6f636b739192cd017ccd0cb2a46665617493a470616972a66d6972726f72a56d65746572"
-                            "a376657201" "a26d66c51000"), tab.hex()           # ..., "ver": 1, "mf": bin 16 of 4096 bytes
+                            "a376657202" "a26d66c51000"), tab.hex()           # ..., "ver": 2, "mf": bin 16 of 4096 bytes
 MF = bytes(range(256)) * 16
 try:
     import msgpack
 except ImportError:
     msgpack = None
 if msgpack:
-    assert msgpack.unpackb(tab + MF) == {"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter"], "ver": 1,
+    assert msgpack.unpackb(tab + MF) == {"fmt": 1, "blocks": [[380, 3250]], "feat": ["pair", "mirror", "meter"], "ver": 2,
                                          "mf": MF}
 assert unbound_info.pack({"feat": ["focus", "art"]})[-14:] in unbound_info.table(blocks, {"NAM_EMMC_ART": "1"})   # implied focus
 assert unbound_info.table([(380, 3600)], {}) == (bytes([0x85]) + unbound_info.pack({"fmt": 1, "blocks": [[380, 3600]], "feat": [],
-                                                                          "ver": 1})[1:] + bytes.fromhex("a26d66c51000"))
+                                                                          "ver": 2})[1:] + bytes.fromhex("a26d66c51000"))
 assert unbound_info.pack(["real"]) in unbound_info.table(blocks, {"NAM_NAMES": "/work/names.csv"})     # built with names
 assert b"real" not in tab
-assert unbound_info.MANIFEST == (floor_manifest.SECTOR, floor_manifest.SECTORS) and unbound_info.VERSION == 1
+assert unbound_info.MANIFEST == (floor_manifest.SECTOR, floor_manifest.SECTORS) and unbound_info.VERSION == 2
+
+# the live addresses ("la", from ver 2): the .live.json's five, in floor_addresses.KEYS' order, nil for a missing module
+import floor_addresses  # noqa: E402
+LIVE = {"mirror": 0x1008c544, "fm_ptr": 0x1008c928, "meter": 0x1001f484, "dm_imgs": 0x1001fabc, "dm_cfg": 0x1001fb34}
+assert unbound_info.LIVE_KEYS == floor_addresses.KEYS
+ltab = unbound_info.table(blocks, ENV, LIVE)
+assert ltab[0] == tab[0] + 1 and ltab[-6:] == tab[-6:], "one more key; still ending with mf's head"
+if msgpack:
+    got = msgpack.unpackb(ltab + MF)
+    assert got["la"] == [LIVE[k] for k in unbound_info.LIVE_KEYS] and got["mf"] == MF
+    assert floor_addresses.from_identify(got) == LIVE
+    assert msgpack.unpackb(unbound_info.table(blocks, ENV, {"mirror": 1 << 28, "fm_ptr": (1 << 28) + 4}) + MF)["la"][2:] == [None] * 3
 
 # alone: the stock registrations run (A, B, then the rest), then 0x4f with {ui_cmd, NO_PARAMS, 0}
 module = unbound_info.build(BASE, blocks, None, ENV)
-assert len(module) % 4 == 0 and module[:len(code)] != code          # ui_impl and ui_len are filled in
-assert struct.unpack_from("<2I", module, syms["ui_impl"]) == ((BASE + syms["ui_stock"]) | 1, len(tab))
+assert len(module) % 4 == 0 and module[:len(code)] != code          # ui_impl, ui_len and ui_tab are filled in
+assert struct.unpack_from("<3I", module, syms["ui_impl"]) == ((BASE + syms["ui_stock"]) | 1, len(tab), BASE + syms["ui_table"])
 assert module[syms["ui_table"]:syms["ui_table"] + len(tab)] == tab
 mu, call, st = machine(module)
 assert call(BASE + syms["ui_regall"]) == 0
@@ -206,15 +218,25 @@ assert floor_manifest.parse(ask(bytes(cut)))[0] == "bad", "a damaged manifest go
 mu.mem_write(unbound_info.MFBUF, bytes(4096))
 assert floor_manifest.parse(ask(blob, result=-5))[0] == "none", "a failed read sends what the buffer held"
 
-# with the screen mirror: its fm_regall runs the registrations and registers 0x52, 0x51, 0x50; then 0x4f
+# with the screen mirror: its fm_regall runs the registrations and registers 0x52, 0x51, 0x50; then 0x4f. ui_stock is
+# left out and the table (with "la") takes its place
 msyms = screen_mirror.load()[1]
-module = unbound_info.build(BASE, blocks, MIRROR + msyms["fm_regall"], ENV)
-assert struct.unpack_from("<I", module, syms["ui_impl"])[0] == (MIRROR + msyms["fm_regall"]) | 1
+module = unbound_info.build(BASE, blocks, MIRROR + msyms["fm_regall"], ENV, LIVE)
+assert struct.unpack_from("<3I", module, syms["ui_impl"]) == ((MIRROR + msyms["fm_regall"]) | 1, len(ltab),
+                                                              BASE + syms["ui_stock"])
+assert module[:syms["ui_impl"]] == code[:syms["ui_impl"]] and module[syms["ui_stock"]:][:len(ltab)] == ltab
+assert len(module) == syms["ui_stock"] + (len(ltab) + 3 & ~3) < len(code) + len(tab), "smaller than before, with la"
 mu, call, st = machine(module, mirror=True)
 assert call(BASE + syms["ui_regall"]) == 0
 cmds = [c for c, _ in registered(st["log"])]
 assert cmds == [0x52, 0x51, 0x50, 0x4f], cmds
 assert [x for x in st["log"] if isinstance(x, str)][:3] == ["REGALL_A", "REGALL_B", "REGALL_REST"]
+mu.mem_write(req, bytes(12) + struct.pack("<H", 0x0077))
+assert call(BASE + syms["ui_cmd"], STREAM, req) == 0x55
+body = bytes(st["out"])[8 + len(pfx):]
+assert body[:len(ltab)] == ltab and len(body) == len(ltab) + 4096, "the reply with la"
+if msgpack:
+    assert floor_addresses.from_identify(msgpack.unpackb(body)) == LIVE
 
 
 # build placing: the trampoline replaces the mirror's, the stock bytes checked either way

@@ -134,16 +134,16 @@ N real names, L Look A.
 | Mix | What | Seg0 cave bytes free | Bytes left before Look A's header | Look A |
 |---|---|---|---|---|
 | `plain` | build_floor2.py with no options (cost 3600, no mirror) | 3,576 | 4,460 | not asked |
-| `base` | the builder page with every box unticked | 2,004 | 4,268 | not asked |
-| `P` | builder: NAM Pedal + Lite | 2,940 | 2,676 | not asked |
-| `M` | builder: DSP meter + Focus View | 16 | 1,600 | not asked |
-| `PM` | builder: pedal + meter | 952 | 8 | not asked |
-| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 952 | 4 | not asked |
-| `ML` | builder: meter + Look A | 16 | 1,600 | fits |
-| `PMNL` | builder: everything + Look A (the SPMNL image) | 952 | 4 | fits |
-| `PMNL+tables` | everything + Look A + NAM_TABLES_SDRAM=1 (PC build only) | 952 | 4 | fits |
-| `ML+filter` | meter + Look A + NAM_IR_FILTER=1 (PC build only) | 16 | 1,012 | fits |
-| `PMNL+filter` | everything + Look A + NAM_IR_FILTER=1 (PC build only): DOES NOT FIT | 372 | -8 | **does not fit** |
+| `base` | the builder page with every box unticked | 2,004 | 4,288 | not asked |
+| `P` | builder: NAM Pedal + Lite | 2,940 | 2,696 | not asked |
+| `M` | builder: DSP meter + Focus View | 16 | 1,608 | not asked |
+| `PM` | builder: pedal + meter | 952 | 16 | not asked |
+| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 952 | 8 | not asked |
+| `ML` | builder: meter + Look A | 16 | 1,608 | fits |
+| `PMNL` | builder: everything + Look A (the SPMNL image) | 952 | 8 | fits |
+| `PMNL+tables` | everything + Look A + NAM_TABLES_SDRAM=1 (PC build only) | 952 | 8 | fits |
+| `ML+filter` | meter + Look A + NAM_IR_FILTER=1 (PC build only) | 16 | 1,020 | fits |
+| `PMNL+filter` | everything + Look A + NAM_IR_FILTER=1 (PC build only): DOES NOT FIT | 372 | 0 | fits |
 <!-- END TABLE -->
 
 The pedal + meter mixes leave 8 and 4 bytes; any mix with pedal, meter and the IR filter is 8 bytes over and cannot
@@ -164,13 +164,13 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `base` | ir-title | `0x1001f1b4..0x1001f208` | 84 |
 | `base` | screen-mirror | `0x1001f208..0x1001f82c` | 1,572 |
 | `base` | clk-stop | `0x1008ba38..0x1008bae8` | 176 |
-| `base` | unbound-info | `0x1008bae8..0x1008bc54` | 364 |
+| `base` | unbound-info | `0x1008bae8..0x1008bc40` | 344 |
 | `P` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `P` | model-tables | `0x100119a4..0x1001f40c` | 55,912 |
 | `P` | ir-title | `0x1001f40c..0x1001f484` | 120 |
 | `P` | clk-stop | `0x1008ba38..0x1008bae8` | 176 |
 | `P` | screen-mirror | `0x1008bae8..0x1008c10c` | 1,572 |
-| `P` | unbound-info | `0x1008c10c..0x1008c28c` | 384 |
+| `P` | unbound-info | `0x1008c10c..0x1008c278` | 364 |
 | `M` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `M` | model-tables | `0x100119a4..0x1001f1b4` | 55,312 |
 | `M` | ir-title | `0x1001f1b4..0x1001f208` | 84 |
@@ -178,7 +178,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `M` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
 | `M` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `M` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `M` | unbound-info | `0x1008c544..0x1008c6c0` | 380 |
+| `M` | unbound-info | `0x1008c544..0x1008c6b8` | 372 |
 | `PM` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PM` | model-tables | `0x100119a4..0x1001f40c` | 55,912 |
 | `PM` | ir-title | `0x1001f40c..0x1001f484` | 120 |
@@ -186,7 +186,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `PM` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `PM` | clk-stop | `0x1008c494..0x1008c544` | 176 |
 | `PM` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| `PM` | unbound-info | `0x1008cb68..0x1008ccf8` | 400 |
+| `PM` | unbound-info | `0x1008cb68..0x1008ccf0` | 392 |
 | `PMN` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMN` | model-tables | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMN` | ir-title | `0x1001f40c..0x1001f484` | 120 |
@@ -194,7 +194,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `PMN` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `PMN` | clk-stop | `0x1008c494..0x1008c544` | 176 |
 | `PMN` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| `PMN` | unbound-info | `0x1008cb68..0x1008ccfc` | 404 |
+| `PMN` | unbound-info | `0x1008cb68..0x1008ccf8` | 400 |
 | `ML` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `ML` | model-tables | `0x100119a4..0x1001f1b4` | 55,312 |
 | `ML` | ir-title | `0x1001f1b4..0x1001f208` | 84 |
@@ -202,7 +202,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `ML` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
 | `ML` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `ML` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `ML` | unbound-info | `0x1008c544..0x1008c6c0` | 380 |
+| `ML` | unbound-info | `0x1008c544..0x1008c6b8` | 372 |
 | `PMNL` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL` | model-tables | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMNL` | ir-title | `0x1001f40c..0x1001f484` | 120 |
@@ -210,7 +210,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `PMNL` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `PMNL` | clk-stop | `0x1008c494..0x1008c544` | 176 |
 | `PMNL` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| `PMNL` | unbound-info | `0x1008cb68..0x1008ccfc` | 404 |
+| `PMNL` | unbound-info | `0x1008cb68..0x1008ccf8` | 400 |
 | `PMNL+tables` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL+tables` | tables-hole | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMNL+tables` | ir-title | `0x1001f40c..0x1001f484` | 120 |
@@ -218,7 +218,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `PMNL+tables` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `PMNL+tables` | clk-stop | `0x1008c494..0x1008c544` | 176 |
 | `PMNL+tables` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| `PMNL+tables` | unbound-info | `0x1008cb68..0x1008ccfc` | 404 |
+| `PMNL+tables` | unbound-info | `0x1008cb68..0x1008ccf8` | 400 |
 | `PMNL+tables` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `ML+filter` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `ML+filter` | model-tables | `0x100119a4..0x1001f1b4` | 55,312 |
@@ -227,8 +227,8 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `ML+filter` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
 | `ML+filter` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `ML+filter` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `ML+filter` | unbound-info | `0x1008c544..0x1008c6c8` | 388 |
-| `ML+filter` | ir-filter | `0x1008c6c8..0x1008c90c` | 580 |
+| `ML+filter` | unbound-info | `0x1008c544..0x1008c6c0` | 380 |
+| `ML+filter` | ir-filter | `0x1008c6c0..0x1008c904` | 580 |
 | `PMNL+filter` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL+filter` | model-tables | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMNL+filter` | ir-title | `0x1001f40c..0x1001f484` | 120 |
@@ -237,7 +237,7 @@ moves (the freed table hole above, or a smaller module). Where each module lande
 | `PMNL+filter` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
 | `PMNL+filter` | clk-stop | `0x1008c494..0x1008c544` | 176 |
 | `PMNL+filter` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| `PMNL+filter` | unbound-info | `0x1008cb68..0x1008cd08` | 416 |
+| `PMNL+filter` | unbound-info | `0x1008cb68..0x1008cd00` | 408 |
 <!-- END TABLE -->
 
 </details>

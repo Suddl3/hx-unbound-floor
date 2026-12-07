@@ -43,8 +43,10 @@ def test_committed_binary_matches_source(module):
 
 
 # The pedal + meter + Look A mixes leave little room after segment 1: Look A's header module is at 0x1008cd00. Before the
-# identify query (2026-12) those mixes had 52 bytes free there; the query took 44 (48 with the names list). The editor
-# info module (code and table) may not grow past this without measuring those mixes again (builder mixes PML..SPMNL).
+# identify query (2026-12) those mixes had 52 bytes free there; the query took 44 (48 with the names list). The live
+# addresses ("la", ver 2) take 29 more, paid for by leaving out ui_stock, which those mixes (all with the screen mirror)
+# never run: 400 bytes. The editor info module (code and table) may not grow past this without measuring those mixes
+# again (builder mixes PML..SPMNL).
 INFO_MODULE_MAX = 404
 LOOK_A_ENV = {"NAM_PAIR": "1", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1", "NAM_PEDAL": "1", "NAM_LAYERS": "1",
               "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": "/work/names.csv"}
@@ -54,5 +56,6 @@ def test_info_module_fits_before_look_a():
     sys.path.insert(0, FLOOR)
     import unbound_info
     blocks = [(380, 3250), (381, 3250), (382, 3250), (383, 3250)]
-    got = len(unbound_info.build(0x10080000, blocks, None, LOOK_A_ENV))
+    live = {"mirror": 0x1008c544, "fm_ptr": 0x1008c928, "meter": 0x1001f484, "dm_imgs": 0x1001fabc, "dm_cfg": 0x1001fb34}
+    got = len(unbound_info.build(0x10080000, blocks, 0x1008c545, LOOK_A_ENV, live))     # (with the mirror, as those mixes)
     assert got <= INFO_MODULE_MAX, f"the info module is {got} bytes: measure the P+M+L builder mixes (Look A) again"
