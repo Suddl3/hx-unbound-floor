@@ -31,6 +31,7 @@ import focus_emmc  # noqa: E402
 import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
 import nam_pedal  # noqa: E402
+import bridge_port  # noqa: E402
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -404,6 +405,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(f"clock-stop Transparent fix: wrappers {ck[0]:#x} ({len(ck[1])} B), {len(clk_stop.SITES)} sites")
     if ui:                                             # after the mirror: its trampoline is replaced, fm_regall still runs
         log.append(unbound_info.apply(im, ui[0], ui[2], mirror))
+    if bridge_port.ENABLED:                            # NAM_BRIDGE_PORT=1: a second editor port, 0x03F1 (bridge_port.py)
+        log.append(bridge_port.apply(im))              # (in seg2's unused DSP-program copy)
     # splice the cave after seg0's bytes and move every later segment
     b, segs = im.b, im.segs
     h0, p0, l0, d0, n0 = segs[0]
@@ -451,6 +454,8 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
     a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui = addrs
+    if bridge_port.ENABLED:
+        bridge_port.verify(im)
     if fe:
         assert im.rd(focus_emmc.VA, len(fe[0])) == fe[0], "Focus View eMMC reader"
         assert all(im.rd(va, len(b)) == b for va, b in fe[1]), "Focus View eMMC reader's patches in the DSP meter"
