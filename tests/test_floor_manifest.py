@@ -30,7 +30,7 @@ hx_ctl = fl.fea.floor_poke.hx_ctl
 LO = 0x28000000
 STATUS_KEYS = {"event", "message", "via", "store", "pictures", "size", "backgrounds", "mode", "icons", "table",
                "focus_read", "matches_record", "partial", "manifest", "manifest_state", "manifest_why", "verified",
-               "backfilled", "firmware"}
+               "backfilled", "firmware", "link"}
 FIRMWARE_KEYS = {"artPacks", "answers", "identify", "version", "names", "feat"}
 
 

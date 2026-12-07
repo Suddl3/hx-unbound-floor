@@ -33,10 +33,18 @@
 The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR: the background slots and mode, the
 capture slot table at +1792), the scene table at 0x29902000 (STB), the icon store's capture slot table at 0x29A00000 + 1920
 (m4/focus_emmc.s TBL), plus floor_emmc.py's buffer (0x29F20000..0x29F60000, below Look A at 0x29F60000). Look A's own change to the RAM
-header (its 248 background rows, look_boot.c background()) is never written over. HX Edit must be closed (one USB link).
+header (its 248 background rows, look_boot.c background()) is never written over.
 A send's last step writes the manifest (8 sectors at 0x45fff0, cleared first with the headers).
+
+The link (hx/hx_link.py): HX_LINK=usb is the Floor's own USB link, which HX Edit must not hold (close it first);
+HX_LINK=pipe is HX Edit Unbound's link bridge, through HX Edit while it runs (a Floor firmware with the bridge port,
+NAM_BRIDGE_PORT=1); unset or auto: the bridge when its pipe is there, else USB. The bridge's own errors have the why
+"no-bridge-port" (this Floor's firmware has no bridge port), "bridge-busy" (another program has the bridge) and
+"bridge-gone" (the bridge closed: HX Edit closed; or HX_LINK=pipe and no bridge). A send stopped by one goes on where it
+stopped, by either link.
 Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
---json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}).
+--json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}),
+each with "link": "bridge" or "usb" (the link this run uses) once the command is known.
 """
 import hashlib
 import json
@@ -53,6 +61,7 @@ import floor_emmc_art as fea  # noqa: E402
 import floor_info  # noqa: E402
 import floor_manifest as fm  # noqa: E402
 import store_input  # noqa: E402
+import hx_link  # noqa: E402  (auto/hx: floor_poke puts it on the path)
 
 FORMAT = 1
 HDR = 0x29900000                # m4/focus_emmc.s HDR: the RAM copy of the store header (read once, at the first paint)
@@ -67,6 +76,7 @@ ICON_RAM = 0x29A00000           # m4/focus_emmc.s TBL: the RAM copy of the icon 
 ICON_SLOTS = 1920               # icon store header: u16 picture[128] by capture slot; +1912 the NAM block's preset id
 
 JSON_OUT = False
+CHOICE = None                   # the link this run uses (hx_link.Choice), chosen when the command is known
 
 
 class Stop(Exception):
@@ -76,6 +86,8 @@ class Stop(Exception):
 
 
 def say(event, text="", **data):
+    if CHOICE is not None:
+        data.setdefault("link", CHOICE.kind)
     if JSON_OUT:
         print(json.dumps(dict(event=event, message=text, **data)), flush=True)
     elif text:
@@ -211,7 +223,29 @@ def plan(inp, look_a):
 
 # ---- the Floor ---------------------------------------------------------------------------------------------------------
 
+def choose():
+    """The link HX_LINK asks for (hx_link.choose): main()'s for this run, else chosen now."""
+    if CHOICE is not None:
+        return CHOICE
+    try:
+        return hx_link.choose()
+    except hx_link.LinkSettingError as e:
+        raise Stop(1, f"{e}.", why="error") from None
+
+
 def connect(bulk=True):
+    link = choose()
+    if link.kind == "bridge":
+        try:
+            p = fea.floor_poke.Poke(link=link)
+        except hx_link.BridgeError as e:
+            raise Stop(1, str(e), why=e.why) from None
+        except (Exception, SystemExit) as e:    # noqa: BLE001  (the Floor answered, but not as the bridge port should)
+            raise Stop(1, f"The link through HX Edit did not work ({e.code if isinstance(e, SystemExit) else e}).",
+                       why="error") from None
+        if bulk:
+            enable_bulk(p)
+        return p
     try:
         p = fea.floor_poke.Poke()
     except (Exception, SystemExit) as e:        # noqa: BLE001  (pyusb's errors have no common class; hx_ctl exits)
@@ -228,6 +262,9 @@ def connect(bulk=True):
 def enable_bulk(p):
     try:
         p.enable_bulk()
+    except hx_link.BridgeError:
+        p.close()
+        raise
     except (Exception, SystemExit) as e:        # noqa: BLE001
         p.close()
         raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
@@ -649,6 +686,8 @@ def status(record_path, backfill=False, full=False):
     try:
         try:
             reply = floor_info.identify(p.ctl)
+        except hx_link.BridgeError:
+            raise
         except Exception:                       # noqa: BLE001  (no answer in time: as a firmware without 0x4f)
             reply = None
         out["firmware"] = dict(floor_info.firmware(reply), artPacks=False)
@@ -722,6 +761,8 @@ def _backfill(p, out, rec, hdr, ihdr):
         raise Stop(1, "The Floor's manifest sectors hold something else: no back-fill.", why="error")
     try:
         p.enable_bulk()
+    except hx_link.BridgeError:
+        raise
     except (Exception, SystemExit) as e:        # noqa: BLE001
         raise Stop(1, f"A back-fill writes to the Floor and needs the developer file (HX_LIVE_JSON) for this build ({e}).",
                    why="no-developer-file") from None
@@ -747,7 +788,16 @@ def _report(out):
 
 
 def main(argv=None):
-    global JSON_OUT
+    global CHOICE
+    CHOICE = None
+    try:
+        return _main(argv)
+    finally:
+        CHOICE = None
+
+
+def _main(argv):
+    global JSON_OUT, CHOICE
     a = list(sys.argv[1:] if argv is None else argv)
     JSON_OUT = "--json" in a
     a = [x for x in a if x != "--json"]
@@ -756,6 +806,8 @@ def main(argv=None):
         if not a or a[0] not in ("send", "look", "status", "plan"):
             raise Stop(1, __doc__)
         record = flag("--record")
+        if a[0] != "plan":
+            CHOICE = choose()
         if a[0] == "status":
             status(record, backfill="--backfill" in a, full="--full" in a)
             return 0
@@ -783,6 +835,9 @@ def main(argv=None):
     except Stop as e:
         say("cancelled" if e.code == 2 else "error", str(e), code=e.code, **e.extra)
         return e.code
+    except hx_link.BridgeError as e:            # the bridge failed during the run (HX Edit closed): a send goes on later
+        say("error", str(e), code=1, why=e.why)
+        return 1
     except SystemExit as e:                     # the shared tools stop with SystemExit(text) on a refused or failed step
         if isinstance(e.code, str):
             say("error", e.code, code=1)

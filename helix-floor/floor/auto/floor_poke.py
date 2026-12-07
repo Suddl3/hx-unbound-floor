@@ -1,6 +1,7 @@
 """Live poke: write the Helix Floor's RAM and call code there, from a build with NAM_SCREEN_MIRROR=1 whose mirror has the
 poke (m4/floor_mirror.s fm_peekset, command 0x50 with bit 15 set). Nothing is stored: a restart brings back the installed
-firmware. A bad write can freeze the unit until a power cycle. HX Edit must be closed.
+firmware. A bad write can freeze the unit until a power cycle. HX Edit must be closed, unless the link goes through
+HX Edit Unbound's link bridge (hx/hx_link.py: HX_LINK).
 
   floor_poke.py write ADDR HEX            write the bytes HEX at ADDR
   floor_poke.py load ADDR FILE            write a file's bytes at ADDR
@@ -49,10 +50,11 @@ def live():
 
 
 class Poke:
-    def __init__(self, ctl=None):
+    def __init__(self, ctl=None, link=None):
+        """ctl: a shared session; else one of its own, on the link HX_LINK chooses or `link` (hx_ctl.HxCtl's)."""
         self.own = ctl is None
         self.bulk = False
-        self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0)
+        self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0, link=link)
 
     def close(self):
         if self.own:

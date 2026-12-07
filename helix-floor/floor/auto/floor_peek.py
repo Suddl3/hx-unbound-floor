@@ -1,7 +1,8 @@
 """Read the Helix Floor's SDRAM from a build with NAM_SCREEN_MIRROR=1 (command 0x50, m4/floor_mirror.s fm_peekset).
 The frame command then returns 480 rows of 1600 bytes from the chosen address instead of the screen: 768,000 bytes a
 frame (about 2 s). The window starts at a multiple of 128 KB (the address rides in the request's seq, 15 bits << 17).
-Only 0x28000000 .. 0x2a000000 is SDRAM; anything else may fault the unit, so this tool refuses it. HX Edit must be closed.
+Only 0x28000000 .. 0x2a000000 is SDRAM; anything else may fault the unit, so this tool refuses it. HX Edit must be closed,
+unless the link goes through HX Edit Unbound's link bridge (hx/hx_link.py: HX_LINK).
 
   floor_peek.py dump ADDR LEN FILE         LEN bytes from ADDR (any address) into FILE
   floor_peek.py find START END HEX         every address in START..END holding the byte pattern HEX (little-endian words:
