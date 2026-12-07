@@ -191,3 +191,56 @@ class PipeLink:
             self.conn.close()
         except OSError:
             pass
+
+
+# ---- pacing: the bridge's writes leave HX Edit room on the Floor's one command queue ----------------------------------
+
+PACE_BRIDGE, PACE_USB = 0.5, 1.0            # default duty: half on the bridge, none on USB
+
+
+def pace_duty(kind, given=None, env=None):
+    """The duty (0 < duty <= 1) for a run on link `kind`: `given` (a tool's --pace), else HX_LINK_PACE, else 0.5 on the
+    bridge and 1.0 (no pause) on USB."""
+    env = os.environ if env is None else env
+    raw = given if given is not None else env.get('HX_LINK_PACE')
+    if raw is None or str(raw).strip() == '':
+        return PACE_BRIDGE if kind == 'bridge' else PACE_USB
+    try:
+        duty = float(raw)
+    except ValueError:
+        duty = None
+    if duty is None or not 0 < duty <= 1:
+        raise LinkSettingError('the pace is %r: it takes a duty above 0 and at most 1 (0.5: a pause as long as each '
+                               'write; 1: no pause)' % (raw,))
+    return duty
+
+
+class Pacer:
+    """After each write request, a pause of took * (1 - duty) / duty, so the writes hold the Floor's command queue for
+    `duty` of the time. sleep(seconds): the pause (a link's idle, which keeps reading and sending heartbeats); clock:
+    time.monotonic (tests give their own). paused: the seconds paused; gaps: each pause."""
+
+    def __init__(self, duty=1.0, sleep=time.sleep, clock=time.monotonic):
+        assert 0 < duty <= 1, duty
+        self.duty, self.sleep, self.clock = duty, sleep, clock
+        self.count, self.paused, self.gaps = 0, 0.0, []
+
+    def request(self, send, *args, **kw):
+        """send(*args, **kw), a write request; then the pause."""
+        if self.duty >= 1:
+            return send(*args, **kw)
+        t0 = self.clock()
+        out = send(*args, **kw)
+        self.after(self.clock() - t0)
+        return out
+
+    def after(self, took):
+        if self.duty >= 1:
+            return 0.0
+        gap = max(0.0, took) * (1 - self.duty) / self.duty
+        self.count += 1
+        self.paused += gap
+        self.gaps.append((took, gap))
+        if gap > 0:
+            self.sleep(gap)
+        return gap

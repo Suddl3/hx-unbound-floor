@@ -29,3 +29,5 @@ Through the bridge, `HxCtl` opens only the editor stream, from the host address 
 - `NoBridgePort` (`no-bridge-port`): the SYN to `0x03F1` was not answered within 1.5 s. A FIN closes the half-open stream. The Floor's firmware has no bridge port.
 - `BridgeBusy` (`bridge-busy`): another program has the pipe (it takes one client).
 - `BridgeGone` (`bridge-gone`): the pipe closed during the run (HX Edit closed), or `HX_LINK=pipe` and there is no pipe.
+
+**Pacing** (`floor_poke.Poke`, `hx_link.Pacer`): after each write request, a pause of `took * (1 - duty) / duty`, during which the link keeps being read and heartbeats go on. The duty is `Poke(pace=...)` (`floor_look.py --pace`), else `HX_LINK_PACE`, else 0.5 through the bridge and 1 (no pause) on USB. Reads are not paced.

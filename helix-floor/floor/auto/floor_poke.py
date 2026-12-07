@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "hx"))
 import usb_backend  # noqa: E402,F401  (libusb on Windows: libusb-package)
 import hx_ctl  # noqa: E402
+import hx_link  # noqa: E402
 
 CMD_PEEK = 0x50
 # m4/live_bulk.s assembled (test_live_bulk.py): the bulk write, made command 0x50's params check at run time
@@ -50,11 +51,24 @@ def live():
 
 
 class Poke:
-    def __init__(self, ctl=None, link=None):
-        """ctl: a shared session; else one of its own, on the link HX_LINK chooses or `link` (hx_ctl.HxCtl's)."""
+    def __init__(self, ctl=None, link=None, pace=None):
+        """ctl: a shared session; else one of its own, on the link HX_LINK chooses or `link` (hx_ctl.HxCtl's).
+        pace: the duty of the writes (hx_link.pace_duty: --pace, else HX_LINK_PACE, else 0.5 through HX Edit's link
+        bridge and 1.0, no pause, on USB). Every write request (the pointer, a byte, a call, a bulk chunk) is followed
+        by a pause as long as took * (1 - duty) / duty, so HX Edit's requests get the Floor's command queue between
+        ours. Reads (the peek windows, floor_peek) are not paced."""
         self.own = ctl is None
         self.bulk = False
         self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0, link=link)
+        try:
+            duty = hx_link.pace_duty(getattr(self.ctl, "link_kind", "usb"), pace)
+        except hx_link.LinkSettingError:
+            self.close()
+            raise
+        self.pacer = hx_link.Pacer(duty, sleep=self._idle)
+
+    def _idle(self, seconds):
+        self.ctl.ed.idle(seconds)               # (polls the link meanwhile: heartbeats, and the pipe keeps being read)
 
     def close(self):
         if self.own:
@@ -71,7 +85,7 @@ class Poke:
         keep = ed.seq
         ed.seq = (seq - 1) & 0xFFFF
         try:
-            ed.request(CMD_PEEK, timeout=5)
+            self.pacer.request(ed.request, CMD_PEEK, timeout=5)
         finally:
             ed.seq = keep
 
@@ -147,7 +161,7 @@ class Poke:
                     self.write(addr + i, part)       # the short tail byte by byte
                     break
                 ed.seq = 0xFFFF                      # the request's seq 0: the peek window goes back to the screen
-                ed.request(CMD_PEEK, part, timeout=5)
+                self.pacer.request(ed.request, CMD_PEEK, part, timeout=5)
         finally:
             ed.seq = keep
 
