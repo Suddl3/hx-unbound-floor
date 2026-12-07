@@ -93,7 +93,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
     <div class="status" id="buildStatus" role="status"></div>
     <div class="row" id="dlRow" hidden><a class="btn" id="dlLink" download>Download the firmware</a><span id="dlMd5" class="muted"></span></div>
     <details id="devBox" class="noprint" hidden><summary>For developers</summary>
-      <p>This firmware has the live dev tools in <a href="https://github.com/Suddl3/hx-unbound-floor/tree/main/helix-floor/floor/auto">helix-floor/floor/auto</a> built in (screen mirror, input, peek and RAM poke). The tools that need this exact build's addresses read them from this file: save it as <code>helix-floor/floor/auto/live.json</code>, or point <code>HX_LIVE_JSON</code> at it. Not needed to use the Floor.</p>
+      <p>This firmware has the live dev tools in <a href="https://github.com/Suddl3/hx-unbound-floor/tree/main/helix-floor/floor/auto">helix-floor/floor/auto</a> built in (screen mirror, input, peek and RAM poke). Developer tools that need this exact build's DSP meter addresses read them from this file: save it as <code>helix-floor/floor/auto/live.json</code>, or point <code>HX_LIVE_JSON</code> at it. Not needed to use the Floor, and not needed by HX Edit Unbound: this firmware tells it its addresses itself.</p>
       <div class="row"><a class="btn secondary" id="liveLink" download>Developer file (.live.json)</a></div>
     </details>
     <details><summary>Build log</summary><pre id="log"></pre></details>

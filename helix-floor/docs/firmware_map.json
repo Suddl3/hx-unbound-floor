@@ -16643,7 +16643,7 @@
      ],
      [
       "0x10088a30",
-      "0x3224"
+      "0x3210"
      ],
      [
       "0x28000000",
@@ -16683,11 +16683,11 @@
      {
       "module": "unbound-info",
       "start": "0x1008bae8",
-      "end": "0x1008bc54"
+      "end": "0x1008bc40"
      }
     ],
     "cave_free": 2004,
-    "before_look_a": 4268,
+    "before_look_a": 4288,
     "look_a_fits": true,
     "note": "the builder page with every box unticked"
    },
@@ -16713,7 +16713,7 @@
      ],
      [
       "0x10088a30",
-      "0x385c"
+      "0x3848"
      ],
      [
       "0x28000000",
@@ -16753,11 +16753,11 @@
      {
       "module": "unbound-info",
       "start": "0x1008c10c",
-      "end": "0x1008c28c"
+      "end": "0x1008c278"
      }
     ],
     "cave_free": 2940,
-    "before_look_a": 2676,
+    "before_look_a": 2696,
     "look_a_fits": true,
     "note": "builder: NAM Pedal + Lite"
    },
@@ -16784,7 +16784,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c90"
+      "0x3c88"
      ],
      [
       "0x28000000",
@@ -16834,11 +16834,11 @@
      {
       "module": "unbound-info",
       "start": "0x1008c544",
-      "end": "0x1008c6c0"
+      "end": "0x1008c6b8"
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1600,
+    "before_look_a": 1608,
     "look_a_fits": true,
     "note": "builder: DSP meter + Focus View"
    },
@@ -16858,6 +16858,90 @@
      "NAM_DSP_METER": "1",
      "NAM_FOCUS_VIEW": "1",
      "NAM_EMMC_ART": "1"
+    },
+    "look_a": false,
+    "segments": [
+     [
+      "0x10000000",
+      "0x1fc48"
+     ],
+     [
+      "0x10088a30",
+      "0x42c0"
+     ],
+     [
+      "0x28000000",
+      "0x156d20"
+     ],
+     [
+      "0x20000000",
+      "0x66c4"
+     ]
+    ],
+    "placements": [
+     {
+      "module": "guard-hook",
+      "start": "0x10011870",
+      "end": "0x100119a4"
+     },
+     {
+      "module": "model-tables",
+      "start": "0x100119a4",
+      "end": "0x1001f40c"
+     },
+     {
+      "module": "ir-title",
+      "start": "0x1001f40c",
+      "end": "0x1001f484"
+     },
+     {
+      "module": "dsp-meter",
+      "start": "0x1001f484",
+      "end": "0x1001fc48"
+     },
+     {
+      "module": "focus-view-reader",
+      "start": "0x1008ba38",
+      "end": "0x1008c494"
+     },
+     {
+      "module": "clk-stop",
+      "start": "0x1008c494",
+      "end": "0x1008c544"
+     },
+     {
+      "module": "screen-mirror",
+      "start": "0x1008c544",
+      "end": "0x1008cb68"
+     },
+     {
+      "module": "unbound-info",
+      "start": "0x1008cb68",
+      "end": "0x1008ccf0"
+     }
+    ],
+    "cave_free": 952,
+    "before_look_a": 16,
+    "look_a_fits": true,
+    "note": "builder: pedal + meter"
+   },
+   "PMN": {
+    "env": {
+     "NAM_KERNEL": "nam_floor5",
+     "NAM_MAX_BLOCKS": "16",
+     "NAM_DIAG": "1",
+     "NAM_PAIR": "1",
+     "NAM_NOSENT": "1",
+     "NAM_LB_B0": "2",
+     "NAM_DSP_COST": "3250",
+     "NAM_SCREEN_MIRROR": "1",
+     "NAM_CLK_STOP": "1",
+     "NAM_PEDAL": "1",
+     "NAM_LAYERS": "1",
+     "NAM_DSP_METER": "1",
+     "NAM_FOCUS_VIEW": "1",
+     "NAM_EMMC_ART": "1",
+     "NAM_NAMES": "real_names.csv"
     },
     "look_a": false,
     "segments": [
@@ -16923,9 +17007,108 @@
     "cave_free": 952,
     "before_look_a": 8,
     "look_a_fits": true,
-    "note": "builder: pedal + meter"
+    "note": "builder: pedal + meter + real names (S, the boot picture, changes nothing here)"
    },
-   "PMN": {
+   "ML": {
+    "env": {
+     "NAM_KERNEL": "nam_floor5",
+     "NAM_MAX_BLOCKS": "16",
+     "NAM_DIAG": "1",
+     "NAM_PAIR": "1",
+     "NAM_NOSENT": "1",
+     "NAM_LB_B0": "2",
+     "NAM_DSP_COST": "3250",
+     "NAM_SCREEN_MIRROR": "1",
+     "NAM_CLK_STOP": "1",
+     "NAM_DSP_METER": "1",
+     "NAM_FOCUS_VIEW": "1",
+     "NAM_EMMC_ART": "1"
+    },
+    "look_a": true,
+    "segments": [
+     [
+      "0x10000000",
+      "0x1fff0"
+     ],
+     [
+      "0x10088a30",
+      "0x3c88"
+     ],
+     [
+      "0x28000000",
+      "0x156d20"
+     ],
+     [
+      "0x20000000",
+      "0x66c4"
+     ]
+    ],
+    "placements": [
+     {
+      "module": "guard-hook",
+      "start": "0x10011870",
+      "end": "0x100119a4"
+     },
+     {
+      "module": "model-tables",
+      "start": "0x100119a4",
+      "end": "0x1001f1b4"
+     },
+     {
+      "module": "ir-title",
+      "start": "0x1001f1b4",
+      "end": "0x1001f208"
+     },
+     {
+      "module": "screen-mirror",
+      "start": "0x1001f208",
+      "end": "0x1001f82c"
+     },
+     {
+      "module": "dsp-meter",
+      "start": "0x1001f82c",
+      "end": "0x1001fff0"
+     },
+     {
+      "module": "focus-view-reader",
+      "start": "0x1008ba38",
+      "end": "0x1008c494"
+     },
+     {
+      "module": "clk-stop",
+      "start": "0x1008c494",
+      "end": "0x1008c544"
+     },
+     {
+      "module": "unbound-info",
+      "start": "0x1008c544",
+      "end": "0x1008c6b8"
+     }
+    ],
+    "cave_free": 16,
+    "before_look_a": 1608,
+    "look_a_fits": true,
+    "segments_with_look_a": [
+     [
+      "0x10000000",
+      "0x1fff0"
+     ],
+     [
+      "0x10088a30",
+      "0x859c"
+     ],
+     [
+      "0x28000000",
+      "0x175940"
+     ],
+     [
+      "0x20000000",
+      "0x6754"
+     ]
+    ],
+    "note": "builder: meter + Look A"
+   },
+   "PMNL": {
     "env": {
      "NAM_KERNEL": "nam_floor5",
      "NAM_MAX_BLOCKS": "16",
@@ -16943,7 +17126,7 @@
      "NAM_EMMC_ART": "1",
      "NAM_NAMES": "real_names.csv"
     },
-    "look_a": false,
+    "look_a": true,
     "segments": [
      [
       "0x10000000",
@@ -16951,7 +17134,7 @@
      ],
      [
       "0x10088a30",
-      "0x42cc"
+      "0x42c8"
      ],
      [
       "0x28000000",
@@ -17001,15 +17184,141 @@
      {
       "module": "unbound-info",
       "start": "0x1008cb68",
-      "end": "0x1008ccfc"
+      "end": "0x1008ccf8"
      }
     ],
     "cave_free": 952,
-    "before_look_a": 4,
+    "before_look_a": 8,
     "look_a_fits": true,
-    "note": "builder: pedal + meter + real names (S, the boot picture, changes nothing here)"
+    "segments_with_look_a": [
+     [
+      "0x10000000",
+      "0x1fc48"
+     ],
+     [
+      "0x10088a30",
+      "0x859c"
+     ],
+     [
+      "0x28000000",
+      "0x175940"
+     ],
+     [
+      "0x20000000",
+      "0x6754"
+     ]
+    ],
+    "note": "builder: everything + Look A (the SPMNL image)"
    },
-   "ML": {
+   "PMNL+tables": {
+    "env": {
+     "NAM_KERNEL": "nam_floor5",
+     "NAM_MAX_BLOCKS": "16",
+     "NAM_DIAG": "1",
+     "NAM_PAIR": "1",
+     "NAM_NOSENT": "1",
+     "NAM_LB_B0": "2",
+     "NAM_DSP_COST": "3250",
+     "NAM_SCREEN_MIRROR": "1",
+     "NAM_CLK_STOP": "1",
+     "NAM_PEDAL": "1",
+     "NAM_LAYERS": "1",
+     "NAM_DSP_METER": "1",
+     "NAM_FOCUS_VIEW": "1",
+     "NAM_EMMC_ART": "1",
+     "NAM_NAMES": "real_names.csv",
+     "NAM_TABLES_SDRAM": "1"
+    },
+    "look_a": true,
+    "segments": [
+     [
+      "0x10000000",
+      "0x1fc48"
+     ],
+     [
+      "0x10088a30",
+      "0x42c8"
+     ],
+     [
+      "0x28000000",
+      "0x156d20"
+     ],
+     [
+      "0x20000000",
+      "0x66c4"
+     ]
+    ],
+    "placements": [
+     {
+      "module": "guard-hook",
+      "start": "0x10011870",
+      "end": "0x100119a4"
+     },
+     {
+      "module": "tables-hole",
+      "start": "0x100119a4",
+      "end": "0x1001f40c"
+     },
+     {
+      "module": "ir-title",
+      "start": "0x1001f40c",
+      "end": "0x1001f484"
+     },
+     {
+      "module": "dsp-meter",
+      "start": "0x1001f484",
+      "end": "0x1001fc48"
+     },
+     {
+      "module": "focus-view-reader",
+      "start": "0x1008ba38",
+      "end": "0x1008c494"
+     },
+     {
+      "module": "clk-stop",
+      "start": "0x1008c494",
+      "end": "0x1008c544"
+     },
+     {
+      "module": "screen-mirror",
+      "start": "0x1008c544",
+      "end": "0x1008cb68"
+     },
+     {
+      "module": "unbound-info",
+      "start": "0x1008cb68",
+      "end": "0x1008ccf8"
+     },
+     {
+      "module": "model-tables",
+      "start": "0x28001000",
+      "end": "0x2800ea68"
+     }
+    ],
+    "cave_free": 952,
+    "before_look_a": 8,
+    "look_a_fits": true,
+    "segments_with_look_a": [
+     [
+      "0x10000000",
+      "0x1fc48"
+     ],
+     [
+      "0x10088a30",
+      "0x859c"
+     ],
+     [
+      "0x28000000",
+      "0x175940"
+     ],
+     [
+      "0x20000000",
+      "0x6754"
+     ]
+    ],
+    "note": "everything + Look A + NAM_TABLES_SDRAM=1 (PC build only)"
+   },
+   "ML+filter": {
     "env": {
      "NAM_KERNEL": "nam_floor5",
      "NAM_MAX_BLOCKS": "16",
@@ -17022,7 +17331,8 @@
      "NAM_CLK_STOP": "1",
      "NAM_DSP_METER": "1",
      "NAM_FOCUS_VIEW": "1",
-     "NAM_EMMC_ART": "1"
+     "NAM_EMMC_ART": "1",
+     "NAM_IR_FILTER": "1"
     },
     "look_a": true,
     "segments": [
@@ -17032,7 +17342,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c90"
+      "0x3ed4"
      ],
      [
       "0x28000000",
@@ -17083,325 +17393,15 @@
       "module": "unbound-info",
       "start": "0x1008c544",
       "end": "0x1008c6c0"
-     }
-    ],
-    "cave_free": 16,
-    "before_look_a": 1600,
-    "look_a_fits": true,
-    "segments_with_look_a": [
-     [
-      "0x10000000",
-      "0x1fff0"
-     ],
-     [
-      "0x10088a30",
-      "0x859c"
-     ],
-     [
-      "0x28000000",
-      "0x175940"
-     ],
-     [
-      "0x20000000",
-      "0x6754"
-     ]
-    ],
-    "note": "builder: meter + Look A"
-   },
-   "PMNL": {
-    "env": {
-     "NAM_KERNEL": "nam_floor5",
-     "NAM_MAX_BLOCKS": "16",
-     "NAM_DIAG": "1",
-     "NAM_PAIR": "1",
-     "NAM_NOSENT": "1",
-     "NAM_LB_B0": "2",
-     "NAM_DSP_COST": "3250",
-     "NAM_SCREEN_MIRROR": "1",
-     "NAM_CLK_STOP": "1",
-     "NAM_PEDAL": "1",
-     "NAM_LAYERS": "1",
-     "NAM_DSP_METER": "1",
-     "NAM_FOCUS_VIEW": "1",
-     "NAM_EMMC_ART": "1",
-     "NAM_NAMES": "real_names.csv"
-    },
-    "look_a": true,
-    "segments": [
-     [
-      "0x10000000",
-      "0x1fc48"
-     ],
-     [
-      "0x10088a30",
-      "0x42cc"
-     ],
-     [
-      "0x28000000",
-      "0x156d20"
-     ],
-     [
-      "0x20000000",
-      "0x66c4"
-     ]
-    ],
-    "placements": [
-     {
-      "module": "guard-hook",
-      "start": "0x10011870",
-      "end": "0x100119a4"
-     },
-     {
-      "module": "model-tables",
-      "start": "0x100119a4",
-      "end": "0x1001f40c"
-     },
-     {
-      "module": "ir-title",
-      "start": "0x1001f40c",
-      "end": "0x1001f484"
-     },
-     {
-      "module": "dsp-meter",
-      "start": "0x1001f484",
-      "end": "0x1001fc48"
-     },
-     {
-      "module": "focus-view-reader",
-      "start": "0x1008ba38",
-      "end": "0x1008c494"
-     },
-     {
-      "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
-     },
-     {
-      "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
-     },
-     {
-      "module": "unbound-info",
-      "start": "0x1008cb68",
-      "end": "0x1008ccfc"
-     }
-    ],
-    "cave_free": 952,
-    "before_look_a": 4,
-    "look_a_fits": true,
-    "segments_with_look_a": [
-     [
-      "0x10000000",
-      "0x1fc48"
-     ],
-     [
-      "0x10088a30",
-      "0x859c"
-     ],
-     [
-      "0x28000000",
-      "0x175940"
-     ],
-     [
-      "0x20000000",
-      "0x6754"
-     ]
-    ],
-    "note": "builder: everything + Look A (the SPMNL image)"
-   },
-   "PMNL+tables": {
-    "env": {
-     "NAM_KERNEL": "nam_floor5",
-     "NAM_MAX_BLOCKS": "16",
-     "NAM_DIAG": "1",
-     "NAM_PAIR": "1",
-     "NAM_NOSENT": "1",
-     "NAM_LB_B0": "2",
-     "NAM_DSP_COST": "3250",
-     "NAM_SCREEN_MIRROR": "1",
-     "NAM_CLK_STOP": "1",
-     "NAM_PEDAL": "1",
-     "NAM_LAYERS": "1",
-     "NAM_DSP_METER": "1",
-     "NAM_FOCUS_VIEW": "1",
-     "NAM_EMMC_ART": "1",
-     "NAM_NAMES": "real_names.csv",
-     "NAM_TABLES_SDRAM": "1"
-    },
-    "look_a": true,
-    "segments": [
-     [
-      "0x10000000",
-      "0x1fc48"
-     ],
-     [
-      "0x10088a30",
-      "0x42cc"
-     ],
-     [
-      "0x28000000",
-      "0x156d20"
-     ],
-     [
-      "0x20000000",
-      "0x66c4"
-     ]
-    ],
-    "placements": [
-     {
-      "module": "guard-hook",
-      "start": "0x10011870",
-      "end": "0x100119a4"
-     },
-     {
-      "module": "tables-hole",
-      "start": "0x100119a4",
-      "end": "0x1001f40c"
-     },
-     {
-      "module": "ir-title",
-      "start": "0x1001f40c",
-      "end": "0x1001f484"
-     },
-     {
-      "module": "dsp-meter",
-      "start": "0x1001f484",
-      "end": "0x1001fc48"
-     },
-     {
-      "module": "focus-view-reader",
-      "start": "0x1008ba38",
-      "end": "0x1008c494"
-     },
-     {
-      "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
-     },
-     {
-      "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
-     },
-     {
-      "module": "unbound-info",
-      "start": "0x1008cb68",
-      "end": "0x1008ccfc"
-     },
-     {
-      "module": "model-tables",
-      "start": "0x28001000",
-      "end": "0x2800ea68"
-     }
-    ],
-    "cave_free": 952,
-    "before_look_a": 4,
-    "look_a_fits": true,
-    "segments_with_look_a": [
-     [
-      "0x10000000",
-      "0x1fc48"
-     ],
-     [
-      "0x10088a30",
-      "0x859c"
-     ],
-     [
-      "0x28000000",
-      "0x175940"
-     ],
-     [
-      "0x20000000",
-      "0x6754"
-     ]
-    ],
-    "note": "everything + Look A + NAM_TABLES_SDRAM=1 (PC build only)"
-   },
-   "ML+filter": {
-    "env": {
-     "NAM_KERNEL": "nam_floor5",
-     "NAM_MAX_BLOCKS": "16",
-     "NAM_DIAG": "1",
-     "NAM_PAIR": "1",
-     "NAM_NOSENT": "1",
-     "NAM_LB_B0": "2",
-     "NAM_DSP_COST": "3250",
-     "NAM_SCREEN_MIRROR": "1",
-     "NAM_CLK_STOP": "1",
-     "NAM_DSP_METER": "1",
-     "NAM_FOCUS_VIEW": "1",
-     "NAM_EMMC_ART": "1",
-     "NAM_IR_FILTER": "1"
-    },
-    "look_a": true,
-    "segments": [
-     [
-      "0x10000000",
-      "0x1fff0"
-     ],
-     [
-      "0x10088a30",
-      "0x3edc"
-     ],
-     [
-      "0x28000000",
-      "0x156d20"
-     ],
-     [
-      "0x20000000",
-      "0x66c4"
-     ]
-    ],
-    "placements": [
-     {
-      "module": "guard-hook",
-      "start": "0x10011870",
-      "end": "0x100119a4"
-     },
-     {
-      "module": "model-tables",
-      "start": "0x100119a4",
-      "end": "0x1001f1b4"
-     },
-     {
-      "module": "ir-title",
-      "start": "0x1001f1b4",
-      "end": "0x1001f208"
-     },
-     {
-      "module": "screen-mirror",
-      "start": "0x1001f208",
-      "end": "0x1001f82c"
-     },
-     {
-      "module": "dsp-meter",
-      "start": "0x1001f82c",
-      "end": "0x1001fff0"
-     },
-     {
-      "module": "focus-view-reader",
-      "start": "0x1008ba38",
-      "end": "0x1008c494"
-     },
-     {
-      "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
-     },
-     {
-      "module": "unbound-info",
-      "start": "0x1008c544",
-      "end": "0x1008c6c8"
      },
      {
       "module": "ir-filter",
-      "start": "0x1008c6c8",
-      "end": "0x1008c90c"
+      "start": "0x1008c6c0",
+      "end": "0x1008c904"
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1012,
+    "before_look_a": 1020,
     "look_a_fits": true,
     "segments_with_look_a": [
      [
@@ -17450,7 +17450,7 @@
      ],
      [
       "0x10088a30",
-      "0x42d8"
+      "0x42d0"
      ],
      [
       "0x28000000",
@@ -17505,12 +17505,30 @@
      {
       "module": "unbound-info",
       "start": "0x1008cb68",
-      "end": "0x1008cd08"
+      "end": "0x1008cd00"
      }
     ],
     "cave_free": 372,
-    "before_look_a": -8,
-    "look_a_fits": false,
+    "before_look_a": 0,
+    "look_a_fits": true,
+    "segments_with_look_a": [
+     [
+      "0x10000000",
+      "0x1fe8c"
+     ],
+     [
+      "0x10088a30",
+      "0x859c"
+     ],
+     [
+      "0x28000000",
+      "0x175940"
+     ],
+     [
+      "0x20000000",
+      "0x6754"
+     ]
+    ],
     "note": "everything + Look A + NAM_IR_FILTER=1 (PC build only): DOES NOT FIT"
    }
   },

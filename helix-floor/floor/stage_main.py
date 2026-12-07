@@ -380,7 +380,14 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         # after segment 1 too (the seg0 cave is full with the mirror and the meter), behind the reader and the wrappers
         ubase = tail_end
         ublocks = [(pids[0], DSP_COST)] + [(pids[1 + j], x[3]) for j, x in enumerate(extras)]
-        ucode = unbound_info.build(ubase, ublocks, (mirror[0] + mirror[2]["fm_regall"]) if mirror else None)
+        # (the live addresses, as live_addresses writes them to the .live.json: the PC tools then need no file. Only with
+        # the mirror: without its poke there is nothing they could do with them)
+        ulive = None
+        if mirror:
+            ulive = {"mirror": mirror[0], "fm_ptr": mirror[0] + mirror[2]["fm_ptr"]}
+            if meter:
+                ulive.update(meter=meter[0], dm_imgs=meter[0] + meter[2]["dm_imgs"], dm_cfg=meter[0] + meter[2]["dm_cfg"])
+        ucode = unbound_info.build(ubase, ublocks, (mirror[0] + mirror[2]["fm_regall"]) if mirror else None, live=ulive)
         assert ubase + len(ucode) <= focus_emmc.END, "the unbound info module does not fit after segment 1"
         ui = (ubase, ucode, ublocks)
     filt = None
@@ -607,6 +614,9 @@ def main():
     for line in log + [msg]:
         print(line)
     live = live_addresses(addrs)
+    if addrs[10] and addrs[6]:                      # the identify answer's "la" says what the .live.json says
+        want = [int(live[k], 16) if k in live else None for k in unbound_info.LIVE_KEYS]
+        assert unbound_info.pack("la") + unbound_info.pack(want) in addrs[10][1], "the info module's live addresses"
     if live:
         json.dump(live, open(out + ".live.json", "w"), indent=1)
         print(f"wrote {out}.live.json: {live}")
