@@ -104,6 +104,12 @@ class NotOnBridge(HxError):
     """Asked of the link bridge, which serves only the editor stream's reads and the HX Unbound poke."""
 
 
+class MixedReply(HxError):
+    """Through the link bridge, a reply that is not for the request just sent: the bridge-port firmware (#53) built it
+    while it answered HX Edit, and mixed the two (stress run, 2026-12-07: our reply came wrapped in one for HX Edit's
+    request). Refused, never used: what it holds may be HX Edit's."""
+
+
 PENDING = object()      # request accepted (status 1); completion is reported on the notify port
 
 # The editor commands sent through the link bridge (BRIDGE_PORT.md, "What could go wrong": the PC's allowlist): the reads
@@ -456,6 +462,14 @@ class _Quiet:
 # Routed: every message goes to the stream it is for; every open stream keeps its heartbeat.
 _STREAMS = []
 
+# The link bridge's stalled-reply nudge (Channel._take): seconds with no new byte in the middle of a message before a
+# window update goes out; HX_LINK_NUDGE=0 turns it off. NUDGES: one dict per nudge, with 'rest_came' when it worked.
+try:
+    NUDGE = float(os.environ.get('HX_LINK_NUDGE', '0.25'))
+except ValueError:
+    NUDGE = 0.25
+NUDGES = []
+
 
 def _routed_poll(self, timeout_ms=100):
     b = self.link.read(timeout_ms)
@@ -535,16 +549,72 @@ class Channel:
         for i in range(0, len(data), mx):
             self.st.write(data[i:i + mx], 'msg', self.timeout)
 
+    def _take(self, n, timeout, what, mid=False):
+        """n bytes of the stream (hxu.Stream.read), and on the link bridge two more things, for a reply that stalls part
+        way (session A's step 5, 2026-12-07: the Floor sent 16 of a reply's 17 bytes while it answered HX Edit in the
+        same millisecond, and the last byte never came):
+          - a timeout says how far it got and shows the bytes it has, so the next one can be told apart;
+          - after NUDGE seconds with no new byte in the middle of a message, the bytes that are there are taken and a
+            window update goes out, once, as HX Edit sends one after every read. NUDGES counts these, and whether the
+            rest then came. HX_LINK_NUDGE=0 turns this off (to catch the stall itself)."""
+        st = self.st
+        if not self.bridge:
+            return st.read(n, timeout, what)
+        end = time.monotonic() + timeout
+        got, seen, since, nudged = b'', len(st.rxbuf), time.monotonic(), None
+        while len(got) + len(st.rxbuf) < n:
+            now = time.monotonic()
+            if len(st.rxbuf) != seen:
+                seen, since = len(st.rxbuf), now
+            if (NUDGE and nudged is None and (mid or got or st.rxbuf) and now - since >= NUDGE):
+                part, st.rxbuf = st.rxbuf, b''
+                st.consumed += len(part)
+                got += part
+                seen = 0
+                st._send(hxu.F_WIN, what='window update (a stalled reply)')
+                nudged = {'what': what, 'had': len(got), 'of': n, 'after': round(now - since, 3)}
+                NUDGES.append(nudged)
+                sys.stderr.write('link bridge: %s stalled at %d of %d bytes for %.2f s; window update sent\n'
+                                 % (what, len(got), n, now - since))
+            if now > end:
+                have = got + st.rxbuf
+                raise hxu.ProtocolError('timed out after %.1f s waiting for %s (%d of %d bytes%s): %s'
+                                        % (timeout, what, len(have), n, ', after a window update' if nudged else '',
+                                           have[:64].hex() or '-'))
+            st.poll()
+        k = n - len(got)
+        out, st.rxbuf = got + st.rxbuf[:k], st.rxbuf[k:]
+        st.consumed += k
+        if nudged is not None:
+            nudged['rest_came'] = True
+        return out
+
     def _read_msg(self, timeout):
-        hdr = self.st.read(8, timeout, 'message header')
+        hdr = self._take(8, timeout, 'message header')
         a, s, ln = struct.unpack('<HHI', hdr)
         body = b''
         while len(body) < ln:
-            body += self.st.read(min(ln - len(body), 0x400), timeout, 'message body')
+            body += self._take(min(ln - len(body), 0x400), timeout, 'message body', mid=True)
             self.st.window_update()
         if not ln:
             self.st.window_update()
         return a, s, body
+
+    def _reply(self, cmd, body):
+        """The reply map. Through the link bridge it must be for the request just sent (MixedReply otherwise)."""
+        try:
+            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
+        except ValueError as e:
+            if getattr(self, 'bridge', False):
+                raise MixedReply('cmd 0x%02x: the reply does not parse (%s): %s' % (cmd, e, body[:64].hex()))
+            raise
+        if not isinstance(rep, dict):
+            raise HxError('cmd 0x%02x: reply is not a map: %r' % (cmd, rep))
+        self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+        if getattr(self, 'bridge', False) and rep.get(K_SEQ) != self.seq:
+            raise MixedReply('cmd 0x%02x: the reply is for request %r, not %d: %s'
+                             % (cmd, rep.get(K_SEQ), self.seq, body[:64].hex()))
+        return rep
 
     def request(self, cmd, params=None, timeout=None, pending_wait=1.5):
         """Send {seq, cmd, params}; return the result (key 0x68) or raise HxError.
@@ -563,10 +633,7 @@ class Channel:
         with _Quiet(self.verbose):
             self._write(struct.pack('<HHI', 1, self.svc, len(req)) + req)
             a, s, body = self._read_msg(timeout)
-        rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
-        if not isinstance(rep, dict):
-            raise HxError('cmd 0x%02x: reply is not a map: %r' % (cmd, rep))
-        self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+        rep = self._reply(cmd, body)
         if rep.get(K_STATUS) == 1:
             end = time.monotonic() + pending_wait
             with _Quiet(self.verbose):
@@ -575,8 +642,7 @@ class Channel:
                 if len(self.st.rxbuf) < 8:
                     return PENDING
                 a, s, body = self._read_msg(timeout)
-            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)
-            self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+            rep = self._reply(cmd, body)
         if rep.get(K_STATUS) != 0:
             err = rep.get(K_RESULT, {}).get(K_ERR) if isinstance(rep.get(K_RESULT), dict) else None
             raise HxError('cmd 0x%02x refused: status %s, error %s' % (cmd, rep.get(K_STATUS), err))

@@ -1,6 +1,6 @@
 """Send every picture to the Floor once, then change its look in seconds: the tool behind HX Edit Unbound's "Send to Floor".
 
-  floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--json]
+  floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--pace DUTY] [--json]
         the whole store in one go: every gear picture once, see-through (bit 15, docs/PICTURE_STORE.md "See-through gear"),
         so one picture sits on any background; every background in the scenes folder; every NAM capture picture of the
         capture set (nam.set) and each slot's own picture, as Focus View pictures and chain icons; the chain icons; the
@@ -10,7 +10,7 @@
         Stopped (Cancel: the file RECORD.cancel, checked between pieces; or a lost USB link), the same command goes on where
         it stopped, as long as the plan is the same (RECORD.partial holds it). Done: RECORD says what is on the Floor.
         A restart of the Floor shows the new store (the firmware reads the headers once).
-  floor_look.py look --input store.json --record FILE [--json]
+  floor_look.py look --input store.json --record FILE [--pace DUTY] [--json]
         the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
         and each stored preset ("stored") shows, and which capture picture each NAM capture slot shows (nam.slots: the
         slot tables of the picture and icon stores; only the slots listed change, null takes a slot's picture off). Written to the eMMC headers (a few sectors) and, when Focus View and
@@ -42,6 +42,9 @@ NAM_BRIDGE_PORT=1); unset or auto: the bridge when its pipe is there, else USB. 
 "no-bridge-port" (this Floor's firmware has no bridge port), "bridge-busy" (another program has the bridge) and
 "bridge-gone" (the bridge closed: HX Edit closed; or HX_LINK=pipe and no bridge). A send stopped by one goes on where it
 stopped, by either link.
+--pace DUTY (0 < DUTY <= 1): after each write request, a pause of took * (1 - DUTY) / DUTY, so HX Edit's own requests
+get the Floor's one command queue between ours. Default: HX_LINK_PACE, else 0.5 through the bridge and 1 (no pause) on
+USB. Reads (the peek windows) are not paced. send's start and done lines say "pace"; done also "paused" (seconds).
 Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the Floor's store is not the recorded one.
 --json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}),
 each with "link": "bridge" or "usb" (the link this run uses) once the command is known.
@@ -77,6 +80,7 @@ ICON_SLOTS = 1920               # icon store header: u16 picture[128] by capture
 
 JSON_OUT = False
 CHOICE = None                   # the link this run uses (hx_link.Choice), chosen when the command is known
+PACE = None                     # --pace, as given (None: HX_LINK_PACE or the link's default; floor_poke.Poke decides)
 
 
 class Stop(Exception):
@@ -237,7 +241,7 @@ def connect(bulk=True):
     link = choose()
     if link.kind == "bridge":
         try:
-            p = fea.floor_poke.Poke(link=link)
+            p = fea.floor_poke.Poke(link=link) if PACE is None else fea.floor_poke.Poke(link=link, pace=PACE)
         except hx_link.BridgeError as e:
             raise Stop(1, str(e), why=e.why) from None
         except (Exception, SystemExit) as e:    # noqa: BLE001  (the Floor answered, but not as the bridge port should)
@@ -247,7 +251,7 @@ def connect(bulk=True):
             enable_bulk(p)
         return p
     try:
-        p = fea.floor_poke.Poke()
+        p = fea.floor_poke.Poke() if PACE is None else fea.floor_poke.Poke(pace=PACE)
     except (Exception, SystemExit) as e:        # noqa: BLE001  (pyusb's errors have no common class; hx_ctl exits)
         text = str(e.code if isinstance(e, SystemExit) else e)
         if any(x in text for x in ("Access denied", "insufficient permissions", "Errno 13", "cannot claim")):
@@ -321,8 +325,9 @@ def send(inp, record_path, look_a):
     done_bytes = sum(len(b) for _, _, b in jobs[:start])
     say("progress", f"{len(jobs)} pieces, {total / 1e6:.1f} MB" + (f", going on from piece {start + 1}" if start else ""),
         phase="start", done=done_bytes, total=total, resumed=start > 0, pictures=record["pictures"],
-        backgrounds=len(record["scenes"]), size=record["size"], look_a=record["look_a"])
+        backgrounds=len(record["scenes"]), size=record["size"], look_a=record["look_a"], pace=duty())
     p = connect()
+    pacer = getattr(p, "pacer", None)
     try:
         if start == 0:
             probe(p, False)
@@ -355,7 +360,8 @@ def send(inp, record_path, look_a):
         pass
     say("done", f"Sent and checked in {record['seconds']} s: {record['pictures']} pictures, {len(record['scenes'])} "
         f"backgrounds{', icons' if record['icons'] else ''}. Restart the Floor to see them.", **{k: record[k] for k in (
-            "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]), manifest=manifest)
+            "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]), manifest=manifest,
+        pace=pacer.duty if pacer else duty(), paused=round(pacer.paused, 1) if pacer else 0)
 
 
 def check(p, jobs, record):
@@ -788,16 +794,24 @@ def _report(out):
 
 
 def main(argv=None):
-    global CHOICE
-    CHOICE = None
+    global CHOICE, PACE
+    CHOICE = PACE = None
     try:
         return _main(argv)
     finally:
-        CHOICE = None
+        CHOICE = PACE = None
+
+
+def duty():
+    """The pace this run's writes take (hx_link.pace_duty), for its lines."""
+    try:
+        return hx_link.pace_duty(choose().kind, PACE)
+    except hx_link.LinkSettingError as e:
+        raise Stop(1, f"{e}.", why="error") from None
 
 
 def _main(argv):
-    global JSON_OUT, CHOICE
+    global JSON_OUT, CHOICE, PACE
     a = list(sys.argv[1:] if argv is None else argv)
     JSON_OUT = "--json" in a
     a = [x for x in a if x != "--json"]
@@ -808,6 +822,10 @@ def _main(argv):
         record = flag("--record")
         if a[0] != "plan":
             CHOICE = choose()
+            PACE = flag("--pace")
+            if "--pace" in a and PACE is None:
+                raise Stop(1, "--pace takes a duty above 0 and at most 1", why="error")
+            duty()
         if a[0] == "status":
             status(record, backfill="--backfill" in a, full="--full" in a)
             return 0

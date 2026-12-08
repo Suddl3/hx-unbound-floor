@@ -247,6 +247,8 @@ The bridge's errors, as `error` lines with code 1:
 | `"bridge-busy"` | Another program has the bridge. |
 | `"bridge-gone"` | The bridge closed during the run (HX Edit closed), or `HX_LINK=pipe` and there is no bridge. |
 
+**Pacing.** Our writes and HX Edit's requests share the Floor's one command queue, so through the bridge the writes are paced. `--pace DUTY` (0 < DUTY <= 1) puts a pause of `took * (1 - DUTY) / DUTY` after each write request (each poke request: the pointer, a byte, a call, a bulk chunk). The default is `HX_LINK_PACE`, else 0.5 through the bridge (a pause as long as the request took) and 1 (no pause) on USB. Reads (the peek windows) are not paced. A send's `start` and `done` lines say `"pace"`, and `done` also `"paused"` (seconds).
+
 A send stopped by any of them, or cancelled, keeps `RECORD.partial`. The same `send` goes on where it stopped, by either link. `store_input.CONTRACT` 3 says the tools do all this.
 
 ## The capture set
