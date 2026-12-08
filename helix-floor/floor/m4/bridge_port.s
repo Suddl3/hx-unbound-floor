@@ -21,6 +21,19 @@
 @    and 0xf0 (service 4, notifications), and lets 0xed (services 0 and 6, the editor's) through;
 @  - it is not counted in the editor's "started" flag (0x281b9fcc).
 @
+@ The reply lock (2026-12-07). Stock builds every service-6 reply's head ({0x66: seq, 0x67: status, 0x68: ...}) in one
+@ static buffer, 0x281c919c, counted by the word 0x281c9120 and written through one encoder (0x281c926c): a reply empties
+@ it, encodes into it, locks its own port, writes it, flushes and unlocks. Stock has one editor session, so one reply at a
+@ time; with the bridge's session a reply built while another is between emptying and writing appends to it (live: the
+@ bridge got HX Edit's head in front of its own). BP_LOCK, one RTOS mutex, makes those windows one at a time:
+@  - the stock functions that build a service-6 reply around the buffer (0x280ed704, 0x280ed960, 0x280edbc4,
+@    0x280ede04) hold it for their whole run (their first instruction becomes b.w bp_r*), other services pass through;
+@  - the head's reset (PREFIX_RESET, 0x280ed5dc; used by two stock replies and by our modules: mirror, info) takes it
+@    for its caller, as a "window": the caller's next message flush (MsgStreamPort's vtable +0xc becomes bp_flush) or,
+@    in the two stock users, their port unlock (bl bp_unlock_end) gives every window level back.
+@ Lock order: anything a caller holds (the preset model's lock in the two stock users), then BP_LOCK, then the port's own
+@ mutex, which is the order stock already takes the port's mutex in. Nothing takes BP_LOCK while holding a port's mutex.
+@
 @ Everything lives in the unused copy of the DSP program at the start of segment 2 (FINDINGS.md, "Where the relocated
 @ tables go"; NAM_TABLES_SDRAM keeps to 0x28001000..0x2800ea68), loaded with the image: the code and its literal pool
 @ at BASE, then the data, which the build leaves as zeros.
@@ -33,6 +46,9 @@
 .equ BP_STATE, BASE + 0x498         @ 0 not run; 1 up; 2 stock's init failed; 3 too few task slots; 0x81..0x84 a step
                                     @ failed (ctor, bind, listen, task), with its result at BP_STATE + 4;
                                     @ BP_STATE + 8: the free task slots bp_init saw (before taking one)
+.equ BP_LOCK, BASE + 0x4b0          @ the reply lock: the RTOS's recursive mutex {owner, count}, zero = free;
+                                    @ BP_STATE + 12 counts its takes (a read-only check that the hooks run)
+.equ BP_WIN, BASE + 0x4b8           @ the lock levels its owner took at a head reset (windows), given back at a flush
 .equ BP_OBJ, BASE + 0x500           @ the server object (0x50c bytes, as stock's 0x281bb7d0)
 .equ BP_BUF6, BASE + 0xa10          @ service 6's buffer (0x200 bytes)
 .equ BP_STACK, BASE + 0xc10         @ the task's stack (0x1800 bytes, as the editor's), to BASE + 0x2410
@@ -58,6 +74,12 @@
 .equ PRIO, 0x19
 .equ TASK_NEW, 0x28156771           @ (entry, prio, stack, size, [sp] argument) -> handle, -1 on error
 .equ TASK_START, 0x28156ac9         @ (handle)
+.equ LOCK, 0x281567e1               @ (mutex) -> < 0 on error: the RTOS's recursive lock, as stock calls it
+.equ UNLOCK, 0x281569f9             @ (mutex)
+.equ CURRENT, 0x281569a9            @ () -> the running task (a mutex's owner word)
+.equ FLUSH, 0x2810b059              @ (port, 0): MsgStreamPort's "message complete" (its vtable +0xc, 0x2810be44)
+.equ HEADS, 0x281c9114              @ the reply heads' counters (the reset's first literal)
+.equ SVC, 0x500                     @ port +0x500 (server +0x508): the service of the port's session
 
 .global bp_init
 bp_init:                            @ r0 = the message port manager (the boot's bl 0x280e9080 comes here)
@@ -174,6 +196,164 @@ bp_out:
     mov r0, r7
     add sp, #12
     pop {r4, r5, r6, r7, pc}
+
+@ ---- the reply lock -----------------------------------------------------------------------------------------------
+
+@ The stock reply functions: their first instruction (a push.w) becomes b.w bp_r*. A service-6 reply runs under BP_LOCK
+@ (bp_wrap), others go straight on (bp_o*: that push.w, then the function's second instruction).
+.global bp_r704
+bp_r704:
+    ldrh.w r12, [r0, #SVC]
+    cmp.w r12, #6
+    bne bp_o704
+    adr.w r12, bp_o704
+    b bp_wrap
+bp_o704:
+    push.w {r4, r5, r6, r7, r8, r9, r10, lr}
+    ldr.w pc, bp_jd709
+    .p2align 2
+bp_jd709:
+    .word 0x280ed709
+
+.global bp_r960
+bp_r960:
+    ldrh.w r12, [r0, #SVC]
+    cmp.w r12, #6
+    bne bp_o960
+    adr.w r12, bp_o960
+    b bp_wrap
+bp_o960:
+    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
+    ldr.w pc, bp_jd965
+    .p2align 2
+bp_jd965:
+    .word 0x280ed965
+
+.global bp_rbc4
+bp_rbc4:
+    ldrh.w r12, [r0, #SVC]
+    cmp.w r12, #6
+    bne bp_obc4
+    adr.w r12, bp_obc4
+    b bp_wrap
+bp_obc4:
+    push.w {r4, r5, r6, r7, r8, r9, r10, lr}
+    ldr.w pc, bp_jdbc9
+    .p2align 2
+bp_jdbc9:
+    .word 0x280edbc9
+
+.global bp_re04
+bp_re04:
+    ldrh.w r12, [r0, #SVC]
+    cmp.w r12, #6
+    bne bp_oe04
+    adr.w r12, bp_oe04
+    b bp_wrap
+bp_oe04:
+    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
+    ldr.w pc, bp_jde09
+    .p2align 2
+bp_jde09:
+    .word 0x280ede09
+
+bp_wrap:                            @ r12 = the function (bp_o*, even); r0..r3 and two stack words are its arguments
+    orr r12, r12, #1
+    push {r0, r1, r2, r3, r12, lr}
+    sub sp, #8                      @ the caller's stack arguments are now at sp + 32
+    bl bp_take
+    ldr r0, [sp, #32]
+    str r0, [sp]
+    ldr r0, [sp, #36]
+    str r0, [sp, #4]
+    ldr r12, [sp, #24]
+    ldr r0, [sp, #8]
+    ldr r1, [sp, #12]
+    ldr r2, [sp, #16]
+    ldr r3, [sp, #20]
+    blx r12
+    str r0, [sp, #8]
+    ldr r0, =BP_LOCK
+    ldr r3, =UNLOCK
+    blx r3
+    ldr r0, [sp, #8]
+    add sp, #24
+    pop {r1, pc}
+
+bp_take:                            @ BP_LOCK, counted at BP_STATE + 12
+    push {r4, lr}
+    ldr r0, =BP_LOCK
+    ldr r3, =LOCK
+    blx r3
+    ldr r1, =BP_STATE
+    ldr r0, [r1, #12]
+    adds r0, #1
+    str r0, [r1, #12]
+    pop {r4, pc}
+
+@ PREFIX_RESET (0x280ed5dc, r0 = the service): its first two instructions become b.w bp_reset. For service 6 the caller
+@ gets BP_LOCK until its next flush or (the two stock users) its port unlock.
+.global bp_reset
+bp_reset:
+    cmp r0, #6
+    bne bp_oreset
+    push {r0, lr}
+    bl bp_take
+    ldr r1, =BP_WIN
+    ldr r0, [r1]
+    adds r0, #1
+    str r0, [r1]
+    pop.w {r0, lr}
+bp_oreset:
+    cmp r0, #2                      @ the two instructions the b.w covers
+    ldr r3, =HEADS
+    ldr.w pc, bp_jd5e1
+    .p2align 2
+bp_jd5e1:
+    .word 0x280ed5e1
+
+@ MsgStreamPort's vtable +0xc (every stream port's "message complete"), and the port unlocks of the two stock functions
+@ that use PREFIX_RESET: the call, then the running task's windows end.
+.global bp_flush
+bp_flush:
+    ldr r3, =FLUSH
+    b bp_then_end
+.global bp_unlock_end
+bp_unlock_end:
+    ldr r3, =UNLOCK
+bp_then_end:
+    push {r4, lr}
+    blx r3
+    mov r4, r0
+    bl bp_endwin
+    mov r0, r4
+    pop {r4, pc}
+
+bp_endwin:                          @ if the running task holds BP_LOCK with windows: give those levels back
+    push {r4, lr}
+    mrs r0, ipsr
+    cbnz r0, bp_endwin_out          @ (not from an interrupt)
+    ldr r0, =BP_WIN
+    ldr r0, [r0]
+    cbz r0, bp_endwin_out
+    ldr r3, =CURRENT
+    blx r3
+    ldr r1, =BP_LOCK
+    ldr r1, [r1]
+    cmp r0, r1
+    bne bp_endwin_out
+    ldr r1, =BP_WIN                 @ the owner: clear the count before the last unlock lets another task in
+    ldr r4, [r1]
+    movs r0, #0
+    str r0, [r1]
+bp_endwin_level:
+    ldr r0, =BP_LOCK
+    ldr r3, =UNLOCK
+    blx r3
+    subs r4, #1
+    bne bp_endwin_level
+bp_endwin_out:
+    pop {r4, pc}
 
 .ltorg
 .global bp_end
