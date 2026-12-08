@@ -5,8 +5,10 @@ program on the PC (the editor's link bridge, hx-edit-unbound docs/LINK_SHARING.m
 HX Edit holds 0x03ED. See helix-floor/docs/BRIDGE_PORT.md for the design, the costs and the risks.
 
 The module goes into the unused copy of the DSP program at the start of segment 2 (FINDINGS.md, "Where the relocated
-tables go"), at BASE: the code, then REGION bytes of data the build leaves as zeros. One 4-byte patch: the boot's
-bl 0x280e9080 at SITE becomes bl bp_init. Nothing else changes, so it combines with every other option.
+tables go"), at BASE: the code, then REGION bytes of data the build leaves as zeros. The boot's bl 0x280e9080 at SITE
+becomes bl bp_init, and the reply lock (BRIDGE_PORT.md, "The reply lock") patches 12 stock sites of the editor's reply
+code (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES), so two sessions' replies are built one at a time. No other
+module touches those sites, so it combines with every other option.
 
 usage: python bridge_port.py --assemble [--update-symbols] | --check
 """
@@ -65,6 +67,32 @@ SERVICES = ((0x280b1b09, 0, 0x281d4e5c, 8, 0xed), (0x280eac15, 0, 0x281d4ea4, 0x
             (0x280ee2a9, 0, 0x281d4c1c, 0x200, 0xed))
 MASK = 0x12
 
+# The reply lock (helix-floor/docs/BRIDGE_PORT.md, "The reply lock"): stock builds every service-6 reply's head in one
+# static buffer (0x281c919c, counted at 0x281c9120), which two sessions replying at once mix. The sites it patches:
+REPLY_FUNCS = (  # (va, stock first instruction, the module's entry, what): becomes b.w entry
+    (0x280ed704, "2de9f047", "bp_r704", "the streamed reply (push.w {r4-r10, lr})"),
+    (0x280ed960, "2de9f04f", "bp_r960", "the reply (push.w {r4-r11, lr})"),
+    (0x280edbc4, "2de9f047", "bp_rbc4", "the plain ack (push.w {r4-r10, lr})"),
+    (0x280ede04, "2de9f04f", "bp_re04", "the multi-part reply (push.w {r4-r11, lr})"))
+PREFIX_RESET = 0x280ed5dc               # cmp r0, #2; ldr r3, [pc, #0x30] (=0x281c9114): becomes b.w bp_reset
+VT_FLUSH = 0x2810be44                   # MsgStreamPort's vtable (0x2810be38) +0xc, 0x2810b059: becomes bp_flush
+UNLOCK_SITES = (0x280f3bd0, 0x280f4432, 0x280f4480, 0x280f44ba, 0x280f44d2, 0x280f44fe)   # bl 0x281569f8 -> bp_unlock_end
+PREFIX_USERS = (0x280f3b52, 0x280f439a)  # the two stock bl PREFIX_RESET, in 0x280f3a98 and 0x280f42f0
+HOOKS = ("bp_r704", "bp_r960", "bp_rbc4", "bp_re04", "bp_reset", "bp_flush", "bp_unlock_end")
+# Code the reply lock's reasoning rests on, hashed whole: every stock user of the head buffers (0x280ed460..0x280ee19c:
+# the encoder, the accessors, the reply functions) and the two stock functions that use PREFIX_RESET
+STOCK_CODE = ((0x280ed460, 0x280ee19c, "32ab78917ce21a91", "the editor's reply code (every user of the head buffers)"),
+              (0x280f3a98, 0x280f3cbc, "144a732dcab30d60", "a stock reply through PREFIX_RESET (0x280f3a98)"),
+              (0x280f42f0, 0x280f451c, "0f6602a571b33a4a", "a stock reply through PREFIX_RESET (0x280f42f0)"))
+STOCK_LOCK = (
+    (0x281567e0, "5ff800f049910810", "the RTOS lock's veneer (ldr.w pc, [pc]; .word 0x10089149)"),
+    (0x281569f8, "5ff800f069910810", "the RTOS unlock's veneer (.word 0x10089169)"),
+    (0x281569a8, "5ff800f0b5960810", "the running task's veneer (.word 0x100896b5)"),
+    (0x2810b8e8, "38be1028", "MsgStreamPort's constructor's vtable literal (0x2810be38)"),
+    (0x2810be38, "55aa102829a910288dab102859b01028", "MsgStreamPort's vtable: read, write, ?, flush 0x2810b059"),
+    (0x280ed610, "14911c28", "PREFIX_RESET's literal 0x281c9114 (the heads' counters)"),
+)
+
 
 def bl(at, target):
     """Thumb-2 BL at `at` to `target` (both even)."""
@@ -76,6 +104,12 @@ def bl(at, target):
     hi = 0xF000 | (s << 10) | ((off >> 12) & 0x3FF)
     lo = 0xD000 | (j1 << 13) | (j2 << 11) | ((off >> 1) & 0x7FF)
     return struct.pack("<HH", hi, lo)
+
+
+def bw(at, target):
+    """Thumb-2 B.W at `at` to `target`."""
+    hi, lo = struct.unpack("<HH", bl(at, target))
+    return struct.pack("<HH", hi, lo & ~0x4000)
 
 
 def bl_target(at, raw):
@@ -115,7 +149,7 @@ def assemble(*, check=False, update_symbols=False):
             for i in range(s[5] // 16):
                 nm, val, *_ = struct.unpack_from("<IIIBBH", b, s[4] + 16 * i)
                 name = b[st[4] + nm:].split(b"\0")[0].decode()
-                if name.startswith("bp_") and name in ("bp_init", "bp_end"):
+                if name in ("bp_init", "bp_end") + tuple(HOOKS):
                     syms[name] = val
     syms = dict(sorted(syms.items()))
     assert syms.get("bp_init") == 0 and syms["bp_end"] == len(code) and len(code) <= 0x400, (syms, len(code))
@@ -151,6 +185,17 @@ def check_stock(im):
     got = [struct.unpack("<5I", im.rd(SERVICE_TABLE + 20 * i, 20)) for i in range(7)]
     assert got == [tuple(e) for e in SERVICES], "the service table is not stock 3.80"
     assert all(not (e[4] & MASK) == (e[4] == 0xed) for e in SERVICES), "MASK must let exactly the 0xed services through"
+    for va, end, want, what in STOCK_CODE:
+        assert hashlib.sha256(im.rd(va, end - va)).hexdigest()[:16] == want, f"{va:#x} ({what}) is not stock 3.80"
+    for va, want, what in STOCK_LOCK:
+        assert im.rd(va, len(want) // 2).hex() == want, f"{va:#x} ({what}) is not stock: {im.rd(va, len(want) // 2).hex()}"
+    for va, want, _, what in REPLY_FUNCS:
+        assert im.rd(va, 4).hex() == want, f"{va:#x} ({what}) is not stock"
+    assert im.rd(PREFIX_RESET, 4).hex() == "02280c4b", "PREFIX_RESET's first instructions are not stock"
+    for va in PREFIX_USERS:
+        assert bl_target(va, im.rd(va, 4)) == PREFIX_RESET, f"{va:#x} is not bl PREFIX_RESET"
+    for va in UNLOCK_SITES:
+        assert bl_target(va, im.rd(va, 4)) == 0x281569f8, f"{va:#x} is not bl 0x281569f8 (the RTOS unlock's veneer)"
 
 
 def region_md5(im):
@@ -165,8 +210,20 @@ def apply(im):
     code, syms = load()
     im.wr(REGION[0], code + bytes(REGION[1] - REGION[0] - len(code)))
     im.wr(SITE, bl(SITE, BASE + syms["bp_init"]))
+    for va, at, want in patches(syms):
+        im.wr(va, want)
     return (f"bridge port: {len(code)} B at {BASE:#x}, data to {REGION[1]:#x} (zeros); {SITE:#x} -> bl {BASE:#x} "
-            f"(stock's editor init, then a second editor server on port {PORT:#06x})")
+            f"(stock's editor init, then a second editor server on port {PORT:#06x}); the reply lock: "
+            f"{len(patches(syms))} sites")
+
+
+def patches(syms):
+    """The reply lock's patches: [(va, the module's entry, the bytes written)]."""
+    out = [(va, BASE + syms[e], bw(va, BASE + syms[e])) for va, _, e, _ in REPLY_FUNCS]
+    out.append((PREFIX_RESET, BASE + syms["bp_reset"], bw(PREFIX_RESET, BASE + syms["bp_reset"])))
+    out.append((VT_FLUSH, BASE + syms["bp_flush"], struct.pack("<I", (BASE + syms["bp_flush"]) | 1)))
+    out += [(va, BASE + syms["bp_unlock_end"], bl(va, BASE + syms["bp_unlock_end"])) for va in UNLOCK_SITES]
+    return out
 
 
 def verify(im):
@@ -174,7 +231,9 @@ def verify(im):
     assert im.rd(REGION[0], len(code)) == code, "bridge port code"
     assert not any(im.rd(REGION[0] + len(code), REGION[1] - REGION[0] - len(code))), "bridge port data is not zeros"
     assert im.rd(SITE, 4) == bl(SITE, BASE + syms["bp_init"]), "bridge port call site"
-    return "bridge port: code, zeroed data and the boot's call as built"
+    for va, _, want in patches(syms):
+        assert im.rd(va, len(want)) == want, f"bridge port reply lock site {va:#x}"
+    return "bridge port: code, zeroed data, the boot's call and the reply lock's sites as built"
 
 
 if __name__ == "__main__":
