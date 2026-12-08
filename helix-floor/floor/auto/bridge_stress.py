@@ -11,6 +11,9 @@ small request, as fast as the Floor answers, while someone uses HX Edit and the 
     after every read; the summary counts the stalls and whether the rest then came.
   - --no-nudge (HX_LINK_NUDGE=0) lets a stall time out: the run stops there, and the error shows the bytes it had. Run
     with the proxy's HXU_PROXY_LOG_FRAMES=2 for the frames' bytes too.
+  - A reply that is not for the request just sent (hx_ctl.MixedReply) stops the run with its bytes. The first live run
+    (2026-12-07) stopped this way after 5,881 requests in 9 s: the bridge-port firmware had wrapped our reply in one
+    for HX Edit's request, sent in the same millisecond.
 
   python bridge_stress.py [--seconds 300] [--no-nudge] [--timeout 5] [--json]
 
@@ -45,7 +48,7 @@ def main(argv=None):
     if a.no_nudge:
         hx_ctl.NUDGE = 0.0
 
-    ctl = hx_ctl.HxCtl(timeout=a.timeout)
+    ctl = hx_ctl.HxCtl(pid=0x4248, timeout=a.timeout)       # (the Floor on USB, as floor_peek opens it)
     ed = ctl.ed
     lat, error, n = [], None, 0
     start = last = time.monotonic()
@@ -68,12 +71,14 @@ def main(argv=None):
                 sys.stderr.write("%5.0f s: %d requests, slowest %.0f ms, %d stalls\n"
                                  % (last - start, n, 1000 * max(lat), len(hx_ctl.NUDGES)))
     finally:
-        if error is None:
-            ed.seq = (SCREEN_SEQ - 1) & 0xFFFF
-            try:
-                ed.request(CMD_PEEK, timeout=a.timeout)
-            except Exception as e:      # noqa: BLE001
-                error = "putting the window back: %s: %s" % (type(e).__name__, e)
+        # (the window back on the screen, also after a stop: a mixed reply leaves the stream in step; after a stall the
+        # stream is mid-message and this fails, and --seconds 0 does it later)
+        ed.seq = (SCREEN_SEQ - 1) & 0xFFFF
+        try:
+            ed.request(CMD_PEEK, timeout=a.timeout)
+            reset = True
+        except Exception as e:          # noqa: BLE001
+            reset = "%s: %s" % (type(e).__name__, e)
         try:
             ctl.close()
         except Exception:               # noqa: BLE001
@@ -92,7 +97,8 @@ def main(argv=None):
         "nudge": hx_ctl.NUDGE,
         "stalls": hx_ctl.NUDGES,
         "error": error,
-        "pass": error is None and all(s.get("rest_came") for s in hx_ctl.NUDGES),
+        "window_back": reset,
+        "pass": error is None and reset is True and all(s.get("rest_came") for s in hx_ctl.NUDGES),
     }
     if a.json:
         print(json.dumps(out))

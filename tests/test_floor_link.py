@@ -268,6 +268,28 @@ def test_bridge_stress_without_the_nudge_stops_with_the_bytes(bridge, monkeypatc
     assert out["requests"] == 0 and "message body" in out["error"] and out["stalls"] == []
 
 
+def test_a_mixed_reply_is_refused(bridge, monkeypatch):
+    """Through the bridge, a reply for another request (the stress run's: ours wrapped in one for HX Edit's 0x040f) is
+    refused with its bytes, never used; the stream stays in step."""
+    bridge(mix_cmd=sim.CMD_PEEK)
+    monkeypatch.setenv("HX_LINK", "pipe")
+    hx = hx_ctl.HxCtl(timeout=3.0)
+    with pytest.raises(hx_ctl.MixedReply, match=r"reply is for request 1039, not \d+: 8366cd040f"):
+        hx.ed.request(0x50)
+    assert hx.ed.request(0x50) == 0
+    hx.close()
+
+
+def test_bridge_stress_stops_on_a_mixed_reply_and_puts_the_window_back(bridge, monkeypatch, capsys):
+    import bridge_stress
+    f = bridge(mix_cmd=sim.CMD_PEEK)
+    monkeypatch.setenv("HX_LINK", "pipe")
+    assert bridge_stress.main(["--seconds", "5", "--json"]) == 1
+    out = __import__("json").loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["requests"] == 0 and out["error"].startswith("MixedReply:") and out["window_back"] is True
+    assert f.peek == 0
+
+
 # ---- USB, as before ---------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("env", [{}, {"HX_LINK": "usb"}, {"HX_LINK": "auto"}])

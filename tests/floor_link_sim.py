@@ -86,7 +86,8 @@ class SimFloor:
     """The listener and the Floor's side. Records every frame from the client (frames), the time each poke request came
     and was answered (pokes: [(t_in, t_out, kind)], kind "write" | "peek"), and the commands (commands)."""
 
-    def __init__(self, state=None, bridge_port=True, noise=True, write_delay=0.0, die_after=None, hold_cmd=None):
+    def __init__(self, state=None, bridge_port=True, noise=True, write_delay=0.0, die_after=None, hold_cmd=None,
+                 mix_cmd=None):
         from multiprocessing.connection import Listener
         self.state = state or State()
         self.bridge_port, self.noise, self.write_delay = bridge_port, noise, write_delay
@@ -94,6 +95,9 @@ class SimFloor:
         # the first reply to this command goes out without its last byte, which follows only when the client sends a
         # window update (session A's step 5, 2026-12-07: 16 of 17 bytes, and the 17th never came)
         self.hold_cmd, self.held = hold_cmd, None
+        # the first reply to this command comes wrapped in a reply for HX Edit's request 0x040f, as the bridge-port
+        # firmware sent one in the stress run (2026-12-07)
+        self.mix_cmd, self.mixed = mix_cmd, False
         self.name = address()
         self.listener = Listener(self.name, family="AF_PIPE" if os.name == "nt" else "AF_UNIX")
         self.frames, self.commands, self.pokes = [], [], []
@@ -245,7 +249,11 @@ class SimFloor:
         if kind == "write" and self.write_delay:
             time.sleep(self.write_delay)        # an eMMC write holding the Floor's command queue
         hold = self.hold_cmd is not None and cmd == self.hold_cmd and self.held is None
-        self.reply(st, svc, msgpack.packb({0x66: rid, 0x67: status, 0x68: result}, use_bin_type=True), hold)
+        rep = {0x66: rid, 0x67: status, 0x68: result}
+        if self.mix_cmd is not None and cmd == self.mix_cmd and not self.mixed:
+            self.mixed = True
+            rep = {0x66: 0x040F, 0x67: 0, 0x68: rep}
+        self.reply(st, svc, msgpack.packb(rep, use_bin_type=True), hold)
         if kind:
             self.pokes.append((t_in, time.monotonic(), kind))
         if kind == "write":

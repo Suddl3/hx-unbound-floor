@@ -104,6 +104,12 @@ class NotOnBridge(HxError):
     """Asked of the link bridge, which serves only the editor stream's reads and the HX Unbound poke."""
 
 
+class MixedReply(HxError):
+    """Through the link bridge, a reply that is not for the request just sent: the bridge-port firmware (#53) built it
+    while it answered HX Edit, and mixed the two (stress run, 2026-12-07: our reply came wrapped in one for HX Edit's
+    request). Refused, never used: what it holds may be HX Edit's."""
+
+
 PENDING = object()      # request accepted (status 1); completion is reported on the notify port
 
 # The editor commands sent through the link bridge (BRIDGE_PORT.md, "What could go wrong": the PC's allowlist): the reads
@@ -594,6 +600,22 @@ class Channel:
             self.st.window_update()
         return a, s, body
 
+    def _reply(self, cmd, body):
+        """The reply map. Through the link bridge it must be for the request just sent (MixedReply otherwise)."""
+        try:
+            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
+        except ValueError as e:
+            if getattr(self, 'bridge', False):
+                raise MixedReply('cmd 0x%02x: the reply does not parse (%s): %s' % (cmd, e, body[:64].hex()))
+            raise
+        if not isinstance(rep, dict):
+            raise HxError('cmd 0x%02x: reply is not a map: %r' % (cmd, rep))
+        self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+        if getattr(self, 'bridge', False) and rep.get(K_SEQ) != self.seq:
+            raise MixedReply('cmd 0x%02x: the reply is for request %r, not %d: %s'
+                             % (cmd, rep.get(K_SEQ), self.seq, body[:64].hex()))
+        return rep
+
     def request(self, cmd, params=None, timeout=None, pending_wait=1.5):
         """Send {seq, cmd, params}; return the result (key 0x68) or raise HxError.
         Status 1 means "accepted, completes later": HX Edit
@@ -611,10 +633,7 @@ class Channel:
         with _Quiet(self.verbose):
             self._write(struct.pack('<HHI', 1, self.svc, len(req)) + req)
             a, s, body = self._read_msg(timeout)
-        rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
-        if not isinstance(rep, dict):
-            raise HxError('cmd 0x%02x: reply is not a map: %r' % (cmd, rep))
-        self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+        rep = self._reply(cmd, body)
         if rep.get(K_STATUS) == 1:
             end = time.monotonic() + pending_wait
             with _Quiet(self.verbose):
@@ -623,8 +642,7 @@ class Channel:
                 if len(self.st.rxbuf) < 8:
                     return PENDING
                 a, s, body = self._read_msg(timeout)
-            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)
-            self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
+            rep = self._reply(cmd, body)
         if rep.get(K_STATUS) != 0:
             err = rep.get(K_RESULT, {}).get(K_ERR) if isinstance(rep.get(K_RESULT), dict) else None
             raise HxError('cmd 0x%02x refused: status %s, error %s' % (cmd, rep.get(K_STATUS), err))
