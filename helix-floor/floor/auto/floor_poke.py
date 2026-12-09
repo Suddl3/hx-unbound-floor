@@ -11,7 +11,9 @@ One request carries one byte (a few ms each), the pointer takes three. `bulk` fi
 it command 0x50's params check: then a request carries 496 bytes (~157 KB/s measured; gone at the next restart).
   floor_poke.py bulk ADDR FILE            fast write of a file at ADDR Free RAM for uploaded code: SDRAM
 0x29900000..0x2a000000 still holds the boot's memory test pattern (0xaaaaaaaa / 0x55555555) after start-up.
-live.json beside this tool holds the addresses of the build on the unit ({"meter": the DSP meter module's base, ...}).
+The addresses of the build on the unit come from the Floor itself (floor_addresses.py: the identify query, else a
+probe); developer tools that need more than the poke's pointer read live.json beside this tool, or HX_LIVE_JSON
+({"meter": the DSP meter module's base, ...}).
 """
 import json
 import os
@@ -35,16 +37,18 @@ BULK_CHUNK = 496                # an editor request is 512 bytes at most (longer
 LIVE = os.environ.get("HX_LIVE_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "live.json")
 
 
-def live():
-    """The addresses of the image on the unit: build_floor2.py writes <out.hxf>.live.json (copy it to live.json here, or set
-    HX_LIVE_JSON to it). Every address is checked against the RAM ranges, so a stale or hand-edited file cannot aim a write
-    outside RAM. (Host-side only: the firmware's fm_peekset itself takes any address, there is no room left in the cave
-    for a check there.)"""
-    with open(LIVE) as f:
+def live(path=None):
+    """The developer file's addresses (developer tools): build_floor2.py writes <out.hxf>.live.json (copy it to live.json
+    here, or set HX_LIVE_JSON to it). Send to Floor and look changes do not need it: Poke.addresses() finds what they need
+    on the Floor (floor_addresses.py). Every address is checked against the RAM ranges, so a stale or hand-edited file
+    cannot aim a write outside RAM. (Host-side only: the firmware's fm_peekset itself takes any address, there is no room
+    left in the cave for a check there.)"""
+    path = path or LIVE
+    with open(path) as f:
         out = {k: int(v, 0) if isinstance(v, str) and v.startswith("0x") else v for k, v in json.load(f).items()}
     for k, v in out.items():
         if isinstance(v, int):
-            assert any(lo <= v < hi for lo, hi in RAM), f"{LIVE}: {k} = {v:#x} is not RAM"
+            assert any(lo <= v < hi for lo, hi in RAM), f"{path}: {k} = {v:#x} is not RAM"
     return out
 
 
@@ -52,6 +56,7 @@ class Poke:
     def __init__(self, ctl=None):
         self.own = ctl is None
         self.bulk = False
+        self.found = None
         self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0)
 
     def close(self):
@@ -122,11 +127,19 @@ class Poke:
         self.write_bulk(stub, blob) if self.bulk else self.write(stub, blob)
         self.call(stub)
 
-    def enable_bulk(self, base=BULK_AT):
+    def addresses(self, reply=False):
+        """The addresses of the build on the unit, found once a session (floor_addresses.resolve: the identify query, else
+        the probe, else the developer file). reply: the identify answer when the caller has it already."""
+        if self.found is None:
+            import floor_addresses
+            self.found = floor_addresses.resolve(self, reply)
+        return self.found
+
+    def enable_bulk(self, base=BULK_AT, reply=False):
         """Upload m4/live_bulk.bin (byte by byte, ~3 s) and make it command 0x50's params check, so write_bulk works.
         Gone at the next restart."""
         code = bytearray(BULK_BIN)
-        struct.pack_into("<I", code, BULK_PTR, live()["fm_ptr"])
+        struct.pack_into("<I", code, BULK_PTR, self.addresses(reply)["fm_ptr"])
         self.write(base, code)
         self.call(base + BULK_SET)
         self.bulk = True

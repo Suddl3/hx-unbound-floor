@@ -28,7 +28,7 @@
         with the "mf" key) answers in one request; otherwise the eMMC is read through the poke with one peek window (a few
         seconds; no developer file needed). --full: always the eMMC, and Focus View's RAM copy too.
         --backfill: a Floor with pictures but no manifest (sent before manifests) gets one, from RECORD when its
-        pictures_sha is the store's, else from the store's header alone (an eMMC write of 8 sectors; needs the developer file).
+        pictures_sha is the store's, else from the store's header alone (an eMMC write of 8 sectors).
 
 The RAM it writes: the store header's look bytes at 0x29900000 (m4/focus_emmc.s HDR: the background slots and mode, the
 capture slot table at +1792), the scene table at 0x29902000 (STB), the icon store's capture slot table at 0x29A00000 + 1920
@@ -225,17 +225,23 @@ def connect(bulk=True):
     return p
 
 
-def enable_bulk(p):
+# A Floor whose firmware cannot take pictures from the PC: the words the editor shows (no developer file is asked for)
+NO_FAST = ("This Floor's firmware can't take pictures from the PC. Put HX Unbound firmware with the screen mirror on it "
+           "(the firmware builder has it on by default), then try again.")
+
+
+def enable_bulk(p, reply=False):
+    """The fast transfer, with the addresses found on the Floor itself (floor_addresses.py: the identify query, else the
+    probe; the developer file only where neither answers)."""
+    import floor_addresses
     try:
-        p.enable_bulk()
+        p.enable_bulk(reply=reply)
+    except floor_addresses.NotFound as e:
+        p.close()
+        raise Stop(1, NO_FAST, why="no-addresses", detail=str(e)) from None
     except (Exception, SystemExit) as e:        # noqa: BLE001
         p.close()
-        raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
-                      f"and is the developer file (HX_LIVE_JSON) the one for that build?", why="no-developer-file") from None
-
-
-def have_developer_file():
-    return os.path.isfile(fea.floor_poke.LIVE)
+        raise Stop(1, f"{NO_FAST} ({e})", why="no-addresses") from None
 
 
 def probe(p, record_known):
@@ -723,8 +729,8 @@ def _backfill(p, out, rec, hdr, ihdr):
     try:
         p.enable_bulk()
     except (Exception, SystemExit) as e:        # noqa: BLE001
-        raise Stop(1, f"A back-fill writes to the Floor and needs the developer file (HX_LIVE_JSON) for this build ({e}).",
-                   why="no-developer-file") from None
+        raise Stop(1, f"A back-fill writes to the Floor, and this firmware can't take writes from the PC ({e}).",
+                   why="no-addresses") from None
     man = fm.write(p, fea.floor_emmc, fm.from_store(hdr, ihdr, rec))
     out.update(manifest=man, manifest_state="ok", manifest_why="", backfilled=man["backfill"])
 

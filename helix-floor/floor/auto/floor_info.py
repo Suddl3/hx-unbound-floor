@@ -59,13 +59,15 @@ def identify(ctl):
 def firmware(reply):
     """What floor_look.py status reports of the firmware, from identify()'s reply: {answers (0x4f at all), identify (the
     "mf" key: the manifest readable with no developer file), version, names ("real" | "helix"; None from a build too old
-    to say), feat}."""
+    to say), feat, addresses (the "la" key: the firmware says where its live addresses are)}."""
     if reply is None:
-        return {"answers": False, "identify": False, "version": None, "names": None, "feat": None}
+        return {"answers": False, "identify": False, "version": None, "names": None, "feat": None, "addresses": False}
     feat = reply.get("feat") if isinstance(reply.get("feat"), list) else None
     says = "mf" in reply                        # builds from ver 1 report "real" in feat; older ones may have names unsaid
     return {"answers": True, "identify": says, "version": reply.get("ver"),
-            "names": ("real" if "real" in (feat or []) else "helix") if says else None, "feat": feat}
+            "names": ("real" if "real" in (feat or []) else "helix") if says else None, "feat": feat,
+            # (builds from ver 2 list their live addresses, "la"; older ones are probed: floor_addresses.py)
+            "addresses": isinstance(reply.get("la"), list)}
 
 
 def main():
