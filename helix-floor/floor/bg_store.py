@@ -25,7 +25,8 @@ Assignment (a JSON file, what HX Edit or the owner edits):
      "default": "synthwave",                          every model without a rule below (null: none)
      "category": {"Amp": "neon_rain"},                by HX Edit's category: amp, cab, preamp, distortion, dynamics, eq,
                                                       modulation, delay, reverb, pitch (pitchsynth), filter, wah, looper...
-                                                      (case-insensitive; `python bg_store.py categories` lists them)
+                                                      (case-insensitive; `python bg_store.py categories` lists them).
+                                                      The NAM blocks (NAM_BLOCKS) count as amp, as HX Edit Unbound files them
      "preset": {"HD2_AmpEssexA30": "synthwave"},      by model symbol (Helix.sym); wins over the category
      "stored": {"0": "synthwave", "129": "neon_rain"}} by the stored preset the Floor is on: setlist * 128 + preset, both from 0,
                                                       as a decimal string; wins over everything above (see stored_table)
@@ -125,8 +126,23 @@ def category_name(image):
     return n[:-len("-category")] if n.endswith("-category") else n
 
 
-def resolve(assign, n, cats, syms):
-    """(scene names in slot order, [slot or None] by preset id) for an assignment dict."""
+# The firmware's NAM blocks: preset id -> symbol. They reuse spare slots of HX Edit's Helix.sym (380 is
+# HelixPlugin_AppDSPFlow1Input there, 516 HelixStomp_AppDSPFlowInput, 572 / 768 HD2_MikeFiller*), so the stock catalog
+# gives them no category, or the wrong one. HX Edit Unbound files every NAM block under Amp (its catalog's Amp > NAM,
+# focus_view.py NAM_ENGINES), so the Floor does too: an "Amp" rule covers them, and a "preset" rule may name these symbols.
+NAM_BLOCKS = {380: "HD2_AmpNAMLite", 516: "HD2_AmpNAMLite16", 572: "HD2_AmpNAMLite14", 768: "HD2_AmpNAMPedal"}
+NAM_CATEGORY = "amp"
+
+
+def nam_ids(extra=None):
+    """The NAM blocks' preset ids, plus the editor's own (store_input's nam_pid) when it names another."""
+    return set(NAM_BLOCKS) | ({extra} if extra else set())
+
+
+def resolve(assign, n, cats, syms, nams=None):
+    """(scene names in slot order, [slot or None] by preset id) for an assignment dict. nams: the NAM blocks' preset ids
+    (nam_ids()): they take the Amp rule (NAM_CATEGORY), whatever the stock catalog says of their slot."""
+    nams = nam_ids() if nams is None else nams
     scenes = list(assign["scenes"])
     if len(scenes) > MAX_COUNT or len(set(scenes)) != len(scenes):
         raise SystemExit(f"scenes: at most {MAX_COUNT}, each once")
@@ -137,9 +153,11 @@ def resolve(assign, n, cats, syms):
             raise SystemExit(f"assignment names {v!r}, which is not in scenes {scenes}")
     slots = []
     for pid in range(n):
-        name = by_sym.get(syms[pid]) if pid < len(syms) else None
+        name = by_sym.get(NAM_BLOCKS.get(pid)) if pid in NAM_BLOCKS else None
+        if name is None and pid < len(syms):
+            name = by_sym.get(syms[pid])
         if name is None:
-            name = by_cat.get(cats.get(pid), assign.get("default"))
+            name = by_cat.get(NAM_CATEGORY if pid in nams else cats.get(pid), assign.get("default"))
         slots.append(None if name is None else scenes.index(name))
     return scenes, slots
 
