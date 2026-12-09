@@ -36,6 +36,7 @@ import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
 import nam_pedal  # noqa: E402
 import nam_cost  # noqa: E402
+import bridge_port  # noqa: E402
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -446,6 +447,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(unbound_info.apply(im, ui[0], ui[2], mirror))
     if filt:
         log.append(ir_filter.apply(im, filt[0], filt[2]))
+    if bridge_port.ENABLED:                            # NAM_BRIDGE_PORT=1: a second editor port, 0x03F1 (bridge_port.py)
+        log.append(bridge_port.apply(im))              # (in seg2's DSP-program copy, clear of NAM_TABLES_SDRAM's tables)
+        if hole:                                       # the copy as built now holds the module too
+            hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest())
     # splice the cave after seg0's bytes and move every later segment
     b, segs = im.b, im.segs
     h0, p0, l0, d0, n0 = segs[0]
@@ -507,6 +512,8 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         assert all(TABLES_HOME <= va < TABLES_HOME + n for va in [a1, a2] + [va for _, _, va in la])
         assert not any(im.rd(hole[0], n)), "the cave hole is not zeros"
         assert hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest() == hole[2], "the Entry 2 copy"
+    if bridge_port.ENABLED:
+        bridge_port.verify(im)
     if filt:
         assert im.rd(filt[0], len(filt[1])) == filt[1], "IR filter module"
         for va, b in ir_filter.site_patches(filt[0], filt[2]).items():

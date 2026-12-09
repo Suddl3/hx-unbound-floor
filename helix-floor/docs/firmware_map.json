@@ -513,7 +513,7 @@
    "start": "0x28001000",
    "end": "0x2807bdc0",
    "owner": "nam-core",
-   "what": "Where NAM_TABLES_SDRAM=1 puts the NAM model tables: inside the unused DSP-program copy, clear of its first 4 KB. The tables take about 56 KB from 0x28001000; the remaining ~446 KB of the copy are unclaimed.",
+   "what": "Where NAM_TABLES_SDRAM=1 puts the NAM model tables: inside the unused DSP-program copy, clear of its first 4 KB. The tables take about 56 KB from 0x28001000; the remaining ~446 KB of the copy are unclaimed, except NAM_BRIDGE_PORT's 10 KB at 0x28078000.",
    "kind": "zone",
    "within": "e2-copy",
    "persist": "image",
@@ -527,6 +527,28 @@
    ],
    "evidence": "FLOOR",
    "evidence_note": "tables at 0x28001000 checked on headnoodle's unit 2026-12-03 (FINDINGS, 'Where the relocated tables go'); not yet run with Look A"
+  },
+  {
+   "id": "bridge-port",
+   "space": "arm",
+   "start": "0x28078000",
+   "end": "0x2807a800",
+   "owner": "bridge-port",
+   "what": "NAM_BRIDGE_PORT's module: bp_init and the reply lock's code (632 B) at 0x28078000, then its data, zeros in the image: the service-table copy (+0x400), service 0's buffer (+0x490), the state word (+0x498: 1 = port 0x03F1 up, 2/3 = nothing added, 0x81..0x84 = a step failed; +0x49c its result; +0x4a0 the free task slots seen at boot; +0x4a4 how often the reply lock was taken), the reply lock (+0x4b0, the RTOS's recursive mutex {owner, count}) and its window count (+0x4b8), the second editor server object (+0x500, 0x50c B), service 6's buffer (+0xa10, 0x200 B) and the server task's stack (+0xc10, 0x1800 B, to +0x2410).",
+   "kind": "fixed",
+   "within": "tables-sdram-zone",
+   "persist": "image",
+   "when": "NAM_BRIDGE_PORT=1",
+   "source": "helix-floor/floor/m4/bridge_port.s:27-35; helix-floor/floor/bridge_port.py:27-30",
+   "code_check": [
+    {
+     "file": "helix-floor/floor/m4/bridge_port.s",
+     "regex": "\\.equ BASE, (0x[0-9A-Fa-f]+)",
+     "field": "start"
+    }
+   ],
+   "evidence": "EMU",
+   "evidence_note": "tests/test_bridge_port_firmware.py runs the built image's own init, port and session code with it (2026-12-06); bridge_port.apply checks the 10 KB still hold the stock copy (REGION_MD5); on a Floor 2026-12-07 the state word read 1 (port up), 21 free task slots; the reply lock (2026-12-07): tests/test_bridge_port_firmware.py runs Line 6's reply code from the built image as two tasks interleaved as the live mix (reproduced byte for byte with the flag off), not yet run on a Floor"
   },
   {
    "id": "sdram-bss",
@@ -6309,6 +6331,214 @@
    "source": "helix-floor/docs/FINDINGS.md:417",
    "evidence": "FLOOR",
    "evidence_note": "kernel entry 0xe404c in the first build; NAM plays on the unit 2026-11-03 (diag v4 / NAM2_SHARE, FINDINGS.md:580-582)"
+  },
+  {
+   "id": "bridge-port-call",
+   "space": "arm",
+   "addr": "0x28115982",
+   "len": 4,
+   "stock": "bl 0x280e9080 (the boot's call of the editor server's init, appEditServer.c: server 0x281bb7d0, port 0xED, its task)",
+   "becomes": "bl 0x28078000 (bp_init: stock's init, its result returned unchanged, then a second editor server bound to 0xF1 = port 0x03F1, with its own service-table copy, mask word 0x12 and task)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (STOCK, INIT_CALLS, apply)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes, the init's 8 calls and the service table asserted (check_stock); EMU helix-floor/floor/test_bridge_port.py and tests/test_bridge_port_firmware.py; not run on a Floor; ran on a Floor 2026-12-07 (BRIDGE_PORT.md, Live result)",
+   "stock_sha": "8c20d3a226e99aa8"
+  },
+  {
+   "id": "bridge-port-reply-lock-280ed704",
+   "space": "arm",
+   "addr": "0x280ed704",
+   "len": 4,
+   "stock": "the streamed reply (push.w {r4-r10, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at 0x281c9120)",
+   "becomes": "b.w bp_r704 (0x280780f2): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go straight on (the push.w, then 0x280ed708)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "f1231a43486723ba"
+  },
+  {
+   "id": "bridge-port-reply-lock-280ed960",
+   "space": "arm",
+   "addr": "0x280ed960",
+   "len": 4,
+   "stock": "the reply (push.w {r4-r11, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at 0x281c9120)",
+   "becomes": "b.w bp_r960 (0x28078110): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go straight on (the push.w, then 0x280ed964)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "cfa045938b57940b"
+  },
+  {
+   "id": "bridge-port-reply-lock-280edbc4",
+   "space": "arm",
+   "addr": "0x280edbc4",
+   "len": 4,
+   "stock": "the plain ack (push.w {r4-r10, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at 0x281c9120)",
+   "becomes": "b.w bp_rbc4 (0x2807812c): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go straight on (the push.w, then 0x280edbc8)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "f1231a43486723ba"
+  },
+  {
+   "id": "bridge-port-reply-lock-280ede04",
+   "space": "arm",
+   "addr": "0x280ede04",
+   "len": 4,
+   "stock": "the multi-part reply (push.w {r4-r11, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at 0x281c9120)",
+   "becomes": "b.w bp_re04 (0x28078148): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go straight on (the push.w, then 0x280ede08)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "cfa045938b57940b"
+  },
+  {
+   "id": "bridge-port-reply-lock-prefix-reset",
+   "space": "arm",
+   "addr": "0x280ed5dc",
+   "len": 4,
+   "stock": "PREFIX_RESET (service): cmp r0, #2; ldr r3, [pc, #0x30] (=0x281c9114), its first two instructions: empties a service's reply head; used by 0x280f3a98, 0x280f42f0 and our mirror and info modules",
+   "becomes": "b.w bp_reset (0x280781a8): for service 6 its caller takes the reply lock (a window, counted at 0x280784b8) until its next flush or port unlock; then the two instructions and on at 0x280ed5e0",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "513612126b18ebbf"
+  },
+  {
+   "id": "bridge-port-reply-lock-flush",
+   "space": "arm",
+   "addr": "0x2810be44",
+   "len": 4,
+   "stock": "MsgStreamPort's vtable (0x2810be38, set by its constructor 0x2810b7f4) +0xc: 0x2810b059, the port's \"message complete\" (every stream port's)",
+   "becomes": "0x280781cd (bp_flush): 0x2810b059, then the running task's reply-lock windows end (a load and a compare when it has none)",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "38158919e182fe32"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f3bd0",
+   "space": "arm",
+   "addr": "0x280f3bd0",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f3a98, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "c479d3fdb118af14"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f4432",
+   "space": "arm",
+   "addr": "0x280f4432",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "267ad9067cd177c1"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f4480",
+   "space": "arm",
+   "addr": "0x280f4480",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "adccbf292bda6185"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f44ba",
+   "space": "arm",
+   "addr": "0x280f44ba",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "a4db638cb094d543"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f44d2",
+   "space": "arm",
+   "addr": "0x280f44d2",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "680970d46f2af889"
+  },
+  {
+   "id": "bridge-port-reply-lock-unlock-280f44fe",
+   "space": "arm",
+   "addr": "0x280f44fe",
+   "len": 4,
+   "stock": "bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush)",
+   "becomes": "bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end",
+   "owner": "bridge-port",
+   "when": "NAM_BRIDGE_PORT=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/bridge_port.py (REPLY_FUNCS, PREFIX_RESET, VT_FLUSH, UNLOCK_SITES, patches); helix-floor/floor/m4/bridge_port.s (the reply lock)",
+   "evidence": "EMU",
+   "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
+   "stock_sha": "7b9078f937bf2651"
   }
  ],
  "stock_symbols": [
@@ -9680,7 +9910,7 @@
    "addr": "0x281567e0",
    "name": "mutex_take",
    "kind": "function",
-   "what": "takes the settings mutex (GET_VALUE / store get / setter)",
+   "what": "the RTOS's recursive mutex lock (veneer: ldr.w pc, [pc]; .word 0x10089149); a mutex is {owner task, count}, zero = free. Takes the settings mutex (GET_VALUE / store get / setter), each editor server's port mutex (server +0) and the bridge port's reply lock",
    "source": "project notes (disasm on e0.bin)",
    "evidence": "STOCK"
   },
@@ -9688,7 +9918,7 @@
    "addr": "0x281569f8",
    "name": "mutex_give",
    "kind": "function",
-   "what": "releases the settings mutex",
+   "what": "the RTOS's recursive mutex unlock (veneer: ldr.w pc, [pc]; .word 0x10089169); releases the settings mutex, each editor server's port mutex and the bridge port's reply lock",
    "source": "project notes (disasm on e0.bin)",
    "evidence": "STOCK"
   },
@@ -10461,6 +10691,107 @@
    "source": "helix-floor/docs/FINDINGS.md:559",
    "evidence": "CODE",
    "runtime": true
+  },
+  {
+   "addr": "0x280ed960",
+   "name": "EDITOR_REPLY",
+   "kind": "function",
+   "what": "(port, seq, status, result, [sp] result length): the editor's reply {0x66: seq, 0x67: status, 0x68: result}: empties the service's head buffer, encodes the head into it, then locks the port (server +0), writes header, head and result, flushes, unlocks",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x280edac0",
+   "name": "EDITOR_REPLY_ERROR",
+   "kind": "function",
+   "what": "(port, seq, error): an error reply (status 0xff, result {0x6f: error}) through 0x280ed960",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x280edbc4",
+   "name": "EDITOR_REPLY_ACK",
+   "kind": "function",
+   "what": "(port, seq): a reply with status 0 and result nil, built as 0x280ed960's",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x280ed704",
+   "name": "EDITOR_REPLY_STREAM",
+   "kind": "function",
+   "what": "(port, transfer, ?, fresh): a reply whose result is read from a file stream in 512-byte chunks (transfer object +0x68); fresh != 0 empties and encodes the head itself",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x280ede04",
+   "name": "EDITOR_REPLY_FILES",
+   "kind": "function",
+   "what": "(port, transfer, ?): a reply per file through 0x280ed704, emptying the head buffer between them",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x281c9114",
+   "name": "EDITOR_REPLY_HEADS",
+   "kind": "data",
+   "what": "3 x {length, buffer, 100}: the reply heads per service (2: 0x281c9200, 6: 0x281c919c, others: 0x281c9138), filled at boot by 0x280ed488; one per service, so two sessions on one service share one (the bridge port's reply lock)",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK",
+   "runtime": true
+  },
+  {
+   "addr": "0x281c9264",
+   "name": "EDITOR_REPLY_WRITERS",
+   "kind": "data",
+   "what": "3 x {context (a head), write 0x280ed461}: the encoders into the reply heads (PREFIX_RESET's and REPLY_WRITER's)",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK",
+   "runtime": true
+  },
+  {
+   "addr": "0x2810be38",
+   "name": "MSGSTREAMPORT_VTABLE",
+   "kind": "table",
+   "what": "MsgStreamPort's vtable (read 0x2810aa55, write 0x2810a929, 0x2810ab8d, message complete 0x2810b059), set by the constructor 0x2810b7f4; the bridge port's reply lock replaces +0xc",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x281569a8",
+   "name": "current_task",
+   "kind": "function",
+   "what": "() -> the running task's entry in the task table (veneer to 0x100896b5): what a mutex's owner word holds",
+   "used_by": [
+    "bridge-port"
+   ],
+   "source": "helix-floor/floor/bridge_port.py; helix-floor/docs/BRIDGE_PORT.md (The reply lock)",
+   "evidence": "STOCK"
   }
  ],
  "display": {
@@ -14372,7 +14703,8 @@
   "streams": {
    "editor": "host 0x1000 <-> device 0x03ED, service 6",
    "librarian": "host 0x1001 <-> device 0x03EF, service 2",
-   "notify": "host 0x1002 <-> device 0x03F0, service 4"
+   "notify": "host 0x1002 <-> device 0x03F0, service 4",
+   "bridge": "host (the link bridge uses 0x10F0) <-> device 0x03F1, service 6; NAM_BRIDGE_PORT=1 builds only"
   },
   "service_select": "{u16 1, u16 svc, u32 1, u8 svc}; device answers {u16 0, u16 0, u32 1, u8 svc}",
   "message_framing": "request {u16 1, u16 svc, u32 len} + MessagePack {0x66: seq, 0x64: cmd, 0x65: params}; reply {u16 0, u16 svc, u32 len} + {0x66: seq, 0x67: status (0 ok, 255 error), 0x68: result or {0x6f: errcode}}",
@@ -16031,6 +16363,17 @@
    "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:606",
    "offline_evidence": "",
    "floor_evidence": ""
+  },
+  {
+   "name": "NAM_BRIDGE_PORT",
+   "default": "off",
+   "what": "Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md)",
+   "needs": [],
+   "excludes": [],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/bridge_port.py:25",
+   "offline_evidence": "helix-floor/floor/test_bridge_port.py; tests/test_bridge_port_firmware.py",
+   "floor_evidence": "passed live 2026-12-07 on the owner's Floor (SPMNL + the flag): state words 1 0 0x15, step 1 PASS plain and pipelined"
   }
  ],
  "stages": [

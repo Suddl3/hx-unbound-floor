@@ -316,6 +316,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · · `arm-sdram-tables` | `0x28001000..0x28010a68` | 62 KB | nam-core | NAM_TABLES_SDRAM=1 | Table 1, Table 2 and relocated browser lists (55,912 B with NAM Pedal and Lite models; 55,312 B without) placed in the unused Entry 2 copy instead of the seg0 cave. | Floor |
 | · · · · · `nam-tables-sdram-home-4models` | `0x28001000..0x2800ea68` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 NAM_PEDAL=1 NAM_LAYERS=1 | NAM_TABLES_SDRAM=1 with NAM_PEDAL=1 NAM_LAYERS=1 (4 models): Table 1 0x28001000, Table 2 0x280036c4, lists 0x2800c4e8 / 0x2800d748 / folder 0x2800e9a8 (192 B); cave hole … | code |
 | · · · · · · `nam-tables-sdram-home-plain` | `0x28001000..0x2800e810` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 | NAM_TABLES_SDRAM=1, one-model (plain) mix: Table 1 0x28001000, Table 2 0x280036a0, lists 0x2800c440 / 0x2800d610 / folder 0x2800e7e0, copied from the cave (whose 55,312 … | code |
+| · · · · `bridge-port` | `0x28078000..0x2807a800` | 10 KB | bridge-port | NAM_BRIDGE_PORT=1 | NAM_BRIDGE_PORT's module: bp_init and the reply lock's code (632 B) at 0x28078000, then its data, zeros in the image: the service-table copy (+0x400), service 0's buffer … | emulator |
 | · · `stock-sdram-code` | `0x2807bdc0..0x28156d20` | 875 KB | stock |  | Main M4 code, rodata and veneers (rest of seg2). | stock |
 | · · · `stock-settings-long-labels` | `0x28097c58..0x28098acb` | 3,699 B | stock |  | Long setting labels, 27 bytes x IDs 0..0x88 (end computed) | code |
 | · · · `stock-settings-short-labels` | `0x28098acc..0x2809993f` | 3,699 B | stock |  | Short setting labels, 27 bytes x IDs 0..0x88 (end computed) | code |
@@ -570,10 +571,23 @@ the check lists that clash so it is visible until the PR is reconciled (see Glob
 | `0x280d0c78` | 8 | look-a | preset list routine that sets the first preset shown (view+0x5C) and fills the eight, first 8 B 2de9f04700f59756 | ldr.w pc,[pc]; .word 0x1008E5ED (lp_window, screen module VA+172, thumb) | runtime | stock | hash |
 | `0x280e01dc` | 4 | nam-core | TAB2_CNT_INSN movw ip, #823 | movw ip, #824+n | build | stock | hash |
 | `0x280e027c` | 4 | nam-core | literal word TAB2_BASE_PTR = stock Table 2 base 0x280e0280 | new Table 2 address | build | stock | hash |
+| `0x280ed5dc` | 4 | bridge-port | PREFIX_RESET (service): cmp r0, #2; ldr r3, [pc, #0x30] (=0x281c9114), its first two instructions: empties a service's reply head; used by 0x280f3a98, 0x280f42f0 and our … | b.w bp_reset (0x280781a8): for service 6 its caller takes the reply lock (a window, counted at 0x280784b8) until its next flush or port unlock; then the two instructions … | build | emulator | hash |
+| `0x280ed704` | 4 | bridge-port | the streamed reply (push.w {r4-r10, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at … | b.w bp_r704 (0x280780f2): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go … | build | emulator | hash |
+| `0x280ed960` | 4 | bridge-port | the reply (push.w {r4-r11, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at … | b.w bp_r960 (0x28078110): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go … | build | emulator | hash |
+| `0x280edbc4` | 4 | bridge-port | the plain ack (push.w {r4-r10, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted at … | b.w bp_rbc4 (0x2807812c): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go … | build | emulator | hash |
+| `0x280ede04` | 4 | bridge-port | the multi-part reply (push.w {r4-r11, lr}): the first instruction of a stock function that builds a reply in the per-service head buffer (service 6: 0x281c919c, counted … | b.w bp_re04 (0x28078148): for a port whose session is on service 6 (port +0x500), the function runs under the reply lock (BP_LOCK, 0x280784b0); other services go … | build | emulator | hash |
 | `0x280ee594` | 8 | screen-mirror | editor command registrations (called once at boot from 0x28093404): push {r3,lr}; bl 0x280f0528; bl 0x280f01a4; ... | ldr.w pc,[pc,#-0]; .word fm_regall\|1 (fm_regall replays 0x280f0528, 0x280f01a4, continues at 0x280ee59e, then registers 0x52/0x51/0x50). | build | Floor | hash |
 | `0x280ee594` | 8 | unbound-info | editor command registrations: push {r3,lr}; bl 0x280f0528; bl 0x280f01a4; ... | ldr.w pc,[pc,#-0]; .word ui_regall\|1 (ui_regall calls ui_impl = fm_regall when the mirror is built, else ui_stock which replays the registrations; then registers 0x4f). | build | emulator | hash |
+| `0x280f3bd0` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f3a98, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x280f4432` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x280f4480` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x280f44ba` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x280f44d2` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x280f44fe` | 4 | bridge-port | bl 0x281569f8 (the RTOS unlock's veneer) of the port mutex in 0x280f42f0, after its PREFIX_RESET (success or an error path that skips the flush) | bl bp_unlock_end (0x280781d0): the same unlock, then the running task's reply-lock windows end | build | emulator | hash |
+| `0x2810be44` | 4 | bridge-port | MsgStreamPort's vtable (0x2810be38, set by its constructor 0x2810b7f4) +0xc: 0x2810b059, the port's "message complete" (every stream port's) | 0x280781cd (bp_flush): 0x2810b059, then the running task's reply-lock windows end (a load and a compare when it has none) | build | emulator | hash |
 | `0x28114d8c` |  | dfu-probe | reset tail of 0x28114d88 (only internal branches reach it) | jump to the probe, which writes "BootIntoDfu!" to 0x1001ff00, then waits 2 s and resets as stock | build | Floor |  |
 | `0x28114d9c` | 8 | dfu-probe | bl 0x28110b60; b 0x28114d8c; nop (update-mode branch of the reset routine) | ldr.w pc,[pc]; .word 0x10011871 (probe writes "BootIntoDfu!" to 0x1001ff00 then continues as stock) | build | Floor | hash |
+| `0x28115982` | 4 | bridge-port | bl 0x280e9080 (the boot's call of the editor server's init, appEditServer.c: server 0x281bb7d0, port 0xED, its task) | bl 0x28078000 (bp_init: stock's init, its result returned unchanged, then a second editor server bound to 0xF1 = port 0x03F1, with its own service-table copy, mask word … | build | emulator | hash |
 | `0x281342d0` | 4 | nam-core | BLIST_PTR_TAB slot 44 (11,0) list pointer | relocated list address | build | stock | hash |
 | `0x281342d8` | 4 | nam-core | BLIST_PTR_TAB slot 46 (11,2) list pointer | relocated list address | build | stock | hash |
 | `0x281342e8` | 4 | nam-core | BLIST_PTR_TAB slot 50 (12,2) list pointer (empty in stock) | new NAM folder list address | build | stock | hash |
@@ -2138,6 +2152,7 @@ Memory section's table of measured sizes. Groups:
 | `HX_STOMP_HXF` | tool | the Stomp 3.80.0 .hxf in the repo root | Stomp stock file hx_ctl reads factory presets from |  | helix-floor/floor/auto/hx/hx_ctl.py:202 |  |  |
 | `HX_NO_NOTIFY` | tool | off | hx_ctl: do not open the notify channel |  | helix-floor/floor/auto/hx/hx_ctl.py:594 |  |  |
 | `HX_SHOW_NOTIFY` | tool | off | hx_ctl: print the notify messages at close |  | helix-floor/floor/auto/hx/hx_ctl.py:606 |  |  |
+| `NAM_BRIDGE_PORT` | experimental | off | Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md) |  | helix-floor/floor/bridge_port.py:25 | helix-floor/floor/test_bridge_port.py; tests/test_bridge_port_firmware.py | passed live 2026-12-07 on the owner's Floor (SPMNL + the flag): state words 1 0 0x15, step 1 PASS plain and pipelined |
 <!-- END TABLE -->
 
 Everyday flags. "Default" is the stage's own default; the builder's value follows in brackets.
@@ -2466,6 +2481,11 @@ screens section has the subset the drawing code uses. Addresses with bit 0 set a
 | `0x280ed5b8` | PREFIX | function | reply prefix getter | screen-mirror, unbound-info | stock |
 | `0x280ed5dc` | PREFIX_RESET | function | reply prefix reset | screen-mirror, unbound-info | stock |
 | `0x280ed620` | REPLY_HEAD | function | reply map head writer | screen-mirror, unbound-info | stock |
+| `0x280ed704` | EDITOR_REPLY_STREAM | function | (port, transfer, ?, fresh): a reply whose result is read from a file stream in 512-byte chunks (transfer object +0x68); fresh != 0 empties and encodes the head itself | bridge-port | stock |
+| `0x280ed960` | EDITOR_REPLY | function | (port, seq, status, result, [sp] result length): the editor's reply {0x66: seq, 0x67: status, 0x68: result}: empties the service's head buffer, encodes the head into it, … | bridge-port | stock |
+| `0x280edac0` | EDITOR_REPLY_ERROR | function | (port, seq, error): an error reply (status 0xff, result {0x6f: error}) through 0x280ed960 | bridge-port | stock |
+| `0x280edbc4` | EDITOR_REPLY_ACK | function | (port, seq): a reply with status 0 and result nil, built as 0x280ed960's | bridge-port | stock |
+| `0x280ede04` | EDITOR_REPLY_FILES | function | (port, transfer, ?): a reply per file through 0x280ed704, emptying the head buffer between them | bridge-port | stock |
 | `0x280ee19c` | REGISTER | function | editor command table setter | screen-mirror, unbound-info | stock |
 | `0x280ee33a` | editor_first_message | function | Decodes a 3-field msgpack map: key 100 opcode, 101 args, 102 transaction; opcode < 124; 254 / 255 special at 0x280ee50e / 0x280ee568; continued messages 0x280ee2bc |  | code |
 | `0x280ee594` | EDITOR_REGISTRATIONS | function | editor's command registrations, called once at boot from 0x28093404 (trampoline site) | screen-mirror, unbound-info | stock |
@@ -2483,6 +2503,7 @@ screens section has the subset the drawing code uses. Addresses with bit 0 set a
 | `0x28108888` | pool_alloc | function | Fixed-block pool allocate. |  | stock |
 | `0x281088c8` | pool_free | function | Fixed-block pool free. |  | stock |
 | `0x28109a84` | err_minus3 | function | returns -3 (0xfffffffd): no store / no limits |  | stock |
+| `0x2810be38` | MSGSTREAMPORT_VTABLE | table | MsgStreamPort's vtable (read 0x2810aa55, write 0x2810a929, 0x2810ab8d, message complete 0x2810b059), set by the constructor 0x2810b7f4; the bridge port's reply lock … | bridge-port | stock |
 | `0x2810be98` | app_dsp_message_layer | function | App-level DSP message layer (task prio 0x3c, queues); per-DSP channels 0x2810bf34 (0x98-byte records at 0x2820093c), enabled by 0x2810bfc8 |  | code |
 | `0x2810fbf0` | usb_midi_receiver | function | USB MIDI receiver registered by init 0x2810ff70; callback 0x2811007c (installed at 0x281106e8) walks listener list +0x0c; list select 0x28110248 (mask bit 0x02 = USB); … |  | code |
 | `0x28110b60` | boot_flag_write | function | Persistent boot flag writer (older notes: 'demo setting writer', demoMode.c) | dfu-probe | Floor |
@@ -2559,11 +2580,12 @@ screens section has the subset the drawing code uses. Addresses with bit 0 set a
 | `0x28155f34` | MEMSET | function | memset | dsp-meter, focus-view, live-tools | stock |
 | `0x28156771` | TASK_CREATE | function | creates a task (stopped) | look-a | emulator |
 | `0x281567b0` | DSP_SEND_VENEER | function | veneer whose word is patched | ir-filter | stock |
-| `0x281567e0` | mutex_take | function | takes the settings mutex (GET_VALUE / store get / setter) |  | stock |
+| `0x281567e0` | mutex_take | function | the RTOS's recursive mutex lock (veneer: ldr.w pc, [pc]; .word 0x10089149); a mutex is {owner task, count}, zero = free. |  | stock |
 | `0x28156870` | PRESENT_TRAMPOLINE | function | frame present trampoline in SDRAM (ldr.w pc,[pc]; literal 0x100032F9, body in local SRAM); Look A's draw runs just before it | look-a | stock |
 | `0x281568b8` | SR_FULL_281568b8 | function | sr_full step called by sharc_ramboot sr_full (dev mode) | live-tools | code |
+| `0x281569a8` | current_task | function | () -> the running task's entry in the task table (veneer to 0x100896b5): what a mutex's owner word holds | bridge-port | stock |
 | `0x281569e8` | SR_FULL_281569e8 | function | sr_full step called by sharc_ramboot sr_full (dev mode) | live-tools | code |
-| `0x281569f8` | mutex_give | function | releases the settings mutex |  | stock |
+| `0x281569f8` | mutex_give | function | the RTOS's recursive mutex unlock (veneer: ldr.w pc, [pc]; .word 0x10089169); releases the settings mutex, each editor server's port mutex and the bridge port's reply … |  | stock |
 | `0x28156a48` | SR_FULL_28156a48 | function | sr_full step called by sharc_ramboot sr_full (dev mode) | live-tools | code |
 | `0x28156ac9` | TASK_START | function | starts a task | look-a | emulator |
 | `0x28156af1` | DELAY | function | system delay (SDRAM trampoline at 0x28156AF0 -> 0x1008971D) | look-a | stock |
@@ -2641,6 +2663,8 @@ screens section has the subset the drawing code uses. Addresses with bit 0 set a
 | `0x281b9200` | SLIDERS | data | six sliders 0x5C apart (stock y 425): +4 y, +0x1C colour 24-bit, +0x30 value float 0..1, +0x3D shown, +0x58 surface | look-a | code |
 | `0x281b9518` | METER_SCALE | data | the panel level meter's scale picture | look-a | code |
 | `0x281b9630` | PANEL_SLIDERS_2 | data | 3 more sliders 0x5C apart (panel row) | look-a | code |
+| `0x281c9114` | EDITOR_REPLY_HEADS | data | 3 x {length, buffer, 100}: the reply heads per service (2: 0x281c9200, 6: 0x281c919c, others: 0x281c9138), filled at boot by 0x280ed488; one per service, so two sessions … | bridge-port | stock |
+| `0x281c9264` | EDITOR_REPLY_WRITERS | data | 3 x {context (a head), write 0x280ed461}: the encoders into the reply heads (PREFIX_RESET's and REPLY_WRITER's) | bridge-port | stock |
 | `0x281c927c` | EDITOR_CMD_TABLE | table | editor command table (Floor registers 112) | live-tools, screen-mirror, unbound-info | Floor |
 | `0x281c98c4` | CMD_0x50_CHECK_PTR | data | 0x50's params-check pointer, replaced by live_bulk | live-tools | Floor |
 | `0x281db590` | fs_object | data | file-system object used by the Globals reader |  | stock |
