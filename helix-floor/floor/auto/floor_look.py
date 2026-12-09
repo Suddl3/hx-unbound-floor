@@ -893,7 +893,11 @@ def live_save(p, st, record_path, rec):
             spans.append((fm.SECTOR, fm.pack(manifest)))
             what.append("manifest")
     if spans:
-        fea.floor_emmc.write_many(p, spans)
+        try:
+            fea.floor_emmc.write_many(p, spans, saved_as(st, spans), pause=lambda: _pause(p, LIVE_GAP))
+        except fea.floor_emmc.WriteFailed as e:
+            e.names = ([what[k] for k in e.written], [what[k] for k in e.not_written])
+            raise
     st.emmc_hdr, st.emmc_icons, st.emmc_stb = plan["hdr"], plan["icons"], plan["stb"]
     if manifest is not None:
         st.manifest = fm.pack(manifest)
@@ -906,6 +910,33 @@ def live_save(p, st, record_path, rec):
         _pause(p, LIVE_GAP)
         late = _catch_up(p, st, plan)
     return {"emmc": what, "manifest": manifest, "late": late, "ram": st.ram, "icons_ram": st.icons_ram}
+
+
+def saved_as(st, spans):
+    """What the save checks on the card before it writes (write_many's expect): the picture store header's first sector
+    (its magic, store and pictures hash: which store it is) and every sector about to be written, as the state says the
+    card holds them. The save writes whole sectors from the state, so a card written by anyone else since the read (a
+    send, Apply now from another copy, a look over USB) would be overwritten with old bytes: this way it gets nothing."""
+    import bg_store
+    known = [(fea.STORE, st.emmc_hdr), (fea.ICON_STORE, st.emmc_icons), (bg_store.STORED_SEC, st.emmc_stb),
+             (fm.SECTOR, st.manifest)]
+    want = {fea.STORE: st.emmc_hdr[:512]}
+    for sector, data in spans:
+        for k in range(len(data) // 512):
+            s = sector + k
+            for base, image in known:
+                if base <= s and (s - base + 1) * 512 <= len(image):
+                    want[s] = image[(s - base) * 512:(s - base + 1) * 512]
+                    break
+            else:
+                raise AssertionError(f"the state has no copy of sector {s:#x}")
+    out = []
+    for s in sorted(want):                      # (runs of sectors read as one)
+        if out and out[-1][0] + len(out[-1][1]) // 512 == s:
+            out[-1] = (out[-1][0], out[-1][1] + want[s])
+        else:
+            out.append((s, want[s]))
+    return out
 
 
 def _catch_up(p, st, plan):
@@ -962,6 +993,7 @@ class Live:
     def __init__(self, store, record_path, clock=time.monotonic):
         self.store, self.record_path, self.clock = store, record_path, clock
         self.st = None
+        self.asked = None
 
     def read(self):
         t0 = self.clock()
@@ -973,17 +1005,33 @@ class Live:
         say("state", "The Floor's look is read: changes go there at once.", seconds=round(self.clock() - t0, 1),
             **self.st.summary())
 
-    def look(self):
-        """One change: the file's look against the state, to RAM now; the save waits (due())."""
+    def look(self, store=None, look=None):
+        """One change: the store file's look (store: this change's own file, else --input) against the state, to RAM
+        now; the save waits (due()). look: the asker's name for this look (its hash), said back in "live" and in the
+        "saved" that saves it, so the asker marks exactly that one applied."""
+        try:
+            inp = store_input.load(store or self.store)
+        except store_input.StoreInputError as e:
+            raise Stop(1, f"--input: {e}", look=look) from None
+        self.asked = (inp, look)
+        self._look(inp, look)
+
+    def again(self):
+        """The last look asked once more, as it was read then (after a stale save: the state read again)."""
+        if self.asked is not None:
+            self._look(*self.asked)
+
+    def _look(self, inp, look):
         if self.st is None:
             self.read()
-        try:
-            inp = store_input.load(self.store)
-        except store_input.StoreInputError as e:
-            raise Stop(1, f"--input: {e}") from None
         fea.STORE_INPUT = inp
         rec = load_record(self.record_path)
-        plan = live_plan(inp, rec, self.st)
+        try:
+            plan = live_plan(inp, rec, self.st)
+        except Stop as e:
+            e.extra.setdefault("look", look)
+            raise
+        plan["look"] = look
         t0 = self.clock()
         n = nbytes = requests = 0
         if plan["ram"]:
@@ -1004,7 +1052,7 @@ class Live:
         text = LIVE_TEXT[self.st.ram]
         if plan["caps"]:
             text += f" Not on the Floor yet, so those slots show what they did: {', '.join(plan['caps'])}."
-        say("live", text, ram=self.st.ram, icons_ram=self.st.icons_ram, writes=n, bytes=nbytes, requests=requests,
+        say("live", text, look=look, ram=self.st.ram, icons_ram=self.st.icons_ram, writes=n, bytes=nbytes, requests=requests,
             ms=round((now - t0) * 1000), saving=self.st.waiting is not None, missing_captures=plan["caps"], mode=plan["mode"],
             slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None)
 
@@ -1020,19 +1068,35 @@ class Live:
             return
         t0 = self.clock()
         rec = self.st.waiting["rec"]
+        look = self.st.waiting.get("look")
         p = live_connect(self.st)
         try:
             try:
                 out = live_save(p, self.st, self.record_path, rec)
-            except SystemExit as e:
-                # (the save's check found the buffer not as sent: the fast transfer is gone, so the Floor restarted since
-                # the state was read. Nothing was written; the state is read again and the look goes on from there)
+            except fea.floor_emmc.NotWritten as e:
                 self.st = None
-                raise Stop(1, f"The Floor changed since its look was read ({e.code}): reading it again.", why="stale",
-                           unsaved=True) from None
+                if e.why in ("not-intact", "changed"):
+                    # (the buffer not as sent: the fast transfer is gone, the Floor restarted since the state was read;
+                    # or the card no longer holds what the state says: someone wrote it since. Nothing was written: the
+                    # state is read again and the look goes on from there, once: live() says why "stale-again" after)
+                    raise Stop(1, f"The Floor changed since its look was read ({e.code}): reading it again.", why="stale",
+                               unsaved=True, written=[], look=look) from None
+                raise Stop(1, f"Saving the look on the Floor failed ({e.code}). Apply now saves it.", why="save-failed",
+                           unsaved=True, written=[], look=look) from None
+            except fea.floor_emmc.WriteFailed as e:
+                # (some sectors written, then one failed and the rest did not run: the card holds part of the change.
+                # The state is read again at the next change; nothing is tried again by itself)
+                self.st = None
+                written, not_written = getattr(e, "names", (e.written, e.not_written))
+                raise Stop(1, f"Saving the look on the Floor failed part way ({e.code}). Apply now saves it.",
+                           why="save-failed", unsaved=True, written=written, not_written=not_written, look=look) from None
+            except SystemExit as e:
+                self.st = None
+                raise Stop(1, f"Saving the look on the Floor failed ({e.code}). Apply now saves it.", why="save-failed",
+                           unsaved=True, look=look) from None
         finally:
             p.close()
-        say("saved", "Saved on the Floor.", seconds=round(self.clock() - t0, 1), **out)
+        say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), **out)
 
     def forget(self):
         self.st = None
@@ -1049,6 +1113,7 @@ def live(store, record_path, commands, once=False):
         w.look()
         w.save()
         return 0
+    retried = False                             # the latest look asked had its stale retry (it gets one)
     try:
         w.read()
     except Stop as e:
@@ -1070,7 +1135,8 @@ def live(store, record_path, commands, once=False):
         do = (ask or {"do": "quit"}).get("do")
         try:
             if do == "look":
-                w.look()
+                retried = False
+                w.look(ask.get("input"), ask.get("look"))
             elif do == "forget":
                 w.forget()
                 w.read()
@@ -1081,14 +1147,20 @@ def live(store, record_path, commands, once=False):
             if w.due() == 0:
                 w.save()
         except Stop as e:
+            if e.extra.get("why") == "stale" and retried:
+                # (stale again right after a fresh read: something keeps changing the Floor. No more tries until the
+                # next change asked; the asker goes back to Apply now)
+                e.extra["why"] = "stale-again"
+                e.args = ("The Floor changed again while saving the look: Apply now saves it.",)
             say("error", str(e), code=e.code, **e.extra)
             if e.extra.get("why") == "stale":
+                retried = True
                 try:
                     w.read()
-                    w.look()
+                    w.again()
                 except (Stop, hx_link.BridgeError) as again:
                     say("error", str(again), code=getattr(again, "code", 1), why=getattr(again, "why", None) or
-                        getattr(again, "extra", {}).get("why"))
+                        getattr(again, "extra", {}).get("why"), look=(w.asked or (None, None))[1])
         except hx_link.BridgeError as e:
             say("error", str(e), code=1, why=e.why, unsaved=w.due() is not None)
             w.forget()

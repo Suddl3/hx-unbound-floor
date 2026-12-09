@@ -33,6 +33,12 @@ MTU = 512
 CMD_CURRENT, CMD_IDENTIFY, CMD_PEEK, CMD_FRAME = 0x17, 0x4F, 0x50, 0x52
 BULK_AT, BULK_SET = 0x29F00800, 68          # floor_poke.BULK_AT, BULK_SET
 READ, WRITE = 0x1000504D, 0x10005195        # floor_emmc.READ, WRITE
+# floor_emmc.CHAIN (a link of write_many's chain: literals buffer, sector, count, fn, result, gate from byte 28) and
+# floor_emmc.SAME (the chain's check): copied, so the sim runs what the tool sends, not what the tool says it sends
+CHAIN = struct.pack("<14H", 0xB510, 0x490B, 0x6808, 0x2800, 0xD106, 0x4804, 0x4904, 0x4A05, 0x4B05, 0x4798, 0x4905,
+                    0x6008, 0xBD10, 0xBF00)
+SAME = struct.pack("<14H", 0xB510, 0x6803, 0x680C, 0x42A3, 0xD105, 0x3004, 0x3104, 0x3A04, 0xD1F7, 0x2000, 0xBD10,
+                   0x2001, 0xBD10, 0xBF00)
 LOOK_A = (0x29F60000, 0x29FA0000)
 FRAME_ROWS, FRAME_W = 480, 800
 
@@ -44,6 +50,7 @@ class State:
         self.mem = bytearray(0x2000000)
         self.emmc = {}
         self.writes = []
+        self.fail = {}                          # sector -> the error a write there gives (tests)
 
     def sectors(self, s, n):
         return b"".join(self.emmc.get(s + k, bytes(512)) for k in range(n))
@@ -54,6 +61,36 @@ class State:
 
     def reply(self):
         return {b"fmt": 1, b"ver": 1, b"feat": [b"sim"]}
+
+
+def is_link(mem, addr):
+    return bytes(mem[addr - LO:addr - LO + len(CHAIN)]) == CHAIN
+
+
+def run_link(state, addr):
+    """A link of floor_emmc.write_many's chain on a Floor state (mem from LO, sectors(), put(), writes, and fail: sector
+    -> the error a write there gives): nothing unless its gate word is 0; then READ, WRITE or the check."""
+    mem = state.mem
+    buf, sector, count, fn, result, gate = struct.unpack_from("<6I", mem, addr - LO + len(CHAIN))
+    if struct.unpack_from("<i", mem, gate - LO)[0] != 0:
+        return
+    if fn == READ:
+        assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
+        mem[buf - LO:buf - LO + count * 512] = state.sectors(sector, count)
+        res = 0
+    elif fn == WRITE:
+        assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
+        assert sector >= 0x400000
+        res = getattr(state, "fail", {}).get(sector, 0)
+        if res == 0:
+            state.put(sector, mem[buf - LO:buf - LO + count * 512])
+            state.writes.append((sector, count))
+    else:
+        assert fn & 1 and bytes(mem[(fn & ~1) - LO:(fn & ~1) - LO + len(SAME)]) == SAME, "a call to %#x" % fn
+        a, b, n = buf, sector, count                # (the check's literals: its two buffers and their length)
+        assert n > 0 and n % 4 == 0
+        res = 0 if mem[a - LO:a - LO + n] == mem[b - LO:b - LO + n] else 1
+    struct.pack_into("<i", mem, result - LO, res)
 
 
 def address():
@@ -289,6 +326,8 @@ class SimFloor:
             self.bulk = True
             return
         mem = self.state.mem
+        if bytes(mem[addr - LO:addr - LO + len(CHAIN)]) == CHAIN:
+            return run_link(self.state, addr)
         buf, sector, count, fn, result = struct.unpack_from("<5I", mem, addr - LO + 24)
         assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
         if fn == READ:
@@ -298,3 +337,4 @@ class SimFloor:
             self.state.put(sector, mem[buf - LO:buf - LO + count * 512])
             self.state.writes.append((sector, count))
         struct.pack_into("<i", mem, result - LO, 0)
+

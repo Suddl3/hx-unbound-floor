@@ -20,6 +20,7 @@ FLOOR = ROOT / "helix-floor/floor"
 sys.path[:0] = [str(AUTO), str(AUTO / "hx"), str(FLOOR)]
 msgpack = pytest.importorskip("msgpack")
 
+import floor_link_sim  # noqa: E402
 import floor_manifest as fm  # noqa: E402
 import floor_look as fl  # noqa: E402
 import floor_emmc  # noqa: E402
@@ -106,6 +107,8 @@ class Poke:
         self.f.requests += 4
         if not self.f.poke:
             return
+        if floor_link_sim.is_link(self.f.mem, addr):          # (floor_emmc.write_many's chain)
+            return floor_link_sim.run_link(self.f, addr)
         buf, sector, count, fn, result = struct.unpack_from("<5I", self.f.mem, addr - LO + 24)
         assert floor_emmc.BUF <= buf and buf + count * 512 <= floor_emmc.LOOK_A, "a transfer over Look A"
         if fn == floor_emmc.READ:

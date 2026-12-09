@@ -246,7 +246,7 @@ def test_cut_between_the_ram_write_and_the_save(world, monkeypatch):
     w.read()
     w.look()
 
-    def cut(p, spans):
+    def cut(p, spans, *more, **kw):
         raise hx_link.BridgeGone(hx_link.GONE)
     real_write_many, real_live = fl.fea.floor_emmc.write_many, fl.Live
     monkeypatch.setattr(fl.fea.floor_emmc, "write_many", cut)
@@ -411,9 +411,9 @@ def test_write_many_writes_nothing_when_a_span_did_not_arrive(world, monkeypatch
         real(addr, data[:-1] + bytes([data[-1] ^ 1]))
     p.write_bulk = lossy
     before = len(world.floor.writes)
-    with pytest.raises(SystemExit):
+    with pytest.raises(fl.fea.floor_emmc.NotWritten) as e:
         fl.fea.floor_emmc.write_many(p, [(0x400000, bytes(512)), (0x45FFFE, bytes(1024))])
-    assert len(world.floor.writes) == before
+    assert e.value.why == "not-intact" and len(world.floor.writes) == before
 
 
 def test_write_many_bounds():
@@ -422,3 +422,150 @@ def test_write_many_bounds():
         em.write_many(None, [(0x3FFFFF, bytes(512))])
     with pytest.raises(AssertionError):
         em.write_many(None, [(0x400000, bytes(em.MAX * 512))])     # (with its stub it would reach Look A)
+
+
+def test_the_sim_runs_the_chain_the_tool_sends():
+    import floor_link_sim
+    assert floor_link_sim.CHAIN == fl.fea.floor_emmc.CHAIN and floor_link_sim.SAME == fl.fea.floor_emmc.SAME
+
+
+# ---- the save's check, a failed span, the retry ------------------------------------------------------------------------
+
+def _capture_change(world):
+    sent(world)
+    w = worker(world, dict(SLOTS, **{"29": {"ident": "tweed_bassman"}}), "studio")
+    w.read()
+    w.look()
+    return w
+
+
+def test_a_failed_span_stops_the_rest(world):
+    """The header's write fails: the manifest after it is not written (it would name slots the header doesn't have)."""
+    w = _capture_change(world)
+    f = world.floor
+    header = [sector for what, sector, _ in w.st.waiting["emmc"] if what == "header"][0]
+    f.fail = {header: -5}
+    man = f.sectors(fm.SECTOR, fm.SECTORS)
+    before = len(f.writes)
+    with pytest.raises(fl.Stop) as e:
+        w.save()
+    x = e.value.extra
+    assert x["why"] == "save-failed" and x["written"] == ["icon header"] and x["not_written"] == ["header", "manifest"]
+    assert "error -5" in str(e.value) and w.st is None
+    assert [s for s, _ in f.writes[before:]] == [fl.fea.ICON_STORE + 3], "the icon header only"
+    assert f.sectors(fm.SECTOR, fm.SECTORS) == man, "the manifest untouched"
+
+
+def test_the_save_checks_the_card_before_it_writes(world):
+    """Someone wrote the store header since the state was read (a send from elsewhere, a look over USB): the save writes
+    nothing rather than put the state's old sectors back, and says stale."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    f = world.floor
+    other = bytearray(f.sectors(fl.fea.STORE + 4, 1))
+    other[100] ^= 0xFF
+    f.put(fl.fea.STORE + 4, bytes(other))
+    f.windows = 0
+    before = len(f.writes)
+    with pytest.raises(fl.Stop) as e:
+        w.save()
+    assert e.value.extra["why"] == "stale" and e.value.extra["written"] == []
+    assert len(f.writes) == before and f.sectors(fl.fea.STORE + 4, 1) == bytes(other)
+    assert f.windows == 2, "the check costs no window"
+
+
+def test_the_check_covers_the_store_and_every_sector_written(world):
+    w = _capture_change(world)
+    spans = [(sector, blob) for _, sector, blob in w.st.waiting["emmc"]] + [(fm.SECTOR, bytes(fm.SIZE))]
+    expect = fl.saved_as(w.st, spans)
+    covered = {s + k for s, data in expect for k in range(len(data) // 512)}
+    assert fl.fea.STORE in covered
+    assert all(s + k in covered for s, data in spans for k in range(len(data) // 512))
+    for s, data in expect:
+        assert world.floor.sectors(s, len(data) // 512) == data, "the card as the state says"
+
+
+def test_the_save_pauses_between_its_windows(world, monkeypatch):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    f = world.floor
+    f.windows = 0
+    at = []
+    monkeypatch.setattr(fl, "_pause", lambda p, seconds: at.append(f.windows))
+    w.save()
+    assert at == [1], "after the window that checks what was sent, before the one that reads the results"
+
+
+def _loop(world, monkeypatch, w, asks, keep=False):
+    """fl.live() with this worker. keep: live()'s first read keeps the worker's state as it is (a change waiting)."""
+    reads = []
+    real = w.read
+
+    def read():
+        reads.append(1)
+        if not (keep and len(reads) == 1):
+            real()
+    monkeypatch.setattr(w, "read", read)
+    monkeypatch.setattr(fl, "Live", lambda *a, **k: w)
+    q = queue.Queue()
+    for ask in asks:
+        q.put(ask)
+    code = fl.live(w.store, w.record_path, q)
+    return code, reads
+
+
+def test_stale_is_tried_once_then_left_to_apply_now(world, monkeypatch):
+    """A card that keeps changing under the save: one read and try again, then a plain error (the editor's Apply now),
+    and no more windows until the next change is asked."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+
+    def changed(p, spans, *more, **kw):
+        raise fl.fea.floor_emmc.NotWritten("changed", "the eMMC does not hold what the state says: nothing written")
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", changed)
+    code, reads = _loop(world, monkeypatch, w, [{"do": "look", "look": "A"}, {"do": "save"}, {"do": "save"},
+                                                {"do": "save"}, {"do": "quit"}])
+    assert code == 0
+    errs = [e for e in events(world) if e["event"] == "error"]
+    assert [e["why"] for e in errs] == ["stale", "stale-again"], errs
+    assert errs[-1]["look"] == "A" and errs[-1]["unsaved"] is True
+    assert len(reads) == 2, "the first read and one more"
+
+
+def test_a_failed_write_is_not_tried_again_by_itself(world, monkeypatch):
+    w = _capture_change(world)
+    events(world)
+    header = [sector for what, sector, _ in w.st.waiting["emmc"] if what == "header"][0]
+    world.floor.fail = {header: -5}
+    st = w.st
+    # (live() reads first; the state with the change waiting stands in for that read, so the save is the one asked)
+    code, reads = _loop(world, monkeypatch, w, [{"do": "save"}, {"do": "save"}, {"do": "quit"}], keep=True)
+    assert code == 0 and len(reads) == 1, "no read after the failure"
+    errs = [e for e in events(world) if e["event"] == "error"]
+    assert len(errs) == 1 and errs[0]["why"] == "save-failed" and errs[0]["written"] == ["icon header"], errs
+    assert st.waiting is not None
+
+
+def test_the_look_asked_is_named_in_live_and_saved(world, tmp_path):
+    """Each change its own store file and name: the answer says which look it was, and a save says which one it saved
+    (the latest), so the editor marks exactly that one applied."""
+    sent(world)
+    a = tmp_path / "a.json"
+    b = tmp_path / "b.json"
+    a.write_text(Path(world.input(SLOTS, default="dusk")).read_text(encoding="utf-8"), encoding="utf-8")
+    b.write_text(Path(world.input(SLOTS, default="studio")).read_text(encoding="utf-8"), encoding="utf-8")
+    w = worker(world, SLOTS, "neon")                # (--input: neither)
+    w.read()
+    w.look(str(a), "A")
+    assert events(world)[-1]["look"] == "A" and ram_slots(world) == {1}
+    a.write_text("{}", encoding="utf-8")            # (the asker moved on: A's file is not read again)
+    w.look(str(b), "B")
+    world.input(dict(SLOTS, **{"29": {"ident": "plexi_100"}}), default="dusk")
+    w.look(None, "C")
+    w.save()
+    evs = events(world)
+    assert [e.get("look") for e in evs] == ["B", "C", "C"] and evs[-1]["event"] == "saved"
