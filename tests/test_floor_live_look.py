@@ -1,0 +1,424 @@
+"""floor_look.py live: the live look (hx-edit-unbound docs/LIVE_LOOK.md). The Floor's look is read once; a change then
+goes to the RAM copies at once with no reads, and to the eMMC a moment later, quick changes in one save.
+
+The Floor: test_floor_manifest's stand-in (USB: it counts peek windows and poke requests) and tests/floor_link_sim.py
+behind the bridge's pipe (the real hx_ctl / floor_poke / floor_peek / floor_emmc requests). The world and its stores are
+test_floor_link_look's."""
+import json
+import queue
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_floor_link_look import World, only_the_bridge, LOOK_A  # noqa: E402
+from test_floor_manifest import LO, fl, fm  # noqa: E402
+from test_capture_set import opened, table, N  # noqa: E402
+import hx_link  # noqa: E402
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch, capsys):
+    w = World(tmp_path, monkeypatch, capsys)
+    monkeypatch.setattr(fl, "LIVE_GAP", 0)          # (no pauses between windows in the tests)
+    monkeypatch.setattr(fl, "PIPE_CHECK", 0.01)
+    yield w
+    w.close()
+
+
+def sent(world, slots=None, default="studio"):
+    """Sent by USB (HX Edit closed) and Focus View and the chain icons opened since: their RAM copies are this store's."""
+    world.usb()
+    code, events = world.send(slots or {"21": {"ident": "small_blackface_combo"}})
+    assert code == 0, events
+    opened(world.floor)
+
+
+def events(world):
+    return [json.loads(x) for x in world.capsys.readouterr().out.splitlines() if x.startswith("{")]
+
+
+def worker(world, slots, default):
+    fl.JSON_OUT = True
+    return fl.Live(world.input(slots, default=default), world.record)
+
+
+def ram_slots(world):
+    return set(world.floor.mem[fl.HDR - LO + fl.BG_SLOTS:fl.HDR - LO + fl.BG_SLOTS + N])
+
+
+def emmc_slots(world):
+    hdr = world.floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
+    return set(hdr[fl.BG_SLOTS:fl.BG_SLOTS + N])
+
+
+SLOTS = {"21": {"ident": "small_blackface_combo"}}
+
+
+# ---- the state read, then a change with no reads ----------------------------------------------------------------------
+
+def test_a_change_needs_no_reads_and_shows_at_once(world):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    f = world.floor
+    f.windows = f.requests = 0
+    w.read()
+    assert f.windows == 3, "the state read: the eMMC, Focus View's RAM, the chain icons' RAM"
+    st = events(world)[-1]
+    assert st["event"] == "state" and st["ram"] == "live" and st["icons_ram"] == "live" and st["bulk"] is True
+    f.windows = f.requests = 0
+    writes = len(f.writes)
+    w.look()
+    live = events(world)[-1]
+    assert f.windows == 0, "a change reads nothing"
+    assert len(f.writes) == writes, "and writes no eMMC yet"
+    assert ram_slots(world) == {1} and emmc_slots(world) == {0}, "on the Floor now (RAM), saved later (eMMC)"
+    # every kind of block takes dusk: N slot bytes in one run, the pointer and a byte a request
+    assert live["event"] == "live" and live["ram"] == "live" and live["saving"] is True
+    assert (live["writes"], live["bytes"], live["requests"]) == (1, N, 3 + N) and f.requests == 3 + N
+    assert w.due() is not None
+
+
+def test_the_save_follows_in_two_windows(world):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    f = world.floor
+    f.windows = 0
+    before = len(f.writes)
+    w.save()
+    saved = events(world)[-1]
+    assert saved["event"] == "saved" and saved["emmc"] == ["header"] and saved["manifest"] is None
+    assert f.windows == 2, "write_many: one window checks everything sent, one reads the results"
+    assert f.writes[before:] == [(fl.fea.STORE + 4, 1)], "one header sector (the background slots)"
+    assert emmc_slots(world) == {1} and w.due() is None
+    assert not any(f.mem[LOOK_A[0] - LO:LOOK_A[1] - LO]), "nothing written over Look A"
+
+
+def test_quick_changes_go_in_one_save(world, monkeypatch):
+    sent(world)
+    clock = [100.0]
+    w = worker(world, SLOTS, "dusk")
+    w.clock = lambda: clock[0]
+    w.read()
+    for default in ("dusk", "studio", "dusk"):
+        Path(world.input(SLOTS, default=default))
+        w.look()
+        clock[0] += 0.5
+    assert ram_slots(world) == {1}
+    assert w.due() == pytest.approx(fl.SAVE_QUIET - 0.5), "a moment after the last change"
+    clock[0] += 10
+    assert w.due() == 0
+    before = len(world.floor.writes)
+    w.save()
+    assert world.floor.writes[before:] == [(fl.fea.STORE + 4, 1)], "three changes, one save"
+
+
+def test_a_steady_stream_of_changes_still_saves(world):
+    sent(world)
+    clock = [0.0]
+    w = worker(world, SLOTS, "dusk")
+    w.clock = lambda: clock[0]
+    w.read()
+    for k in range(10):                             # (two looks, neither the saved one, one after the other)
+        world.input(dict(SLOTS, **{"29": {"ident": ("tweed_bassman", "plexi_100")[k % 2]}}), default="dusk")
+        w.look()
+        clock[0] += 1.0
+    assert w.due() == 0, "at most SAVE_LATEST after the first change, however quick the next ones"
+
+
+def test_back_to_what_is_saved_needs_no_save(world):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    world.input(SLOTS, default="studio")
+    w.look()
+    assert w.due() is None and ram_slots(world) == {0}
+
+
+def test_a_capture_slot_change(world):
+    sent(world)
+    slots = dict(SLOTS, **{"29": {"ident": "tweed_bassman"}})
+    w = worker(world, slots, "studio")
+    w.read()
+    world.floor.requests = 0
+    w.look()
+    live = events(world)[-1]
+    f = world.floor
+    # one u16 in Focus View's slot table and one in the chain icons': with the fast transfer, one 32-byte bulk write
+    # each (the pointer and one request)
+    assert (live["writes"], live["bytes"], live["requests"]) == (2, 64, 8)
+    assert table(f.mem, fl.HDR - LO + 1792)[28] == 4 and table(f.mem, fl.ICON_RAM - LO + 1920)[28] == 4
+    assert table(f.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[28] == 0xFFFF, "not saved yet"
+    assert live["slots"] == {"21": "small_blackface_combo", "29": "tweed_bassman"}
+    w.save()
+    saved = events(world)[-1]
+    assert saved["emmc"] == ["icon header", "header", "manifest"]
+    assert table(f.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)[28] == 4
+    assert table(f.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920)[28] == 4
+    state, man, _ = fm.parse(f.sectors(fm.SECTOR, fm.SECTORS))
+    assert state == "ok" and man == json.loads(json.dumps(saved["manifest"]))
+    rec = json.loads(Path(world.record).read_text(encoding="utf-8"))
+    assert rec["captures"]["slots"]["29"]["ident"] == "tweed_bassman"
+
+
+def test_a_capture_picture_not_on_the_floor(world, tmp_path):
+    sent(world)
+    own = tmp_path / "own.png"
+    own.write_bytes(b"not sent")
+    w = worker(world, dict(SLOTS, **{"5": {"picture": str(own), "icon": str(own)}}), "dusk")
+    w.read()
+    w.look()
+    live = events(world)[-1]
+    assert live["event"] == "live" and live["missing_captures"] == ["own.png"] and ram_slots(world) == {1}, \
+        "the rest of the look is on the Floor"
+    assert table(world.floor.mem, fl.HDR - LO + 1792)[4] == 0xFFFF
+
+
+def test_a_scene_not_on_the_floor_writes_nothing(world):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    obj = json.loads(Path(world.input(SLOTS)).read_text(encoding="utf-8"))
+    obj["backgrounds"]["assign"]["default"] = "neon"
+    obj["backgrounds"]["assign"]["scenes"].append("neon")
+    Path(w.store).write_text(json.dumps(obj), encoding="utf-8")
+    requests = world.floor.requests
+    with pytest.raises(fl.Stop) as e:
+        w.look()
+    assert e.value.code == 3 and e.value.extra["missing_scenes"] == ["neon"]
+    assert world.floor.requests == requests and w.due() is None
+
+
+# ---- RAM copies not this store's ----------------------------------------------------------------------------------------
+
+def test_focus_view_not_open_yet_then_opened_before_the_save(world):
+    """Not opened since the restart: nothing goes to RAM, the save puts it on the eMMC. Opened between the change and the
+    save (it read the eMMC from before the save): the save catches it up."""
+    world.usb()
+    code, _ = world.send(SLOTS)
+    assert code == 0
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    assert events(world)[-1]["ram"] == "next-open"
+    w.look()
+    live = events(world)[-1]
+    assert live["ram"] == "next-open" and live["writes"] == 0 and live["message"] == fl.LIVE_TEXT["next-open"]
+    opened(world.floor)                             # Focus View opens on the Floor now: the eMMC as it still is
+    assert ram_slots(world) == {0}
+    w.save()
+    saved = events(world)[-1]
+    assert saved["late"] == ["focus", "icons"] and saved["ram"] == "live" and saved["icons_ram"] == "live"
+    assert ram_slots(world) == {1} and emmc_slots(world) == {1}
+
+
+def test_ram_holds_an_older_store(world):
+    """Sent again without a restart: Focus View still shows the store from before. Nothing goes to RAM (its indexes are
+    another store's); the save keeps it for the restart."""
+    sent(world)
+    (world.scenes / "neon.png").write_bytes(b"")     # (another store: one more background)
+    code, _ = world.send({"21": {"ident": "tweed_bassman"}})
+    assert code == 0
+    w = worker(world, {"21": {"ident": "tweed_bassman"}}, "dusk")
+    w.read()
+    assert events(world)[-1]["ram"] == "restart"
+    ram = bytes(world.floor.mem[fl.HDR - LO:fl.HDR - LO + fl.fea.HDR_SECTORS * 512])
+    w.look()
+    live = events(world)[-1]
+    # (the chain icons' store is the same one, so their RAM copy takes the slot change: a byte of one u16)
+    assert live["ram"] == "restart" and live["icons_ram"] == "live" and live["writes"] == 1
+    assert bytes(world.floor.mem[fl.HDR - LO:fl.HDR - LO + fl.fea.HDR_SECTORS * 512]) == ram
+    w.save()
+    assert emmc_slots(world) == {1}
+
+
+# ---- a cut between the RAM write and the save -----------------------------------------------------------------------
+
+def test_cut_between_the_ram_write_and_the_save(world, monkeypatch):
+    """The link goes (HX Edit closed) after the change reached RAM and before its save: the Floor shows the new look, the
+    eMMC has the old one. The next look, by the live look or by today's look over USB, finds RAM in step and saves."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+
+    def cut(p, spans):
+        raise hx_link.BridgeGone(hx_link.GONE)
+    real_write_many, real_live = fl.fea.floor_emmc.write_many, fl.Live
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", cut)
+    q = queue.Queue()
+    q.put({"do": "save"})
+    monkeypatch.setattr(fl, "Live", lambda *a, **k: w)     # (the loop's own worker: the one that read the Floor)
+    monkeypatch.setattr(w, "read", lambda: None)
+    assert fl.live(w.store, w.record_path, q) == 1
+    err = events(world)[-1]
+    assert err["event"] == "error" and err["why"] == "bridge-gone" and err["unsaved"] is True
+    assert ram_slots(world) == {1} and emmc_slots(world) == {0}, "shown, not saved"
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", real_write_many)
+    monkeypatch.setattr(fl, "Live", real_live)
+    # next connect: the state read sees RAM ahead of the eMMC; the same look writes no RAM and saves
+    w3 = worker(world, SLOTS, "dusk")
+    w3.read()
+    w3.look()
+    live = events(world)[-1]
+    assert live["writes"] == 0 and live["saving"] is True
+    w3.save()
+    assert emmc_slots(world) == {1}
+
+
+def test_cut_then_todays_look_over_usb_repairs_it(world, monkeypatch):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()                                        # (then the link goes: never saved)
+    assert emmc_slots(world) == {0}
+    code, evs = world.run("look", "--input", world.input(SLOTS, default="dusk"), "--record", world.record)
+    assert code == 0 and evs[-1]["ram"] == "live"
+    assert emmc_slots(world) == {1} and ram_slots(world) == {1}
+
+
+def test_floor_restarts_before_the_save(world):
+    """A restart between the change and its save: the Floor comes back with the eMMC's look (the old one). The next
+    connect reads it and the same look goes to RAM again and is saved."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    world.floor.mem[fl.HDR - LO:fl.HDR - LO + 0x3000] = bytes(0x3000)     # the restart
+    opened(world.floor)
+    assert ram_slots(world) == {0}
+    w2 = worker(world, SLOTS, "dusk")
+    w2.read()
+    w2.look()
+    assert ram_slots(world) == {1}
+    w2.save()
+    assert emmc_slots(world) == {1}
+
+
+# ---- through the bridge --------------------------------------------------------------------------------------------------
+
+def test_the_worker_through_the_bridge(world):
+    sent(world)
+    f = world.bridge()
+    world.input(SLOTS, default="dusk")
+    q = queue.Queue()
+    for ask in ({"do": "look"}, {"do": "quit"}):
+        q.put(ask)
+    fl.JSON_OUT = True
+    fl.CHOICE = hx_link.choose()
+    try:
+        assert fl.live(str(world.tmp / "store.json"), world.record, q) == 0
+    finally:
+        fl.CHOICE = None
+    evs = events(world)
+    assert [e["event"] for e in evs] == ["state", "live", "saved"], evs
+    assert all(e["link"] == "bridge" for e in evs)
+    assert evs[1]["requests"] == 3 + N and evs[2]["emmc"] == ["header"]
+    assert ram_slots(world) == {1} and emmc_slots(world) == {1}
+    only_the_bridge(f)
+    peeks = [k for k in f.pokes if k[2] == "peek"]
+    assert len([c for c in f.commands if c == 0x52]) == 5, "3 windows to read, 2 to save"
+    assert peeks
+    assert not any(world.floor.mem[LOOK_A[0] - LO:LOOK_A[1] - LO])
+
+
+def test_stale_state_after_a_restart_is_read_again(world):
+    """The Floor restarted after the state was read, and nothing said so: the fast transfer is gone, so the save's check
+    finds the buffer not as sent and writes nothing. The worker reads the Floor again and the look goes on from there."""
+    sent(world)
+    f = world.bridge()
+    world.input(SLOTS, default="dusk")
+    fl.JSON_OUT = True
+    fl.CHOICE = hx_link.choose()
+    q = queue.Queue()
+    w = fl.Live(str(world.tmp / "store.json"), world.record)
+    try:
+        w.read()
+        w.look()
+        # the restart: RAM is the boot's again (Focus View not open), the fast transfer gone
+        world.floor.mem[fl.HDR - LO:fl.HDR - LO + 0x3000] = bytes(0x3000)
+        world.floor.mem[fl.ICON_RAM - LO:fl.ICON_RAM - LO + 0x1000] = bytes(0x1000)
+        f.bulk = False
+        before = len(world.floor.writes)
+        with pytest.raises(fl.Stop) as e:
+            w.save()
+        assert e.value.extra["why"] == "stale" and w.st is None
+        assert len(world.floor.writes) == before, "nothing written"
+        w.read()
+        assert w.st.ram == "next-open"
+        w.look()
+        w.save()
+        assert emmc_slots(world) == {1}
+    finally:
+        fl.CHOICE = None
+
+
+def test_gone_when_the_pipe_goes(world, monkeypatch):
+    sent(world)
+    f = world.bridge()
+    world.input(SLOTS, default="dusk")
+    fl.JSON_OUT = True
+    fl.CHOICE = hx_link.choose()
+    q = queue.Queue()
+    monkeypatch.setattr(fl.hx_link, "pipe_exists", lambda name: False)     # (HX Edit closes after the read)
+    try:
+        assert fl.live(str(world.tmp / "store.json"), world.record, q) == 0
+    finally:
+        fl.CHOICE = None
+    assert events(world)[-1]["event"] == "gone"
+
+
+def test_once_from_the_command_line(world):
+    sent(world)
+    world.bridge()
+    code, evs = world.run("live", "--once", "--input", world.input(SLOTS, default="dusk"), "--record", world.record)
+    assert code == 0 and [e["event"] for e in evs] == ["state", "live", "saved"]
+    assert emmc_slots(world) == {1} and ram_slots(world) == {1}
+
+
+def test_bulk_runs_one_write_a_region():
+    """A category's scene: runs all over the slot bytes. With the fast transfer they go as one write a region."""
+    base = fl.HDR + fl.BG_SLOTS
+    old = bytes(600)
+    new = bytearray(old)
+    for k in (10, 11, 200, 590):
+        new[k] = 7
+    runs = fl._diff(base, 0, old, bytes(new))
+    assert len(runs) == 3 and fl.requests_for(runs) == 3 * 3 + 4
+    merged = fl._bulk_runs(runs, [(base, bytes(new))])
+    assert merged == [(base + 10, bytes(new[10:591]))] and fl.requests_for(merged) == 3 + 2
+    short = fl._bulk_runs([(base + 598, b"\x07")], [(base, bytes(new))])
+    assert short == [(base + 568, bytes(new[568:600]))], "at least 32 bytes, inside the region"
+    mode = fl._bulk_runs([(fl.HDR + fl.BG_MODE, b"\x01")], [(fl.HDR + fl.BG_MODE, b"\x01\x00")])
+    assert mode == [(fl.HDR + fl.BG_MODE, b"\x01")], "a region under 32 bytes stays byte by byte (Look A's word is next to it)"
+
+
+# ---- write_many -----------------------------------------------------------------------------------------------------------
+
+def test_write_many_writes_nothing_when_a_span_did_not_arrive(world, monkeypatch):
+    sent(world)
+    world.usb()
+    from test_floor_manifest import Poke
+    p = Poke(world.floor)
+    p.bulk = True
+    real = p.write_bulk
+
+    def lossy(addr, data):
+        real(addr, data[:-1] + bytes([data[-1] ^ 1]))
+    p.write_bulk = lossy
+    before = len(world.floor.writes)
+    with pytest.raises(SystemExit):
+        fl.fea.floor_emmc.write_many(p, [(0x400000, bytes(512)), (0x45FFFE, bytes(1024))])
+    assert len(world.floor.writes) == before
+
+
+def test_write_many_bounds():
+    em = fl.fea.floor_emmc
+    with pytest.raises(AssertionError):
+        em.write_many(None, [(0x3FFFFF, bytes(512))])
+    with pytest.raises(AssertionError):
+        em.write_many(None, [(0x400000, bytes(em.MAX * 512))])     # (with its stub it would reach Look A)

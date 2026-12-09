@@ -19,6 +19,15 @@
         A scene that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`. A capture picture
         that is not: that slot keeps what it shows, the rest of the look goes on, and the look event says
         `missing_captures` (send again for those).
+  floor_look.py live --input store.json --record FILE [--once] [--json]
+        the live look, through HX Edit Unbound's link bridge (hx-edit-unbound docs/LIVE_LOOK.md): reads the Floor's look
+        once (three peek windows, LIVE_GAP apart: the eMMC headers, Focus View's RAM copies, the chain icons'), then takes
+        lines on stdin, {"do": "look"} (the file's look as it is now), "save", "forget" (read the Floor again), "quit".
+        A look goes to the RAM copies at once (a few poke requests: event "live") and to the eMMC a moment later, several
+        quick looks in one save (write_many: two peek windows; event "saved"). The link is held only for each read,
+        change and save. A pipe that goes away ends it (event "gone"). --once: read, one look, save, end.
+        Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
+        late), "error" (why "stale": the Floor restarted since it was read; it is read again), "gone".
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
   floor_look.py status [--record FILE] [--backfill] [--full] [--json]
@@ -674,6 +683,437 @@ def _look_icons_ram(p, icon_tab, ihdr, same):
     return "live" if writes or not same else "same"
 
 
+# ---- the live look: on the Floor at once, saved just after (hx-edit-unbound docs/LIVE_LOOK.md) -------------------------
+
+LIVE_GAP = 2.0          # s between two peek windows of a state read or a save: HX Edit's replies wait behind one at a time
+SAVE_QUIET = 1.5        # a save starts this long after the last change ...
+SAVE_LATEST = 6.0       # ... and at the latest this long after the first change it saves
+PIPE_CHECK = 0.5        # s between two looks for the bridge's pipe while nothing is asked (gone: HX Edit closed, or lost the Floor)
+ICON_SECTORS = 5        # the icon store header's sectors a look reads and changes (its capture slot table ends at byte 2176)
+
+
+class LiveState:
+    """The Floor's look as the live look knows it: the eMMC copies (the picture store header, the icon store header's first
+    ICON_SECTORS sectors, the scene table, the manifest) and the RAM copies Focus View and the chain icons draw from. Read
+    once (read_state) and kept in step by every write since, so a change needs no reads.
+    ram / icons_ram: "live" (the RAM copy is this store's: a change goes there at once), "next-open" (not read since the
+    Floor started: it reads the eMMC when it first draws), "restart" (it holds an older store: only a restart shows this
+    one); icons_ram None: no icon store. bulk: the fast transfer is on (enabled by the read; gone at a restart).
+    waiting: the latest change not saved to the eMMC yet (live_plan's plan), with first / last (time.monotonic) of the
+    changes it holds."""
+
+    def __init__(self, emmc_hdr, emmc_icons, emmc_stb, manifest, ram_hdr, ram_stb, icon_ram, ram, icons_ram, bulk=False):
+        self.emmc_hdr, self.emmc_icons, self.emmc_stb, self.manifest = emmc_hdr, emmc_icons, emmc_stb, manifest
+        self.ram_hdr, self.ram_stb, self.icon_ram = ram_hdr, ram_stb, icon_ram
+        self.ram, self.icons_ram, self.bulk = ram, icons_ram, bulk
+        self.waiting, self.first, self.last = None, None, None
+
+    def summary(self):
+        return {"ram": self.ram, "icons_ram": self.icons_ram, "bulk": self.bulk, "waiting": self.waiting is not None}
+
+
+def _pause(p, seconds):
+    """A gap between two peek windows: the link keeps being read meanwhile (heartbeats; through the bridge, the pipe)."""
+    if seconds <= 0:
+        return
+    idle = getattr(getattr(p.ctl, "ed", None), "idle", None)
+    idle(seconds) if idle else time.sleep(seconds)
+
+
+def _ram_kind(ram, emmc, sections):
+    """"next-open" (no RAM copy yet), "restart" (a copy of another store: sections [(lo, hi)] differ) or "live"."""
+    if ram is None:
+        return "next-open"
+    return "restart" if any(ram[lo:hi] != emmc[lo:hi] for lo, hi in sections) else "live"
+
+
+def read_state(p, gap=None):
+    """The Floor's look state (LiveState): one peek window for the eMMC (read_many: the picture store header, the icon store
+    header's first sectors, and the 16 sectors from the manifest to the scene table), one for Focus View's RAM copies (the
+    header and the scene table, one window apart), one for the chain icons' (only with an icon store). `gap` seconds
+    between the windows. With the developer file, the fast transfer is enabled too (the save needs it)."""
+    import bg_store
+    gap = LIVE_GAP if gap is None else gap
+    hdr, icons, tail = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, ICON_SECTORS),
+                                                     (fm.SECTOR, 16)])
+    if hdr[:4] != fea.MAGIC or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC:
+        raise Stop(4, "No pictures for live looks on the Floor yet: Update your Floor first.", why="no-store")
+    stb = tail[(bg_store.STORED_SEC - fm.SECTOR) * 512:][:1024]
+    manifest = tail[:fm.SIZE]
+    _pause(p, gap)
+    ram_hdr, ram_stb = ram_state(p)
+    ram = _ram_kind(ram_hdr, hdr, [(0, SLOTS), (bg_store.BG_HDR, bg_store.BG_HDR + 12)])
+    icon_ram, icons_ram = None, None
+    if icons[:4] == b"HXPI":
+        import floor_peek
+        _pause(p, gap)
+        pk = floor_peek.Peek(p.ctl)
+        try:
+            w = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
+        finally:
+            pk.close()
+        icon_ram = w if w[:4] == b"HXPI" else None
+        icons_ram = _ram_kind(icon_ram, icons, [(0, ICON_SLOTS)])
+    bulk = bool(getattr(p, "bulk", False))
+    if not bulk and have_developer_file():
+        try:
+            p.enable_bulk()
+            bulk = True
+        except hx_link.BridgeError:
+            raise
+        except (Exception, SystemExit):         # noqa: BLE001  (the save says so; a change can still go live)
+            bulk = False
+    return LiveState(hdr, icons, stb, manifest, ram_hdr, ram_stb, icon_ram, ram, icons_ram, bulk)
+
+
+def live_plan(inp, rec, st):
+    """What the file's look changes against the state, with no reads: {"ram": [(address, bytes)] for the RAM copies that
+    are this store's ("live"), "emmc": [(what, sector, bytes)] for the save, "hdr" / "icons" / "stb": the eMMC copies
+    after the save, "slots": the record's new capture slots (None: unchanged), "caps": the capture pictures not on the
+    Floor (those slots keep what they show), "mode"}. Stop 3 when a scene is not on the Floor (nothing written), Stop 4
+    when the Floor's store is not the recorded one."""
+    import bg_store
+    slots_a, slots_b, mode, table = look_bytes(inp, rec)
+    nam_tab, icon_tab, nam_slots, caps = capture_slots(inp, rec)
+    hdr = st.emmc_hdr
+    if not fm.matches(hdr, rec["pictures_sha"]) or struct.unpack_from("<H", hdr, bg_store.BG_HDR + 4)[0] != len(rec["scenes"]):
+        raise Stop(4, "The pictures on the Floor are not the ones last sent from here: Send to Floor again.")
+    has_nam = bool(struct.unpack_from("<H", hdr, SLOTS - 8)[0])
+    if nam_tab is not None and any(v != 0xFFFF and v >= struct.unpack_from("<H", hdr, 6)[0]
+                                   for v in struct.unpack("<128H", nam_tab)):
+        raise Stop(4, "This PC's record names a capture picture the Floor's store does not have: Send to Floor again.")
+    if nam_tab is not None and not has_nam:
+        if nam_tab != bytes([0xFF]) * 256:
+            raise Stop(4, "The pictures on the Floor have no capture pictures: Send to Floor again.")
+        nam_tab = None
+    new = patched_header(hdr, slots_a, slots_b, mode, nam_tab)
+    emmc = []
+    icons = st.emmc_icons
+    if icon_tab is not None:
+        cap = rec["captures"]
+        if icons[:4] != b"HXPI" or struct.unpack_from("<H", icons, 12)[0] != cap.get("icon_pictures"):
+            raise Stop(4, "The chain icons on the Floor are not the ones last sent from here: Send to Floor again.")
+        if any(v != 0xFFFF and v >= cap["icon_pictures"] for v in struct.unpack("<128H", icon_tab)):
+            raise Stop(4, "This PC's record names a chain icon the Floor's store does not have: Send to Floor again.")
+        if icons[ICON_SLOTS:ICON_SLOTS + 256] != icon_tab:
+            new_icons = bytearray(icons)
+            new_icons[ICON_SLOTS:ICON_SLOTS + 256] = icon_tab
+            lo, hi = ICON_SLOTS // 512, (ICON_SLOTS + 256 + 511) // 512
+            emmc.append(("icon header", fea.ICON_STORE + lo, bytes(new_icons[lo * 512:hi * 512])))
+            icons = bytes(new_icons)
+    changed = [s for s in range(fea.HDR_SECTORS) if new[s * 512:(s + 1) * 512] != hdr[s * 512:(s + 1) * 512]]
+    if changed:
+        lo, hi = changed[0], changed[-1] + 1
+        emmc.append(("header", fea.STORE + lo, new[lo * 512:hi * 512]))
+    if st.emmc_stb != table:
+        emmc.append(("scene table", bg_store.STORED_SEC, table))
+    slots = nam_slots if nam_slots is not None and nam_slots != rec["captures"]["slots"] else None
+    ram = []
+    if st.ram == "live":
+        ram += ram_writes(st.ram_hdr, st.ram_stb, new, table, slots_b is not None, nam_slots is not None and has_nam)
+    if icon_tab is not None and st.icons_ram == "live":
+        ram += _diff(ICON_RAM, ICON_SLOTS, st.icon_ram[ICON_SLOTS:ICON_SLOTS + 256], icon_tab)
+    if st.bulk:
+        n = struct.unpack_from("<H", new, 18)[0]
+        ram = _bulk_runs(ram, [(HDR + SLOTS, new[SLOTS:SLOTS + 256]), (HDR + BG_MODE, new[BG_MODE:BG_MODE + 2]),
+                               (HDR + BG_SLOTS, new[BG_SLOTS:BG_SLOTS + n]),
+                               (HDR + bg_store.SETB_SLOT, new[bg_store.SETB_SLOT:bg_store.SETB_SLOT + n]),
+                               (STB + 4, table[4:8 + FULL_N])] +
+                         ([(ICON_RAM + ICON_SLOTS, icon_tab)] if icon_tab is not None else []))
+    return {"ram": ram, "emmc": emmc, "hdr": new, "icons": icons, "stb": table, "slots": slots, "caps": caps,
+            "mode": mode, "nam_slots": nam_slots}
+
+
+def _bulk_runs(runs, regions):
+    """With the fast transfer, a write of 32..496 bytes is one request after the pointer's three, so the runs that fall in
+    one region [(address, the region's bytes as they must become)] go as one write: from the first changed byte to the
+    last, the bytes between them the region's own (unchanged ones as they are), at least 32 bytes where the region has
+    them. A category's scene changes up to a few hundred slot bytes in a dozen runs (about 300 requests byte by byte):
+    this way 4 or 5. Every region is one of the look's (ram_writes' spans), so nothing outside them is written, Look A's
+    rows word included. Runs in no region stay as they are."""
+    out, used = [], set()
+    for lo, image in regions:
+        hi = lo + len(image)
+        mine = [k for k, (a, b) in enumerate(runs) if lo <= a and a + len(b) <= hi]
+        if not mine:
+            continue
+        used.update(mine)
+        first = min(runs[k][0] for k in mine)
+        last = max(runs[k][0] + len(runs[k][1]) for k in mine)
+        if last - first < 32 and hi - lo >= 32:
+            last = min(hi, first + 32)
+            first = last - 32
+        assert not (first <= HDR + LOOK_A_ROWS_AT < last)
+        out.append((first, bytes(image[first - lo:last - lo])))
+    return sorted(out + [r for k, r in enumerate(runs) if k not in used])
+
+
+def requests_for(writes):
+    """The poke requests [(address, bytes)] take: the pointer (3) and a byte a request, or 496 bytes a request in bulk."""
+    return sum(3 + (len(b) if len(b) < 32 else -(-len(b) // fea.floor_poke.BULK_CHUNK)) for _, b in writes)
+
+
+def live_write(p, st, plan):
+    """The plan's RAM writes, now, and the state's RAM copies after them. -> (writes, bytes, requests)."""
+    for addr, blob in plan["ram"]:
+        if len(blob) >= 32 and st.bulk:
+            p.write_bulk(addr, blob)
+        else:
+            p.write(addr, blob)
+        for base, copy in ((HDR, "ram_hdr"), (STB, "ram_stb"), (ICON_RAM, "icon_ram")):
+            have = getattr(st, copy)
+            if have is not None and base <= addr and addr + len(blob) <= base + len(have):
+                fresh = bytearray(have)
+                fresh[addr - base:addr - base + len(blob)] = blob
+                setattr(st, copy, bytes(fresh))
+    writes = plan["ram"]
+    return len(writes), sum(len(b) for _, b in writes), \
+        requests_for(writes) if st.bulk else sum(3 + len(b) for _, b in writes)
+
+
+def live_save(p, st, record_path, rec):
+    """The change waiting (st.waiting) to the eMMC: its header, icon header and scene table sectors and, when a capture
+    slot changed, the manifest, all with write_many (two peek windows); the record after them. Then, when a RAM copy was
+    not read yet ("next-open"), one window to see whether it was read meanwhile (Focus View opened on the Floor between
+    the change and the save: it read the eMMC before the save), and if so the change goes there too. -> the "saved"
+    event's data."""
+    plan = st.waiting
+    if plan is None:
+        return None
+    if not st.bulk:
+        raise Stop(1, "Saving the look on the Floor needs the developer file (HX_LIVE_JSON) for this build.",
+                   why="no-developer-file", unsaved=True)
+    spans, what = [(sector, blob) for _, sector, blob in plan["emmc"]], [w for w, _, _ in plan["emmc"]]
+    manifest = None
+    if plan["slots"] is not None:
+        rec["captures"]["slots"] = plan["slots"]
+        rec["nam"] = {k: v["picture"] for k, v in plan["slots"].items() if v["picture"]}
+        if fm.parse(st.manifest)[0] != "foreign":
+            manifest = fm.build(rec, rec.get("packs") or {})
+            spans.append((fm.SECTOR, fm.pack(manifest)))
+            what.append("manifest")
+    if spans:
+        fea.floor_emmc.write_many(p, spans)
+    st.emmc_hdr, st.emmc_icons, st.emmc_stb = plan["hdr"], plan["icons"], plan["stb"]
+    if manifest is not None:
+        st.manifest = fm.pack(manifest)
+        rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
+    if plan["slots"] is not None:
+        save_record(record_path, rec)
+    st.waiting = st.first = st.last = None
+    late = []
+    if "next-open" in (st.ram, st.icons_ram):
+        _pause(p, LIVE_GAP)
+        late = _catch_up(p, st, plan)
+    return {"emmc": what, "manifest": manifest, "late": late, "ram": st.ram, "icons_ram": st.icons_ram}
+
+
+def _catch_up(p, st, plan):
+    """After a save: a RAM copy that was not read at the change ("next-open") may have been read since, from the eMMC as
+    it was before the save. Read it again; a copy of this store now gets the change. -> the copies caught up."""
+    import bg_store
+    import floor_peek
+    out = []
+    if st.ram == "next-open":
+        ram_hdr, ram_stb = ram_state(p)
+        kind = _ram_kind(ram_hdr, st.emmc_hdr, [(0, SLOTS), (bg_store.BG_HDR, bg_store.BG_HDR + 12)])
+        if kind == "live":
+            st.ram_hdr, st.ram_stb, st.ram = ram_hdr, ram_stb, "live"
+            writes = ram_writes(ram_hdr, ram_stb, plan["hdr"], plan["stb"], plan["hdr"][bg_store.SETB_SLOT:bg_store.SETB_SLOT + 4]
+                                != b"\0\0\0\0", plan["nam_slots"] is not None and bool(struct.unpack_from("<H", plan["hdr"], SLOTS - 8)[0]))
+            live_write(p, st, {"ram": writes})
+            out.append("focus")
+        st.ram = kind
+    if st.icons_ram == "next-open":
+        pk = floor_peek.Peek(p.ctl)
+        try:
+            w = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
+        finally:
+            pk.close()
+        icon_ram = w if w[:4] == b"HXPI" else None
+        kind = _ram_kind(icon_ram, st.emmc_icons, [(0, ICON_SLOTS)])
+        if kind == "live":
+            st.icon_ram, st.icons_ram = icon_ram, "live"
+            live_write(p, st, {"ram": _diff(ICON_RAM, ICON_SLOTS, icon_ram[ICON_SLOTS:], st.emmc_icons[ICON_SLOTS:ICON_SLOTS + 256])})
+            out.append("icons")
+        st.icons_ram = kind
+    return out
+
+
+def live_connect(st):
+    """A link for one burst (a change and its save are each one): connect() without the upload, the fast transfer as the
+    state knows it."""
+    p = connect(bulk=False)
+    p.bulk = bool(st and st.bulk)
+    return p
+
+
+LIVE_TEXT = {"live": "On the Floor now.",
+             "next-open": "On the Floor when Focus View opens.",
+             "restart": "Saved for the Floor: it shows after a restart (the Floor still holds the pictures it had before the last update)."}
+
+
+class Live:
+    """floor_look.py live: the worker HX Edit Unbound keeps while HX Edit runs with the link bridge. Reads the Floor's look
+    once (event "state"), then for each "look" asked writes the change to RAM at once (event "live") and saves it to the
+    eMMC a moment later (event "saved"), several quick changes in one save. The link is held only for each read, change
+    and save, so the send window and the readings can still use the bridge between them."""
+
+    def __init__(self, store, record_path, clock=time.monotonic):
+        self.store, self.record_path, self.clock = store, record_path, clock
+        self.st = None
+
+    def read(self):
+        t0 = self.clock()
+        p = live_connect(None)
+        try:
+            self.st = read_state(p)
+        finally:
+            p.close()
+        say("state", "The Floor's look is read: changes go there at once.", seconds=round(self.clock() - t0, 1),
+            **self.st.summary())
+
+    def look(self):
+        """One change: the file's look against the state, to RAM now; the save waits (due())."""
+        if self.st is None:
+            self.read()
+        try:
+            inp = store_input.load(self.store)
+        except store_input.StoreInputError as e:
+            raise Stop(1, f"--input: {e}") from None
+        fea.STORE_INPUT = inp
+        rec = load_record(self.record_path)
+        plan = live_plan(inp, rec, self.st)
+        t0 = self.clock()
+        n = nbytes = requests = 0
+        if plan["ram"]:
+            p = live_connect(self.st)
+            try:
+                n, nbytes, requests = live_write(p, self.st, plan)
+            finally:
+                p.close()
+        now = self.clock()
+        if plan["emmc"] or plan["slots"] is not None:
+            # (the latest look replaces the one waiting: its spans are against the eMMC as last saved, so one save
+            # holds every change since)
+            self.st.waiting = dict(plan, rec=rec)
+            self.st.first = self.st.first or now
+            self.st.last = now
+        else:                                   # (back to what is saved: nothing to save)
+            self.st.waiting = self.st.first = self.st.last = None
+        text = LIVE_TEXT[self.st.ram]
+        if plan["caps"]:
+            text += f" Not on the Floor yet, so those slots show what they did: {', '.join(plan['caps'])}."
+        say("live", text, ram=self.st.ram, icons_ram=self.st.icons_ram, writes=n, bytes=nbytes, requests=requests,
+            ms=round((now - t0) * 1000), saving=self.st.waiting is not None, missing_captures=plan["caps"], mode=plan["mode"],
+            slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None)
+
+    def due(self):
+        """Seconds until the waiting save is due (0: now), or None with nothing waiting."""
+        if self.st is None or self.st.waiting is None:
+            return None
+        at = min(self.st.last + SAVE_QUIET, self.st.first + SAVE_LATEST)
+        return max(0.0, at - self.clock())
+
+    def save(self):
+        if self.st is None or self.st.waiting is None:
+            return
+        t0 = self.clock()
+        rec = self.st.waiting["rec"]
+        p = live_connect(self.st)
+        try:
+            try:
+                out = live_save(p, self.st, self.record_path, rec)
+            except SystemExit as e:
+                # (the save's check found the buffer not as sent: the fast transfer is gone, so the Floor restarted since
+                # the state was read. Nothing was written; the state is read again and the look goes on from there)
+                self.st = None
+                raise Stop(1, f"The Floor changed since its look was read ({e.code}): reading it again.", why="stale",
+                           unsaved=True) from None
+        finally:
+            p.close()
+        say("saved", "Saved on the Floor.", seconds=round(self.clock() - t0, 1), **out)
+
+    def forget(self):
+        self.st = None
+
+
+def live(store, record_path, commands, once=False):
+    """The worker's loop. commands: a queue.Queue of the lines asked ({"do": "look" | "save" | "forget" | "quit"}), None
+    at the end of input (as quit). Through the bridge, a pipe that is gone ends it (event "gone"). once: read, change, save
+    and end (no queue)."""
+    import queue
+    w = Live(store, record_path)
+    if once:
+        w.read()
+        w.look()
+        w.save()
+        return 0
+    try:
+        w.read()
+    except Stop as e:
+        say("error", str(e), code=e.code, **e.extra)
+        if e.code == 4:
+            return 4
+    except hx_link.BridgeError as e:
+        say("error", str(e), code=1, why=e.why, unsaved=False)
+        return 1
+    while True:
+        due = w.due()
+        try:
+            ask = commands.get(timeout=PIPE_CHECK if due is None else min(PIPE_CHECK, due))
+        except queue.Empty:
+            ask = {"do": "tick"}
+        if CHOICE is not None and CHOICE.kind == "bridge" and not hx_link.pipe_exists(CHOICE.pipe):
+            say("gone", "The link through HX Edit is gone (HX Edit closed, or lost the Floor).", unsaved=w.due() is not None)
+            return 0
+        do = (ask or {"do": "quit"}).get("do")
+        try:
+            if do == "look":
+                w.look()
+            elif do == "forget":
+                w.forget()
+                w.read()
+            elif do in ("save", "quit"):
+                w.save()
+            if do == "quit":
+                return 0
+            if w.due() == 0:
+                w.save()
+        except Stop as e:
+            say("error", str(e), code=e.code, **e.extra)
+            if e.extra.get("why") == "stale":
+                try:
+                    w.read()
+                    w.look()
+                except (Stop, hx_link.BridgeError) as again:
+                    say("error", str(again), code=getattr(again, "code", 1), why=getattr(again, "why", None) or
+                        getattr(again, "extra", {}).get("why"))
+        except hx_link.BridgeError as e:
+            say("error", str(e), code=1, why=e.why, unsaved=w.due() is not None)
+            w.forget()
+            return 1
+
+
+def _stdin_commands():
+    """A queue of the JSON lines on stdin ({"do": ...}); None at the end of input. A line that is not one is skipped."""
+    import queue
+    import threading
+    q = queue.Queue()
+
+    def run():
+        for line in sys.stdin:
+            try:
+                ask = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ask, dict):
+                q.put(ask)
+        q.put(None)
+    threading.Thread(target=run, daemon=True).start()
+    return q
+
+
 def status(record_path, backfill=False, full=False):
     """One "status" event (the shape is in docs/PICTURE_STORE.md "status --json"). The ways in, fastest first: the
     firmware's identify query (its manifest, one request); the eMMC through the poke (one peek window; also says whether
@@ -817,7 +1257,7 @@ def _main(argv):
     a = [x for x in a if x != "--json"]
     flag = lambda f: a[a.index(f) + 1] if f in a and a.index(f) + 1 < len(a) else None
     try:
-        if not a or a[0] not in ("send", "look", "status", "plan"):
+        if not a or a[0] not in ("send", "look", "status", "plan", "live"):
             raise Stop(1, __doc__)
         record = flag("--record")
         if a[0] != "plan":
@@ -847,6 +1287,8 @@ def _main(argv):
         elif a[0] == "send":
             look_a = True if "--look-a" in a else False if "--no-look-a" in a else fea.look_a_running()
             send(inp, record, look_a)
+        elif a[0] == "live":
+            return live(flag("--input"), record, None if "--once" in a else _stdin_commands(), once="--once" in a)
         else:
             look(inp, record)
         return 0

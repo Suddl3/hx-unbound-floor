@@ -71,6 +71,59 @@ def _write(p, sector, data):
         raise SystemExit(f"write {sector:#x} x {count}: error {res}")
 
 
+def write_many(p, spans):
+    """Write several spans [(sector, data)] with two peek windows in all (write() takes three a span): the live look's
+    save (floor_look.py live), whose few header, scene table and manifest sectors would otherwise cost about 2 s of
+    window each, every one of them a wait for HX Edit's replies through the link bridge.
+
+    Everything goes into BUF, where nothing else lives: each span's data, then a stub a span (stub(), its own buffer
+    offset, WRITE, and its own result word), then the result words set to PENDING. One window shows all of it and is
+    checked against what was sent before any stub is called, so a span that did not arrive intact writes nothing at all.
+    Then the stubs run one after the other, and one window reads every result. Same bounds as write(): WRITE_LO and up,
+    below the card's end, the buffer below Look A. Needs the fast transfer (p.bulk)."""
+    assert 0 < len(spans) <= 16
+    offs, at = [], 0
+    for sector, data in spans:
+        assert len(data) % 512 == 0 and len(data) > 0
+        assert WRITE_LO <= sector and sector + len(data) // 512 <= 0x760000, hex(sector)
+        offs.append(at)
+        at += len(data)
+    stubs = BUF + at                            # (64 bytes a stub: 24 of code, 20 of literals, padding)
+    results = stubs + 64 * len(spans)
+    end = results + 4 * len(spans)
+    assert end <= LOOK_A and end - 0x29F00000 <= floor_peek.FRAME, "the spans do not fit the buffer"
+    want = bytearray(end - BUF)
+    for k, ((sector, data), off) in enumerate(zip(spans, offs)):
+        want[off:off + len(data)] = data
+        code = bytearray(stub(sector, len(data) // 512))
+        struct.pack_into("<I", code, 24, BUF + off)
+        struct.pack_into("<I", code, 24 + 12, WRITE)
+        struct.pack_into("<I", code, 24 + 16, results + 4 * k)
+        want[stubs - BUF + 64 * k:stubs - BUF + 64 * k + len(code)] = code
+        struct.pack_into("<I", want, results - BUF + 4 * k, PENDING)
+    p.write_bulk(BUF, bytes(want))
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        w = pk.window(0x29F00000)
+    finally:
+        pk.close()
+    if w[BUF - 0x29F00000:end - 0x29F00000] != want:
+        raise SystemExit("the eMMC write's data or stubs did not arrive intact: nothing written")
+    for k in range(len(spans)):
+        p.call(stubs + 64 * k)
+    pk = floor_peek.Peek(p.ctl)
+    try:
+        w = pk.window(0x29F00000)
+    finally:
+        pk.close()
+    for k, (sector, data) in enumerate(spans):
+        res = struct.unpack_from("<i", w, results + 4 * k - 0x29F00000)[0]
+        if res == PENDING:
+            raise SystemExit(f"write {sector:#x} x {len(data) // 512}: the stub did not run (no result)")
+        if res < 0:
+            raise SystemExit(f"write {sector:#x} x {len(data) // 512}: error {res}")
+
+
 def read(p, sector, count):
     """p: a floor_poke.Poke with the bulk write enabled. More than MAX sectors are read in pieces."""
     assert count > 0
