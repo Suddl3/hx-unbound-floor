@@ -5138,7 +5138,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-dyn-ertap",
@@ -5153,7 +5153,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-dyn-lfilt",
@@ -5168,7 +5168,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-dyn-count",
@@ -5183,7 +5183,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-apcascade",
@@ -5198,7 +5198,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-rot16",
@@ -5213,37 +5213,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
-  },
-  {
-   "id": "dsp-opt-nonlin-taps-a",
-   "space": "sharc-parcel",
-   "addr": "0x18257d",
-   "len": 144,
-   "stock": "stock SHARC code (reverb, Non-Linear reverb taps, part a (goes with nonlin_taps_b)): 144 16-bit parcels at parcel addresses 0x18257d..0x18260d (end exclusive) of Entry 2; SHA-256 of the range checked",
-   "becomes": "nocaseguy's rewrite: 138 parcels changed in place in the loader block that last loads them (region offset 32305, 0 relocated); Entry 2 length unchanged; must be built together with nonlin_taps_b",
-   "owner": "dsp-opt",
-   "when": "NAM_DSP_OPT=1 (builder runs stage_dsp_opt.py in every build)",
-   "installed": "build",
-   "asserts_stock": true,
-   "source": "helix-floor/floor/dsp_opt_floor.json",
-   "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
-  },
-  {
-   "id": "dsp-opt-nonlin-taps-b",
-   "space": "sharc-parcel",
-   "addr": "0x182640",
-   "len": 65,
-   "stock": "stock SHARC code (reverb, Non-Linear reverb taps, part b (goes with nonlin_taps_a)): 65 16-bit parcels at parcel addresses 0x182640..0x182681 (end exclusive) of Entry 2; SHA-256 of the range checked",
-   "becomes": "nocaseguy's rewrite: 51 parcels changed in place in the loader block that last loads them (region offset 32305, 0 relocated); Entry 2 length unchanged; must be built together with nonlin_taps_a",
-   "owner": "dsp-opt",
-   "when": "NAM_DSP_OPT=1 (builder runs stage_dsp_opt.py in every build)",
-   "installed": "build",
-   "asserts_stock": true,
-   "source": "helix-floor/floor/dsp_opt_floor.json",
-   "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-shaper",
@@ -5258,7 +5228,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-pa-shaper",
@@ -5273,7 +5243,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-triode",
@@ -5288,7 +5258,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-pa",
@@ -5303,7 +5273,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-bias",
@@ -5318,7 +5288,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-amp-gain",
@@ -5333,7 +5303,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-dist-shaper",
@@ -5348,7 +5318,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-smallk-89",
@@ -5363,7 +5333,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-smallk-261",
@@ -5378,7 +5348,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-smallk-40e",
@@ -5393,7 +5363,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-smallk-40d",
@@ -5408,7 +5378,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-smallk-420-tail",
@@ -5423,7 +5393,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-k3-dec3",
@@ -5438,7 +5408,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-k3-82f",
@@ -5453,7 +5423,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-k3-269",
@@ -5468,7 +5438,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-k3-80f",
@@ -5483,7 +5453,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-k3-256",
@@ -5498,7 +5468,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "dsp-opt-r4-2711",
@@ -5513,7 +5483,7 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/dsp_opt_floor.json",
    "evidence": "CODE",
-   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 26 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
+   "evidence_note": "addr/len are 16-bit parcel numbers (dsp_opt_port.py pm_parcel), not SHARC word addresses; one of the 24 groups that 'held up on a Floor' (DSP_OPT.md:7); amps -15.6%, 5 models differed in sound, 'not proven bit-exact' (DSP_OPT.md:7-36, FLOOR)"
   },
   {
    "id": "nam-tab1-base-ptr-0",
@@ -15250,13 +15220,13 @@
   {
    "name": "NAM_DSP_OPT",
    "default": "off on PC; builder always runs the stage",
-   "what": "nocaseguy's DSP rewrites (26 groups) in Entry 2",
+   "what": "nocaseguy's DSP rewrites (24 groups) in Entry 2",
    "needs": [],
    "excludes": [],
    "group": "everyday",
    "read_at": "helix-floor/floor/build_floor2.py:82",
-   "offline_evidence": "test_dsp_opt.py",
-   "floor_evidence": "26 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a)"
+   "offline_evidence": "test_dsp_opt.py; tests/test_dsp_opt.py (jump_faults)",
+   "floor_evidence": "24 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a); the Non-Linear pair (nonlin_taps_a/_b) froze a Floor and was dropped 2026-12-08"
   },
   {
    "name": "NAM_UNBOUND_INFO",
@@ -16173,7 +16143,7 @@
    "entry_changed": [
     2
    ],
-   "what": "nocaseguy's 26 DSP rewrite groups",
+   "what": "nocaseguy's 24 DSP rewrite groups",
    "self_checks": "stock bytes hashed per group; Entry 2 length unchanged",
    "in_builder": true
   },
