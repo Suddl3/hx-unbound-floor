@@ -1874,7 +1874,9 @@ against the real card [code].
 ### The access path
 
 The stock routines are a sector read at `0x1000504c(buffer, sector, count)` and a sector write at
-`0x10005194(buffer, sector, count)`, both in local SRAM, returning 0 or a negative value; they check bounds against
+`0x10005194(buffer, sector, count)`, both in local SRAM, returning a negative value on error and otherwise >= 0, not
+always 0: the read gave 512 for one sector [Floor, 2026-12-09: the first live-look save, whose chain gated on 0,
+stopped after its first read]; every firmware caller tests < 0 [code]. They check bounds against
 the card's sector count and take the card's lock, and every stream (both SHARC boot streams too) goes through them
 [code], used live since 2026-11-14 [Floor].
 

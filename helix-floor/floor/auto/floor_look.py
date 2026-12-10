@@ -994,6 +994,9 @@ class Live:
         self.store, self.record_path, self.clock = store, record_path, clock
         self.st = None
         self.asked = None
+        self.not_saving = None          # why saving stopped for this worker: a save failed for a reason a retry would
+                                        # meet again (save-failed, stale-again, no-developer-file). Changes still go to
+                                        # RAM, the state kept when it is still good; Apply now saves them
 
     def read(self):
         t0 = self.clock()
@@ -1041,7 +1044,11 @@ class Live:
             finally:
                 p.close()
         now = self.clock()
-        if plan["emmc"] or plan["slots"] is not None:
+        if self.not_saving is not None:
+            # (saving is off: on the screen only, Apply now saves it. Nothing is said saved, not even a look back to
+            # the saved one: after a save that failed part way the state's eMMC copies may not be what the card holds)
+            self.st.waiting = self.st.first = self.st.last = None
+        elif plan["emmc"] or plan["slots"] is not None:
             # (the latest look replaces the one waiting: its spans are against the eMMC as last saved, so one save
             # holds every change since)
             self.st.waiting = dict(plan, rec=rec)
@@ -1052,8 +1059,11 @@ class Live:
         text = LIVE_TEXT[self.st.ram]
         if plan["caps"]:
             text += f" Not on the Floor yet, so those slots show what they did: {', '.join(plan['caps'])}."
+        if self.not_saving is not None:
+            text += " Not saved on the Floor: Apply now saves it."
         say("live", text, look=look, ram=self.st.ram, icons_ram=self.st.icons_ram, writes=n, bytes=nbytes, requests=requests,
-            ms=round((now - t0) * 1000), saving=self.st.waiting is not None, missing_captures=plan["caps"], mode=plan["mode"],
+            ms=round((now - t0) * 1000), saving=self.st.waiting is not None, not_saving=self.not_saving,
+            missing_captures=plan["caps"], mode=plan["mode"],
             slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None)
 
     def due(self):
@@ -1062,6 +1072,15 @@ class Live:
             return None
         at = min(self.st.last + SAVE_QUIET, self.st.first + SAVE_LATEST)
         return max(0.0, at - self.clock())
+
+    def _stop_saving(self, why, keep):
+        """No more saves from this worker (see not_saving). keep: the state is still good for RAM changes (the save's
+        first window showed everything as sent, so the Floor did not restart: its RAM copies are as the state says)."""
+        self.not_saving = why
+        if keep and self.st is not None:
+            self.st.waiting = self.st.first = self.st.last = None
+        else:
+            self.st = None
 
     def save(self):
         if self.st is None or self.st.waiting is None:
@@ -1074,26 +1093,39 @@ class Live:
             try:
                 out = live_save(p, self.st, self.record_path, rec)
             except fea.floor_emmc.NotWritten as e:
-                self.st = None
                 if e.why in ("not-intact", "changed"):
+                    self.st = None
                     # (the buffer not as sent: the fast transfer is gone, the Floor restarted since the state was read;
                     # or the card no longer holds what the state says: someone wrote it since. Nothing was written: the
                     # state is read again and the look goes on from there, once: live() says why "stale-again" after)
                     raise Stop(1, f"The Floor changed since its look was read ({e.code}): reading it again.", why="stale",
                                unsaved=True, written=[], look=look) from None
-                raise Stop(1, f"Saving the look on the Floor failed ({e.code}). Apply now saves it.", why="save-failed",
-                           unsaved=True, written=[], look=look) from None
+                # (a read for the check failed: nothing written, and a retry would most likely meet it again. Saving
+                # stops; changes still go to RAM from the state as it is)
+                self._stop_saving("save-failed", keep=True)
+                raise Stop(1, f"Saving the look on the Floor failed ({e.code}). Changes still show on the Floor; Apply "
+                              f"now saves them.", why="save-failed", unsaved=True, written=[], look=look,
+                           not_saving=self.not_saving) from None
             except fea.floor_emmc.WriteFailed as e:
                 # (some sectors written, then one failed and the rest did not run: the card holds part of the change.
-                # The state is read again at the next change; nothing is tried again by itself)
-                self.st = None
+                # Saving stops: nothing is tried again by itself, and no change re-reads the Floor. RAM is as the
+                # state says (the buffer arrived, so the Floor did not restart): changes still go there)
+                self._stop_saving("save-failed", keep=True)
                 written, not_written = getattr(e, "names", (e.written, e.not_written))
-                raise Stop(1, f"Saving the look on the Floor failed part way ({e.code}). Apply now saves it.",
-                           why="save-failed", unsaved=True, written=written, not_written=not_written, look=look) from None
+                raise Stop(1, f"Saving the look on the Floor failed part way ({e.code}). Changes still show on the Floor; "
+                              f"Apply now saves them.", why="save-failed", unsaved=True, written=written,
+                           not_written=not_written, look=look, not_saving=self.not_saving) from None
             except SystemExit as e:
-                self.st = None
+                # (the windows themselves failed: the Floor's state is not known, so the next change reads it again;
+                # saving stops all the same)
+                self._stop_saving("save-failed", keep=False)
                 raise Stop(1, f"Saving the look on the Floor failed ({e.code}). Apply now saves it.", why="save-failed",
-                           unsaved=True, look=look) from None
+                           unsaved=True, look=look, not_saving=self.not_saving) from None
+            except Stop as e:
+                if e.extra.get("why") == "no-developer-file":
+                    self._stop_saving("no-developer-file", keep=True)
+                    e.extra.update(look=look, not_saving=self.not_saving)
+                raise
         finally:
             p.close()
         say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), **out)
@@ -1148,10 +1180,12 @@ def live(store, record_path, commands, once=False):
                 w.save()
         except Stop as e:
             if e.extra.get("why") == "stale" and retried:
-                # (stale again right after a fresh read: something keeps changing the Floor. No more tries until the
-                # next change asked; the asker goes back to Apply now)
+                # (stale again right after a fresh read: something keeps changing the Floor. Saving stops for this
+                # worker; the next change reads the Floor once more and goes to RAM only; the asker shows Apply now)
                 e.extra["why"] = "stale-again"
                 e.args = ("The Floor changed again while saving the look: Apply now saves it.",)
+                w._stop_saving("stale-again", keep=False)
+                e.extra["not_saving"] = w.not_saving
             say("error", str(e), code=e.code, **e.extra)
             if e.extra.get("why") == "stale":
                 retried = True

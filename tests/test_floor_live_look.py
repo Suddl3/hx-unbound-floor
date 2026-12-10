@@ -451,7 +451,8 @@ def test_a_failed_span_stops_the_rest(world):
         w.save()
     x = e.value.extra
     assert x["why"] == "save-failed" and x["written"] == ["icon header"] and x["not_written"] == ["header", "manifest"]
-    assert "error -5" in str(e.value) and w.st is None
+    assert "error -5" in str(e.value)
+    assert w.not_saving == "save-failed" and w.st is not None and w.st.waiting is None, "saving off, the state kept"
     assert [s for s, _ in f.writes[before:]] == [fl.fea.ICON_STORE + 3], "the icon header only"
     assert f.sectors(fm.SECTOR, fm.SECTORS) == man, "the manifest untouched"
 
@@ -537,17 +538,86 @@ def test_stale_is_tried_once_then_left_to_apply_now(world, monkeypatch):
 
 
 def test_a_failed_write_is_not_tried_again_by_itself(world, monkeypatch):
+    """A write that failed: saving stops for this worker. The next changes go to RAM from the state as it is (no read:
+    the first window showed everything as sent, so the Floor did not restart), and no save is tried, by itself or at
+    the end; each "live" says saving is off, so the editor leaves the look pending (Apply now)."""
     w = _capture_change(world)
     events(world)
+    f = world.floor
     header = [sector for what, sector, _ in w.st.waiting["emmc"] if what == "header"][0]
-    world.floor.fail = {header: -5}
-    st = w.st
-    # (live() reads first; the state with the change waiting stands in for that read, so the save is the one asked)
-    code, reads = _loop(world, monkeypatch, w, [{"do": "save"}, {"do": "save"}, {"do": "quit"}], keep=True)
+    f.fail = {header: -5}
+    calls = []
+    real = fl.fea.floor_emmc.write_many
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    other = world.input(dict(SLOTS, **{"29": {"ident": "tweed_bassman"}}), default="dusk")
+    code, reads = _loop(world, monkeypatch, w, [{"do": "save"}, {"do": "look", "input": other, "look": "B"},
+                                                {"do": "save"}, {"do": "quit"}], keep=True)
     assert code == 0 and len(reads) == 1, "no read after the failure"
-    errs = [e for e in events(world) if e["event"] == "error"]
+    evs = events(world)
+    errs = [e for e in evs if e["event"] == "error"]
     assert len(errs) == 1 and errs[0]["why"] == "save-failed" and errs[0]["written"] == ["icon header"], errs
-    assert st.waiting is not None
+    assert errs[0]["not_saving"] == "save-failed"
+    live = [e for e in evs if e["event"] == "live"]
+    assert live and live[-1]["look"] == "B" and live[-1]["not_saving"] == "save-failed" and live[-1]["saving"] is False
+    assert live[-1]["requests"] > 0 and ram_slots(world) == {1}, "the change went to RAM"
+    assert calls == [1], "one save only: the one that failed"
+    assert not [e for e in evs if e["event"] == "saved"]
+
+
+def test_a_failed_check_read_stops_saving_and_keeps_the_state(world, monkeypatch):
+    """A read for the save's check fails (NotWritten "check-failed": nothing written): saving stops, the state is kept,
+    the next change goes to RAM with no read."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+
+    def check_failed(p, spans, *more, **kw):
+        raise fl.fea.floor_emmc.NotWritten("check-failed", "read 0x400000 x 1 for the check: error -3: nothing written")
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", check_failed)
+    with pytest.raises(fl.Stop) as e:
+        w.save()
+    assert e.value.extra["why"] == "save-failed" and e.value.extra["not_saving"] == "save-failed"
+    st = w.st
+    assert st is not None and st.waiting is None
+    world.input(SLOTS, default="studio")
+    w.look(None, "B")
+    assert w.st is st and st.waiting is None and w.due() is None
+
+
+def test_a_window_that_failed_stops_saving_and_reads_again_at_the_next_change(world, monkeypatch):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+
+    def gone(p, spans, *more, **kw):
+        raise SystemExit("peek: no reply")
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", gone)
+    with pytest.raises(fl.Stop) as e:
+        w.save()
+    assert e.value.extra["why"] == "save-failed" and w.st is None and w.not_saving == "save-failed"
+    w.look(None, "B")
+    assert w.st is not None and w.st.waiting is None, "read again, RAM only"
+
+
+def test_stale_again_stops_saving(world, monkeypatch, tmp_path):
+    sent(world)
+    other = tmp_path / "b.json"
+    other.write_text(Path(world.input(SLOTS, default="studio")).read_text(encoding="utf-8"), encoding="utf-8")
+    w = worker(world, SLOTS, "dusk")
+
+    def changed(p, spans, *more, **kw):
+        raise fl.fea.floor_emmc.NotWritten("changed", "the eMMC does not hold what the state says: nothing written")
+    monkeypatch.setattr(fl.fea.floor_emmc, "write_many", changed)
+    code, reads = _loop(world, monkeypatch, w, [{"do": "look", "look": "A"}, {"do": "save"}, {"do": "save"},
+                                                {"do": "look", "input": str(other), "look": "B"}, {"do": "save"},
+                                                {"do": "quit"}])
+    evs = events(world)
+    assert [e.get("why") for e in evs if e["event"] == "error"] == ["stale", "stale-again"], evs
+    live = [e for e in evs if e["event"] == "live"]
+    assert live[-1]["look"] == "B" and live[-1]["not_saving"] == "stale-again" and live[-1]["saving"] is False
+    assert len(reads) == 3, "the first read, the stale one, and once more for the change after stale-again"
 
 
 def test_the_look_asked_is_named_in_live_and_saved(world, tmp_path):

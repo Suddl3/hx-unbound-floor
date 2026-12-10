@@ -33,12 +33,20 @@ MTU = 512
 CMD_CURRENT, CMD_IDENTIFY, CMD_PEEK, CMD_FRAME = 0x17, 0x4F, 0x50, 0x52
 BULK_AT, BULK_SET = 0x29F00800, 68          # floor_poke.BULK_AT, BULK_SET
 READ, WRITE = 0x1000504D, 0x10005195        # floor_emmc.READ, WRITE
-# floor_emmc.CHAIN (a link of write_many's chain: literals buffer, sector, count, fn, result, gate from byte 28) and
-# floor_emmc.SAME (the chain's check): copied, so the sim runs what the tool sends, not what the tool says it sends
-CHAIN = struct.pack("<14H", 0xB510, 0x490B, 0x6808, 0x2800, 0xD106, 0x4804, 0x4904, 0x4A05, 0x4B05, 0x4798, 0x4905,
-                    0x6008, 0xBD10, 0xBF00)
+PENDING = 0x7FFFFFFF                        # floor_emmc.PENDING
+# floor_emmc.CHAIN (a link of write_many's chain: literals buffer, sector, count, fn, result, gate, PENDING from byte
+# 28) and floor_emmc.SAME (the chain's check): copied, so the sim runs what the tool sends, not what the tool says
+CHAIN = struct.pack("<14H", 0xB510, 0x490B, 0x6808, 0x4A0B, 0x4290, 0xD206, 0x4803, 0x4904, 0x4A04, 0x4B05, 0x4798,
+                    0x4905, 0x6008, 0xBD10)
 SAME = struct.pack("<14H", 0xB510, 0x6803, 0x680C, 0x42A3, 0xD105, 0x3004, 0x3104, 0x3A04, 0xD1F7, 0x2000, 0xBD10,
-                   0x2001, 0xBD10, 0xBF00)
+                   0x2001, 0x4240, 0xBD10)
+
+
+def done(count):
+    """What READ / WRITE return on success on the Floor: READ gave 512 for one sector (2026-12-09, a dump of the first
+    chain), not the 0 the sims had returned; 512 a sector is the guess for more, and WRITE is assumed the same. Any
+    value >= 0 is a success to the tools: a sim returning 0 hid the chain's == 0 gate."""
+    return 512 * count
 LOOK_A = (0x29F60000, 0x29FA0000)
 FRAME_ROWS, FRAME_W = 480, 800
 
@@ -69,27 +77,28 @@ def is_link(mem, addr):
 
 def run_link(state, addr):
     """A link of floor_emmc.write_many's chain on a Floor state (mem from LO, sectors(), put(), writes, and fail: sector
-    -> the error a write there gives): nothing unless its gate word is 0; then READ, WRITE or the check."""
+    -> the error a write there gives): nothing unless its gate word is a success (0 <= word < PENDING: the link's
+    unsigned compare); then READ, WRITE or the check (0 equal, -1 not)."""
     mem = state.mem
     buf, sector, count, fn, result, gate = struct.unpack_from("<6I", mem, addr - LO + len(CHAIN))
-    if struct.unpack_from("<i", mem, gate - LO)[0] != 0:
+    if not 0 <= struct.unpack_from("<i", mem, gate - LO)[0] < PENDING:
         return
     if fn == READ:
         assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
         mem[buf - LO:buf - LO + count * 512] = state.sectors(sector, count)
-        res = 0
+        res = done(count)
     elif fn == WRITE:
         assert 0x29F20000 <= buf and buf + count * 512 <= LOOK_A[0], "a transfer over Look A"
         assert sector >= 0x400000
-        res = getattr(state, "fail", {}).get(sector, 0)
-        if res == 0:
+        res = getattr(state, "fail", {}).get(sector, done(count))
+        if res >= 0:
             state.put(sector, mem[buf - LO:buf - LO + count * 512])
             state.writes.append((sector, count))
     else:
         assert fn & 1 and bytes(mem[(fn & ~1) - LO:(fn & ~1) - LO + len(SAME)]) == SAME, "a call to %#x" % fn
         a, b, n = buf, sector, count                # (the check's literals: its two buffers and their length)
         assert n > 0 and n % 4 == 0
-        res = 0 if mem[a - LO:a - LO + n] == mem[b - LO:b - LO + n] else 1
+        res = 0 if mem[a - LO:a - LO + n] == mem[b - LO:b - LO + n] else -1
     struct.pack_into("<i", mem, result - LO, res)
 
 
@@ -336,5 +345,5 @@ class SimFloor:
             assert fn == WRITE and sector >= 0x400000
             self.state.put(sector, mem[buf - LO:buf - LO + count * 512])
             self.state.writes.append((sector, count))
-        struct.pack_into("<i", mem, result - LO, 0)
+        struct.pack_into("<i", mem, result - LO, done(count))
 

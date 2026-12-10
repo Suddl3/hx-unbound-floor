@@ -117,7 +117,7 @@ class Poke:
             assert fn == floor_emmc.WRITE and sector >= floor_emmc.WRITE_LO
             self.f.put(sector, self.f.mem[buf - LO:buf - LO + count * 512])
             self.f.writes.append((sector, count))
-        struct.pack_into("<i", self.f.mem, result - LO, 0)
+        struct.pack_into("<i", self.f.mem, result - LO, floor_link_sim.done(count))     # (as the Floor: 512 a sector)
 
 
 class Peek:

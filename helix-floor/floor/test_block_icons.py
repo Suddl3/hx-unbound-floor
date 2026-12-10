@@ -79,7 +79,7 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP):     # hs / hnpic / hspp: wh
                 mu.reg_write(UC_ARM_REG_R0, 0xFFFFFFFD)
                 return
             mu.mem_write(buf, b"".join(emmc.get(sec + j, bytes(512)) for j in range(cnt)))
-            mu.reg_write(UC_ARM_REG_R0, 0)
+            mu.reg_write(UC_ARM_REG_R0, 512 * cnt)    # (the Floor's READ: 512 for one sector, not 0)
         elif name == "param":
             bid, q, out = (mu.reg_read(r) for r in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
             assert struct.unpack("<2I", bytes(mu.mem_read(q, 8))) == (0xFFFFFFFE, 0) and mu.mem_read(q + 8, 4) == bytes(4)

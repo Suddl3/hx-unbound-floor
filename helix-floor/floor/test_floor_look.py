@@ -80,7 +80,7 @@ def hook(mu, addr, size, _):
         buf, s0, cnt = (mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
         st["reads"].append(s0)
         mu.mem_write(buf, b"".join(emmc.get(s0 + j, bytes(512)) for j in range(cnt)))
-        mu.reg_write(UC_ARM_REG_R0, 0)
+        mu.reg_write(UC_ARM_REG_R0, 512 * cnt)    # (the Floor's READ: 512 for one sector, not 0)
 
 
 mu.hook_add(UC_HOOK_CODE, hook)

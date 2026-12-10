@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import floor_peek  # noqa: E402
 import floor_poke  # noqa: E402
 
-READ = 0x1000504D               # (buffer, sector, count) -> 0 or < 0
+READ = 0x1000504D               # (buffer, sector, count) -> >= 0 (512 for one sector on the Floor, 2026-12-09) or < 0
 STUB = 0x29F02000
 BUF = 0x29F20000                # a peek window (128 KB aligned) in free SDRAM
 LOOK_A = 0x29F60000             # look_boot.VA: Look A's boot module, then its meters, font and screen parts (to 0x29FA0000)
@@ -30,7 +30,7 @@ def stub(sector, count):
     return code + struct.pack("<5I", BUF, sector, count, READ, RESULT)
 
 
-WRITE = 0x10005195              # (buffer, sector, count) -> 0 or < 0
+WRITE = 0x10005195              # (buffer, sector, count) -> >= 0 (perhaps not 0, as READ) or < 0
 WRITE_LO = 0x400000             # writes only here and above: past every partition (the last ends at 0x3b7607)
 
 
@@ -72,29 +72,38 @@ def _write(p, sector, data):
 
 
 # A link of write_many's chain: like stub(), but it first loads the word at `gate` (the previous link's result) and
-# returns at once, its own result left PENDING, unless that word is 0. So once a link fails (an error, or a check that
-# found the card not as expected), nothing after it runs: the manifest is never written after a header that was not.
-#   00 push {r4, lr}       02 ldr r1, =gate   04 ldr r0, [r1]    06 cmp r0, #0      08 bne 18
-#   0a ldr r0, =buffer     0c ldr r1, =sector 0e ldr r2, =count  10 ldr r3, =fn     12 blx r3
-#   14 ldr r1, =result     16 str r0, [r1]    18 pop {r4, pc}    1a nop             1c literals (6 words)
-CHAIN = struct.pack("<14H", 0xB510, 0x490B, 0x6808, 0x2800, 0xD106, 0x4804, 0x4904, 0x4A05, 0x4B05, 0x4798, 0x4905,
-                    0x6008, 0xBD10, 0xBF00)
-CHAIN_LIT = len(CHAIN)                  # 28: buffer, sector, count, fn, result, gate
+# returns at once, its own result left PENDING, unless that word is a success: 0 <= word < PENDING (one unsigned compare
+# with PENDING: a negative word is above it). So once a link fails (an error < 0, a link that did not run, or the check
+# finding the card not as expected, -1), nothing after it runs: the manifest is never written after a header that was
+# not. (Success is not 0: the Floor's READ gave 512 for a one-sector read on 2026-12-09, and the first chain, which
+# gated on 0, stopped after its first read on every save. The firmware's own callers all test < 0.)
+#   00 push {r4, lr}       02 ldr r1, =gate   04 ldr r0, [r1]    06 ldr r2, =PENDING  08 cmp r0, r2   0a bhs 1a
+#   0c ldr r0, =buffer     0e ldr r1, =sector 10 ldr r2, =count  12 ldr r3, =fn       14 blx r3
+#   16 ldr r1, =result     18 str r0, [r1]    1a pop {r4, pc}    1c literals (7 words)
+CHAIN = struct.pack("<14H", 0xB510, 0x490B, 0x6808, 0x4A0B, 0x4290, 0xD206, 0x4803, 0x4904, 0x4A04, 0x4B05, 0x4798,
+                    0x4905, 0x6008, 0xBD10)
+CHAIN_LIT = len(CHAIN)                  # 28: buffer, sector, count, fn, result, gate, PENDING
 
 
 def link(buffer, sector, count, fn, result, gate):
-    """One link of the chain (fn(buffer, sector, count) -> 0 or not), 52 bytes, at a 4-byte aligned address."""
-    return CHAIN + struct.pack("<6I", buffer, sector, count, fn, result, gate)
+    """One link of the chain (fn(buffer, sector, count) -> >= 0 or < 0), 56 bytes, at a 4-byte aligned address."""
+    return CHAIN + struct.pack("<7I", buffer, sector, count, fn, result, gate, PENDING)
 
 
-# The chain's check (fn of a link: (a, b, n) -> 0 when the n bytes at a and b are equal, 1 when not; n > 0, a multiple
-# of 4, both word aligned). It compares what the card holds, read just before by the links in front of it, with what the
-# PC's state says it holds.
+def ok(res):
+    """A link's result word that lets the next link run (as the link's own gate tests it)."""
+    return 0 <= res < PENDING
+
+
+# The chain's check (fn of a link: (a, b, n) -> 0 when the n bytes at a and b are equal, -1 when not, which stops the
+# chain like an error; n > 0, a multiple of 4, both word aligned). It compares what the card holds, read just before by
+# the links in front of it, with what the PC's state says it holds.
 #   00 push {r4, lr}   02 ldr r3, [r0]   04 ldr r4, [r1]   06 cmp r3, r4    08 bne 16       0a adds r0, #4
 #   0c adds r1, #4     0e subs r2, #4    10 bne 02         12 movs r0, #0   14 pop {r4, pc}  16 movs r0, #1
-#   18 pop {r4, pc}    1a nop
+#   18 negs r0, r0     1a pop {r4, pc}
 SAME = struct.pack("<14H", 0xB510, 0x6803, 0x680C, 0x42A3, 0xD105, 0x3004, 0x3104, 0x3A04, 0xD1F7, 0x2000, 0xBD10,
-                   0x2001, 0xBD10, 0xBF00)
+                   0x2001, 0x4240, 0xBD10)
+DIFFER = -1                             # SAME's result when the card is not as expected
 
 
 class NotWritten(SystemExit):
@@ -125,7 +134,7 @@ def write_many(p, spans, expect=(), pause=None):
     the first, 0, which the first link waits on). One window shows all of it and is checked against what was sent before
     anything is called, so nothing runs (and nothing is written) unless it all arrived intact. Then the chain runs: a
     read of each expected span, the check of all of them against `expect`, and a write a span, each link only when the
-    one before it gave 0. So a card that no longer holds what the caller's state says gets nothing written (someone wrote
+    one before it succeeded (>= 0: the Floor's READ gives 512 a sector, not 0). So a card that no longer holds what the caller's state says gets nothing written (someone wrote
     it since: NotWritten "changed"), and a span that fails stops the ones after it (WriteFailed, with which were
     written). pause(): called after the chain, before the window that reads the results (the gap HX Edit's replies get
     between two windows). Same bounds as write(): WRITE_LO and up, below the card's end, the buffer below Look A. Needs
@@ -144,7 +153,7 @@ def write_many(p, spans, expect=(), pause=None):
         assert len(data) % 512 == 0 and len(data) > 0 and 0 <= sector, hex(sector)
     room = known + total
     same = BUF + room + total
-    links = same + len(SAME) + 4                # (64 bytes a link: 52 used, the rest padding)
+    links = same + len(SAME) + 4                # (64 bytes a link: 56 used, the rest padding)
     n = len(expect) + (1 if expect else 0) + len(spans)
     results = links + 64 * n                    # result words: [go = 0] then one a link
     end = results + 4 * (n + 1)
@@ -186,16 +195,19 @@ def write_many(p, spans, expect=(), pause=None):
     res = [struct.unpack_from("<i", w, results + 4 * (k + 1) - 0x29F00000)[0] for k in range(n)]
     checks = len(expect) + (1 if expect else 0)
     for k, (sector, data) in enumerate(expect):
-        if res[k] != 0:
+        if not ok(res[k]):
             raise NotWritten("check-failed", f"read {sector:#x} x {len(data) // 512} for the check: "
                              + ("the stub did not run (no result)" if res[k] == PENDING else f"error {res[k]}")
                              + ": nothing written")
-    if expect and res[len(expect)] != 0:
+    if expect and res[len(expect)] == DIFFER:
         raise NotWritten("changed", "the eMMC does not hold what the state says (written since it was read): nothing written")
-    written = [k for k in range(len(spans)) if res[checks + k] == 0]
+    if expect and res[len(expect)] != 0:
+        raise NotWritten("check-failed", "the check " + ("did not run (no result)" if res[len(expect)] == PENDING
+                                                         else f"gave {res[len(expect)]}") + ": nothing written")
+    written = [k for k in range(len(spans)) if ok(res[checks + k])]
     if len(written) < len(spans):
         k = len(written)
-        assert written == list(range(k))       # (a link runs only after the one before it gave 0)
+        assert written == list(range(k))       # (a link runs only after the one before it succeeded)
         sector, data = spans[k]
         error = None if res[checks + k] == PENDING else res[checks + k]
         how = "the stub did not run (no result)" if error is None else f"error {error}"
