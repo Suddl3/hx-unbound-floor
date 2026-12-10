@@ -1111,6 +1111,24 @@
    "within": "sdram-top"
   },
   {
+   "id": "live-paint-stub",
+   "space": "arm",
+   "start": "0x29f02400",
+   "end": "0x29f0240c",
+   "owner": "live-tools",
+   "what": "floor_look.py live --paint layer / paint: 12-byte stub calling REPAINT 0x2808a061(1, 0); put by single-byte pokes, checked in a peek window before any call.",
+   "kind": "fixed",
+   "when": "auto/floor_look.py live --paint layer, floor_look.py paint --paint layer",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_look.py:710",
+   "evidence": "CODE",
+   "within": "sdram-top",
+   "code_check": {
+    "file": "helix-floor/floor/auto/floor_look.py",
+    "regex": "^PAINT_STUB = (0x[0-9A-Fa-f]+)"
+   }
+  },
+  {
    "id": "clk-fix-w1",
    "space": "arm",
    "start": "0x29f03000",
@@ -6574,7 +6592,7 @@
    "name": "REPAINT",
    "kind": "function",
    "signature": "(1, 0)",
-   "what": "ask for a paint (as the stock's keys do)",
+   "what": "ask for a paint (as the stock's keys do): under lock 0x281752f4 ORs r0 into the home layer's request byte 0x28175304 and r1 into 0x281752f0, unlocks, gives semaphore 0x281752e8; only posts (stock 3.80 code read 2026-12-09)",
    "used_by": [
     "live-tools",
     "look-a"

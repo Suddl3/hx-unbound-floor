@@ -28,6 +28,11 @@
         change and save. A pipe that goes away ends it (event "gone"). --once: read, one look, save, end.
         Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
         late), "error" (why "stale": the Floor restarted since it was read; it is read again), "gone".
+        --paint layer|all: a paint asked after each change that wrote RAM (a RAM write alone never repaints the screen;
+        PAINT_STUB above; "live" says "painted"). Default off. --hold SECONDS: the bridge stream kept that long after a
+        change (default LIVE_HOLD, 2 s), so a quick next change needs no new stream; let go before any read, save or end.
+  floor_look.py paint --paint layer|all [--json]
+        one paint asked and nothing else, by the link HX_LINK names: the first try of --paint on a Floor.
   floor_look.py plan --input store.json [--look-a | --no-look-a] [--json]
         what a send would write (pieces, MB, pictures, backgrounds), without a Floor.
   floor_look.py status [--record FILE] [--backfill] [--full] [--json]
@@ -689,6 +694,63 @@ LIVE_GAP = 2.0          # s between two peek windows of a state read or a save: 
 SAVE_QUIET = 1.5        # a save starts this long after the last change ...
 SAVE_LATEST = 6.0       # ... and at the latest this long after the first change it saves
 PIPE_CHECK = 0.5        # s between two looks for the bridge's pipe while nothing is asked (gone: HX Edit closed, or lost the Floor)
+LIVE_HOLD = 2.0         # s the bridge stream stays open after a change, so the next quick one needs no new stream (--hold)
+
+# The paint after a change (--paint; docs/LIVE_LOOK.md section 9). A RAM write never repaints: Focus View draws in the home
+# view's paint, which the render task runs when woken. 0x2808a060(a, b) is the stock's request: under the request lock
+# 0x281752f4 it ORs a into the home layer's request byte 0x28175304 and b into the other layer's 0x281752f0, unlocks, and
+# gives the render task's semaphore 0x281752e8. It only posts: the render task holds that lock just to read and clear the
+# bytes, and paints after it let go of it, so the call never waits on a paint; one asked mid-paint makes one more.
+#   "layer": 0x2808a061(1, 0), as the stock's keys and Look A ask (look_panel.c REPAINT). The poke's call sets only r0
+#            (r1 is left over), so a 12-byte stub at PAINT_STUB sets both: movs r0, #1; movs r1, #0; ldr r3, =REPAINT;
+#            bx r3. The stub goes in by single-byte pokes before the state read, whose first window (0x29F00000 on)
+#            checks it, so nothing is called that was not seen there.
+#   "all":   0x2808a0ad() (INVALIDATE_ALL: both layers' bytes), called straight: nothing of ours runs. The full repaint
+#            tried from the button task on 2026-11-16 (rt_inval.s).
+PAINT_STUB = 0x29F02400         # free SDRAM: not floor_emmc's STUB / results (0x29F02000..0x29F02080), not patch_atomic's
+                                # 0x29F02100, not BUF (0x29F20000..), far below Look A (0x29F60000..0x29FA0000)
+REPAINT = 0x2808A061
+INVALIDATE_ALL = 0x2808A0AD
+PAINT_CODE = struct.pack("<4HI", 0x2001, 0x2100, 0x4B00, 0x4718, REPAINT)
+PAINTS = ("off", "layer", "all")
+
+
+def paint(p, how):
+    """Ask for a paint (how: "layer" or "all"; see PAINT_STUB). "layer" needs the stub checked in place (paint_stub)."""
+    if how == "all":
+        p.call(INVALIDATE_ALL)
+    elif how == "layer":
+        p.call(PAINT_STUB)
+
+
+def paint_stub(p):
+    """Put the "layer" stub in by single-byte pokes (they work without the fast transfer, and after a restart)."""
+    p.write(PAINT_STUB, PAINT_CODE)
+
+
+def paint_once(how):
+    """floor_look.py paint: one paint asked and nothing else (the first try on a Floor). For "layer" the stub goes in
+    and one peek window shows it before the call."""
+    import floor_peek
+    if how not in ("layer", "all"):
+        raise Stop(1, "paint takes --paint layer or --paint all", why="error")
+    p = connect(bulk=False)
+    try:
+        if how == "layer":
+            paint_stub(p)
+            pk = floor_peek.Peek(p.ctl)
+            try:
+                w = pk.window(0x29F00000)
+            finally:
+                pk.close()
+            if bytes(w[PAINT_STUB - 0x29F00000:PAINT_STUB - 0x29F00000 + len(PAINT_CODE)]) != PAINT_CODE:
+                raise Stop(1, "The paint stub did not arrive (a build without the poke?): nothing called.", why="error")
+        t0 = time.monotonic()
+        paint(p, how)
+        say("painted", "A paint was asked: the Floor's screen should redraw now.", how=how,
+            ms=round((time.monotonic() - t0) * 1000))
+    finally:
+        p.close()
 ICON_SECTORS = 5        # the icon store header's sectors a look reads and changes (its capture slot table ends at byte 2176)
 
 
@@ -707,6 +769,7 @@ class LiveState:
         self.ram_hdr, self.ram_stb, self.icon_ram = ram_hdr, ram_stb, icon_ram
         self.ram, self.icons_ram, self.bulk = ram, icons_ram, bulk
         self.waiting, self.first, self.last = None, None, None
+        self.paint_ok = False           # the paint stub was seen in place by this state's read ("layer")
 
     def summary(self):
         return {"ram": self.ram, "icons_ram": self.icons_ram, "bulk": self.bulk, "waiting": self.waiting is not None}
@@ -727,15 +790,16 @@ def _ram_kind(ram, emmc, sections):
     return "restart" if any(ram[lo:hi] != emmc[lo:hi] for lo, hi in sections) else "live"
 
 
-def read_state(p, gap=None):
+def read_state(p, gap=None, seen=None):
     """The Floor's look state (LiveState): one peek window for the eMMC (read_many: the picture store header, the icon store
     header's first sectors, and the 16 sectors from the manifest to the scene table), one for Focus View's RAM copies (the
     header and the scene table, one window apart), one for the chain icons' (only with an icon store). `gap` seconds
-    between the windows. With the developer file, the fast transfer is enabled too (the save needs it)."""
+    between the windows. With the developer file, the fast transfer is enabled too (the save needs it). seen: as
+    read_many's (the first window's other bytes: the paint stub's check)."""
     import bg_store
     gap = LIVE_GAP if gap is None else gap
     hdr, icons, tail = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, ICON_SECTORS),
-                                                     (fm.SECTOR, 16)])
+                                                     (fm.SECTOR, 16)], seen=seen)
     if hdr[:4] != fea.MAGIC or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC:
         raise Stop(4, "No pictures for live looks on the Floor yet: Update your Floor first.", why="no-store")
     stb = tail[(bg_store.STORED_SEC - fm.SECTOR) * 512:][:1024]
@@ -990,21 +1054,53 @@ class Live:
     eMMC a moment later (event "saved"), several quick changes in one save. The link is held only for each read, change
     and save, so the send window and the readings can still use the bridge between them."""
 
-    def __init__(self, store, record_path, clock=time.monotonic):
+    def __init__(self, store, record_path, clock=time.monotonic, paint="off", hold=None):
         self.store, self.record_path, self.clock = store, record_path, clock
         self.st = None
         self.asked = None
+        self.paint = paint              # PAINTS: a paint asked after each change that wrote RAM
+        self.hold = LIVE_HOLD if hold is None else hold
+        self.link = None                # the bridge stream kept after a change (until hold_until), or None
+        self.hold_until = None
         self.not_saving = None          # why saving stopped for this worker: a save failed for a reason a retry would
                                         # meet again (save-failed, stale-again, no-developer-file). Changes still go to
                                         # RAM, the state kept when it is still good; Apply now saves them
 
+    def release(self):
+        """Close the stream kept after a change: before any read window, save, or the end (a send window waits for the
+        worker to end), and when the hold is over."""
+        p, self.link, self.hold_until = self.link, None, None
+        if p is not None:
+            p.close()
+
+    def _link(self):
+        if self.link is None:
+            self.link = live_connect(self.st)
+        return self.link
+
+    def held(self):
+        """Seconds the kept stream has left (0: release it now), or None with none kept."""
+        if self.link is None:
+            return None
+        return max(0.0, self.hold_until - self.clock())
+
+    def idle(self, seconds):
+        """Wait with the kept stream read meanwhile (heartbeats: the Floor drops a stream nobody answers)."""
+        _pause(self.link, seconds) if self.link is not None else time.sleep(seconds)
+
     def read(self):
+        self.release()
         t0 = self.clock()
         p = live_connect(None)
+        seen = None
         try:
-            self.st = read_state(p)
+            if self.paint == "layer":
+                paint_stub(p)
+                seen = {PAINT_STUB: len(PAINT_CODE)}
+            self.st = read_state(p, seen=seen)
         finally:
             p.close()
+        self.st.paint_ok = seen is not None and seen[PAINT_STUB] == PAINT_CODE
         say("state", "The Floor's look is read: changes go there at once.", seconds=round(self.clock() - t0, 1),
             **self.st.summary())
 
@@ -1037,12 +1133,22 @@ class Live:
         plan["look"] = look
         t0 = self.clock()
         n = nbytes = requests = 0
+        painted = None
         if plan["ram"]:
-            p = live_connect(self.st)
+            p = self._link()
             try:
                 n, nbytes, requests = live_write(p, self.st, plan)
-            finally:
-                p.close()
+                if self.paint == "all" or (self.paint == "layer" and self.st.paint_ok):
+                    paint(p, self.paint)
+                    painted = self.paint
+                    requests += 4
+            except BaseException:
+                self.release()
+                raise
+            if self.hold > 0:
+                self.hold_until = self.clock() + self.hold
+            else:
+                self.release()
         now = self.clock()
         if self.not_saving is not None:
             # (saving is off: on the screen only, Apply now saves it. Nothing is said saved, not even a look back to
@@ -1062,7 +1168,7 @@ class Live:
         if self.not_saving is not None:
             text += " Not saved on the Floor: Apply now saves it."
         say("live", text, look=look, ram=self.st.ram, icons_ram=self.st.icons_ram, writes=n, bytes=nbytes, requests=requests,
-            ms=round((now - t0) * 1000), saving=self.st.waiting is not None, not_saving=self.not_saving,
+            ms=round((now - t0) * 1000), saving=self.st.waiting is not None, not_saving=self.not_saving, painted=painted,
             missing_captures=plan["caps"], mode=plan["mode"],
             slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None)
 
@@ -1085,6 +1191,7 @@ class Live:
     def save(self):
         if self.st is None or self.st.waiting is None:
             return
+        self.release()
         t0 = self.clock()
         rec = self.st.waiting["rec"]
         look = self.st.waiting.get("look")
@@ -1131,19 +1238,47 @@ class Live:
         say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), **out)
 
     def forget(self):
+        self.release()
         self.st = None
 
 
-def live(store, record_path, commands, once=False):
+def _next(w, commands, timeout):
+    """The next line asked within `timeout` s (queue.Empty: none). With a stream kept, it is read meanwhile, and let go
+    when its hold is over."""
+    import queue
+    end = time.monotonic() + timeout
+    while w.link is not None:
+        try:
+            return commands.get_nowait()
+        except queue.Empty:
+            pass
+        left = w.held()
+        if left <= 0:
+            w.release()
+            break
+        if time.monotonic() >= end:
+            raise queue.Empty
+        try:
+            w.idle(min(0.02, left, max(0.0, end - time.monotonic())))
+        except (Exception, SystemExit):         # noqa: BLE001  (the kept stream failed: let it go; the next change
+            try:                                # opens a new one, and a pipe that is gone is seen by the loop)
+                w.release()
+            except (Exception, SystemExit):     # noqa: BLE001
+                w.link = w.hold_until = None
+    return commands.get(timeout=max(0.0, end - time.monotonic()))
+
+
+def live(store, record_path, commands, once=False, paint="off", hold=None):
     """The worker's loop. commands: a queue.Queue of the lines asked ({"do": "look" | "save" | "forget" | "quit"}), None
     at the end of input (as quit). Through the bridge, a pipe that is gone ends it (event "gone"). once: read, change, save
     and end (no queue)."""
     import queue
-    w = Live(store, record_path)
+    w = Live(store, record_path, paint=paint, hold=hold)
     if once:
         w.read()
         w.look()
         w.save()
+        w.release()
         return 0
     retried = False                             # the latest look asked had its stale retry (it gets one)
     try:
@@ -1158,10 +1293,11 @@ def live(store, record_path, commands, once=False):
     while True:
         due = w.due()
         try:
-            ask = commands.get(timeout=PIPE_CHECK if due is None else min(PIPE_CHECK, due))
+            ask = _next(w, commands, PIPE_CHECK if due is None else min(PIPE_CHECK, due))
         except queue.Empty:
             ask = {"do": "tick"}
         if CHOICE is not None and CHOICE.kind == "bridge" and not hx_link.pipe_exists(CHOICE.pipe):
+            w.link = None                       # (the pipe is gone: nothing to close cleanly)
             say("gone", "The link through HX Edit is gone (HX Edit closed, or lost the Floor).", unsaved=w.due() is not None)
             return 0
         do = (ask or {"do": "quit"}).get("do")
@@ -1175,6 +1311,7 @@ def live(store, record_path, commands, once=False):
             elif do in ("save", "quit"):
                 w.save()
             if do == "quit":
+                w.release()
                 return 0
             if w.due() == 0:
                 w.save()
@@ -1197,7 +1334,10 @@ def live(store, record_path, commands, once=False):
                         getattr(again, "extra", {}).get("why"), look=(w.asked or (None, None))[1])
         except hx_link.BridgeError as e:
             say("error", str(e), code=1, why=e.why, unsaved=w.due() is not None)
-            w.forget()
+            try:
+                w.forget()
+            except Exception:                   # noqa: BLE001  (the stream is gone with the bridge)
+                w.link = None
             return 1
 
 
@@ -1363,8 +1503,16 @@ def _main(argv):
     a = [x for x in a if x != "--json"]
     flag = lambda f: a[a.index(f) + 1] if f in a and a.index(f) + 1 < len(a) else None
     try:
-        if not a or a[0] not in ("send", "look", "status", "plan", "live"):
+        if not a or a[0] not in ("send", "look", "status", "plan", "live", "paint"):
             raise Stop(1, __doc__)
+        how = flag("--paint") or "off"
+        if how not in PAINTS:
+            raise Stop(1, "--paint takes off, layer or all", why="error")
+        hold = flag("--hold")
+        try:
+            hold = None if hold is None else float(hold)
+        except ValueError:
+            raise Stop(1, "--hold takes seconds", why="error") from None
         record = flag("--record")
         if a[0] != "plan":
             CHOICE = choose()
@@ -1374,6 +1522,9 @@ def _main(argv):
             duty()
         if a[0] == "status":
             status(record, backfill="--backfill" in a, full="--full" in a)
+            return 0
+        if a[0] == "paint":
+            paint_once(how)
             return 0
         if a[0] != "plan" and (not record or not flag("--input")):
             raise Stop(1, f"{a[0]} needs --input store.json and --record FILE")
@@ -1394,7 +1545,8 @@ def _main(argv):
             look_a = True if "--look-a" in a else False if "--no-look-a" in a else fea.look_a_running()
             send(inp, record, look_a)
         elif a[0] == "live":
-            return live(flag("--input"), record, None if "--once" in a else _stdin_commands(), once="--once" in a)
+            return live(flag("--input"), record, None if "--once" in a else _stdin_commands(), once="--once" in a,
+                        paint=how, hold=hold)
         else:
             look(inp, record)
         return 0

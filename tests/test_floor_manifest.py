@@ -43,6 +43,7 @@ class Floor:
         self.emmc = {}
         self.identify, self.answers, self.poke, self.developer_file, self.busy = identify, answers, poke, developer_file, busy
         self.windows = self.requests = 0
+        self.paints = []                        # floor_link_sim.run_paint: the paints asked
         self.writes = []                    # eMMC writes: (sector, sectors)
 
     def sectors(self, s, n):
@@ -106,6 +107,8 @@ class Poke:
     def call(self, addr, arg=0):
         self.f.requests += 4
         if not self.f.poke:
+            return
+        if floor_link_sim.run_paint(self.f, addr):            # (floor_look.py's paint request)
             return
         if floor_link_sim.is_link(self.f.mem, addr):          # (floor_emmc.write_many's chain)
             return floor_link_sim.run_link(self.f, addr)

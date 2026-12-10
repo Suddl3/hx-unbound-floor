@@ -41,8 +41,9 @@ FORMAT = 1
 # HX Edit runs); every --json line says "link" ("bridge" | "usb"), and the bridge's errors have the why "no-bridge-port",
 # "bridge-busy" or "bridge-gone" (auto/hx/hx_link.py). 4, floor_look.py live: the live look through the bridge (the
 # Floor's look read once, each change written to RAM at once and saved to the eMMC just after; hx-edit-unbound
-# docs/LIVE_LOOK.md).
-CONTRACT = 4
+# docs/LIVE_LOOK.md). 5, floor_look.py live --paint off|layer|all (a paint asked after each RAM change) and --hold
+# SECONDS (the bridge stream kept between quick changes), and floor_look.py paint (one paint asked, nothing else).
+CONTRACT = 5
 MAX_PICTURE_SIZE = 256          # the picture store's limit (docs/PICTURE_STORE.md)
 MAX_ICON_SIZE = 44              # the signal-flow frame's inside
 

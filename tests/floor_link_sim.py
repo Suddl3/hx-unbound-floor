@@ -59,6 +59,7 @@ class State:
         self.emmc = {}
         self.writes = []
         self.fail = {}                          # sector -> the error a write there gives (tests)
+        self.paints = []                        # the paints asked (run_paint)
 
     def sectors(self, s, n):
         return b"".join(self.emmc.get(s + k, bytes(512)) for k in range(n))
@@ -69,6 +70,27 @@ class State:
 
     def reply(self):
         return {b"fmt": 1, b"ver": 1, b"feat": [b"sim"]}
+
+
+# floor_look.py's paint request (--paint): copied, as CHAIN is
+PAINT_STUB, INVALIDATE_ALL = 0x29F02400, 0x2808A0AD
+PAINT_CODE = struct.pack("<4HI", 0x2001, 0x2100, 0x4B00, 0x4718, 0x2808A061)
+
+
+def run_paint(state, addr):
+    """A call that asks for a paint: INVALIDATE_ALL straight, or the "layer" stub, which must be in place byte for byte
+    (a call into anything else there would run whatever it holds). Recorded in state.paints. -> handled."""
+    if addr == INVALIDATE_ALL:
+        how = "all"
+    elif addr == PAINT_STUB:
+        assert bytes(state.mem[addr - LO:addr - LO + len(PAINT_CODE)]) == PAINT_CODE, "a call into a paint stub not there"
+        how = "layer"
+    else:
+        return False
+    if not hasattr(state, "paints"):
+        state.paints = []
+    state.paints.append(how)
+    return True
 
 
 def is_link(mem, addr):
@@ -335,6 +357,8 @@ class SimFloor:
             self.bulk = True
             return
         mem = self.state.mem
+        if run_paint(self.state, addr):
+            return
         if bytes(mem[addr - LO:addr - LO + len(CHAIN)]) == CHAIN:
             return run_link(self.state, addr)
         buf, sector, count, fn, result = struct.unpack_from("<5I", mem, addr - LO + 24)

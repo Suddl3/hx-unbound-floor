@@ -239,11 +239,13 @@ def _read(p, sector, count):
     return data
 
 
-def read_many(p, spans):
+def read_many(p, spans, seen=None):
     """[bytes] for each (sector, count) in spans, with one peek window for all of them (a window is ~2 s; read() takes two
     a call). Works without the fast transfer, so without the developer file: the stub goes in by the poke's single-byte
     writes (the whole stub once, then 20 bytes of literals a span), each span to its own place in BUF and its own result
-    word. The window then shows the stub (checked: a build without the poke writes nothing), every result and the data."""
+    word. The window then shows the stub (checked: a build without the poke writes nothing), every result and the data.
+    seen: {address: length} of other bytes in that window (0x29F00000 on), filled in with what it shows: a check of
+    something else the caller wrote there, at no extra window."""
     assert 0 < len(spans) <= 16
     offs, at = [], 0
     for sector, count in spans:
@@ -269,6 +271,9 @@ def read_many(p, spans):
         w = pk.window(0x29F00000)
     finally:
         pk.close()
+    for addr in list(seen or ()):
+        assert 0x29F00000 <= addr and addr + seen[addr] <= 0x29F00000 + len(w)
+        seen[addr] = bytes(w[addr - 0x29F00000:addr - 0x29F00000 + seen[addr]])
     if w[STUB - 0x29F00000:][:len(code)] != code:
         raise SystemExit("the read stub did not arrive (a build without the poke?): nothing read")
     out = []

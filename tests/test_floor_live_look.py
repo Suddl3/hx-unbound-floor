@@ -639,3 +639,123 @@ def test_the_look_asked_is_named_in_live_and_saved(world, tmp_path):
     w.save()
     evs = events(world)
     assert [e.get("look") for e in evs] == ["B", "C", "C"] and evs[-1]["event"] == "saved"
+
+
+# ---- the paint after a change, and the stream kept between quick changes ------------------------------------------------
+
+def test_no_paint_unless_asked(world):
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.read()
+    w.look()
+    assert world.floor.paints == [] and events(world)[-1]["painted"] is None
+
+
+def test_paint_all_after_a_change_that_wrote_ram(world):
+    """--paint all: INVALIDATE_ALL called straight after the RAM writes (nothing of ours runs), 4 requests more; a look
+    that writes no RAM asks no paint."""
+    sent(world)
+    w = worker(world, SLOTS, "dusk")
+    w.paint = "all"
+    w.read()
+    f = world.floor
+    f.requests = 0
+    w.look()
+    live = events(world)[-1]
+    assert f.paints == ["all"] and live["painted"] == "all"
+    assert live["requests"] == 3 + N + 4 and f.requests == 3 + N + 4
+    w.look()                                        # (the same look again: nothing to write)
+    assert f.paints == ["all"] and events(world)[-1]["painted"] is None
+
+
+def test_paint_layer_calls_only_a_stub_the_state_read_saw(world, monkeypatch):
+    """--paint layer: the stub goes in before the state read, whose first window shows it: no extra window. A stub that
+    did not arrive is never called."""
+    sent(world)
+    f = world.floor
+    w = worker(world, SLOTS, "dusk")
+    w.paint = "layer"
+    f.windows = 0
+    w.read()
+    assert f.windows == 3, "the stub checked in the read's first window"
+    assert w.st.paint_ok
+    w.look()
+    assert f.paints == ["layer"] and events(world)[-1]["painted"] == "layer"
+    f.paints.clear()
+    monkeypatch.setattr(fl, "paint_stub", lambda p: None)
+    f.mem[fl.PAINT_STUB - LO:fl.PAINT_STUB - LO + 12] = bytes(12)
+    w2 = worker(world, SLOTS, "studio")
+    w2.paint = "layer"
+    w2.read()
+    assert not w2.st.paint_ok
+    w2.look()
+    assert f.paints == [] and events(world)[-1]["painted"] is None
+
+
+def test_the_paint_stub_is_the_request_with_1_0():
+    import struct as st_
+    words = st_.unpack("<4HI", fl.PAINT_CODE)
+    assert words == (0x2001, 0x2100, 0x4B00, 0x4718, 0x2808A061)       # movs r0,#1; movs r1,#0; ldr r3,[pc]; bx r3
+    assert fl.PAINT_STUB % 4 == 0 and (fl.PAINT_STUB + 4 + 4) & ~3 == fl.PAINT_STUB + 8, "the literal where ldr reads it"
+    assert not (0x29F02000 <= fl.PAINT_STUB < 0x29F02080 or 0x29F02100 <= fl.PAINT_STUB < 0x29F0212C)
+    assert fl.PAINT_STUB + 12 <= fl.fea.floor_emmc.BUF and fl.PAINT_STUB + 12 <= 0x29F60000
+
+
+def test_paint_once(world):
+    sent(world)
+    world.usb()
+    fl.JSON_OUT = True
+    assert fl._main(["paint", "--paint", "layer", "--json"]) == 0
+    assert fl._main(["paint", "--paint", "all", "--json"]) == 0
+    evs = [e for e in events(world) if e["event"] == "painted"]
+    assert [e["how"] for e in evs] == ["layer", "all"] and world.floor.paints == ["layer", "all"]
+
+
+def _bridge_run(world, tmp_path, asks, hold=None, later=None):
+    """live() through the simulated bridge with these asks (a look's "input" may name "a" or "b": two looks of their
+    own). later: (seconds, ask) put on the queue after a while. -> (events, the sim)."""
+    import threading
+    sent(world)
+    files = {}
+    for name, slots in (("a", SLOTS), ("b", dict(SLOTS, **{"29": {"ident": "tweed_bassman"}}))):
+        files[name] = tmp_path / (name + ".json")
+        files[name].write_text(Path(world.input(slots, default="dusk")).read_text(encoding="utf-8"), encoding="utf-8")
+    f = world.bridge()
+    q = queue.Queue()
+    for ask in asks:
+        q.put(dict(ask, input=str(files[ask["input"]])) if "input" in ask else ask)
+    if later:
+        threading.Timer(later[0], q.put, (later[1],)).start()
+    fl.JSON_OUT = True
+    fl.CHOICE = hx_link.choose()
+    try:
+        assert fl.live(str(world.tmp / "store.json"), world.record, q, paint="all", hold=hold) == 0
+    finally:
+        fl.CHOICE = None
+    return events(world), f
+
+
+def test_quick_changes_share_one_stream(world, tmp_path):
+    """Two quick changes: the second needs no new stream (no purge, no SYN); the save lets it go first and opens its own."""
+    evs, f = _bridge_run(world, tmp_path, [{"do": "look", "input": "a", "look": "A"},
+                                          {"do": "look", "input": "b", "look": "B"}, {"do": "quit"}])
+    assert [e["event"] for e in evs] == ["state", "live", "live", "saved"], evs
+    assert f.clients == 3, "the read, one stream for both changes, the save"
+    assert world.floor.paints == ["all", "all"]
+    only_the_bridge(f)
+
+
+def test_without_a_hold_each_change_opens_a_stream(world, tmp_path):
+    evs, f = _bridge_run(world, tmp_path, [{"do": "look", "input": "a", "look": "A"},
+                                          {"do": "look", "input": "b", "look": "B"}, {"do": "quit"}], hold=0)
+    assert f.clients == 4
+    only_the_bridge(f)
+
+
+def test_a_kept_stream_is_let_go_when_its_hold_is_over(world, tmp_path):
+    """Kept 0.2 s, read meanwhile; nothing more asked: let go (its FIN out) before the quit that comes later."""
+    evs, f = _bridge_run(world, tmp_path, [{"do": "look", "input": "a", "look": "A"}], hold=0.2,
+                         later=(0.8, {"do": "quit"}))
+    assert [e["event"] for e in evs][:2] == ["state", "live"]
+    assert f.clients == 3, "the read, the change, the save"
+    only_the_bridge(f)
