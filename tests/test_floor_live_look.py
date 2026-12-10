@@ -997,3 +997,26 @@ def test_a_change_during_a_save_never_closes_the_save_s_stream(world, monkeypatc
     _on_window(monkeypatch, 1, lambda: _ask_b(w, b))
     w.save()
     assert events_seen == ["live"] and closed == [1], "closed once, by the save, after B went"
+
+
+def test_saved_says_when_a_newer_look_still_waits(world, monkeypatch):
+    """B went out after A's chain: A's "saved" says B still waits (saving, waiting "B"); B's own says nothing waits."""
+    w, a, b = _two_looks(world)
+    _in_gap(monkeypatch, w, b)
+    w.save()
+    saved = [e for e in events(world) if e["event"] == "saved"]
+    assert [(e["look"], e["saving"], e["waiting"]) for e in saved] == [("A", True, "B")]
+    saved = [e for e in _finish(world, w) if e["event"] == "saved"]
+    assert [(e["look"], e["saving"], e["waiting"]) for e in saved] == [("B", False, None)]
+
+
+def test_saved_says_nothing_waits_when_the_newer_look_is_the_one_saved(world, monkeypatch):
+    """B back to A after the chain (A asked again): nothing left to save, so A's "saved" says nothing waits."""
+    w, a, b = _two_looks(world)
+    real = w._gap
+    monkeypatch.setattr(w, "_gap", lambda p: (w.commands.put({"do": "look", "input": a, "look": "A"}), real(p))[1]
+                        if not getattr(w, "_asked_once", False) and not setattr(w, "_asked_once", True) else real(p))
+    w.save()
+    saved = [e for e in events(world) if e["event"] == "saved"]
+    assert [(e["look"], e["saving"], e["waiting"]) for e in saved] == [("A", False, None)]
+    assert w.st.waiting is None

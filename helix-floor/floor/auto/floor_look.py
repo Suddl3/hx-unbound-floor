@@ -27,7 +27,8 @@
         quick looks in one save (write_many: two peek windows; event "saved"). The link is held only for each read,
         change and save. A pipe that goes away ends it (event "gone"). --once: read, one look, save, end.
         Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
-        late), "error" (why "stale": the Floor restarted since it was read; it is read again), "gone".
+        late, saving and waiting: a newer look asked during the save that still waits for its own), "error" (why
+        "stale": the Floor restarted since it was read; it is read again), "gone".
         --paint layer|all: a paint asked after each change that wrote RAM (a RAM write alone never repaints the screen;
         PAINT_STUB above; "live" says "painted"). Default off. --hold SECONDS: the bridge stream kept that long after a
         change (default LIVE_HOLD, 2 s), so a quick next change needs no new stream; let go before any read, save or end.
@@ -1325,9 +1326,13 @@ class Live:
                 self.hold_until = self.clock() + self.hold
             else:
                 self.release()
-        say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), **out)
         if newer["newer"] is not None and self.st is not None:
             self._replan(*newer["newer"], newer["first"], newer["last"])
+        # (saving / waiting: a newer look, asked during this save, that still waits for its own: the asker keeps
+        # saying "saving" until the "saved" that names it)
+        waiting = self.st.waiting if self.st is not None else None
+        say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), saving=waiting is not None,
+            waiting=waiting.get("look") if waiting is not None else None, **out)
 
     def forget(self):
         self.release()
