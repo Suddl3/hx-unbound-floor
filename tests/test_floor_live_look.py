@@ -126,7 +126,7 @@ def test_a_steady_stream_of_changes_still_saves(world):
     for k in range(10):                             # (two looks, neither the saved one, one after the other)
         world.input(dict(SLOTS, **{"29": {"ident": ("tweed_bassman", "plexi_100")[k % 2]}}), default="dusk")
         w.look()
-        clock[0] += 1.0
+        clock[0] += fl.SAVE_QUIET - 1.0
     assert w.due() == 0, "at most SAVE_LATEST after the first change, however quick the next ones"
 
 
@@ -496,14 +496,17 @@ def test_the_save_pauses_between_its_windows(world, monkeypatch):
     f = world.floor
     f.windows = 0
     at = []
-    monkeypatch.setattr(fl, "_pause", lambda p, seconds: at.append(f.windows))
+    monkeypatch.setattr(w, "_gap", lambda p: at.append(f.windows))
     w.save()
     assert at == [1], "after the window that checks what was sent, before the one that reads the results"
 
 
-def _loop(world, monkeypatch, w, asks, keep=False):
-    """fl.live() with this worker. keep: live()'s first read keeps the worker's state as it is (a change waiting)."""
+def _loop(world, monkeypatch, w, asks, keep=False, mid_save=True):
+    """fl.live() with this worker. keep: live()'s first read keeps the worker's state as it is (a change waiting).
+    mid_save False: a save takes no asks meanwhile (each ask after a save waits for it, as before)."""
     reads = []
+    if not mid_save:
+        monkeypatch.setattr(w, "_between", lambda: None)
     real = w.read
 
     def read():
@@ -551,7 +554,7 @@ def test_a_failed_write_is_not_tried_again_by_itself(world, monkeypatch):
     monkeypatch.setattr(fl.fea.floor_emmc, "write_many", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
     other = world.input(dict(SLOTS, **{"29": {"ident": "tweed_bassman"}}), default="dusk")
     code, reads = _loop(world, monkeypatch, w, [{"do": "save"}, {"do": "look", "input": other, "look": "B"},
-                                                {"do": "save"}, {"do": "quit"}], keep=True)
+                                                {"do": "save"}, {"do": "quit"}], keep=True, mid_save=False)
     assert code == 0 and len(reads) == 1, "no read after the failure"
     evs = events(world)
     errs = [e for e in evs if e["event"] == "error"]
@@ -711,9 +714,9 @@ def test_paint_once(world):
     assert [e["how"] for e in evs] == ["layer", "all"] and world.floor.paints == ["layer", "all"]
 
 
-def _bridge_run(world, tmp_path, asks, hold=None, later=None):
+def _bridge_run(world, tmp_path, asks, hold=None, later=None, monkeypatch=None):
     """live() through the simulated bridge with these asks (a look's "input" may name "a" or "b": two looks of their
-    own). later: (seconds, ask) put on the queue after a while. -> (events, the sim)."""
+    own). later: (seconds, ask) put on the queue that long after the first "live" event. -> (events, the sim)."""
     import threading
     sent(world)
     files = {}
@@ -725,7 +728,15 @@ def _bridge_run(world, tmp_path, asks, hold=None, later=None):
     for ask in asks:
         q.put(dict(ask, input=str(files[ask["input"]])) if "input" in ask else ask)
     if later:
-        threading.Timer(later[0], q.put, (later[1],)).start()
+        say = fl.say
+
+        def said(event, *a, **k):
+            if event == "live" and not said.started:
+                said.started = True
+                threading.Timer(later[0], q.put, (later[1],)).start()
+            return say(event, *a, **k)
+        said.started = False
+        monkeypatch.setattr(fl, "say", said)
     fl.JSON_OUT = True
     fl.CHOICE = hx_link.choose()
     try:
@@ -736,11 +747,11 @@ def _bridge_run(world, tmp_path, asks, hold=None, later=None):
 
 
 def test_quick_changes_share_one_stream(world, tmp_path):
-    """Two quick changes: the second needs no new stream (no purge, no SYN); the save lets it go first and opens its own."""
+    """Two quick changes: the second needs no new stream (no purge, no SYN), nor does the save after them."""
     evs, f = _bridge_run(world, tmp_path, [{"do": "look", "input": "a", "look": "A"},
                                           {"do": "look", "input": "b", "look": "B"}, {"do": "quit"}])
     assert [e["event"] for e in evs] == ["state", "live", "live", "saved"], evs
-    assert f.clients == 3, "the read, one stream for both changes, the save"
+    assert f.clients == 2, "the read, then one stream for both changes and the save"
     assert world.floor.paints == ["all", "all"]
     only_the_bridge(f)
 
@@ -752,10 +763,237 @@ def test_without_a_hold_each_change_opens_a_stream(world, tmp_path):
     only_the_bridge(f)
 
 
-def test_a_kept_stream_is_let_go_when_its_hold_is_over(world, tmp_path):
+def test_a_kept_stream_is_let_go_when_its_hold_is_over(world, tmp_path, monkeypatch):
     """Kept 0.2 s, read meanwhile; nothing more asked: let go (its FIN out) before the quit that comes later."""
     evs, f = _bridge_run(world, tmp_path, [{"do": "look", "input": "a", "look": "A"}], hold=0.2,
-                         later=(0.8, {"do": "quit"}))
+                         later=(0.8, {"do": "quit"}), monkeypatch=monkeypatch)
     assert [e["event"] for e in evs][:2] == ["state", "live"]
     assert f.clients == 3, "the read, the change, the save"
     only_the_bridge(f)
+
+
+# ---- a change never waits for a save ------------------------------------------------------------------------------------
+# A save: the buffer up, window 1 (checks it), the chain (the only step that writes the card), the gap, window 2 (the
+# results). Look A is being saved; look B is asked at each of those steps.
+
+def _two_looks(world, b_slots=None, b_default="dusk"):
+    sent(world)                                     # (saved: studio, capture slot 21)
+    a = world.tmp / "a.json"
+    a.write_text(Path(world.input(SLOTS, default="dusk")).read_text(encoding="utf-8"), encoding="utf-8")
+    b = world.tmp / "b.json"
+    b.write_text(Path(world.input(b_slots or dict(SLOTS, **{"29": {"ident": "tweed_bassman"}}), default=b_default))
+                 .read_text(encoding="utf-8"), encoding="utf-8")
+    fl.JSON_OUT = True
+    w = fl.Live(str(a), world.record, paint="all", hold=0)
+    w.commands = queue.Queue()
+    w.read()
+    w.look(None, "A")
+    events(world)
+    return w, str(a), str(b)
+
+
+def _ask_b(w, b):
+    w.commands.put({"do": "look", "input": b, "look": "B"})
+
+
+def _on_window(monkeypatch, k, then):
+    """then() when the save's k-th window (1 or 2) starts."""
+    mod = fl.fea.floor_emmc.floor_peek
+    make = mod.Peek
+    seen = [0]
+
+    class Watched:
+        def __init__(self, ctl):
+            self.real = make(ctl)
+
+        def window(self, base):
+            seen[0] += 1
+            if seen[0] == k:
+                then()
+            return self.real.window(base)
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+    monkeypatch.setattr(mod, "Peek", Watched)
+
+
+def _in_gap(monkeypatch, w, b):
+    """B asked when the first save's gap starts (once)."""
+    real = w._gap
+    asked = []
+
+    def gap(p):
+        if not asked:
+            asked.append(1)
+            _ask_b(w, b)
+        return real(p)
+    monkeypatch.setattr(w, "_gap", gap)
+
+
+def _finish(world, w):
+    """What live() does after the save: the asks still waiting, then the saves left."""
+    while not w.commands.empty() or w.deferred:
+        ask = w.deferred.pop(0) if w.deferred else w.commands.get_nowait()
+        w.look(ask["input"], ask["look"])
+    for _ in range(3):
+        if w.due() is None:
+            break
+        w.save()
+    return events(world)
+
+
+def _settled(world, w, path):
+    """The look in `path` is on the Floor and saved: nothing left to write, to RAM or the eMMC, and the card as the state
+    says."""
+    fl.fea.STORE_INPUT = fl.store_input.load(path)
+    plan = fl.live_plan(fl.fea.STORE_INPUT, fl.load_record(world.record), w.st)
+    assert plan["emmc"] == [] and plan["ram"] == [] and plan["slots"] is None
+    assert world.floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS) == w.st.emmc_hdr
+    assert w.st.waiting is None
+
+
+def _order(evs):
+    return [(e["event"], e.get("look")) for e in evs if e["event"] in ("live", "saved")]
+
+
+@pytest.mark.parametrize("phase", ["upload", "window 1"])
+def test_a_change_before_the_chain_goes_at_once_and_puts_the_save_off(world, monkeypatch, phase):
+    """B goes to RAM (and is painted) as soon as the step under way ends; A's save writes nothing; one save, of B."""
+    w, a, b = _two_looks(world)
+    f = world.floor
+    if phase == "upload":
+        _ask_b(w, b)                                # (on the queue when the buffer is up)
+    else:
+        _on_window(monkeypatch, 1, lambda: _ask_b(w, b))
+    writes, f.windows = len(f.writes), 0
+    w.save()
+    evs = events(world)
+    assert _order(evs) == [("live", "B")], "B at once; A's save put off, nothing said saved"
+    assert evs[0]["painted"] == "all" and evs[0]["requests"] > 0
+    assert len(f.writes) == writes, "nothing written to the card"
+    assert f.windows == (0 if phase == "upload" else 1), "put off before the next window"
+    assert w.st.waiting["look"] == "B"
+    evs = _finish(world, w)
+    assert _order(evs) == [("saved", "B")]
+    _settled(world, w, b)
+
+
+@pytest.mark.parametrize("phase", ["chain", "gap"])
+def test_a_change_after_the_chain_goes_at_once_and_is_saved_next(world, monkeypatch, phase):
+    """B goes to RAM in the gap, before window 2; A's save finishes; B is planned again against the eMMC as saved."""
+    w, a, b = _two_looks(world)
+    f = world.floor
+    if phase == "chain":
+        real = w._commit
+        monkeypatch.setattr(w, "_commit", lambda: (lambda go: (go and f.windows == 1 and _ask_b(w, b), go)[1])(real()))
+    else:
+        _in_gap(monkeypatch, w, b)
+    f.windows = 0
+    windows_at_b = []
+    say = fl.say
+    monkeypatch.setattr(fl, "say", lambda event, *x, **k: (event == "live" and windows_at_b.append(f.windows),
+                                                           say(event, *x, **k))[1])
+    w.save()
+    assert windows_at_b == [1], "B went before window 2"
+    assert _order(events(world)) == [("live", "B"), ("saved", "A")]
+    assert w.st.waiting is not None and w.st.waiting["look"] == "B"
+    assert [e for e, _, _ in w.st.waiting["emmc"]] == ["icon header", "header"], "only what B adds to the saved A"
+    assert _order(_finish(world, w)) == [("saved", "B")]
+    _settled(world, w, b)
+
+
+def test_a_change_during_window_2_goes_right_after_it(world, monkeypatch):
+    w, a, b = _two_looks(world)
+    _on_window(monkeypatch, 2, lambda: _ask_b(w, b))
+    w.save()
+    assert _order(events(world)) == [("saved", "A")]
+    assert _order(_finish(world, w)) == [("live", "B"), ("saved", "B")]
+    _settled(world, w, b)
+
+
+def test_back_to_the_saved_look_before_the_chain_saves_nothing(world, monkeypatch):
+    w, a, b = _two_looks(world, b_slots=SLOTS, b_default="studio")
+    f = world.floor
+    _on_window(monkeypatch, 1, lambda: _ask_b(w, b))
+    writes = len(f.writes)
+    w.save()
+    assert _order(events(world)) == [("live", "B")] and w.st.waiting is None and w.due() is None
+    assert len(f.writes) == writes and ram_slots(world) == {0} and emmc_slots(world) == {0}
+
+
+def test_back_to_the_saved_look_after_the_chain_is_saved_back(world, monkeypatch):
+    w, a, b = _two_looks(world, b_slots=SLOTS, b_default="studio")
+    _in_gap(monkeypatch, w, b)
+    w.save()
+    assert emmc_slots(world) == {1} and ram_slots(world) == {0}, "A saved, B on the screen"
+    assert _order(events(world)) == [("live", "B"), ("saved", "A")]
+    assert _order(_finish(world, w)) == [("saved", "B")]
+    assert emmc_slots(world) == {0}
+    _settled(world, w, b)
+
+
+def test_past_save_latest_a_change_no_longer_puts_the_save_off(world, monkeypatch):
+    w, a, b = _two_looks(world)
+    clock = [w.st.first + fl.SAVE_LATEST]
+    w.clock = lambda: clock[0]
+    _on_window(monkeypatch, 1, lambda: _ask_b(w, b))
+    w.save()
+    assert _order(events(world)) == [("live", "B"), ("saved", "A")], "A saved all the same, B next"
+    assert _order(_finish(world, w)) == [("saved", "B")]
+    _settled(world, w, b)
+
+
+def test_asks_other_than_looks_wait_for_the_save(world, monkeypatch):
+    """A "quit" asked during a save is the loop's next, with what came after it; the save takes no look after it."""
+    w, a, b = _two_looks(world)
+    _on_window(monkeypatch, 1, lambda: (w.commands.put({"do": "quit"}), _ask_b(w, b)))
+    w.save()
+    assert _order(events(world)) == [("saved", "A")]
+    assert w.deferred == [{"do": "quit"}] and w.commands.qsize() == 1
+
+
+def test_a_failing_change_during_a_save_is_said_and_the_save_goes_on(world, monkeypatch):
+    w, a, b = _two_looks(world)
+    bad = world.tmp / "bad.json"
+    bad.write_text("{", encoding="utf-8")
+    _on_window(monkeypatch, 1, lambda: w.commands.put({"do": "look", "input": str(bad), "look": "bad"}))
+    w.save()
+    evs = events(world)
+    assert [e["event"] for e in evs] == ["error", "saved"] and evs[0]["look"] == "bad"
+    assert emmc_slots(world) == {1}
+
+
+def test_the_loop_sends_a_change_during_a_save(world, monkeypatch):
+    """Through live(): a save is due (SAVE_QUIET 0), B is asked while window 1 runs: B's "live" comes before the save
+    ends, and quit saves B."""
+    w, a, b = _two_looks(world)
+    monkeypatch.setattr(fl, "SAVE_QUIET", 0)
+    _on_window(monkeypatch, 1, lambda: (_ask_b(w, b), w.commands.put({"do": "quit"})))
+    monkeypatch.setattr(w, "read", lambda: None)
+    monkeypatch.setattr(fl, "Live", lambda *x, **k: w)
+    q = w.commands
+    q.put({"do": "tick"})
+    assert fl.live(w.store, w.record_path, q) == 0
+    assert _order(events(world)) == [("live", "B"), ("saved", "B")]
+    _settled(world, w, b)
+
+
+def test_a_change_during_a_save_never_closes_the_save_s_stream(world, monkeypatch):
+    """(With --hold 0 a change lets its stream go at once: not the save's, which the save closes itself.)"""
+    w, a, b = _two_looks(world)
+    closed = []
+    real = w._link
+
+    def link():
+        p = real()
+        if not hasattr(p, "_watched"):
+            p._watched, close = True, p.close
+            p.close = lambda: (closed.append(len(events_seen)), close())
+        return p
+    events_seen = []
+    say = fl.say
+    monkeypatch.setattr(fl, "say", lambda event, *x, **k: (events_seen.append(event), say(event, *x, **k))[1])
+    monkeypatch.setattr(w, "_link", link)
+    _on_window(monkeypatch, 1, lambda: _ask_b(w, b))
+    w.save()
+    assert events_seen == ["live"] and closed == [1], "closed once, by the save, after B went"

@@ -691,8 +691,10 @@ def _look_icons_ram(p, icon_tab, ihdr, same):
 # ---- the live look: on the Floor at once, saved just after (hx-edit-unbound docs/LIVE_LOOK.md) -------------------------
 
 LIVE_GAP = 2.0          # s between two peek windows of a state read or a save: HX Edit's replies wait behind one at a time
-SAVE_QUIET = 1.5        # a save starts this long after the last change ...
-SAVE_LATEST = 6.0       # ... and at the latest this long after the first change it saves
+SAVE_QUIET = 5.0        # a save starts this long after the last change (people try backgrounds for a while) ...
+SAVE_LATEST = 30.0      # ... and at the latest this long after the first change not saved: past it, a save is no longer
+                        # put off by a change (quit, a send window's hand-over and "save" save at once; a closed HX Edit
+                        # leaves it to the launcher's close, which applies the look over USB)
 PIPE_CHECK = 0.5        # s between two looks for the bridge's pipe while nothing is asked (gone: HX Edit closed, or lost the Floor)
 LIVE_HOLD = 2.0         # s the bridge stream stays open after a change, so the next quick one needs no new stream (--hold)
 
@@ -935,12 +937,14 @@ def live_write(p, st, plan):
         requests_for(writes) if st.bulk else sum(3 + len(b) for _, b in writes)
 
 
-def live_save(p, st, record_path, rec):
+def live_save(p, st, record_path, rec, between=None, commit=None, gap=None):
     """The change waiting (st.waiting) to the eMMC: its header, icon header and scene table sectors and, when a capture
     slot changed, the manifest, all with write_many (two peek windows); the record after them. Then, when a RAM copy was
     not read yet ("next-open"), one window to see whether it was read meanwhile (Focus View opened on the Floor between
-    the change and the save: it read the eMMC before the save), and if so the change goes there too. -> the "saved"
-    event's data."""
+    the change and the save: it read the eMMC before the save), and if so the change goes there too. between, commit:
+    write_many's (the live look's changes meanwhile); gap(): the pause between its two windows (default LIVE_GAP).
+    A change meanwhile that replaced st.waiting stays waiting (Live.save plans it again against the eMMC as saved).
+    -> the "saved" event's data."""
     plan = st.waiting
     if plan is None:
         return None
@@ -958,7 +962,8 @@ def live_save(p, st, record_path, rec):
             what.append("manifest")
     if spans:
         try:
-            fea.floor_emmc.write_many(p, spans, saved_as(st, spans), pause=lambda: _pause(p, LIVE_GAP))
+            fea.floor_emmc.write_many(p, spans, saved_as(st, spans), pause=gap or (lambda: _pause(p, LIVE_GAP)),
+                                      between=between, commit=commit)
         except fea.floor_emmc.WriteFailed as e:
             e.names = ([what[k] for k in e.written], [what[k] for k in e.not_written])
             raise
@@ -968,7 +973,8 @@ def live_save(p, st, record_path, rec):
         rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
     if plan["slots"] is not None:
         save_record(record_path, rec)
-    st.waiting = st.first = st.last = None
+    if st.waiting is plan:
+        st.waiting = st.first = st.last = None
     late = []
     if "next-open" in (st.ram, st.icons_ram):
         _pause(p, LIVE_GAP)
@@ -1062,6 +1068,10 @@ class Live:
         self.hold = LIVE_HOLD if hold is None else hold
         self.link = None                # the bridge stream kept after a change (until hold_until), or None
         self.hold_until = None
+        self.commands = None            # live()'s queue: a save takes the looks asked meanwhile (_between)
+        self.deferred = []              # asks a save took off the queue that are not looks: the loop's next ones
+        self.saving = None              # while a save runs: {"newer": (inp, look) of the latest change since it began,
+                                        # "first" / "last": when those changes came, "forced_at": SAVE_LATEST reached}
         self.not_saving = None          # why saving stopped for this worker: a save failed for a reason a retry would
                                         # meet again (save-failed, stale-again, no-developer-file). Changes still go to
                                         # RAM, the state kept when it is still good; Apply now saves them
@@ -1143,11 +1153,12 @@ class Live:
                     painted = self.paint
                     requests += 4
             except BaseException:
-                self.release()
+                if self.saving is None:         # (a save's stream is the save's to close)
+                    self.release()
                 raise
             if self.hold > 0:
                 self.hold_until = self.clock() + self.hold
-            else:
+            elif self.saving is None:           # (during a save the stream is the save's)
                 self.release()
         now = self.clock()
         if self.not_saving is not None:
@@ -1188,18 +1199,92 @@ class Live:
         else:
             self.st = None
 
+    # ---- a change never waits for a save (docs: hx-edit-unbound LIVE_LOOK.md section 3, "A change during a save") ----
+    # A save is a few steps on one stream: the buffer up, a window that checks it, the chain (the only step that writes
+    # the card), a gap, a window that reads the results. Between steps the save takes the looks asked meanwhile and sends
+    # each at once on its own stream (RAM and paint: never BUF). Before the chain, a change puts the save off (nothing
+    # written; the newest look saves after its quiet time), unless SAVE_LATEST is reached. After the chain, the save
+    # finishes, and the newest look is planned again against the eMMC as saved, to be saved next. A change waits only
+    # while a window runs (one request, about 1.7 s on the Floor).
+
+    def _between(self):
+        """During a save: each look asked meanwhile, now. Anything else asked stays for the loop (deferred), and with it
+        everything after it."""
+        import queue
+        if self.commands is None:
+            return
+        while not self.deferred:
+            try:
+                ask = self.commands.get_nowait()
+            except queue.Empty:
+                return
+            if not ask or ask.get("do") != "look":
+                self.deferred.append(ask)
+                return
+            try:
+                self.look(ask.get("input"), ask.get("look"))
+            except Stop as e:
+                say("error", str(e), code=e.code, **e.extra)
+                continue
+            now = self.clock()
+            self.saving["newer"] = self.asked
+            self.saving["first"] = self.saving["first"] or now
+            self.saving["last"] = now
+
+    def _commit(self):
+        """Before the first window and just before the chain: go on unless a change came since the save began (then
+        nothing is written yet, and the newest look is saved instead, later), or SAVE_LATEST is reached (then this one is
+        saved anyway)."""
+        self._between()
+        return self.saving["newer"] is None or self.clock() >= self.saving["forced_at"]
+
+    def _gap(self, p):
+        """The gap between the save's two windows (LIVE_GAP: HX Edit's replies get their turn), with the changes asked
+        meanwhile sent as they come."""
+        end = time.monotonic() + LIVE_GAP
+        while True:
+            self._between()
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            _pause(p, min(0.02, left))
+
+    def _replan(self, inp, look, first, last):
+        """The latest change of a save's time, planned again against the eMMC as just saved: what is left to save."""
+        fea.STORE_INPUT = inp
+        rec = load_record(self.record_path)
+        try:
+            plan = live_plan(inp, rec, self.st)
+        except Stop as e:
+            e.extra.setdefault("look", look)
+            self.st.waiting = self.st.first = self.st.last = None
+            say("error", str(e), code=e.code, **e.extra)
+            return
+        plan["look"] = look
+        if plan["emmc"] or plan["slots"] is not None:
+            self.st.waiting, self.st.first, self.st.last = dict(plan, rec=rec), first, last
+        else:
+            self.st.waiting = self.st.first = self.st.last = None
+
     def save(self):
         if self.st is None or self.st.waiting is None:
             return
-        self.release()
         t0 = self.clock()
         rec = self.st.waiting["rec"]
         look = self.st.waiting.get("look")
-        p = live_connect(self.st)
+        # (the stream kept after a change, else a new one: the save's, and the changes' meanwhile; kept after it)
+        p = self._link()
+        self.hold_until = None
+        self.saving = {"newer": None, "first": None, "last": None, "forced_at": self.st.first + SAVE_LATEST}
+        done = False
         try:
             try:
-                out = live_save(p, self.st, self.record_path, rec)
+                out = live_save(p, self.st, self.record_path, rec, between=self._commit, commit=self._commit,
+                                gap=lambda: self._gap(p))
             except fea.floor_emmc.NotWritten as e:
+                if e.why == "put-off":
+                    done = True                 # (nothing written: st.waiting is the newest look, which waits for
+                    return                      # its own quiet time; the oldest change still bounds it)
                 if e.why in ("not-intact", "changed"):
                     self.st = None
                     # (the buffer not as sent: the fast transfer is gone, the Floor restarted since the state was read;
@@ -1233,9 +1318,16 @@ class Live:
                     self._stop_saving("no-developer-file", keep=True)
                     e.extra.update(look=look, not_saving=self.not_saving)
                 raise
+            done = True
         finally:
-            p.close()
+            newer, self.saving = self.saving, None
+            if done and self.link is not None and self.hold > 0:
+                self.hold_until = self.clock() + self.hold
+            else:
+                self.release()
         say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), **out)
+        if newer["newer"] is not None and self.st is not None:
+            self._replan(*newer["newer"], newer["first"], newer["last"])
 
     def forget(self):
         self.release()
@@ -1246,6 +1338,8 @@ def _next(w, commands, timeout):
     """The next line asked within `timeout` s (queue.Empty: none). With a stream kept, it is read meanwhile, and let go
     when its hold is over."""
     import queue
+    if w.deferred:
+        return w.deferred.pop(0)
     end = time.monotonic() + timeout
     while w.link is not None:
         try:
@@ -1274,6 +1368,7 @@ def live(store, record_path, commands, once=False, paint="off", hold=None):
     and end (no queue)."""
     import queue
     w = Live(store, record_path, paint=paint, hold=hold)
+    w.commands = commands
     if once:
         w.read()
         w.look()

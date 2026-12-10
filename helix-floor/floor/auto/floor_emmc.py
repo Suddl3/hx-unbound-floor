@@ -124,7 +124,7 @@ class WriteFailed(SystemExit):
         self.why, self.written, self.not_written, self.error = "write-failed", written, not_written, error
 
 
-def write_many(p, spans, expect=(), pause=None):
+def write_many(p, spans, expect=(), pause=None, between=None, commit=None):
     """Write several spans [(sector, data)] with two peek windows in all (write() takes three a span): the live look's
     save (floor_look.py live), whose few header, scene table and manifest sectors would otherwise cost about 2 s of
     window each, every one of them a wait for HX Edit's replies through the link bridge.
@@ -137,8 +137,11 @@ def write_many(p, spans, expect=(), pause=None):
     one before it succeeded (>= 0: the Floor's READ gives 512 a sector, not 0). So a card that no longer holds what the caller's state says gets nothing written (someone wrote
     it since: NotWritten "changed"), and a span that fails stops the ones after it (WriteFailed, with which were
     written). pause(): called after the chain, before the window that reads the results (the gap HX Edit's replies get
-    between two windows). Same bounds as write(): WRITE_LO and up, below the card's end, the buffer below Look A. Needs
-    the fast transfer (p.bulk)."""
+    between two windows). between(): called once the buffer is uploaded, before the first window; commit(): once that
+    window has checked the buffer, just before the chain. Either returning False puts the save off (NotWritten
+    "put-off": nothing is written, nothing was called). Both let the caller use the link for other requests meanwhile (the live
+    look's changes), which must not touch BUF. Same bounds as write(): WRITE_LO and up, below the card's end, the buffer
+    below Look A. Needs the fast transfer (p.bulk)."""
     expect = list(expect)
     assert 0 < len(spans) and len(spans) + len(expect) <= 24
     offs, at = [], 0
@@ -176,6 +179,8 @@ def write_many(p, spans, expect=(), pause=None):
         want[links - BUF + 64 * k:links - BUF + 64 * k + len(code)] = code
         struct.pack_into("<I", want, results - BUF + 4 * (k + 1), PENDING)
     p.write_bulk(BUF, bytes(want))
+    if between and between() is False:
+        raise NotWritten("put-off", "put off before the first window: nothing written")
     pk = floor_peek.Peek(p.ctl)
     try:
         w = pk.window(0x29F00000)
@@ -183,6 +188,8 @@ def write_many(p, spans, expect=(), pause=None):
         pk.close()
     if w[BUF - 0x29F00000:end - 0x29F00000] != want:
         raise NotWritten("not-intact", "the eMMC write's data or stubs did not arrive intact: nothing written")
+    if commit and not commit():
+        raise NotWritten("put-off", "put off before the chain: nothing written")
     for k in range(n):
         p.call(links + 64 * k)
     if pause:
