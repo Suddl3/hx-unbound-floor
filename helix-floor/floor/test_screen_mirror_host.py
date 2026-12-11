@@ -30,6 +30,7 @@ def host(monkeypatch):
         pass
     monkeypatch.setitem(sys.modules, "hx_ctl", SimpleNamespace(HxError=HxError))
     monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.syspath_prepend(str(Path(__file__).parent / "auto"))
     spec = importlib.util.spec_from_file_location("mirror_host_test", Path(__file__).parent / "auto/floor_mirror.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
