@@ -180,6 +180,26 @@ map. From firmware `ver` 1 it is:
 A reply without `mf` (older builds) cannot say what is on the Floor; stock firmware refuses 0x4f. For those, `status`
 tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without Art packs.
 
+### Live addresses (no developer file)
+
+A send, a look and a back-fill write through the poke's fast transfer, which needs one address of the build on the
+unit: where the screen mirror keeps the poke's pointer (`fm_ptr`). It differs from one build mix to another.
+`auto/floor_addresses.py` finds it on the Floor; nobody is asked for the builder's developer file (`.live.json`):
+
+1. **The identify answer.** Builds from `ver` 2 add `"la": [mirror, fm_ptr, meter, dm_imgs, dm_cfg]` (nil for a
+   module the build does not have). One request.
+2. **The probe**, for older builds with the poke. 88 bytes of code (`m4/addr_probe.s`) go to free SDRAM and the poke
+   calls them. While they run, the poke's pointer word holds their own address, so the one word equal to it in the
+   local SRAM around the call's return address is `fm_ptr`. The code copies that RAM (clamped to its bank) to free
+   SDRAM, and one peek window brings it back: about 2 s, nothing installed. More than one such word, or none: not
+   trusted, nothing is written. Works whatever the mirror module's version or place.
+3. **The developer file** (`HX_LIVE_JSON`, or `auto/live.json`), only where 1 and 2 give nothing. When the probe found
+   `fm_ptr`, a file is used for the developer tools' other words only if its `fm_ptr` is the same one.
+
+A table of known builds keyed by the firmware's MD5 cannot work: the Floor cannot report the MD5 of what it runs, and a
+`ver` 1 identify answer is the same for builds whose addresses differ. A wrong `fm_ptr` would aim the bulk write at a
+random address, so every source is either the firmware's own word or checked on the unit.
+
 ### `floor_look.py status --json`
 
 One JSON line. Every key is always there:
@@ -211,6 +231,7 @@ One JSON line. Every key is always there:
 | `firmware.artPacks` | `false`: firmware without Art packs. Either its `feat` has no `"art"` (no Floor pictures), or it cannot say what art it has (no identify query, and the eMMC read did not work). |
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
+| `firmware.addresses` | The answer has the `la` key (`ver` 2): the firmware lists its live addresses. `false`: the tools probe for them. |
 | `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
 
 A Floor that cannot be reached is an error line instead, exit code 1:
@@ -222,7 +243,8 @@ A Floor that cannot be reached is an error line instead, exit code 1:
 `why` is one of:
 - `"busy"`;
 - `"not-connected"`;
-- `"no-developer-file"` (only for `--backfill`, which writes);
+- `"no-addresses"` (a send, a look or `--backfill` on firmware without the poke: none of the ways above found the
+  fast transfer's address; `status` alone never needs it);
 - `"unsupported"` (`--backfill` on a Floor that cannot be read);
 - `"error"`.
 

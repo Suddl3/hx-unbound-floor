@@ -22,6 +22,7 @@ msgpack = pytest.importorskip("msgpack")
 
 import floor_manifest as fm  # noqa: E402
 import floor_look as fl  # noqa: E402
+import floor_addresses  # noqa: E402
 import floor_emmc  # noqa: E402
 import floor_peek  # noqa: E402
 import unbound_info  # noqa: E402
@@ -31,7 +32,7 @@ LO = 0x28000000
 STATUS_KEYS = {"event", "message", "via", "store", "pictures", "size", "backgrounds", "mode", "icons", "table",
                "focus_read", "matches_record", "partial", "manifest", "manifest_state", "manifest_why", "verified",
                "backfilled", "firmware"}
-FIRMWARE_KEYS = {"artPacks", "answers", "identify", "version", "names", "feat"}
+FIRMWARE_KEYS = {"artPacks", "answers", "identify", "version", "names", "feat", "addresses"}
 
 
 # ---- the stand-in Floor ---------------------------------------------------------------------------------------------------
@@ -87,9 +88,9 @@ class Poke:
     def close(self):
         self.closed = True
 
-    def enable_bulk(self):
-        if not self.f.developer_file:
-            raise FileNotFoundError("live.json")
+    def enable_bulk(self, reply=False):
+        if not self.f.developer_file:           # (no addresses: neither the identify answer, the probe nor a file)
+            raise floor_addresses.NotFound("no poke")
         self.bulk = True
 
     def write(self, addr, data):            # the poke: a request a byte (plus the pointer)
@@ -293,7 +294,7 @@ def test_status_reads_the_emmc_without_the_developer_file(floor, tmp_path):
     assert out["backgrounds"] == 2 and out["icons"] is True and out["table"] is True and out["matches_record"] is True
     assert out["manifest"] is None and out["manifest_state"] == "none" and out["verified"] is True
     assert out["firmware"] == {"artPacks": True, "answers": True, "identify": False, "version": None, "names": None,
-                               "feat": ["mirror", "meter", "focus", "art"]}
+                               "feat": ["mirror", "meter", "focus", "art"], "addresses": False}
     assert floor.windows == 1, "one peek window for the header, the icon header, the manifest and the scene table"
     assert not floor.last.bulk and not floor.writes and floor.last.closed
     assert floor.requests < 250, floor.requests
@@ -315,7 +316,8 @@ def test_backfill_then_identify(floor, tmp_path):
     assert out["via"] == "identify" and out["manifest"] == man and out["matches_record"] is True
     assert out["store"] is True and out["pictures"] == 3 and out["verified"] is False
     assert out["firmware"] == {"artPacks": True, "answers": True, "identify": True, "version": unbound_info.VERSION,
-                               "names": "helix", "feat": ["mirror", "meter", "focus", "art"]}
+                               "names": "helix", "feat": ["mirror", "meter", "focus", "art"],
+                               "addresses": False}
     assert floor.windows == 0 and floor.requests == 1
     floor.windows = 0
     assert fl.status(path, full=True)["verified"] is True and floor.windows == 2, "--full: the eMMC and Focus View's RAM"
@@ -329,13 +331,13 @@ def test_backfill_from_the_store_alone(floor, tmp_path):
     assert out["matches_record"] is False and out["manifest"]["store"]["pictures"] == 3
 
 
-def test_backfill_needs_the_developer_file(floor, tmp_path):
+def test_backfill_needs_a_firmware_that_takes_writes(floor, tmp_path):
     floor.developer_file = False
     stored_floor(floor)
     path, _ = record(tmp_path)
     with pytest.raises(fl.Stop) as e:
         fl.status(path, backfill=True)
-    assert e.value.extra["why"] == "no-developer-file" and not floor.writes
+    assert e.value.extra["why"] == "no-addresses" and not floor.writes
 
 
 def test_backfill_never_over_something_else(floor, tmp_path):

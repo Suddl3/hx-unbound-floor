@@ -1111,6 +1111,20 @@
    "within": "sdram-top"
   },
   {
+   "id": "addr-probe-stub",
+   "space": "arm",
+   "start": "0x29f02400",
+   "end": "0x29f02458",
+   "owner": "live-tools",
+   "what": "floor_addresses.py probe (m4/addr_probe.s, 88 B): finds the poke's pointer with no developer file, during a call.",
+   "kind": "fixed",
+   "when": "auto/floor_addresses.py (every Send to Floor and look change on firmware whose identify answer has no addresses)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_addresses.py:41",
+   "evidence": "CODE",
+   "within": "sdram-top"
+  },
+  {
    "id": "clk-fix-w1",
    "space": "arm",
    "start": "0x29f03000",
@@ -1344,6 +1358,20 @@
    "when": "auto/floor_homefix.py pre on",
    "persist": "runtime",
    "source": "helix-floor/floor/auto/floor_homefix.py:90",
+   "evidence": "CODE",
+   "within": "sdram-top"
+  },
+  {
+   "id": "addr-probe-copy",
+   "space": "arm",
+   "start": "0x29f0a000",
+   "end": "0x29f0b00c",
+   "owner": "live-tools",
+   "what": "floor_addresses.py probe's copy: {lr, lo, hi} and up to 4 KB of local SRAM around the poke, read back with one peek window.",
+   "kind": "fixed",
+   "when": "auto/floor_addresses.py, as addr-probe-stub",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_addresses.py:42",
    "evidence": "CODE",
    "within": "sdram-top"
   },

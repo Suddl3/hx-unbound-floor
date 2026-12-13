@@ -41,7 +41,7 @@ python auto/floor_look.py look --input floor-send.json --record floor-sent.json
 python auto/floor_look.py status --record floor-sent.json
 ```
 
-HX Edit must be closed for all three: it holds the Floor's only USB link while it runs. The tools need `HX_LIVE_JSON` (the builder's developer file) and `HX_EDIT_RES` if HX Edit is not in its default folder.
+HX Edit must be closed for all three: it holds the Floor's only USB link while it runs. The tools find the firmware's addresses on the Floor themselves (`auto/floor_addresses.py`): no developer file is needed. They need `HX_EDIT_RES` if HX Edit is not in its default folder.
 
 ## What you need
 
@@ -49,7 +49,6 @@ HX Edit must be closed for all three: it holds the Floor's only USB link while i
 - [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound) set up. It supplies the gear pictures, the backgrounds and your NAM capture pictures, and it needs Line 6 HX Edit installed.
 - Python 3.10 or newer, and a clone of this repository.
 - Your stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`, the file you built the firmware from.
-- The builder page's **Developer file** (`.live.json`) for the firmware on your Floor. It is under *For developers* after a build.
 - About **45 minutes** with the Floor connected over USB and **HX Edit closed**.
 
 ## Steps
@@ -61,7 +60,6 @@ HX Edit must be closed for all three: it holds the Floor's only USB link while i
    pip install pyusb msgpack libusb-package pillow numpy
    python tools/hxf.py unpack path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf helix-floor/build/floor2_stock.l6ia
    ```
-   Then save the Developer file as `helix-floor/floor/auto/live.json`.
 4. **Write the pictures and backgrounds** (about 40 minutes; the tool prints its progress):
    ```
    python helix-floor/floor/auto/floor_emmc_art.py write --input path/to/floor-store.json
@@ -110,10 +108,9 @@ Paste this into Claude Code (or another assistant that can run commands), in a c
 
 ```
 I want to load the gear pictures onto my Helix Floor, following helix-floor/docs/PICTURES.md in this repository.
-My Floor look file is at <path to floor-store.json>, my stock firmware file is at <path to the .hxf>, and the
-builder page's Developer file is at <path to the .live.json>. HX Edit is closed and the Floor is connected over USB.
-Set up the Python packages, unpack the stock file, put the Developer file in place, then run the write step and the
-icons step, showing me the progress. Ask me before each step that writes to the Floor, and tell me when to power-cycle.
+My Floor look file is at <path to floor-store.json> and my stock firmware file is at <path to the .hxf>. HX Edit is
+closed and the Floor is connected over USB. Set up the Python packages, unpack the stock file, then run the write step
+and the icons step, showing me the progress. Ask me before each step that writes to the Floor, and tell me when to power-cycle.
 ```
 
 ## What is stored where
