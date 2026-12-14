@@ -85,6 +85,40 @@ Every build prints the partition guard's table (each entry against its partition
 that does not fit, whatever script calls it) and, when the mirror or meter is on, writes `<out>.hxf.live.json` (the
 modules' addresses and the image's MD5: copy it to `floor/auto/live.json` or set `HX_LIVE_JSON` for the live tools).
 
+## Powercab volume
+
+`NAM_PC_VOLUME=1` lets the Floor turn the master volume of Powercab cabs linked to it over L6 Link, for example from
+an expression knob by the desk. Every build of the web builder has it (`build_floor2.py --mix` too), and it does nothing
+until a cab's source is set on the Floor: Global Settings > Unbound > Powercab has one setting per cab, by its place in
+the L6 Link chain, **Powercab 1 / Vol Source** and **Powercab 2 / Vol Source**, each **Off** (the default), **EXP 1**,
+**EXP 2** or **EXP 3**. A cab on Off is left alone, as on a stock Floor.
+**Powercab / Max Volume** (10 % to 100 %, default 100 %) is one setting for all the cabs.
+
+- The Floor is in charge: a cab on a source always plays the source's level. The source's position is the cab's
+  master volume: its full travel spans the cab knob's range from 0 up to Max Volume (at 50 %, the source at full
+  sends the cab knob to half way). A change of Max Volume applies from the source's next move.
+- A cab's own volume knob snaps back to its source's level once the knob has rested for about 0.2 s: one write when
+  it stops, not one per step of the knob (a burst of writes can drop a cab off the L6 Link). To use a cab's own
+  knob, set that cab's Vol Source to Off. Cabs set to the same source play the same level; cabs on different sources
+  stay independent.
+- A cab that joins the chain (switched on or plugged in) is set to its source's level when the Floor lists it, and
+  every cab after any change to the chain about 0.2 s after it reports its knob. After power-on nothing is sent until
+  a source's first sweep (below); until then the cabs play at their own knob. Moving a source while no cab is set to
+  it clears its level, so a cab set to it later keeps its own knob until the source moves again.
+- After every power-on, and after plugging a pedal or knob into EXP 2 / EXP 3 again, move each EXP input you use as a
+  source from one end to the other once, and end the sweep at the quiet end. Nothing goes to the cabs while the Floor
+  is still learning the input's range (each time the input reaches further than before); then set the volume.
+- The cab volume is one more target on that EXP input, shared with whatever the presets assign to it (a wah, a
+  volume pedal): moving the input moves both. For a control that only sets the cabs, use an EXP input no preset uses.
+- EXP 2 and EXP 3 count only while something is plugged into their jack. With nothing in the EXP 2 jack the toe
+  switch can make the onboard treadle EXP 2; that does not move the cabs, and a cab on EXP 1 follows the treadle only
+  while the toe switch has it in EXP 1 mode.
+- EXP 2 / EXP 3 values are sent when the input settles (about 30 ms); EXP 1 is sent as it moves.
+- MIDI CC 1-3 (the Floor's EXP pedals over MIDI) do not move the cabs.
+- Written for the Powercab 112 Plus; the Powercab 212 Plus is untested. Cabs 3 and 4 in the chain: not yet.
+- The module (`powercab_vol.py`, `m4/powercab_vol.s`, `test_powercab_vol.py`) sits in the tables' hole behind the settings
+  module and wraps the L6 Link driver's app callback (the literal the boot's link init hands the driver).
+
 ## Captures
 
 Every build from the [firmware builder](../floor-web/index.html) (and `build_floor2.py --mix`) has the Floor's NAM

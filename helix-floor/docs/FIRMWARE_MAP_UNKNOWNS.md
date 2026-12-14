@@ -316,14 +316,14 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
     - **Source:** helix-floor/floor/stage_look.py:21.
 
 38. **Which build ran on each Floor, and has any current builder reference image (24, after commit 36fce8c) run on one?**
-    - **Why it matters / what it unlocks:** The per-mix Floor record. The "tested" list holds two mixes (SPMNLI and MNLFI 2663570f, run on a Floor
-      2026-12-13; MNLFI ran first as 09011f5a, before NAM Full's engine was hidden from the browser), so the page warns on every other mix. Open points: the image on the test Floor 2026-11-27 15:35 to 11-28 21:17 (d7d321b2, 807b4dbb or
+    - **Why it matters / what it unlocks:** The per-mix Floor record. The "tested" list is empty: SPMNLI and MNLFI (2663570f) ran on a Floor
+      2026-12-13 (MNLFI first as 09011f5a, before NAM Full's engine was hidden from the browser), and the Powercab volume in every build changed their bytes, so the page warns on every mix. Open points: the image on the test Floor 2026-11-27 15:35 to 11-28 21:17 (d7d321b2, 807b4dbb or
       aee26983), whether SPMNL 21a39fdc (Look A) has been on the owner's Floor since 2026-12-02 and its checklist result,
       and which build froze on 2026-12-02. It also gates the #38/#39 merge ("one mix played on a Floor").
     - **How to answer:** Ask the owner and savedadodo; record the result of that build; read the `0x4f`
       answer logs; flash one mix.
     - **Needs:** A person (the owner, savedadodo); a Floor to flash (needs the owner's yes).
-    - **Source:** floor-web/floor-worker.js:144-147.
+    - **Source:** floor-web/floor-worker.js:144-145.
 
 39. **Does Look A work with `NAM_TABLES_SDRAM=1` (tables at `0x28001000`)?**
     - **Why it matters / what it unlocks:** Turning headnoodle's flag on for everyone (PR #46).
@@ -337,14 +337,14 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       reuse needs address-based placement; the default-on step needs a run on a second Floor.
     - **How to answer:** Decide whether to add an address-placed allocator; follow-up PR; regenerate references.
     - **Needs:** A person (the owner; savedadodo's or the owner's Floor for the run).
-    - **Source:** floor/stage_main.py:433.
+    - **Source:** floor/stage_main.py:435.
 
 41. **What declared DSP cost do main builds use: 3600 or 3250?**
     - **Why it matters / what it unlocks:** HX Edit budgets NAM at 48% and refuses swaps (issue #23). README says 3600
       with the mirror off; every builder image has 3250 with the mirror on.
     - **How to answer:** Read the `DSP_COST` default in `stage_main`; decide which wording is true.
     - **Needs:** Offline reading; a person (the owner).
-    - **Source:** FINDINGS.md:881; helix-floor/README.md:31; floor-web/floor-worker.js:160-166.
+    - **Source:** FINDINGS.md:881; helix-floor/README.md:31; floor-web/floor-worker.js:158-164.
 
 42. **What are SHARC heaps d, e, f and g for (heap e is about 21K words in Block 1)?**
     - **Why it matters / what it unlocks:** Heap e is the only large unexplained on-chip memory. If over-sized it could
@@ -502,7 +502,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
 
 | Question | Needs | Source |
 | --- | --- | --- |
-| Do the guards behave correctly with `NAM_MAX_BLOCKS=16` (shipped value)? Tests only run the 13-block rules. | Offline reading | floor/build_floor2.py:911 |
+| Do the guards behave correctly with `NAM_MAX_BLOCKS=16` (shipped value)? Tests only run the 13-block rules. | Offline reading | floor/build_floor2.py:912 |
 | Units of the task sleep at `0x1008971c`: microseconds, ticks x 10, or milliseconds (three sources differ)? | Offline reading | floor/m4/floor_mirror.s:47 |
 | LCD init address: `0x2808ab8a` or `0x2808ab56` (call site versus function)? | Offline reading | floor_mirror.s:29 |
 | Can `GET_VALUE` `0x28150828` fail at run time for IDs 74/122 (meter keeps last value)? | Offline reading | m4/floor_dsp_meter.s:39 |

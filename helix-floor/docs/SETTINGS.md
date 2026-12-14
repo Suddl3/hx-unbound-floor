@@ -99,13 +99,16 @@ to be saved, so the file holds the value again before the next power-off or inst
   | ID | Key | |
   |---|---|---|
   | 57 | `settings.marker` | the framework's marker (on no page) |
+  | 58 | `powercab_vol.cab1` | Powercab 1 / Vol Source |
+  | 59 | `powercab_vol.cab2` | Powercab 2 / Vol Source |
+  | 60 | `powercab_vol.max` | Powercab / Max Volume |
   | 61 | `ir_filter.enabled` | IR/NAM / Slot Filter |
   | 74 | `dsp_meter.blocks` | DSP Meter / Blocks |
   | 118 | `look_a.model_list_view` | Look A's Model List / View (not the framework's: see below) |
   | 119 | `look_a.name_entry` | Look A's Name Entry / Keyboard (likewise) |
   | 122 | `dsp_meter.paths` | DSP Meter / Paths |
 
-  Free IDs: 58, 59, 60, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132.
+  Free IDs: 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132.
 
   118 and 119 belong to Look A (`stage_look.py`): its boot code labels them and puts them in Preferences page 2's last
   two slots itself, and the stock code keeps their values. `settings.RESERVED_OWN_CODE` refuses a declaration of either,
