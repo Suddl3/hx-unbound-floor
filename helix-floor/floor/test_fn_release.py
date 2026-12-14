@@ -29,7 +29,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   word is the other of Entry 2's two words outside the debug runs (its boot words only).
 - test_filter_off_mix: the Full-only mix without NAM_IR_FILTER (the page's MNLF), in the release (the lite form) and in the Full-only
   fallback (FULL_ONLY_EXTRA): the filter's room is zeros (752 B / 728 B), no class table in the live.json, the settings module
-  is the meter's alone (1,840 B), the info module at its usual room for that form (FILTER_OFF), s4 ==
+  is the meter's and the Powercab page's (4,076 B with the Powercab volume module), the info module at its usual room for that form (FILTER_OFF), s4 ==
   LITE_NOFILTER_S4_MD5 / FULL_ONLY_NOFILTER_S4_MD5.
 - test_trip_cap: the cap (NAM_AFB): FN_TRIP's ST_LATCHED increment is `IF EQ CALL fn_cap;` (2 after the hold word),
   fn_cap is fn6c_tone.cap_text() at FN_HOOK_END = KCODE_PM + 1,391 (KCODE 1,391 + CAP_N <= KCODE_MAX), every KCODE label
@@ -196,13 +196,13 @@ FULL_ONLY_PLAIN_S4_MD5 = "d2f0a9f1edc06beb3e9c080a9d31ab23"   # the same with FU
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "5d56e7c628ec985284045aa842d449c4"
+LITE_RELEASE_S4_MD5 = "02ad5a26035e3ae35db1c21cdc6c6eac"
 LITE_RELEASE_MD5 = "3b888eeb32a247019a9d4f7a67e0049f"
-FULL_ONLY_RELEASE_S4_MD5 = "12876d12ed6006deec0a36e543acc50d"
-FULL_ONLY_RELEASE_MD5 = "76d2050fe165cfa7c213f2345414f985"
+FULL_ONLY_RELEASE_S4_MD5 = "5bd898ca193f76fb986efa1599ae6b8e"
+FULL_ONLY_RELEASE_MD5 = "da84d8d2dde864833728653be621f928"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "7e9d794837dcbe096c5c7984f25a91cf"
-FULL_ONLY_NOFILTER_S4_MD5 = "02150cb1253cd156c910881561523af6"
+LITE_NOFILTER_S4_MD5 = "6c3881110ba4c7b6c9fbe8f37867acdf"
+FULL_ONLY_NOFILTER_S4_MD5 = "3b32a8c3902f7c701d8e2b21142a931c"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -3271,7 +3271,7 @@ words = [0x1001FB34, 0x1001FEDC, LL.PROBE_OLD]          # (dm_cfg and the meter'
 import struct
 print("ADDRS " + json.dumps(dict(
     kind=type(addrs).__name__, fields=list(type(addrs)._fields),
-    sett=[hex(sbase), len(scode)], fs_next=im.u32(sbase + ssyms["fs_next"]),
+    sett=[hex(sbase), len(scode)], pcv=[hex(addrs.pcv[0]), len(addrs.pcv[1])], fs_next=im.u32(sbase + ssyms["fs_next"]),
     same=im.rd(sbase, len(scode)) == scode, final_same=built.rd(sbase, len(scode)) == scode,
     tramps={hex(va): [built.rd(va, 4).hex(), hex(built.u32(va + 4)), hex((sbase + ssyms[sym]) | 1)]
             for va, sym in hooks.items()},
@@ -3327,7 +3327,7 @@ def test_addrs_by_name():
         return
     d = addrs_facts()
     assert d["kind"] == "Addrs" and d["fields"][:12] == ["a1", "a2", "la", "ca", "cb", "tcode", "mirror", "meter", "fe",
-                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st"], d
+                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "pcv"], d
     assert d["live"]["settings"] == d["sett"][0] == d["own_live"]["settings"], d
     assert d["live"]["fs_tab"] == d["own_live"]["fs_tab"] and d["fs_next"] == 0, d
     print(f"    Addrs {d['fields']}; live.json settings {d['live']['settings']}, fs_tab {d['live']['fs_tab']}")
@@ -3352,6 +3352,9 @@ def test_settings_in_hole():
         return
     d = addrs_facts()
     base, size = int(d["sett"][0], 16), d["sett"][1]
+    pv, pv_len = int(d["pcv"][0], 16), d["pcv"][1]                  # (the Powercab volume module: behind the settings module, in its room)
+    assert 0 <= pv - (base + size) < 4 and pv % 4 == 0, d
+    size = pv + pv_len - base                                       # (the room: the settings module and the Powercab module)
     rp = d["replay"]
     lo, hi = (int(x, 16) for x in d["hole"])
     assert d["in_hole"] and lo <= base and base + size <= int(rp["info"], 16) < int(rp["filter"], 16) <= hi, d
@@ -3577,7 +3580,7 @@ else:                           # the tables' hole (NAM Full): reserved right be
 def has(m):
     return struct.pack("<3i", m, m, m) in mod
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
-                                     ir_cls="ir_cls" in live, m_meter=has(S.marker([x for x in S.collect([__import__("dsp_meter")])])),
+                                     ir_cls="ir_cls" in live, m_meter=has(S.marker(__import__("dsp_meter").SETTINGS + __import__("powercab_vol").SETTINGS)),
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3594,7 +3597,7 @@ def test_filter_off_mix():
     """The Full-only mix without NAM_IR_FILTER (the page's MNLF, the filter option unticked), in the release (the lite one:
     its store holds Lites, no filter steps the knob: stock stepping, the store title names by kind) and in the Full-only
     fallback (FULL_ONLY_EXTRA): the filter's room is zeros, the live.json names no class table, the settings module is the
-    meter's alone (no IR/NAM Filter page: the marker has no POOL bit 4, the module is 1,840 B), and the editor info
+    meter's and the Powercab page's (no IR/NAM Filter page: the marker has no POOL bit 4; the room is 4,076 B: the module 2,236 B, the Powercab volume module 1,840 B behind it), and the editor info
     module is where every FN mix of that profile puts it (the rooms do not depend on the switch). s4 == FILTER_OFF's
     pin. With the filter (test_store_look_a, test_lite_release_look_a) the room is the filter's."""
     res, why = build_res()
@@ -3614,9 +3617,9 @@ def test_filter_off_mix():
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 1840 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 4076 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's page alone), the info module at {d['info']}")
+              f"zeros, the settings room {d['size']} B (the meter's and the Powercab page, the Powercab volume module), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full

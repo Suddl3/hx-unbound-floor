@@ -190,19 +190,19 @@ the real-gear names, the clock-stop wrappers, the IR filter and the faster DSP c
 place here), then Look A by `stage_look.py`) places its modules as in the first table below in the release; the debug
 twin has the same placement (`test_fn_release.py`'s `test_lite_release_look_a` checks this table against the build)
 [emulator]. The second table is the Full-only fallback's (`NAM_FN_FULL_ONLY=1`, `test_store_look_a`) [emulator]. The DSP meter
-declares on-unit settings, so the settings module (`settings.py`, 1,936 bytes with the filter's page) is in the mix
-too. With NAM Full it goes in the tables' hole (`stage_full.settings_place`): the allocator reserves a room of the
-module's built size from the hole's top, right below the info module's room, at `0x1001e6b8` (`0x1001e6e8` in the NAM store
+declares on-unit settings, so the settings module (`settings.py`, 2,328 bytes with the meter's, the filter's and the Powercab page) is in the mix
+too, and the Powercab volume module (`powercab_vol.py`, 1,840 bytes) sits behind it in the same room. With NAM Full it goes in the tables' hole (`stage_full.settings_place`): the allocator reserves a room of the
+two modules' built size (4,168 bytes) from the hole's top, right below the info module's room, at `0x1001de00` (`0x1001de30` in the NAM store
 fallback) [emulator]. FN's modules
 are placed from the hole's start up, below it, and the allocator refuses a module that would reach it. Segment 1 ends
 with the screen mirror, and the 4 KB reserve above Look A's place stays free [emulator]. Without NAM Full,
 `stage_main.py`'s rule still holds: the cave, else behind segment 1 below Look A's header, else the reserve at
-`0x10091000`. Room left in the release: 31,792 bytes of the hole between FN's tail (it ends `0x10016a88`) and the
+`0x10091000`. Room left in the release: 29,560 bytes of the hole between FN's tail (it ends `0x10016a88`) and the
 settings module, 108 bytes of headroom in the info module, 952 bytes of the seg0 cave, 408 bytes of segment 1 before
 Look A's header, and after Look A 244 bytes up to the reserve plus the reserve's 4,096; the FN6c 0x4f table, with its
 six blocks, is 211 of its 256 bytes (`unbound_info.MAX_TABLE_LITE`). The lite IR title names no preset id and is 12
 bytes shorter, so the meter's pad after it is 344 bytes and the meter keeps its place. In the Full-only fallback:
-36,332 bytes of the hole (FN's tail ends `0x100158fc`), 84 bytes of headroom in the info module, the same 952, 408,
+34,100 bytes of the hole (FN's tail ends `0x100158fc`), 84 bytes of headroom in the info module, the same 952, 408,
 244 and 4,096, and the 0x4f table is 180 of its 200 bytes (`unbound_info.MAX_TABLE`).
 
 <!-- LITE PLACEMENTS -->
@@ -219,8 +219,8 @@ bytes shorter, so the meter's pad after it is 344 bytes and the meter keeps its 
 | boot stub | `0x100167f0..0x1001681c` | 44 |
 | FN6c 0x4f table | `0x1001681c..0x1001691c` | 256 |
 | store title module | `0x1001691c..0x10016a88` | 364 |
-| free (tables' hole) | `0x10016a88..0x1001e6b8` | 31,792 |
-| settings module | `0x1001e6b8..0x1001ee48` | 1,936 |
+| free (tables' hole) | `0x10016a88..0x1001de00` | 29,560 |
+| settings module | `0x1001de00..0x1001ee48` | 4,168 |
 | editor info module | `0x1001ee48..0x1001eff4` | 428 |
 | IR filter | `0x1001eff4..0x1001f2e4` | 752 |
 | IR title | `0x1001f2e4..0x1001f32c` | 72 |
@@ -256,8 +256,8 @@ The Full-only fallback:
 | boot stub | `0x10015718..0x10015744` | 44 |
 | FN6c 0x4f table | `0x10015744..0x1001580c` | 200 |
 | store title module | `0x1001580c..0x100158fc` | 240 |
-| free (tables' hole) | `0x100158fc..0x1001e6e8` | 36,332 |
-| settings module | `0x1001e6e8..0x1001ee78` | 1,936 |
+| free (tables' hole) | `0x100158fc..0x1001de30` | 34,100 |
+| settings module | `0x1001de30..0x1001ee78` | 4,168 |
 | editor info module | `0x1001ee78..0x1001f00c` | 404 |
 | IR filter | `0x1001f00c..0x1001f2e4` | 728 |
 | IR title | `0x1001f2e4..0x1001f338` | 84 |
