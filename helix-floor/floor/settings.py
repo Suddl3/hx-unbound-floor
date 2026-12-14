@@ -28,6 +28,9 @@ import tempfile
 # changes meaning once a build has used it (a unit may hold its value), so a removed setting's line stays.
 IDS = {
     57: "settings.marker",          # framework builds: which pool IDs the build declared (fixed value, on no page)
+    58: "powercab_vol.cab1",        # Powercab 1 / Vol Source
+    59: "powercab_vol.cab2",        # Powercab 2 / Vol Source
+    60: "powercab_vol.max",         # Powercab / Max Volume
     61: "ir_filter.enabled",        # IR/NAM / Slot Filter
     74: "dsp_meter.blocks",         # DSP Meter / Blocks
     118: "look_a.model_list_view",  # Look A (stage_look.py): Model List / View, labelled and placed by Look A itself

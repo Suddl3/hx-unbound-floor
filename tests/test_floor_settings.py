@@ -52,19 +52,31 @@ def reference(mix):
     return dict(re.findall(r'"([SPMN]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))[mix]
 
 
-# The plain mix (CLI, the worker's environment: the store in the tables' hole, no feature that declares a setting): the
-# worker's REFERENCE for the mix with no option. The framework-adds-nothing check pins the build itself.
-MAIN_PLAIN = "d20181b4bb33c4815fd5836fbf86889a"
 # The builder's PM without the tables in SDRAM and the store (NO_STORE): #38's own placement, the settings module in
-# the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store)
-NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": ""}
+# the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store; the reserve holds the settings
+# module alone, so no Powercab volume)
+NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": "", "NAM_PC_VOLUME": ""}
 PM_NO_STORE = "a13538a3f0b74e6eddbb1fcdd06c9134"
 
 
 def test_no_settings_no_module(tmp_path):
-    md5, log, live, _ = build(tmp_path)
-    assert md5 == MAIN_PLAIN
-    assert "settings:" not in log and "settings" not in live
+    """No feature that declares a setting (the worker's environment without the Powercab volume): the framework adds
+    nothing, no settings module and no patch."""
+    md5, log, live, _ = build(tmp_path, NAM_PC_VOLUME="")
+    assert "settings:" not in log and "settings" not in live and "pcvol" not in live
+
+
+def test_plain_mix_has_the_powercab_page(tmp_path):
+    """The plain mix (every option off) is its reference file and carries the Powercab volume: its three settings are the
+    Unbound category's only page, Off / Off / 100 %, and the module is in the settings module's room in the tables' hole."""
+    md5, log, live, out = build(tmp_path)
+    assert md5 == reference("")
+    import patch_amp as pa  # noqa: E402
+    import stage_main  # noqa: E402
+    assert "Powercab volume:" in log and int(live["pcvol"], 16) > int(live["settings"], 16)
+    m = Menu(stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0)))
+    assert [m.slot(6, 0, k) for k in range(4)] == [58, 59, 60, 0x17E] and m.title(6, 0) == "Unbound: Powercab"
+    assert m.turn(6, 0, 2)[:2] == (0x28150CB0, 60), "the third knob steps ID 60 (Max Volume)"
 
 
 @pytest.fixture(scope="module")
@@ -208,7 +220,7 @@ def test_category6_arrays_in_bounds(meter_build):
                      (0x280C302C, "fs_icons7"), (0x280C31F4, "fs_icons7")):
         assert im.u32(lit) == base + syms[sym], hex(lit)
     counts = struct.unpack("<7I", im.rd(base + syms["fs_counts7"], 28))
-    assert counts == (4, 2, 2, 1, 1, 1, 1)
+    assert counts == (4, 2, 2, 1, 1, 1, 2)         # (Unbound: the meter's page, the Powercab page)
     titles = struct.unpack("<7I", im.rd(base + syms["fs_titles7"], 28))
     assert im.rd(titles[6], 8) == b"Unbound\0" and titles[:6] == S.STOCK_TITLE_PTRS
     assert struct.unpack("<7I", im.rd(base + syms["fs_icons7"], 28))[6] == 435
@@ -231,7 +243,8 @@ def test_unbound_pages(meter_build):
     import settings as S
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(6)] == [74, 122] + [S.EMPTY] * 4
-    assert m.slot(6, 1, 0) == S.EMPTY, "past the last page"
+    assert [m.slot(6, 1, k) for k in range(4)] == [58, 59, 60, S.EMPTY], "the Powercab page"
+    assert m.slot(6, 2, 0) == S.EMPTY, "past the last page"
     base, syms = int(live["settings"], 16), S.load()[1]
     titles = im.u32(base + syms["fs_ub_titles"])
     assert im.rd(im.u32(titles), 19) == b"Unbound: DSP Meter\0"
@@ -338,7 +351,7 @@ def test_look_a_keeps_the_grid(meter_build):
 def test_filter_switch_with_full(tmp_path, monkeypatch):
     """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
     by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
-    "IR/NAM Filter", the switch's knob steps ID 61, the marker is the declared IDs' (0x5E701090: POOL bits 4, 7, 12), the
+    "IR/NAM Filter", the switch's knob steps ID 61, the marker is the declared IDs' (0x5E70109E: POOL bits 1-4, 7, 12), the
     filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
     is ID 61's store word 0x284E8A40, its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
     NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
@@ -365,9 +378,11 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [74, 122, 0x17E] and m.slot(6, 1, 0) == 61
     assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR/NAM Filter"
+    assert [m.slot(6, 2, k) for k in range(4)] == [58, 59, 60, 0x17E] and m.title(6, 2) == "Unbound: Powercab"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 61), "the switch's knob steps ID 61"
-    mark = S.marker(DM.SETTINGS + IF.SETTINGS)
-    assert mark == 0x5E701090 and S.POOL.index(61) == 4
+    import powercab_vol as PV  # noqa: E402
+    mark = S.marker(DM.SETTINGS + IF.SETTINGS + PV.SETTINGS)
+    assert mark == 0x5E70109E and S.POOL.index(61) == 4
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)

@@ -178,7 +178,8 @@ FN6C_ENV = full_build_env({})                                                   
 # (NAM_FULL_A2 unset). One definition for the builder, the image set and the tests; "{NAMES_CSV}" is the repo's
 # names/real_names.csv (store_env).
 STORE_MIX = {"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1",
-           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_IR_FILTER": "1", "NAM_DSP_OPT": "1"}
+           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_IR_FILTER": "1", "NAM_DSP_OPT": "1",
+           "NAM_PC_VOLUME": "1"}
 NAMES_TOKEN = "{NAMES_CSV}"
 
 
@@ -206,7 +207,7 @@ _STORE_ENV = store_env()
 MIX_STORE = ("NAM_STORE_CMD", "NAM_STORE_EMMC")
 MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": "1", "NAM_PAIR": "1", "NAM_NOSENT": "1",
                 "NAM_LB_B0": "2", "NAM_DSP_COST": "3250",
-                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP")},
+                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP", "NAM_PC_VOLUME")},
                 "NAM_TABLES_SDRAM": "1", **{k: "1" for k in MIX_STORE}}
 MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
                   "M": {k: _STORE_ENV[k] for k in ("NAM_DSP_METER", "NAM_FOCUS_VIEW", "NAM_EMMC_ART")},

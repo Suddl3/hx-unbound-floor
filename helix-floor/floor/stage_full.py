@@ -15,7 +15,8 @@ What it adds to stage_main (the caller passes what it owns; nothing here imports
   six symbols) and the info module's room holds six blocks (fn6a_blocks);
 - the tables' hole's rooms at its end (fullnam_route.fn_hole): the IR filter (put_filter), below it the editor info
   module (info_place / put_info), which stage_main puts there instead of after segment 1, and below that, in a mix
-  whose features declare on-unit settings, the settings module (settings_place);
+  whose features declare on-unit settings, the settings module (settings_place) with the Powercab volume module's bytes
+  behind it, in the same room;
 - the cave items (cave_items): the record-reset guard (fullnam_guard.py; the allocator call in insertBlock,
   0x28118924, 8 bytes, jumps to it) and, with NAM_FULL_COST=1, the budget pre-hook PRE (fullnam_cost.py; the stock budget
   check 0x28135070 jumps to PRE, and PRE to HOOK), after every other cave item. With NAM_FN6A=1 the guard resets Full
@@ -243,7 +244,8 @@ def put_info(cave, hole, code):
 
 
 def settings_place(fx, size):
-    """The settings module's place beside NAM Full (settings.py; size: its built size): the allocator's room for it in
+    """The settings module's place beside NAM Full (settings.py; size: its built size, with the Powercab volume module's
+    when the build has it, which stage_main puts right behind the settings module): the allocator's room for it in
     the tables' hole (fx.hole, fn_hole.Hole), reserved from the top, right below the info module's room
     (fullnam_route.fn_hole's "settings"): stage_main places it before FN's tail exists, and FN's tail, taken from the
     bottom up, stays below it (fullnam_route.image_fn_hole replays the room from the image). None without NAM_FN6A

@@ -777,7 +777,7 @@ def place(src, look):
     new0, _, _, addrs = sm.build_e0(e0, src_ni, nam["words"][2], len(nam["params"]), None, names, extras)
     a1, a2, la, ca, cb, tcode = addrs.a1, addrs.a2, addrs.la, addrs.ca, addrs.cb, addrs.tcode     # (stage_main.Addrs)
     mirror, meter, fe, ck, ui, filt = addrs.mirror, addrs.meter, addrs.fe, addrs.ck, addrs.ui, addrs.filt
-    hole, sett, blk = addrs.hole, addrs.sett, addrs.blk
+    hole, sett, blk, pcv = addrs.hole, addrs.sett, addrs.blk, addrs.pcv
     im = sm.Image(new0)
     ends = [im.u32(sm.TAB1_END_PTR), a2 + 44 * pa._decode_thumb_movw(im.rd(sm.TAB2_CNT_INSN, 4))[1]]
     ends += [va + 48 * cnt for _, cnt, va in la]
@@ -802,6 +802,8 @@ def place(src, look):
         out.append(("unbound-info", ui[0], len(ui[1])))
     if sett:
         out.append(("settings", sett[0], len(sett[1])))
+    if pcv:
+        out.append(("powercab-volume", pcv[0], len(pcv[1])))
     if blk:
         out.append(("block-look", blk[0], len(blk[1])))
     res = {"segments": [[hex(d), hex(n)] for _, _, n, d, _ in sm.segments(new0)],

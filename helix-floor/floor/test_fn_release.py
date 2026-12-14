@@ -197,7 +197,7 @@ FULL_ONLY_PLAIN_S4_MD5 = "d2f0a9f1edc06beb3e9c080a9d31ab23"   # the same with FU
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
 LITE_RELEASE_S4_MD5 = "5d56e7c628ec985284045aa842d449c4"
-LITE_RELEASE_MD5 = "2663570ff48e594ef7243d951ed3fb1b"
+LITE_RELEASE_MD5 = "3b888eeb32a247019a9d4f7a67e0049f"
 FULL_ONLY_RELEASE_S4_MD5 = "12876d12ed6006deec0a36e543acc50d"
 FULL_ONLY_RELEASE_MD5 = "76d2050fe165cfa7c213f2345414f985"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
@@ -1263,7 +1263,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "d20181b4bb33c4815fd5836fbf86889a"   # the web builder's mix with no option (CLI build_floor2.py --mix
+MAIN_LITE_MD5 = "a28a1df52546d09be50d4ba0d1ee74eb"   # the web builder's mix with no option (CLI build_floor2.py --mix
                                                      # none: BASE_ENV + NAM_DSP_OPT=1, the store in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints

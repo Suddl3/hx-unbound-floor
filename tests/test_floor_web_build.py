@@ -305,6 +305,20 @@ def test_full_mix_is_the_store_mix():
     assert {k: v for k, v in w.items() if k not in page_only | {"NAM_NAMES"}} ==         {k: v for k, v in mix_store.items() if k not in {"NAM_DSP_OPT", "NAM_NAMES"}}
 
 
+def test_every_mix_has_the_powercab_volume():
+    """The Powercab volume (NAM_PC_VOLUME=1) is in every build, with no box and no letter of its own: the worker's
+    BASE_ENV and build_floor2.py --mix both set it for every mix, and it does nothing until a cab's source is set on the
+    Floor (Global Settings > Unbound > Powercab; default Off)."""
+    b = build_floor2()
+    for mix in page_mixes():
+        assert b.mix_env(mix)["NAM_PC_VOLUME"] == worker_env(mix)["NAM_PC_VOLUME"] == "1", mix
+    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
+    assert "pcvol" not in page and "Powercab" not in page and "pcvol" not in WORKER.split("var TOGGLE_ENV")[1].split("};\n")[0]
+    assert {"helix-floor/floor/powercab_vol.py", "helix-floor/floor/m4/powercab_vol.bin",
+            "helix-floor/floor/m4/powercab_vol.json"} <= listed()
+    assert not any("pcvol" in k or "Powercab" in k for k in re.findall(r"(\w+): ", WORKER.split("var TOGGLE_ENV")[1].split("};\n")[0]))
+
+
 FULL_HAS_PEDAL = "NAM Full already includes NAM Pedal and Lite blocks: switch NAM Pedal and Lite blocks off."
 
 
@@ -427,6 +441,48 @@ def test_live_look_fits_with_the_store(tmp_path, mix):
 
 def REFERENCE_OF(mix):
     return dict(reference())[mix]
+
+
+@pytest.mark.slow
+@pytest.mark.firmware
+@pytest.mark.parametrize("mix", ["M", "SPMNLI", "MNLFI", "MNLFIV"])
+def test_powercab_volume_fits_with_the_store(tmp_path, mix):
+    """The Powercab volume module beside the captures store and every NAM type, in the fullest mixes of both layouts
+    (the lite store: SPMNLI and the meter-only M; NAM Full: MNLFI, and MNLFIV with live look): the module is in the
+    settings module's room in the tables' hole, right behind the settings module and below the info module, so nothing
+    goes after segment 1 and no NAM type is dropped to make room. In the final image (after NAM Full's steps, Look A, the
+    DSP rewrites) the module's stock bytes are as it wants at every address it calls or reads, and the app callback
+    literal points at the module."""
+    stock = os.environ.get("HX_FLOOR_HXF")
+    if not stock:
+        pytest.skip("HX_FLOOR_HXF is not set")
+    F = ROOT / "helix-floor/floor"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "LOOK_", "FN6"))}
+    env.update(PYTHONUTF8="1", NAM_STAGE_DIR=str(tmp_path / "stage"))
+    out = tmp_path / "x.hxf"
+    r = subprocess.run([sys.executable, str(F / "build_floor2.py"), stock, "--mix", mix, "-o", str(out)],
+                       capture_output=True, text=True, timeout=1800, cwd=F, env=env)
+    log = r.stdout + (out.with_name(out.name + ".log").read_text(encoding="utf-8") if "F" in mix else "")
+    assert r.returncode == 0 and out.is_file(), (r.returncode, r.stdout[-1500:], r.stderr[-600:])
+    assert REFERENCE_OF(mix) == hashlib.md5(out.read_bytes()).hexdigest()
+    live = json.loads(out.with_name(out.name + ".live.json").read_text(encoding="utf-8"))
+    pv, settings_at = int(live["pcvol"], 16), int(live["settings"], 16)
+    sys.path.insert(0, str(F))
+    import powercab_vol  # noqa: E402
+    import stage_main  # noqa: E402
+    import stage_store  # noqa: E402
+    code, syms = powercab_vol.load()
+    info = re.search(r"info module (0x[0-9a-f]+) \(" if "F" in mix else r"info (0x[0-9a-f]+)\.\.", log)
+    assert f"Powercab volume: {len(code)} B at {pv:#x}" in log and "module appended after segment 1" not in log
+    # in the hole: the module right behind the settings module (word aligned), below the info module
+    sb = stage_main.pa.get_entry_swapped(stage_main.pa.load_l6ia_from_any(str(out))[0], 0)
+    im = stage_main.Image(sb)
+    assert stage_store.hole_start() <= settings_at < pv < pv + len(code) <= int(info[1], 16) and pv % 4 == 0, (settings_at, pv, info)
+    assert im.rd(pv, 8) == code[:8] and im.rd(pv + syms["pv_cb"], 4) == code[syms["pv_cb"]:][:4]
+    assert im.rd(powercab_vol.CB_LITERAL, 4) == ((pv + syms["pv_cb"]) | 1).to_bytes(4, "little")
+    for va, want, what in powercab_vol.STOCK:                 # every other address the module calls or reads is stock
+        if va != powercab_vol.CB_LITERAL:
+            assert im.rd(va, len(want) // 2).hex() == want, f"{va:#x}: {what}"
 
 
 def test_page_frees_the_full_worker():

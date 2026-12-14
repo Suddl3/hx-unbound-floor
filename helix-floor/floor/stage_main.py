@@ -8,7 +8,7 @@
   go to SDRAM instead, into seg2's unused copy of Entry 2 (TABLES_HOME), and the cave keeps their bytes as zeros, so
   every later module keeps its address. With NAM_STORE_CMD=1 and without NAM Full (stage_store.py) that hole also holds
   the captures store (its modules from the hole's start) and the rooms of the editor info module, the IR filter and
-  the settings module (from its end), so none of them goes after segment 1.
+  the settings module with the Powercab volume module behind it (from its end), so none of them goes after segment 1.
 - The stock budget check 0x28135070 jumps to HOOK (8 bytes).
 - As upstream's add_model_entry0, with the Floor's addresses (no Table 2 "+5" pointer on
   the Floor): Table 1 + the NAM row (a free preset id), Table 2 + the NAM row (short name,
@@ -40,6 +40,7 @@ import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
 import settings  # noqa: E402
+import powercab_vol  # noqa: E402
 import nam_pedal  # noqa: E402
 import nam_cost  # noqa: E402
 import bridge_port  # noqa: E402
@@ -406,10 +407,11 @@ def filter_pids(pids, extras):
 # the IR title (its caves and code), the screen mirror, the DSP meter, the Focus View reader, the clock-stop wrappers, the
 # info module, the IR filter (each (address, code, ...) or None), the tables' hole (NAM_TABLES_SDRAM), NAM Full's cave
 # items (stage_full.cave_items: the guard, PRE, the hole's allocator), the settings module (settings.py) and, without
-# NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise) and the block-look module
-# (block_look.py: (address, code) or None)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk",
-                               defaults=(None, None, None))
+# NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise), the block-look module
+# (block_look.py: (address, code) or None) and the Powercab volume module (powercab_vol.py: (address, code, symbols) or
+# None; it follows the settings module, in the same room)
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk pcv",
+                               defaults=(None, None, None, None))
 
 
 def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
@@ -528,7 +530,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             filt = (fbase, fcode, fsyms)
             tail_next = fbase + ((len(fcode) + 3) & ~3)
     fx = sf.cave_items(cave, put, new_ni, extras, pids, hole) if sf else None   # NAM Full: the guard, PRE
-    sett = None
+    sett = pcv = None
     feats = settings.loaded_features()                 # every imported feature module that declares SETTINGS
     decl = settings.collect(feats)                     # the enabled ones' on-unit settings (settings.py)
     if decl:                                           # (after NAM Full's block: FN's modules are placed first; NAM Full:
@@ -541,26 +543,35 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         ub = settings.unbound_pages(feats)             # the Unbound category: a page per feature
         text_next = 0                                  # (no feature keeps its own value text)
         size = len(settings.build(decl, text_next, pages, ub, 0, counts)[0])   # (the module holds pointers to itself)
-        sbase = sf.settings_place(fx, size) if sf else ss.settings_room(sh, size) if sh else None
+        pcode = psyms = None
+        if powercab_vol.ENABLED:                       # NAM_PC_VOLUME=1: the Powercab volume module follows the settings
+            pcode, psyms = powercab_vol.build(powercab_vol.SETTING_IDS)   # module, in the same room (it needs the IDs)
+        rsize = ((size + 3) & ~3) + (len(pcode) + 3 & ~3 if pcode else 0)   # the settings module's room with it
+        sbase = sf.settings_place(fx, rsize) if sf else ss.settings_room(sh, rsize) if sh else None
         if sbase is not None:                          # NAM Full / the store: its room in the tables' hole, below the info
             scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)   # module's
             assert len(scode) == size
+            both = scode + bytes(-size & 3) + (pcode or b"")
             if sf:
-                sput = sf.put_settings(cave, fx, sbase, scode)   # (the write is outside the assert: it runs under -O)
+                sput = sf.put_settings(cave, fx, sbase, both)   # (the write is outside the assert: it runs under -O)
                 assert sput == sbase
             else:
-                ss.into(cave, sbase, scode)
-        elif CAVE + len(cave) + size <= CAVE_END:
+                ss.into(cave, sbase, both)
+        elif CAVE + len(cave) + rsize <= CAVE_END:
             sbase = CAVE + len(cave)
             scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
             sput = put(scode)                              # (the write is outside the assert: it runs under python -O)
             assert sput == sbase
+            if pcode:
+                put(pcode)
         else:                                          # the cave is full: after segment 1, behind the others,
-            sbase = tail_next if tail_next + size <= LOOK_A else max(tail_next, RESERVE)   # or above Look A's place
+            sbase = tail_next if tail_next + rsize <= LOOK_A else max(tail_next, RESERVE)   # or above Look A's place
             scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
-            assert sbase + len(scode) <= focus_emmc.END, "the settings module does not fit after segment 1"
-            tail_next = sbase + ((len(scode) + 3) & ~3)
+            assert sbase + rsize <= focus_emmc.END, "the settings module (with the Powercab volume) does not fit after segment 1"
+            tail_next = sbase + rsize
         sett = (sbase, scode, ssyms, decl, placement)
+        if pcode:
+            pcv = (sbase + ((size + 3) & ~3), pcode, psyms)
     blk = None
     if block_look.ENABLED:                             # per-block looks (block_look.py): the cave when it has room, else
         blen = len(block_look.load()[0])               # after segment 1, behind every other module there (stage_look
@@ -635,6 +646,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(ir_filter.apply(im, filt[0], filt[2]))
     if sett:
         log.append(settings.apply(im, sett[0], sett[2], sett[3], sett[4]))
+    if pcv:
+        log.append(powercab_vol.apply(im, pcv[0], pcv[2]))
     if bridge_port.ENABLED:                            # NAM_BRIDGE_PORT=1: a second editor port, 0x03F1 (bridge_port.py)
         log.append(bridge_port.apply(im))              # (in seg2's DSP-program copy, clear of NAM_TABLES_SDRAM's tables)
         if hole:                                       # the copy as built now holds the module too
@@ -652,7 +665,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     mtail = bool(mirror and (mirror[0] >= focus_emmc.VA if FN6A else PEDAL))
     ftail = bool(filt and filt[0] >= focus_emmc.VA)    # (the IR filter after segment 1 when the cave is full)
     utail = bool(ui and ui[0] >= focus_emmc.VA)        # (the info module after segment 1; NAM Full: in the tables' hole)
-    stail = bool(sett and sett[0] >= focus_emmc.VA)    # (the settings module too)
+    stail = bool(sett and sett[0] >= focus_emmc.VA)    # (the settings module too, and the Powercab volume behind it)
     btail = bool(blk and blk[0] >= focus_emmc.VA)      # (the block-look module after segment 1 when the cave is full)
     if fe or ck or utail or mtail or ftail or stail or btail:   # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info, the filter, the settings, the block looks
         tail = (fe[0] + bytes((-len(fe[0])) & 3)) if fe else b""
@@ -673,6 +686,9 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             tail += bytes(sett[0] - focus_emmc.VA - len(tail))     # (word alignment, or the zeros up to the reserve)
             assert focus_emmc.VA + len(tail) == sett[0], "the settings module is not where its patches point"
             tail += sett[1]
+            if pcv:
+                tail += bytes(pcv[0] - focus_emmc.VA - len(tail))
+                tail += pcv[1]
         if btail:
             tail += bytes(blk[0] - focus_emmc.VA - len(tail))      # (word alignment)
             assert focus_emmc.VA + len(tail) == blk[0], "the block-look module is not where the Focus module points"
@@ -690,6 +706,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         if stail:
             log.append(f"settings module appended after segment 1 at {sett[0]:#x} ({len(sett[1])} B)"
                        + (" in the reserve above Look A's place" if sett[0] >= RESERVE else ""))
+            if pcv:
+                log.append(f"Powercab volume module appended after segment 1 at {pcv[0]:#x} ({len(pcv[1])} B), behind it")
     if blk:
         log.append(f"block looks: {len(blk[1])} B at {blk[0]:#x} ({'after segment 1' if btail else 'seg0 cave'}); "
                    "fe_bg -> fe_choose, fe_img's picture -> fe_pick")
@@ -709,7 +727,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, pcv)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -721,7 +739,7 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     im = Image(e0)
     a1, a2, la, ca, cb, tcode = addrs.a1, addrs.a2, addrs.la, addrs.ca, addrs.cb, addrs.tcode
     mirror, meter, fe, ck, ui, filt = addrs.mirror, addrs.meter, addrs.fe, addrs.ck, addrs.ui, addrs.filt
-    hole, fx, sett, blk = addrs.hole, addrs.fx, addrs.sett, addrs.blk
+    hole, fx, sett, blk, pcv = addrs.hole, addrs.fx, addrs.sett, addrs.blk, addrs.pcv
     if hole:                                           # NAM_TABLES_SDRAM: the tables inside the Entry 2 copy, zeros in the cave
         n = hole[1] - hole[0]
         cut = bool(sf and FN6A and sf.fn_all_blocks())     # NAM Full with every NAM block: the hole ends at HOLE_END
@@ -736,7 +754,8 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         rooms = sf.hole_rooms(fx) if fx else addrs.sh.used() if addrs.sh else []
         assert all(hole[0] <= lo < hi <= hole[1] for _, lo, hi in rooms) and \
             all(a[2] <= b[1] for a, b in zip(rooms, rooms[1:])), f"the hole's rooms {rooms} are not disjoint inside it"
-        items = {"guard": fx and fx.guard, "pre": fx and fx.pre, "info": ui, "filter": filt, "settings": sett,
+        items = {"guard": fx and fx.guard, "pre": fx and fx.pre, "info": ui, "filter": filt,
+                 "settings": sett and (sett[0], sett[1] + (bytes(pcv[0] - sett[0] - len(sett[1])) + pcv[1] if pcv else b"")),
                  **{n: (va, b) for n, va, b in (addrs.st["parts"] if addrs.st else [])}}
         for name, lo, hi in rooms:                     # each module at its room's start, zeros after it (the route
             item = items.get(name)                     # block's place: all zeros, part R writes it)
@@ -755,6 +774,11 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         for va, b in settings.patches(sbase, ssyms, decl, placement).items():
             assert im.rd(va, len(b)) == b, f"settings patch at {va:#x}"
         assert im.u32(sbase + ssyms["fs_next"]) == 0, "the settings module's value text goes on to the stock code"
+    if addrs.pcv:
+        pva, pcode, psyms = addrs.pcv
+        assert im.rd(pva, len(pcode)) == pcode, "Powercab volume module"
+        for va, b in powercab_vol.site_patches(pva, psyms).items():
+            assert im.rd(va, len(b)) == b, f"Powercab volume patch at {va:#x}"
     if bridge_port.ENABLED:
         bridge_port.verify(im)
     if filt:
@@ -821,8 +845,9 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
 
 def live_addresses(addrs):
     """What auto/floor_poke.py's live.json holds for this build (the build writes it beside its output, so no tool has to
-    guess or keep a stale one): the mirror and meter modules' bases and the words the live tools use."""
-    mirror, meter, filt, sett = addrs.mirror, addrs.meter, addrs.filt, addrs.sett
+    guess or keep a stale one): the mirror, meter and Powercab volume modules' bases and the words the live tools
+    use."""
+    mirror, meter, filt, sett, pcv = addrs.mirror, addrs.meter, addrs.filt, addrs.sett, addrs.pcv
     live = {}
     if sett:                                           # the module, and its table (per ID: the value carried over an install)
         live["settings"] = hex(sett[0])
@@ -836,6 +861,8 @@ def live_addresses(addrs):
         live["meter"] = hex(meter[0])
         live["dm_imgs"] = hex(meter[0] + meter[2]["dm_imgs"])
         live["dm_cfg"] = hex(meter[0] + meter[2]["dm_cfg"])
+    if pcv:
+        live["pcvol"] = hex(pcv[0])
     return live
 
 
