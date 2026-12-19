@@ -16,6 +16,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC)
 
 import look_panel as lp
+import stage_look
 from upstream import TOOLS
 
 sys.path.insert(0, TOOLS)
@@ -52,7 +53,9 @@ class Floor:
             mu.mem_map(b, s)
         for dst, seg in segs:
             mu.mem_write(dst, bytes(seg))
-        for a in STUBS:
+            if dst == stage_look.SEG23[0][0] and len(seg) > stage_look.SEG23[0][1]:     # Look A's reset copy past
+                mu.mem_write(dst + stage_look.SEG23[0][1], bytes(len(seg) - stage_look.SEG23[0][1]))  # the stock's
+        for a in STUBS:                                         # segment 2: zeroed data at reset (look_reset.s)
             mu.mem_write(a, bytes.fromhex("00207047"))          # movs r0, #0; bx lr
         mu.mem_write(lp.PACK_AT, struct.pack("<I", lp.word(grid=0)))              # the view switch: List
         mu.mem_write(lp.VA, CODE)

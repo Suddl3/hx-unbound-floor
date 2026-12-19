@@ -158,6 +158,59 @@ Known behaviour of the store (by design of this version, from the code):
   (`test_store_cmd.py` `test_two_ports`). The PC's bridge allowlist (`auto/hx/hx_ctl.py` `BRIDGE_COMMANDS`) does not
   send 0x13.
 
+**NAM amp list (experimental, `NAM_AMP_LIST=1`, off by default, not in the builder; a first version ran on a Floor as a RAM trial, not flashed).** With it,
+Amp > NAM lists the store's captures by name: one entry per store number that holds a healthy Lite or Pedal capture,
+in number order, then the block types as before (NAM A2 Lite, NAM A2 Full, NAM Pedal, NAM Lite 16, NAM Lite 14), so a
+block can still be added with an empty store. Picking an entry inserts its block (A2 Lite, Lite 16, Lite 14 or Pedal,
+by the capture's kind and layer count) and sets its Model to the entry's number, with the IR/NAM filter on or off and
+also over an existing block. Empty, damaged and NAM Full numbers get no entry; a capture without a name shows as
+"Capture <n>". The list view shows a name cut to 16 characters (at a word): the stock's rows copy 17 bytes of a name
+with no end and add the type, so a longer name showed with stray bytes and "Amp" after it. With Look A the grid's
+cards and the preview show the name cut to 25, and each entry its number's picture (also two captures with one name).
+How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
+
+- The list is written once, after the store's name cache is complete, from a UI tick listener (the UI task, which also
+  runs the browser and its greying pass, so neither is halfway through), and only while the home view is shown and the
+  model list is hidden. The entries are copies of the folder's own items with the 16-character name and the store
+  number added (the 25-character names in a table of their own);
+  the folder's pointer word is written after them and its count word last. The items the boot scan saw are never
+  written, so every preset, HX Edit and the joystick find their blocks as before.
+- A store change after boot shows after a restart. Up to 123 captures are listed (128 entries with the block types).
+- With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
+  entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
+  other row is as before. The stock models' names are 16 characters or fewer and look as before.
+- The list is ordered Lite captures, Pedal captures, then the block types.
+- NAM as its own row (with Look A's grid): the builds with `NAM_AMP_LIST=1` take Look A's two parts from
+  `m4/look_a_nam.json` (`look_panel.c` built with `-DNAM_RAIL`, `python floor/look_panel.py --nam`; the default parts
+  and every build without the switch are unchanged). The rail reads "... Amp+Cab, Amp, NAM, Preamp ...": "NAM" is
+  Amp > NAM (category 12, type 2) shown as a row of its own, in Amp's colour and picture. On Amp the bar shows Guitar
+  and Bass; on NAM it shows the tabs Amps (Lite captures), Pedals and Blocks, each only when it has something. The
+  tabs jump to their part of one list (not a filter), so the stock's chosen index, scrolling and assign stay as they
+  are. Every move is made by the stock's own key routine (nothing new is stored in the view or a preset); the
+  joystick's turn steps the rail and the tabs as up/down and left/right do (the knobs do not scroll this list); a
+  move between tabs presses no stock key, so it asks for the stock's paint itself. On NAM the tab jump and paging
+  down never leave the first shown model past the stock's own last page (N - 8), the place the stock itself goes
+  back to when the engine the Full's pick adds tells the list of a block change. The list view and Look A off keep Amp > NAM. Tests: `floor/test_nam_rail.py` (the stock's key and turn routines,
+  rail fill and assign in the emulator, on a built image).
+- Known limits: the browser opened on a capture block highlights the first entry of its kind; a store change after
+  boot shows after a restart.
+- `auto/amp_list_live.py` is a RAM trial for a Floor running the all-in-one build: reads first, a dry run unless
+  `--go`, undone by a restart.
+
+**"Used by NAM Full" on path 2 (experimental, `NAM_FULL_NOTE=1`, off by default, not in the builder; builds with NAM
+Full and Look A only).** While the engine lock holds (`floor/fullnam_lock.py`'s "Locked", read only: the Full on DSP 0,
+the engine on DSP 1, Preset Spillover off), path 2 shows as an empty path; with this switch Look A's home view writes
+"Used by NAM Full" centred on path 2's line, in Look A's smaller face and the Amp category's colour (NAM's on the
+Floor), dimmed. Drawing only: the lock, routing, selection, presets and HX Edit are as before, and path 2 is not
+drawn dimmed. Look A's "note" parts (`look_panel.c` with `-DFULL_NOTE`, `python floor/look_panel.py --variants`; with
+`NAM_AMP_LIST=1` too the "nam_note" parts); `floor/full_note.py` writes the lock's LOCKED address into the far part.
+Each of the two screen buffers keeps the box drawn in it: a box that goes or moves is wiped before the stock paint and
+the stock is asked to draw everything again; the note is drawn again only where the stock drew over it (a few probe
+pixels), about 460 instructions a steady home paint, about 105,000 when it is drawn. The box goes by the places of
+path 2's row A slots (all eight, laid out on one line), not by their pictures: the lock leaves path 2's slots empty, and
+the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
+View. Tests: `floor/test_full_note.py`.
+
 ## Install and recovery
 
 Install with Line 6 Updater (Offline Mode, choose the built file). The Updater's last page may show

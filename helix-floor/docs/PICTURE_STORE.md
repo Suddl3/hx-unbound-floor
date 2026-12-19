@@ -141,6 +141,7 @@ anti-aliasing against the scene). A store written without `--cutout` is drawn ex
 | 144 | u16 x N | `map[preset id]` = picture index, `0xffff` none; `0xfffe` at the NAM blocks' ids |
 | 1912 | u16 | the NAM marker: a NAM preset id (the first of `nam.preset_ids`); 0: no capture table |
 | 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none ([The NAM blocks' pictures](#the-nam-blocks-pictures)). A look rewrites it ([The capture set](#the-capture-set)) |
+| 2176 | u8 x 128 | `kind[capture slot - 1]`: 0 not known, 1 amp, 2 amp + cab, 3 pedal, 4 other ([The capture kinds](#the-capture-kinds)). Written from `nam.kinds` by a send and a look |
 | 2304 | u16 x 1024 | category colour (RGB555) by stock frame image index, 0 none |
 
 ## Manifest (8 sectors at `0x45fff0`)
@@ -343,6 +344,40 @@ instead of a send.
 - The full 108 take 12.8 MB, about 6 minutes: 91 more pictures, **10.8 MB and about 5 minutes more** per send.
 - At 256 px it is 12.2 MB, about 5.6 minutes more.
 - Room is no problem. The picture store holds about 1160 pictures of 240 px before the icon store, and the icon RAM about 1700 icons of 36 px (MAXSEC 10230).
+
+## The capture kinds
+
+What each capture slot's capture is, for the Floor's NAM list (`NAM_AMP_LIST=1` builds, `m4/amp_list.s`, and Look A's NAM
+tabs): icon header bytes 2176..2303, one a slot (they were zeros before; older tools write zeros there).
+
+| Value | Kind | Tab |
+|---|---|---|
+| 0 | not known | Other (a NAM Pedal file: Pedals) |
+| 1 | amp | Amps |
+| 2 | amp + cab | Amp+Cab |
+| 3 | pedal | Pedals |
+| 4 | other (cab, outboard, ...) | Other |
+
+A value above 4 counts as 0.
+
+**Store input.** `nam.kinds` = `{"<slot>": kind}` (store_input CONTRACT 9).
+- A send writes every slot: one left out gets 0. A send without `nam.kinds` writes 0s, as older tools did.
+- A look (and each change of the live look) changes only the slots listed. Without `nam.kinds` the bytes stay as they are.
+- A changed kind alone is a change: the look writes icon header sector 4 on the eMMC (`floor_look.ICON_SECTORS` 5 covers it).
+- No RAM copy is written: the firmware reads the kinds from the card, not from `0x29A00000`.
+- The events say what was written: `"kinds": {"<slot>": kind}` in `send`'s `done`, in `look` and in `live` (null: the
+  file had none, or the Floor has no icon store).
+
+**On the Floor.**
+- Read once a boot, from the card, just before the list is first written (`al_kinds`): about 3 s after start, once the
+  store's names are ready. Sectors 0..4 of the icon store go to free SDRAM at `0x29905000` with the firmware's own read,
+  under the card's mutex taken by a try (busy: the next UI tick; busy 500 ticks, about 5 s: no kinds).
+- The kinds are trusted only with `"HXPI"` at 0 and a NAM marker (1912) other than 0.
+- **A kind changed by a look shows after the next restart.** The list is written once a boot.
+- Order: by group, then by capture number. Amps (1), Amp+Cab (2), Pedals (3, and a NAM Pedal file of kind 0), Other (4 and 0,
+  then the NAM block types). A tab with nothing in it is not shown.
+- **No table:** no icon store, a wrong magic, the marker 0, a failed read, or every byte 0 (after values above 4 count as 0).
+  Then the tabs of before: Amps (the Lite captures), Pedals (the Pedal captures), Blocks.
 
 ## The NAM blocks' pictures
 

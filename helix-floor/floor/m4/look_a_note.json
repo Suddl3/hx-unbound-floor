@@ -1,0 +1,37 @@
+{
+ "sources": {
+  "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
+  "m4/look_header.c": "6d2eaa53276c41c2ac520564770f86e7",
+  "m4/look_panel.c": "85192bd2162249bd1193e4974ab6c2c7",
+  "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
+  "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
+  "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
+  "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
+  "look_header.py": "b362b86bf97ece5fb11f3f5519e30555",
+  "look_panel.py": "bf4a71b1f68f983e17702f0513805aab",
+  "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
+  "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
+  "look_boot.py": "bc8dece4f59a6fdcc3f5b082ba923c98",
+  "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
+  "auto/look_panel_live.py": "9355bbeb8fb4ea67cac3cc262af75ee2",
+  "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de"
+ },
+ "parts": {
+  "panel": {
+   "at": "0x1008e540",
+   "file": "look_panel_note.bin",
+   "md5": "46684eed9c63d50fb55981f68012c607"
+  },
+  "far": {
+   "at": "0x29f90000",
+   "file": "look_panel_far_note.bin",
+   "md5": "89da51efe79133fe30df374cc3f547e6"
+  }
+ },
+ "places": {
+  "lp_home": "0x29f92b70",
+  "note_box": "0x29f92cec",
+  "noted": "0x29f95af0",
+  "note_locked": "0x29f95aec"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "al_assign": 840,
+ "al_cap": 1894,
+ "al_cutlen": 1254,
+ "al_data": 1912,
+ "al_end": 2144,
+ "al_fill": 94,
+ "al_fillnow": 1762,
+ "al_init": 0,
+ "al_kinds": 700,
+ "al_lname": 1884,
+ "al_pic": 1136,
+ "al_pic_r3": 1134,
+ "al_pic_r4": 1130,
+ "al_pname": 1702,
+ "al_putname": 1320,
+ "al_row": 1502,
+ "al_rowitem": 1346,
+ "al_stock_assign": 1124,
+ "al_tick": 68,
+ "al_trim": 1902
+}

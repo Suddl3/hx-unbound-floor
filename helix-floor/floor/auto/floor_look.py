@@ -113,6 +113,7 @@ PICTURES_END = 2048             # header bytes before the background section: pi
 SLOTS = 1792                    # header: u16 picture[128] by capture slot (floor_manifest.SLOTS_AT); +1784 the NAM marker + 1
 ICON_RAM = 0x29A00000           # m4/focus_emmc.s TBL: the RAM copy of the icon store header (read at the first chain paint)
 ICON_SLOTS = 1920               # icon store header: u16 picture[128] by capture slot; +1912 the NAM marker (a NAM preset id)
+ICON_KINDS = 2176               # icon store header: u8 kind[128] by capture slot (nam.kinds; fea.ICON_KINDS)
 BLT = block_look.BLT            # m4/block_look.s BLT: the RAM copy of the block table (read at the first Focus View paint)
 BLT_SIZE = block_look.BL_SECS * 512
 MAP_AT = 24                     # picture store header: u16 map[preset id] (set A)
@@ -231,7 +232,8 @@ def plan(inp, look_a):
     jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512)), ("clear", fm.SECTOR, bytes(fm.SIZE))]
     icons = None
     if stock_icons_available():
-        icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE, nam=nam_icons)
+        icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE, nam=nam_icons,       # (no nam.kinds: 0s)
+                                **({"kinds": inp["nam_kinds"]} if inp.get("nam_kinds") else {}))
         jobs.append(("clear", fea.ICON_STORE, bytes(fea.ICON_HDR * 512)))
         ifirst = struct.unpack_from("<H", icons[0], 12)[0] - len(nam_icons[0])
         captures["icons"] = {sha: ifirst + k for sha, k in captures["icons"].items()}
@@ -265,8 +267,14 @@ def plan(inp, look_a):
               "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
               "pictures_sha": fm.pictures_sha(hdr),
               "nam": {str(k): v.get("picture") for k, v in sorted(inp["nam"].items()) if v.get("picture")},
-              "captures": captures, "models_dir": inp["models_dir"]}
+              "captures": captures, "models_dir": inp["models_dir"],
+              "kinds": kinds_said(inp.get("nam_kinds")) if icons else None}
     return jobs, record
+
+
+def kinds_said(kinds):
+    """The capture slots' kinds as the events say them: {"<slot>": kind}, or None (none given)."""
+    return None if kinds is None else {str(k): v for k, v in sorted(kinds.items())}
 
 
 # ---- the Floor ---------------------------------------------------------------------------------------------------------
@@ -410,6 +418,7 @@ def send(inp, record_path, look_a):
     say("done", f"Sent and checked in {record['seconds']} s: {record['pictures']} pictures, {len(record['scenes'])} "
         f"backgrounds{', icons' if record['icons'] else ''}. Restart the Floor to see them.", **{k: record[k] for k in (
             "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]), manifest=manifest,
+        kinds=record.get("kinds"),
         pace=pacer.duty if pacer else duty(), paused=round(pacer.paused, 1) if pacer else 0)
 
 
@@ -730,13 +739,17 @@ def _no_old_fill(tab, old):
     return struct.pack("<128H", *[0xFFFF if v in old else v for v in struct.unpack("<128H", tab)])
 
 
-def icons_target(ihdr, icon_tab=None):
+def icons_target(ihdr, icon_tab=None, kinds=None):
     """The icon store header's first sectors (ihdr) as every look leaves them (look and live): no picture at the NAM ids
     in its map, the capture slot table icon_tab (None: the header's own), and no slot pointing at a picture that map had
-    at a NAM id (_old_nam_icons)."""
+    at a NAM id (_old_nam_icons); kinds ({slot: kind}, nam.kinds): those slots' kind bytes (ICON_KINDS), the others as
+    they are (None: all as they are). The Floor reads the kinds from the card once a boot (m4/amp_list.s): no RAM copy
+    is written."""
     new = bytearray(clear_icon_nam_map(ihdr))
     tab = icon_tab if icon_tab is not None else bytes(ihdr[ICON_SLOTS:ICON_SLOTS + 256])
     new[ICON_SLOTS:ICON_SLOTS + 256] = _no_old_fill(tab, _old_nam_icons(ihdr))
+    for slot, k in (kinds or {}).items():
+        new[ICON_KINDS + int(slot) - 1] = k
     return bytes(new)
 
 
@@ -789,7 +802,7 @@ def look(inp, record_path):
         # RAM copies last. A look cut off in its RAM writes (a lost USB link) leaves a manifest that names the slots the
         # headers have, and the next look finishes the RAM copies. (Between the header and the manifest writes a cut
         # still leaves the manifest one look behind until the next look: two eMMC writes apart.)
-        icons = _look_icons_emmc(p, icon_tab, rec, emmc)
+        icons = _look_icons_emmc(p, icon_tab, rec, emmc, inp.get("nam_kinds"))
         manifest = None
         if new[:SLOTS] != hdr[:SLOTS]:                  # set A's map cleared at the NAM ids: the pictures hash changes.
             sha = fm.pictures_sha(new)                  # The manifest and RECORD take it before the header is written
@@ -854,13 +867,14 @@ def look(inp, record_path):
         text += " Block looks are not on the Floor: its firmware can't show a look for one block."
     say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest, missing_captures=caps,
         blocks=blocks, missing_pictures=bmiss,
-        slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None)
+        slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None,
+        kinds=kinds_said(inp.get("nam_kinds")) if icons is not None else None)
 
 
-def _look_icons_emmc(p, icon_tab, rec, emmc):
+def _look_icons_emmc(p, icon_tab, rec, emmc, kinds=None):
     """The icon store header on the eMMC (its sectors 0..4) as icons_target makes it (every look): no picture at the NAM
     blocks' preset ids in its map, and, when the file lists capture slots, their table (icon_tab, 1920; a slot with no
-    icon holds 0xffff), without the old fill; map and table in one write. -> (the header's first 5 sectors as written,
+    icon holds 0xffff), without the old fill, and the kinds the file lists (2176); map, table and kinds in one write. -> (the header's first 5 sectors as written,
     as they were), for _look_icons_ram; None when the Floor has no icon store and the file changes no slot."""
     ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 5)
     if icon_tab is not None:
@@ -871,7 +885,7 @@ def _look_icons_emmc(p, icon_tab, rec, emmc):
             raise Stop(4, "This PC's record names a chain icon the Floor's store does not have: Send to Floor again.")
     elif ihdr[:4] != b"HXPI":
         return None
-    new = icons_target(ihdr, icon_tab)
+    new = icons_target(ihdr, icon_tab, kinds)
     changed = [s for s in range(5) if new[s * 512:(s + 1) * 512] != ihdr[s * 512:(s + 1) * 512]]
     if changed:
         lo, hi = changed[0], changed[-1] + 1
@@ -1102,13 +1116,13 @@ def live_plan(inp, rec, st, saved=None):
     nam_slots = kept["nam_slots"]
     slots = nam_slots if nam_slots is not None and nam_slots != rec["captures"]["slots"] else None
     ram = _ram_plan(shown, st)
-    draft = any(shown[k] != kept[k] for k in ("hdr", "table", "icon_tab") + (("blt",) if st.blt_fw else ()))
+    draft = any(shown[k] != kept[k] for k in ("hdr", "table", "icon_tab", "kinds") + (("blt",) if st.blt_fw else ()))
     blocks = None
     if shown["blt"] is not None or kept["blt"] is not None:
         blocks = "no-firmware" if not st.blt_fw else "live" if st.ram_blt is not None else "next-open"
     return {"ram": ram, "emmc": emmc, "hdr": new, "icons": icons, "stb": kept["table"], "slots": slots,
             "caps": shown["caps"], "mode": shown["mode"], "nam_slots": shown["nam_slots"], "draft": draft,
-            "blt": blt, "blocks": blocks, "bmiss": shown["bmiss"],
+            "blt": blt, "blocks": blocks, "bmiss": shown["bmiss"], "kinds": kept["kinds"],
             "shown": {"hdr": shown["hdr"], "stb": shown["table"], "icon_tab": shown["icon_tab"], "icons": shown["icons"],
                       "nam_slots": shown["nam_slots"], "blt": shown["blt"] if st.blt_fw else None}}
 
@@ -1142,7 +1156,9 @@ def _target(inp, rec, st):
             raise Stop(4, "The chain icons on the Floor are not the ones last sent from here: Send to Floor again.")
         if any(v != 0xFFFF and v >= cap["icon_pictures"] for v in struct.unpack("<128H", icon_tab)):
             raise Stop(4, "This PC's record names a chain icon the Floor's store does not have: Send to Floor again.")
-    return {"hdr": new, "table": table, "icon_tab": icon_tab, "icons": icons_target(icons, icon_tab) if icons[:4] == b"HXPI" else None,
+    return {"hdr": new, "table": table, "icon_tab": icon_tab,
+            "icons": icons_target(icons, icon_tab, inp.get("nam_kinds")) if icons[:4] == b"HXPI" else None,
+            "kinds": kinds_said(inp.get("nam_kinds")) if icons[:4] == b"HXPI" else None,
             "nam_slots": nam_slots, "caps": caps, "mode": mode,
             "set_b": slots_b is not None, "has_nam": has_nam, "blt": blt, "bmiss": bmiss}
 
@@ -1528,7 +1544,8 @@ class Live:
             ms=round((now - t0) * 1000), saving=self.st.waiting is not None, not_saving=self.not_saving, painted=painted,
             draft=plan["draft"], blocks=plan["blocks"], missing_pictures=plan["bmiss"],
             missing_captures=plan["caps"], mode=plan["mode"],
-            slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None)
+            slots={k: v["ident"] or v["picture"] for k, v in plan["nam_slots"].items()} if plan["nam_slots"] is not None else None,
+            kinds=plan["kinds"])
 
     def _blocks_known(self, inp, saved):
         """Whether the firmware has the block table, asked once (the identify query) when a look first has block looks

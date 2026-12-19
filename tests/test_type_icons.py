@@ -87,7 +87,21 @@ def test_type_pictures_are_ignored(catalog):
         fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"preset_ids": [380], "type_pictures": tp}})
         assert "type_pictures" not in fea.STORE_INPUT
         assert (fea.build(8, nam=([cap], {1: 0})), fea.icons_build(4, nam=([cap], {1: 0}))) == want
-    assert store_input.CONTRACT == 8
+    assert store_input.CONTRACT == 9
+
+
+def test_icon_store_kinds(catalog):
+    """nam.kinds: the icon header's bytes 2176..2303, one a capture slot (left out: 0); none given: 0s, as before"""
+    _, cap = catalog
+    ihdr, _, _ = fea.icons_build(4, nam=([cap], {3: 0}), kinds={3: 1, 7: 2, 128: 4})
+    assert ihdr[2176 + 2] == 1 and ihdr[2176 + 6] == 2 and ihdr[2176 + 127] == 4 and sum(ihdr[2176:2304]) == 7
+    plain, _, _ = fea.icons_build(4, nam=([cap], {3: 0}))
+    assert not any(plain[2176:2304]) and plain[:2176] == ihdr[:2176] and plain[2304:] == ihdr[2304:]
+    fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"preset_ids": [380], "kinds": {"3": 3}}})
+    try:
+        assert fea.icons_build(4, nam=([cap], {3: 0}))[0][2176 + 2] == 3, "the editor's file's kinds"
+    finally:
+        fea.STORE_INPUT = None
 
 
 def test_clear_nam_map():

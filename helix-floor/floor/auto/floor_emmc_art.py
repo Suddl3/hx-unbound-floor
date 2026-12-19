@@ -312,9 +312,22 @@ ICON_MAX_SIZE = 44              # the frame's inside (m4/focus_emmc.s: the firmw
 ICON_MAX_SECTORS = 10230        # picture sectors that fit the RAM set aside, 0x29a00000 + header up to the live code at 0x29f00000
 
 
-def icons_build(size=ICON_SIZE, nam=None):
+ICON_KINDS = 2176               # icon store header: u8 kind[128] by capture slot (0 not known, 1 amp, 2 amp + cab, 3 pedal,
+                                # 4 other): the Floor's NAM list makes its tabs from it (m4/amp_list.s al_kinds)
+
+
+def kinds_bytes(kinds):
+    """{slot: kind} -> the 128 kind bytes (a slot left out: 0)."""
+    out = bytearray(128)
+    for slot, k in (kinds or {}).items():
+        out[int(slot) - 1] = k
+    return bytes(out)
+
+
+def icons_build(size=ICON_SIZE, nam=None, kinds=None):
     """(header, picture data, sectors a picture) of the chain icon store. nam: as build()'s (the icons in this order after the
-    models', and the slot table), else each slot's icon from nam_images()."""
+    models', and the slot table), else each slot's icon from nam_images(). kinds: {capture slot: kind 0..4} (else the
+    editor's file's nam.kinds; neither: 0s)."""
     if not 1 <= size <= ICON_MAX_SIZE:
         raise SystemExit(f"icon size {size}: must be 1..{ICON_MAX_SIZE} (it is drawn inside the 48 x 48 block frame)")
     import art_map
@@ -343,7 +356,11 @@ def icons_build(size=ICON_SIZE, nam=None):
     hdr = struct.pack("<4sHHIHH", b"HXPI", size, n, first, len(pics), spp) + bitmap
     hdr += struct.pack(f"<{n}H", *mp)
     assert len(hdr) <= 1912
+    if kinds is None:
+        kinds = (STORE_INPUT or {}).get("nam_kinds")
     hdr += bytes(1912 - len(hdr)) + struct.pack("<H", nam_preset_id()) + bytes(6) + struct.pack("<128H", *nam_table)
+    assert len(hdr) == ICON_KINDS
+    hdr += kinds_bytes(kinds)
     hdr += bytes(2304 - len(hdr)) + struct.pack("<1024H", *cols)
     assert len(hdr) <= ICON_HDR * 512
     hdr += bytes(ICON_HDR * 512 - len(hdr))

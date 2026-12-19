@@ -38,11 +38,21 @@ assert n["nam_pid"] == 380 and n["icon_size"] == 36
 assert n["nam"] == {1: {"picture": "/p1.png", "icon": "/i1.png", "ident": None},
                     2: {"picture": "/p2.png", "icon": None, "ident": None}}, n["nam"]
 assert n["nam_set"] is None and n["nam_given"] is True
+# nam.kinds (CONTRACT 9): {"<slot>": 0..4}; none given: None (a look leaves the kinds as they are)
+assert n["nam_kinds"] is None
+k = si.normalize(dict(POSTED, nam=dict(POSTED["nam"], kinds={"1": 1, "21": 2, "128": 4, "5": 0, "9": 3})), check_files=False)
+assert k["nam_kinds"] == {1: 1, 21: 2, 128: 4, 5: 0, 9: 3}, k["nam_kinds"]
+assert si.normalize(dict(POSTED, nam=dict(POSTED["nam"], kinds={})), check_files=False)["nam_kinds"] == {}
+for bad in ({"0": 1}, {"129": 1}, {"x": 1}, {"1": 5}, {"1": -1}, {"1": True}, {"1": "1"}, {"1": None}):
+    refused(dict(POSTED, nam=dict(POSTED["nam"], kinds=bad)), "nam.kinds")
+refused(dict(POSTED, nam=dict(POSTED["nam"], kinds=[1, 2])), "nam.kinds")
+assert si.CONTRACT == 9 and si.KINDS == (0, 1, 2, 3, 4)
 
 # only the format key: every default stays the tool's
 e = si.normalize({"format": 1}, check_files=False)
 assert e == {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None, "nam": {},
-             "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None}, e
+             "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None,
+             "nam_kinds": None}, e
 
 # only the first preset id is used (the headers' NAM marker); unknown keys are ignored
 n = si.normalize({"format": 1, "nam": {"preset_ids": [380, 768]}, "future": {"x": 1}}, check_files=False)

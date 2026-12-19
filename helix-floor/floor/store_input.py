@@ -13,7 +13,8 @@ so the tool imports no editor code and reads no editor memory file. Pure Python,
       "nam": {"preset_ids": [380],
               "set": {"small_blackface_combo": "<png>", "tweed_bassman": "<png>", ...},
               "slots": {"21": {"ident": "small_blackface_combo"}, "1": {"picture": "<png>", "icon": "<png>"},
-                        "2": {"picture": "<png>"}}},
+                        "2": {"picture": "<png>"}},
+              "kinds": {"21": 1, "1": 2, "2": 3}},
       "icons": {"size": 36},
       "packs": {"by": "hx-edit-unbound 0.8.0", "names": "real",
                 "gear": {"base": "3d", "overlay": {"id": "real-gear", "variant": "named", "version": "2026-12-02", "count": 270}},
@@ -29,7 +30,11 @@ out (or null, or without `picture` / `icon`) no picture (0xffff: the stock frame
 keeps what it shows on the Floor, and null (or no `picture` / `icon`) takes its picture off. `nam.preset_ids` is a list; only the first is used: it is the
 headers' NAM marker (picture header 1784, icon header 1912). Every NAM block (380, 383, 516, 517, 572, 768) shows the
 picture of its Model number from the one capture table, and the stores hold no picture of their own for those ids.
-`nam.type_pictures` (sent by older editors) is accepted and ignored. `packs` is what the editor knows of the art packs
+`nam.type_pictures` (sent by older editors) is accepted and ignored. `nam.kinds` (CONTRACT 9) is {"<slot>": kind}: what each
+capture slot's capture is, 0 not known, 1 an amp, 2 an amp with its cab, 3 a pedal, 4 anything else (a cab, outboard
+gear); the icon store header's bytes 2176..2303 (docs/PICTURE_STORE.md "The capture kinds"), from which the Floor's NAM
+list makes its tabs. A send writes every slot (one left out: 0); a look changes only the slots listed; without
+`nam.kinds` a look leaves the bytes as they are, and a send writes 0s (no table: the Floor's tabs of before). `packs` is what the editor knows of the art packs
 it sends (floor_look.py keeps it in the Floor's manifest, auto/floor_manifest.py): `gear` ({base, overlay} or null), `names` ("real" / "helix"), `by`, and of `captures` only
 the set's `id` and `version`; anything else in it (the editor's capture slots and scenes) is ignored, because the tool records
 what it really sent. `format` changes only when a key changes meaning. Unknown keys are ignored.
@@ -60,8 +65,11 @@ FORMAT = 1
 # has it ("blk" and "art" in the identify reply's feat; its RAM copy only once Focus View has read it), never on one
 # without; more than block_look.MAX entries stops with why "block-table-full" and nothing written; "live" / "look" say
 # "blocks" and "missing_pictures"; scenes says the block looks on the card and on the screen. 8, nam.type_pictures is
-# accepted (and ignored: every NAM block shows its capture's picture, docs/PICTURE_STORE.md).
-CONTRACT = 8
+# accepted (and ignored: every NAM block shows its capture's picture, docs/PICTURE_STORE.md). 9, nam.kinds: each capture
+# slot's kind (0..4) in the icon store header (bytes 2176..2303) by a send, a look and the live look; "send" (done),
+# "look" and "live" say "kinds" (the slots' kinds written, as {"<slot>": kind}; null: the file has none).
+CONTRACT = 9
+KINDS = (0, 1, 2, 3, 4)         # nam.kinds' values: not known, amp, amp + cab, pedal, other
 MAX_PICTURE_SIZE = 256          # the picture store's limit (docs/PICTURE_STORE.md)
 MAX_ICON_SIZE = 44              # the signal-flow frame's inside
 
@@ -184,9 +192,27 @@ def _short(value, n=32):
     return value[:n] if isinstance(value, str) else None
 
 
+def _kinds(value):
+    """nam.kinds -> {slot 1..128: kind 0..4}"""
+    if not isinstance(value, dict):
+        raise StoreInputError('nam.kinds: an object {"<capture slot>": kind 0..4} is expected')
+    out = {}
+    for key, kind in value.items():
+        try:
+            slot = int(key)
+        except (TypeError, ValueError):
+            raise StoreInputError(f"nam.kinds: key {key!r} is not a capture slot") from None
+        if not 1 <= slot <= 128 or isinstance(kind, bool) or kind not in KINDS:
+            raise StoreInputError(f"nam.kinds[{key}]: slots are 1..128, each a kind 0..4 (0 not known, 1 amp, "
+                                  "2 amp + cab, 3 pedal, 4 other)")
+        out[slot] = kind
+    return out
+
+
 def normalize(obj, check_files=True):
     """The file's content as the tool uses it: {size, models_dir, scenes_dir, assign, theme, nam_pid, nam: {slot: {picture,
-    icon, ident}}, nam_set: {ident: png} or None, nam_given (the file has nam.slots), icon_size, cutout, mode, packs}; None
+    icon, ident}}, nam_set: {ident: png} or None, nam_given (the file has nam.slots), icon_size, cutout, mode, packs,
+    nam_kinds: {slot: kind} or None}; None
     where the file says nothing (nam.type_pictures is ignored). A slot
     naming an ident of the set gets the set's png as its picture and icon (None when the file has no set: a look checks
     the ident against what is on the Floor)."""
@@ -198,7 +224,8 @@ def normalize(obj, check_files=True):
     bg = obj.get("backgrounds") or {}
     nam = obj.get("nam") or {}
     out = {"size": None, "models_dir": None, "scenes_dir": None, "assign": None, "theme": None, "nam_pid": None,
-           "nam": {}, "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None}
+           "nam": {}, "nam_set": None, "nam_given": False, "icon_size": None, "cutout": False, "mode": 0, "packs": None,
+           "nam_kinds": None}
     if pic.get("size") is not None:
         out["size"] = _size(pic["size"], "pictures.size", MAX_PICTURE_SIZE)
     if pic.get("models_dir") is not None:
@@ -254,6 +281,8 @@ def normalize(obj, check_files=True):
         out["nam"][slot] = {k: _path(entry[k], f"nam.slots[{key}].{k}", check_files) if entry.get(k) is not None else None
                             for k in ("picture", "icon")}
         out["nam"][slot]["ident"] = None
+    if nam.get("kinds") is not None:
+        out["nam_kinds"] = _kinds(nam["kinds"])
     if (obj.get("icons") or {}).get("size") is not None:
         out["icon_size"] = _size(obj["icons"]["size"], "icons.size", MAX_ICON_SIZE)
     if obj.get("packs") is not None:

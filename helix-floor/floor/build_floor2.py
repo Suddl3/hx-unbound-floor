@@ -97,7 +97,7 @@ letter per option, in the order SPMNLCFIV (S boot screen, P NAM Pedal and Lite b
 real-gear names, L the new screens / Look A, C the NAM capture store (a preview), F NAM Full, I IR/NAM filter, V live
 look: the second editor port and per-block looks; `none` = no option). The build's environment
 is the worker's
-(MIX_*: every NAM_*, LOOK_* and FN6* variable from the shell is removed but NAM_STAGE_DIR): BASE_ENV, each option's
+(MIX_*: every NAM_*, LOOK_* and FN6* variable from the shell is removed but MIX_KEEP's): BASE_ENV, each option's
 variables, the faster DSP code (NAM_DSP_OPT=1), the boot screen (NAM_SPLASH) with S. F builds the --full image in that
 environment (NAM Full replaces four base settings, MIX_FULL_DROPS; the faster DSP code runs on its final image); L adds
 Look A (stage_look.py, before packing, in the worker's environment). F builds NAM Full with every NAM block
@@ -224,6 +224,9 @@ MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
 MIX_FULL_DROPS = ("NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_DSP_COST")   # NAM Full's kernel and models replace them
 MIX_SPLASH = os.path.join(HERE, "splash", "unbound_boot.png")
 MIX_SHELL = ("NAM_", "LOOK_", "FN6")         # what --mix removes from the shell (LOOK_COMPILE starts zig; FN6* leak)
+# what --mix keeps from the shell: the stage folder, and NAM_AMP_LIST (the NAM amp list, amp_list.py: a local option,
+# off by default and not one of the page's; with it on the image is not the page's REFERENCE)
+MIX_KEEP = ("NAM_STAGE_DIR", "NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET")    # (NAM_FULL_NOTE: full_note.py, the same kind)
 
 
 def needs_store(mix):
@@ -857,13 +860,20 @@ def _main():
         if twin and "-o" in argv and "_DEBUG" not in os.path.basename(argv[argv.index("-o") + 1]):
             sys.exit(f"build_floor2: --mix {mix or 'none'} with {fn_overlay.ENV} set is the store's debug twin, not "
                      f"the release: name its output *_DEBUG.hxf, or unset {fn_overlay.ENV} for the release")
-        shell = sorted(k for k in os.environ if k.startswith(MIX_SHELL) and k != "NAM_STAGE_DIR"
+        shell = sorted(k for k in os.environ if k.startswith(MIX_SHELL) and k not in MIX_KEEP
                        and not (twin and k == fn_overlay.ENV))
         for k in shell:
             del os.environ[k]
         os.environ.update(mix_env(mix))
         print(f"build_floor2: --mix {mix or 'none'} (the web builder's environment)" +
               (f"; removed from the shell's: {', '.join(shell)}" if shell else ""))
+    # NAM_FULL_NOTE=1: PRE lets a NAM A2 Full replace a NAM Pedal in place (fullnam_cost.pre_x_replace), told to every
+    # stage through FULLNAM_PRE_XREP (fullnam_cost.X_REPLACE_ENV: the stages' cleaned environments drop NAM_*); never
+    # from the shell otherwise, so no page mix has it
+    if os.environ.get("NAM_FULL_NOTE") == "1":
+        os.environ["FULLNAM_PRE_XREP"] = "1"
+    else:
+        os.environ.pop("FULLNAM_PRE_XREP", None)
     # before the long stages: a cost below what the block measures (issue #21); a NAM Full build (--full, a mix with F)
     # is checked as the stages will see it (full_build_env: the Lite pool, so nam_cost's "full" layout)
     nam_cost.check(dict(os.environ, **full_build_env()) if FULL_FLAG in argv or "F" in (mix or "") else None)
@@ -1084,6 +1094,9 @@ def _main():
     if splash:
         bf.run(os.path.join(HERE, "stage_splash.py"), s4, s4 + ".splash", splash)
         os.replace(s4 + ".splash", s4)
+    if os.environ.get("NAM_VIOLET") == "1":     # NAM in violet: Look A's nam_note_violet parts (stage_look.variant_tag)
+        assert "L" in (mix or "") and os.environ.get("NAM_AMP_LIST") == "1" and os.environ.get("NAM_FULL_NOTE") == "1", \
+            "NAM_VIOLET=1 needs Look A (L), NAM_AMP_LIST=1 and NAM_FULL_NOTE=1"
     if "L" in (mix or ""):                   # Look A, as the web builder adds it: before packing, in its environment
         env_now = dict(os.environ)
         os.environ.update(mix_env(mix))
@@ -1091,6 +1104,20 @@ def _main():
         os.environ.clear()
         os.environ.update(env_now)
         os.replace(s4 + ".look", s4)
+    if os.environ.get("NAM_AMP_LIST") == "1":   # the NAM amp list (amp_list.py): the store's captures in Amp > NAM; last,
+        bf.run(os.path.join(HERE, "amp_list.py"), "--l6ia", s4, s4 + ".al")   # into the tables' hole's zeros (and
+        os.replace(s4 + ".al", s4)                                           # Look A's reset copy, with Look A)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
+    if os.environ.get("NAM_FULL_NOTE") == "1":  # "Used by NAM Full" on path 2 (full_note.py): NAM Full and Look A only
+        locked = (locals().get("linfo") or {}).get("locked")
+        assert locked and "L" in (mix or ""), "NAM_FULL_NOTE=1 needs NAM Full (the engine lock) and Look A (L)"
+        bf.run(os.path.join(HERE, "full_note.py"), "--l6ia", s4, s4 + ".fnote", f"{locked:#x}")
+        os.replace(s4 + ".fnote", s4)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)
