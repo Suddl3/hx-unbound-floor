@@ -17,7 +17,14 @@ FILTER = ir_filter.SETTINGS[0]                              # the IR/NAM filter'
 LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1, 2, 0xCD, 1, 122),
          ("ir_filter.enabled", 58, 3, 1, 0xCE, 0, 61),
          ("look_a.model_list_view", 58, 4, 1, 0xCF, ("Preferences", PREFS + 20), 118),
-         ("look_a.name_entry", 58, 5, 1, 0xD0, ("Preferences", PREFS + 22), 119)]
+         ("look_a.name_entry", 58, 5, 1, 0xD0, ("Preferences", PREFS + 22), 119),
+         ("metronome.on", 58, 6, 2, 0xD1, 0, 0), ("metronome.switch", 58, 8, 4, 0xD2, 1, 0),
+         ("metronome.hold_time", 58, 12, 3, 0xD3, 2, 0), ("metronome.sound", 58, 15, 4, 0xD4, 3, 0),
+         ("metronome.level", 58, 19, 3, 0xD5, 4, 0), ("metronome.beats", 58, 22, 4, 0xD6, 5, 0),
+         ("metronome.accent", 58, 26, 1, 0xD7, 6, 0), ("metronome.tap_light", 59, 0, 4, 0xD8, 7, 0),
+         ("metronome.tuner", 59, 4, 1, 0xD9, 8, 0), ("metronome.click_to", 59, 5, 2, 0xDA, 9, 0),
+         ("metronome.dest_saved", 59, 7, 4, 0xDB, None, 0)]
+NEXT = (59, 11, 0xDC)                                       # the next free bits and vid
 
 
 class FakeImage:
@@ -106,17 +113,17 @@ def test_registry_lines():
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
-    assert [S.vid(k) for k, *_ in LINES] == [0xCC, 0xCD, 0xCE, 0xCF, 0xD0]
-    assert S.next_place(2) == (58, 6, 0xD1), "a new setting: the next free bits and vid"
-    assert S.next_place(22) == (59, 0, 0xD1), "the next word when it does not fit"
+    assert [S.vid(k) for k, *_ in LINES] == list(range(0xCC, 0xDC))
+    assert S.next_place(2) == NEXT, "a new setting: the next free bits and vid"
+    assert S.next_place(22, S.REGISTRY[:5]) == (59, 0, 0xD1), "the next word when it does not fit"
     assert S.STORAGE_ORDER == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132, 61, 74, 122, 118, 119)
-    full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 6 if w == 58 else 0, 21 if w == 58 else 27, 0x180 + w, None)
-                                 for w in S.PACK_WORDS)
-    assert S.next_place(1, full_up[:7]) == (62, 0, 0xD1), "past word 59: the next ID in the storage order"
+    assert S.next_place(17) == (62, 0, 0xDC), "past word 59: the next ID in the storage order"
+    full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 11 if w == 59 else 0, 16 if w == 59 else 27, 0x180 + w, None)
+                                 for w in S.PACK_WORDS[1:])
     assert raises(lambda: S.next_place(1, full_up)), "every pack word full: the shipped IDs are not taken"
     no129 = tuple(p for p in full_up if p.word not in (129, 130))
-    assert S.next_place(1, no129) == (130, 0, 0xD1), "HX Edit's restore writes over 129: passed over"
-    assert raises(lambda: S.check_registry(S.REGISTRY + (S.Place("look_a.x", "look_a", 129, 0, 1, 0xD1, None),)))
+    assert S.next_place(1, no129) == (130, 0, 0xDC), "HX Edit's restore writes over 129: passed over"
+    assert raises(lambda: S.check_registry(S.REGISTRY + (S.Place("look_a.x", "look_a", 129, 0, 1, 0xDC, None),)))
 
 
 def test_marker():
@@ -171,12 +178,12 @@ def test_collect_rules():
 
 def test_registry_rules():
     """The registry's own rules: only pack words, fields inside them and apart, one vid, key and slot each."""
-    base = S.Place("ir_filter.x", "ir_filter", 58, 10, 2, 0xD1, 1)
+    base = S.Place("ir_filter.x", "ir_filter", 59, 12, 2, 0xDC, 1)
     S.check_registry(S.REGISTRY + (base,))
     for why, change in (("not a pack word", dict(word=56)), ("the marker", dict(word=57)),
                         ("the second marker", dict(word=60)), ("no spare ID", dict(word=64)),
                         ("a shipped ID", dict(word=74)), ("Look A's shipped ID", dict(word=118)),
-                        ("past bit 26", dict(lsb=26)), ("no bits", dict(width=0)), ("overlaps", dict(lsb=0)),
+                        ("past bit 26", dict(lsb=26)), ("no bits", dict(width=0)), ("overlaps", dict(lsb=10)),
                         ("a taken vid", dict(vid=0xCC)), ("not a vid", dict(vid=73)),
                         ("listed twice", dict(key="ir_filter.enabled")), ("unknown group", dict(group="nope", key="nope.x")),
                         ("not in its group", dict(key="dsp_meter.x")), ("a taken slot", dict(slot=0)),
@@ -205,7 +212,7 @@ def test_look_a_slots_stay_free():
     assert all(S.registry(k).boot_placed for k in ("look_a.model_list_view", "look_a.name_entry"))
     pref = setting("t_pref.a", category="Preferences")
     def entry(at):
-        return S.Entry(pref, S.Place(pref.key, "look_a", 58, 10, 1, 0xD1, ("Preferences", at)), True)
+        return S.Entry(pref, S.Place(pref.key, "look_a", *NEXT[:2], 1, NEXT[2], ("Preferences", at)), True)
 
     for at, why in ((PREFS + 20, "Look A's"), (PREFS + 22, "Look A's"), (PREFS + 24, "past it"), (PREFS + 17, "not a slot")):
         assert raises(lambda: S.place(FakeImage(), (entry(at),))), why
@@ -218,7 +225,7 @@ def test_look_a_slots_stay_free():
     except AssertionError as e:
         assert "is not empty" in str(e), e
     for at in S.RESERVED_SLOTS:                                             # no second line on Look A's slots
-        line = S.Place("look_a.x", "look_a", 58, 10, 1, 0xD1, ("Preferences", at))
+        line = S.Place("look_a.x", "look_a", *NEXT[:2], 1, NEXT[2], ("Preferences", at))
         assert raises(lambda: S.check_registry(S.REGISTRY + (line,)))
     for key in ("look_a.model_list_view", "look_a.name_entry"):            # Look A's lines can't be declared again
         other = S.Setting(key, ("A", "B"), ("Off", "On"))
@@ -340,6 +347,34 @@ def test_meter_declares_its_settings():
     p = dsp_meter.patches(0x1001F000, dsp_meter.load()[1])
     assert dsp_meter.TEXT_FN not in p and not any(0x28097C58 <= va < 0x2809A000 or 0x280C3E08 <= va < 0x280C3EA4
                                                   for va in p), "labels, slots and value text are the framework's"
+
+
+def test_hidden_setting_on_no_page():
+    """A hidden setting (no slot on its registry line) is stored, checked and in the table like any other, under its vid,
+    but on no Unbound page and no stock slot, and not marked shown."""
+    vis = setting("f_hidden.vis")
+    hid = S.Setting("f_hidden.saved", ("H", "Saved"), lo=0, hi=15, hidden=True)
+    pref = setting("f_hidden.pref", category="Preferences", hidden=True)
+    m = feature("f_hidden", [vis, hid, pref], "Hidden")
+    with registered(m, slots={hid.key: None, pref.key: None}):
+        entries = S.collect([m])
+        assert {vis.key, hid.key, pref.key} <= set(full(entries))
+        ub = S.unbound_pages([m], entries)
+        assert ub == [("Unbound: Hidden", [S.vid(vis.key)] + [S.EMPTY] * 5)]
+        pl = S.place(FakeImage(), entries)
+        assert pl.slots == []
+        t = S.table_bytes(entries, pl, 0, ub)
+        rows = {r[0]: r for r in (struct.unpack_from("<HBBBBHHHHBB", t, S.HEAD + S.E_SIZE * k) for k in range(t[1]))}
+        row = rows[S.vid(hid.key)]
+        assert row[4] == S.F_NUMBER and row[5] != S.NO_STRINGS and row[6:9] == (0, 15, 0), "its range, its label, not shown"
+        assert rows[S.vid(vis.key)][4] & S.F_SHOWN and not rows[S.vid(pref.key)][4] & S.F_SHOWN
+    only = feature("f_only", [S.Setting("f_only.x", ("H", "X"), lo=0, hi=3, hidden=True)], "Only")
+    with registered(only, slots={"f_only.x": None}):
+        assert S.unbound_pages([only], S.collect([only])) == [], "only hidden settings: no page"
+    with registered(m, slots={hid.key: 1, pref.key: None}):
+        assert raises(lambda: S.collect([m])), "a hidden setting with a slot"
+    with registered(m, slots={vis.key: None, hid.key: None, pref.key: None}):
+        assert raises(lambda: S.collect([m])), "no slot, but not hidden"
 
 
 def test_malformed_settings_fail_the_build():

@@ -72,15 +72,17 @@ class Place:
     lsb: int                        # the field: bits lsb .. lsb + width - 1 (within the 27 data bits)
     width: int
     vid: int
-    slot: object                    # int: its slot on its group's Unbound pages (6 a page); or (category, slot address)
+    slot: object                    # int: its slot on its group's Unbound pages (6 a page); (category, slot address);
+    #                                 or None: hidden, on no page
     legacy: int = 0                 # the main-store ID it was stored at before the packs (0: none)
     legacy_any: bool = False        # copy that ID's value whatever the old marker 57 says (its build placed it itself)
     boot_placed: bool = False       # its feature's own boot code puts it on its slot (Look A); the build only labels it
 
 
 # The groups, in marker 2's bit order and the Unbound pages' order; the module that declares each one's SETTINGS.
-GROUPS = ("dsp_meter", "ir_filter", "look_a")
-GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings"}
+GROUPS = ("dsp_meter", "ir_filter", "look_a", "metronome")
+GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings",
+                 "metronome": "metro_settings"}
 # Groups whose settings every build with the module has (their feature switches itself on at boot: Look A)
 ALWAYS = ("look_a",)
 
@@ -94,6 +96,17 @@ REGISTRY = (
           legacy_any=True, boot_placed=True),
     Place("look_a.name_entry", "look_a", 58, 5, 1, 0xD0, ("Preferences", RESERVED_SLOTS[1]), legacy=119,
           legacy_any=True, boot_placed=True),
+    Place("metronome.on", "metronome", 58, 6, 2, 0xD1, 0),
+    Place("metronome.switch", "metronome", 58, 8, 4, 0xD2, 1),
+    Place("metronome.hold_time", "metronome", 58, 12, 3, 0xD3, 2),
+    Place("metronome.sound", "metronome", 58, 15, 4, 0xD4, 3),         # (a bit more than its 8 sounds need)
+    Place("metronome.level", "metronome", 58, 19, 3, 0xD5, 4),
+    Place("metronome.beats", "metronome", 58, 22, 4, 0xD6, 5),
+    Place("metronome.accent", "metronome", 58, 26, 1, 0xD7, 6),
+    Place("metronome.tap_light", "metronome", 59, 0, 4, 0xD8, 7),
+    Place("metronome.tuner", "metronome", 59, 4, 1, 0xD9, 8),
+    Place("metronome.click_to", "metronome", 59, 5, 2, 0xDA, 9),
+    Place("metronome.dest_saved", "metronome", 59, 7, 4, 0xDB, None),
 )
 
 RECORDS, RECORD, VALUE = 0x284E80AC, 0x28, 0xC      # the main store: 137 records of 0x28 bytes, the value at +0xc
@@ -121,6 +134,7 @@ class Setting:
     hi: int = 0
     default: int = 0
     category: str = UNBOUND
+    hidden: bool = False            # stored and carried like any setting, but on no page (the feature's own record)
 
     @property
     def min(self):
@@ -201,7 +215,7 @@ def check_registry(places=REGISTRY):
             bad(f"group {p.group!r} is not in GROUPS (at most {GROUP_BITS})")
         if not p.key.startswith(p.group + "."):
             bad(f"its key is not in its group {p.group!r}")
-        where = (p.group, p.slot) if isinstance(p.slot, int) else p.slot
+        where = (p.group, p.slot) if isinstance(p.slot, int) else p.slot or p.key        # (hidden: no slot)
         if where in slots:
             bad(f"slot {p.slot!r} is taken")
         slots.add(where)
@@ -233,6 +247,10 @@ def check(s, p=None):
         bad(f"category is {UNBOUND!r} or one of {CATEGORIES}")
     if bits(s.max - s.min) > p.width:
         bad(f"its range needs {bits(s.max - s.min)} bits; its registry field has {p.width}")
+    if s.hidden != (p.slot is None):
+        bad("a hidden setting, and only one, has no slot in the registry")
+    if s.hidden:
+        return
     if (s.category == UNBOUND) != isinstance(p.slot, int):
         bad("an Unbound setting has a slot number in the registry, any other a (category, address)")
     if not isinstance(p.slot, int) and p.slot[0] != s.category:
@@ -326,10 +344,14 @@ def collect(modules):
     return tuple(full + rest)
 
 
+def on_unbound(s):
+    return s.category == UNBOUND and not s.hidden
+
+
 def unbound_pages(modules, entries):
     """[(title, [6 vids])]: each enabled feature's Unbound settings on pages of their own, titled "Unbound: <title>",
     in GROUPS order, each on its registry slot (EMPTY where the build has no setting)."""
-    shown = {e.place.key: e for e in entries if e.full and e.setting.category == UNBOUND}
+    shown = {e.place.key: e for e in entries if e.full and on_unbound(e.setting)}
     titles = {}
     for m in modules:
         for s in getattr(m, "SETTINGS", ()):
@@ -364,7 +386,7 @@ def place(im, entries):
     feature's boot code fills itself (boot_placed); each must be empty (EMPTY) in the image."""
     slots = []
     for e in entries:
-        if e.full and e.setting.category != UNBOUND and not e.place.boot_placed:
+        if e.full and e.setting.category != UNBOUND and not (e.setting.hidden or e.place.boot_placed):
             cat, at = e.place.slot
             k = (at - TABLES[cat]) // 2
             ids = table(im, cat)
@@ -603,7 +625,7 @@ def table_bytes(entries, placement=None, base=0, ub=()):
         s, p = e.setting, e.place
         flags = (F_NUMBER if not s.choices else 0) | (POOL.index(p.legacy) << 1 if p.legacy else 0)
         flags |= F_ANY if p.legacy_any else 0
-        if e.full and (s.category == UNBOUND or p.key in placed):
+        if e.full and (on_unbound(s) or p.key in placed):
             flags |= F_SHOWN
         off = len(text) if e.full else NO_STRINGS
         if e.full:
@@ -754,9 +776,10 @@ def apply(im, base, syms, entries, placement):
         im.wr(va, b)
     full = [e for e in entries if e.full]
     parts = [f"Global Settings > Unbound: {syms['ub_pages']} page(s), "
-             + ", ".join(f"{e.place.vid:#x} {e.place.key}" for e in full if e.setting.category == UNBOUND)]
+             + ", ".join(f"{e.place.vid:#x} {e.place.key}" for e in full if on_unbound(e.setting))]
     parts += [f"{e.place.vid:#x} {e.place.key} at {slot:#x}" for e, slot in placement.slots]
     parts += [f"{e.place.vid:#x} {e.place.key} (its feature places it)" for e in full if e.place.boot_placed]
+    parts += [f"{e.place.vid:#x} {e.place.key} (on no page)" for e in full if e.setting.hidden]
     rest = [e.place.key for e in entries if not e.full]
     if rest:
         parts.append("old values copied for " + ", ".join(rest))

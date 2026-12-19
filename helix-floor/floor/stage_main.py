@@ -43,6 +43,8 @@ import settings  # noqa: E402
 import nam_pedal  # noqa: E402
 import nam_cost  # noqa: E402
 import bridge_port  # noqa: E402
+import metro_settings  # noqa: E402
+METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
@@ -408,7 +410,7 @@ def filter_pids(pids, extras):
 # items (stage_full.cave_items: the guard, PRE, the hole's allocator), the settings module (settings.py) and, without
 # NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise) and the block-look module
 # (block_look.py: (address, code) or None)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk",
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro",
                                defaults=(None, None, None))
 
 
@@ -448,6 +450,16 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         sh = ss.new_hole(hole[1], ublocks)
         st = ss.place(sh, *unbound_info.unpack_table(unbound_info.table(ublocks)))
         ss.write(cave, st)
+    metro = None
+    if METRO and not FN6A:                             # the metronome without NAM Full: its room in the tables' hole (the
+        import stage_metro                             # store's next free word, else the hole's start), which
+        size = stage_metro.room_size()                 # stage_metro fills after Look A (NAM Full: stage_full's tail)
+        at = sh.take("metro", size) if sh else hole[0]
+        assert hole and hole[0] <= at and at + size <= hole[1], f"the metronome's room {at:#x} ({size} B) is not in the hole"
+        metro = dict(at=at, size=size)
+        if st:                                         # the store's boot hook's target and its two calls, which the
+            e = st["entries"]                          # metronome's boot stub makes before mc_init
+            metro.update(nc_init=e["nc_init"], afb_init=e["host_init"], afb_boot=e["host_boot"])
     title_base = CAVE + len(cave)
     # 555 amp: Model is knob 6, a float (ir_title knob_pids); hybrid/fx: the item is an effect, not CAT_AMP: no title
     tpids = pids[:1] if FN6A else pids                 # (NAM Full: the NAM A2 Lite's id only)
@@ -557,6 +569,13 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
             sput = put(scode)                              # (the write is outside the assert: it runs under python -O)
             assert sput == sbase
+        elif metro:                                    # the cave is full, the metronome in the tables' hole: behind it
+            sbase = metro["at"] + ((metro["size"] + 3) & ~3)
+            assert sbase + size <= hole[1], "the settings module does not fit in the tables' hole behind the metronome"
+            scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
+            o = sbase - CAVE
+            assert len(scode) == size and not any(cave[o:o + size]), f"{sbase:#x} is not zeros in the hole"
+            cave[o:o + size] = scode
         else:                                          # the cave is full: after segment 1, behind the others,
             sbase = tail_next if tail_next + size <= LOOK_A else max(tail_next, RESERVE)   # or above Look A's place
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
@@ -710,10 +729,13 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log += sf.log_lines(fx, mtail)
     if st:
         log += ss.log_lines(sh, st)
+    if sett and metro and not st and hole[0] <= sett[0] < hole[1]:
+        log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, behind the metronome's room); "
+                   f"{hole[1] - sett[0] - len(sett[1])} B of the hole free after it")
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -737,7 +759,13 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         # zeros but in the rooms the hole's allocator handed out (NAM Full: stage_full.hole_rooms, fn_hole.Hole.used):
         # the guard, PRE, the route block's place, the settings module's, the info module's and the IR filter's rooms
         # (the store without NAM Full: its modules from the hole's start and the same three rooms, stage_store)
+        # (the metronome without either: its own room, zeros until stage_metro, and the settings module behind it)
         rooms = sf.hole_rooms(fx) if fx else addrs.sh.used() if addrs.sh else []
+        if addrs.metro and not rooms:
+            m = addrs.metro
+            rooms = [("metro", m["at"], m["at"] + m["size"])]
+            if sett and hole[0] <= sett[0] < hole[1]:
+                rooms.append(("settings", sett[0], sett[0] + len(sett[1])))
         assert all(hole[0] <= lo < hi <= hole[1] for _, lo, hi in rooms) and \
             all(a[2] <= b[1] for a, b in zip(rooms, rooms[1:])), f"the hole's rooms {rooms} are not disjoint inside it"
         items = {"guard": fx and fx.guard, "pre": fx and fx.pre, "info": ui, "filter": filt, "settings": sett,
@@ -840,6 +868,8 @@ def live_addresses(addrs):
         live["meter"] = hex(meter[0])
         live["dm_imgs"] = hex(meter[0] + meter[2]["dm_imgs"])
         live["dm_cfg"] = hex(meter[0] + meter[2]["dm_cfg"])
+    if addrs.metro:                                    # (the key only in a flag-on build without NAM Full: stage_metro)
+        live["metro_room"] = {k: hex(v) for k, v in addrs.metro.items()}
     return live
 
 

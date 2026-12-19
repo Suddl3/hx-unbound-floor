@@ -105,7 +105,7 @@
     "data_sector": "0x4004",
     "size_sectors": "0x4001"
    },
-   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:863, 884)"
+   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:891, 912)"
   },
   {
    "entry": 2,
@@ -416,7 +416,7 @@
    "start": "0x10091000",
    "end": "0x10092000",
    "owner": "nobody",
-   "what": "The top 4 KB of bank 2, which Look A's build keeps free on purpose (stage_look.py stops the screen module at 0x10091000).",
+   "what": "The top 4 KB of bank 2, which Look A's build keeps free on purpose (stage_look.py stops the screen module at 0x10091000).; the settings module sits here, after the unbound info module (up to 496 B) or before the block looks (292 B), in builds where it does not fit below Look A's place",
    "kind": "fixed",
    "within": "seg1-tail",
    "persist": "runtime",
@@ -969,9 +969,9 @@
    "start": "0x200066d0",
    "end": "0x20006800",
    "owner": "look-a",
-   "what": "Look A audio core (M0) hooks appended to segment 3: pre 0x200066D0, idle 0x200066F4, boot 0x20006728; today 132 B (0x84, ends 0x20006754), room 304 B to 0x20006800 (the audio core's zeroed data), 172 B spare; stock segment 3 ends 0x200066C4",
+   "what": "Look A audio core (M0) hooks appended to segment 3: pre 0x200066D0, idle 0x200066F4, boot 0x20006728; today 132 B (0x84, ends 0x20006754), room 304 B to 0x20006800 (the audio core's zeroed data), 172 B spare; stock segment 3 ends 0x200066C4; with METRONOME=1 the metronome's click engine takes the spare (metro-m0-engine); a METRONOME=1 build without Look A holds the same three hooks, put in by stage_metro",
    "kind": "fixed",
-   "when": "Look A",
+   "when": "Look A; METRONOME=1 without Look A (written by stage_metro)",
    "persist": "image",
    "source": "helix-floor/floor/m4/look_a.json:53-63; helix-floor/floor/look_boot.py:41,211; helix-floor/floor/m4/m0_idle.s:3-4",
    "evidence": "CODE",
@@ -1262,6 +1262,21 @@
    "source": "helix-floor/floor/auto/floor_poke.py:115",
    "evidence": "CODE",
    "within": "sdram-top"
+  },
+  {
+   "id": "metro-sounds-sdram",
+   "space": "arm",
+   "start": "0x29830000",
+   "end": "0x29900000",
+   "owner": "metronome",
+   "what": "The metronome's sound bank (metro_bank: 'SNDB' table at 0x29830000, int16 mono 48 kHz samples after it; 550,176 B; with METRO_BANK=small every entry plays CLICK's samples but OFF, 5,248 B), the last part of Look A's reset-copy blob, so the reset code copies it here at every power-on (also with Metronome Off); without Look A the blob (0x28156d20, 'LAA1', one part: the bank; ends 0x281def28) is stage_metro's own, copied by Look A's prebuilt look_reset.bin (64 B, position independent) placed in the metronome module's tail, which the reset code's call at 0x10000118 goes to; the click engine's slots point into it. The top 4 KB (0x298ff000) is the M4 module's status block (metro-status). The developer tool m0_click_ctl.py bank / wav --count / wav --to sdram writes the same range on a running Floor.",
+   "kind": "fixed",
+   "when": "METRONOME=1 (every --mix and web build); or auto/m0_click_ctl.py (until power cycle)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/metro_bank.py:17; helix-floor/floor/stage_metro.py:347-365; helix-floor/floor/auto/m0_click_ctl.py:52",
+   "evidence": "CODE",
+   "within": "sdram-top",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
   },
   {
    "id": "look-header-live-stub",
@@ -2727,7 +2742,7 @@
    "what": "DSP meter + Focus View toggle, 1988 B; e.g. 0x1001f484 in the lite16_14 / Look A SPMNL mix (others 0x1001f82c, 0x1001f2dc, 0x1001f3b0); holds RAM state dm_imgs +1592 (42 B), dm_seq +1634 (8), dm_cfg +1712 (4), dm_track +1716 (272)",
    "when": "NAM_DSP_METER=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:470-473",
+   "source": "helix-floor/floor/stage_main.py:480-483",
    "evidence": "CODE",
    "evidence_note": "m4/floor_dsp_meter.bin size; bases from project notes live.json"
   },
@@ -2919,7 +2934,7 @@
    "what": "screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c544 in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. fm_hash +1092 (480 B) to the end; spy fm_idx +1104, fm_ring +1108 (64 B)",
    "when": "NAM_SCREEN_MIRROR=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:459-465, 482-490",
+   "source": "helix-floor/floor/stage_main.py:469-475, 492-500",
    "evidence": "FLOOR",
    "evidence_note": "0x1001f208 FOCUS15_LIVE poke on unit (FIND:929); size CODE"
   },
@@ -2932,7 +2947,7 @@
    "what": "two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c494 in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables",
    "when": "NAM_CLK_STOP=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:474-481",
+   "source": "helix-floor/floor/stage_main.py:484-491",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS20 at 0x1008c0ac (FIND:990)"
   },
@@ -2945,9 +2960,9 @@
    "what": "unbound info (cmd 0x4f): code + table, 348 to 416 B without the settings module and 472 to 496 B with it (whose settings table the reply carries). In the store's builds in the tables' hole; without the store after segment 1, below Look A's header at 0x1008cd00 when it fits, else in the reserve at 0x10091000 with the settings module right after it (the meter mixes among the +tables rows). With NAM Full (--full) not here: in its room in the tables' hole below the IR filter's room (fullnam_route.info_place, info_room). With the settings module that room is 508 B at 0x1001edc4..0x1001efc0 in the release (six blocks; the lite filter's 804 B room above it) and 484 B at 0x1001edf0..0x1001efd4 in the Full-only fallback; without it 428 and 404 B (filter rooms 752 and 728 B)",
    "when": "NAM_UNBOUND_INFO unset or != 0 (default on)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:492-510",
+   "source": "helix-floor/floor/stage_main.py:504-522",
    "evidence": "CODE",
-   "evidence_note": "tests/test_floor_emulator.py:123-129"
+   "evidence_note": "tests/test_floor_emulator.py:131-137"
   },
   {
    "id": "block-look-module",
@@ -2969,7 +2984,7 @@
    "what": "IR / NAM slot filter, the form without NAM_STORE_LITE: 784 B (if_cls class table 128 B at +656; if_on, the value address of the switch's pack word, at +620 and its field, if_fld, at +624; if_full / if_sb, the Full's id and the store's state block, at +634 / +652: 0 unless the FN6c step writes them); seg0 cave if it fits, else after seg1 behind unbound info; with NAM Full (--full) the NAM A2 Lite's id only, in the last 784 B of the tables' cave hole (0x1001efd4..0x1001f2e4 in --full's hole, 0x100119a4..0x1001f2e4, its tables' three models), never after seg1; with the store title too the FN6c step writes if_full / if_sb (stage_full.filter_full_words): the Full's Model knob steps only through the store numbers whose name cache entry holds a capture; the switch (vid 0xCE) Off leaves that knob stock too. With NAM_STORE_LITE (both FN6c profiles; not the Full-only fallback) the lite form (m4/ir_filter_lite.bin, 804 B, the same place; stage_full.lite_filter_build): if_ktab (+640, up to 7 entries of {pid, kind, class mask}: the Full, the A2 Lite, Lite 16 / 14, Pedal; the FN6c step writes it with if_sb at +672, if_on is at +628 and if_cls at +676) replaces if_full / if_pids, and every NAM block the store serves steps only through the numbers of its own kind and layer class, read lock-free from the state byte of the name cache (bits 2..5), so the Full's knob no longer steps onto Lite numbers",
    "when": "NAM_IR_FILTER=1 (the builder's IR/NAM filter option, letter I)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:514-532",
+   "source": "helix-floor/floor/stage_main.py:526-544",
    "evidence": "CODE",
    "evidence_note": "m4/ir_filter.bin"
   },
@@ -3791,6 +3806,74 @@
    ],
    "evidence": "EMU",
    "evidence_note": "tests/test_bridge_port_firmware.py runs the built image's own init, port and session code with it (2026-12-06); bridge_port.apply checks the 10 KB still hold the stock copy (REGION_MD5); on a Floor 2026-12-07 the state word read 1 (port up), 21 free task slots; the reply lock (2026-12-07): tests/test_bridge_port_firmware.py runs Line 6's reply code from the built image as two tasks interleaved as the live mix (reproduced byte for byte with the flag off), not yet run on a Floor"
+  },
+  {
+   "id": "metro-status",
+   "space": "arm",
+   "start": "0x298ff000",
+   "end": "0x29900000",
+   "owner": "metronome",
+   "what": "The metronome M4 module's status block (magic 'MCS1', tick count, installed-sites mask, the stock words it saved, the saved USB In 1/2 Destination): the top 4 KB of the sound bank's room, which the bank does not reach (test_metro_core.py asserts it).",
+   "kind": "fixed",
+   "within": "metro-sounds-sdram",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/metronome.py:41-43",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
+  },
+  {
+   "id": "metro-m0-engine",
+   "space": "arm",
+   "start": "0x20006754",
+   "end": "0x20006800",
+   "owner": "metronome",
+   "what": "The metronome's click engine (m4/m0_click.s, 172 B; click_tx at 0x20006754) appended to segment 3 after Look A's audio hooks (without Look A, after the same hooks stage_metro puts in), to 0x20006800 (0 B left). The audio core's tx pointer 0x20009518 names click_tx while the metronome is On.",
+   "kind": "fixed",
+   "within": "look-a-m0",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "persist": "image",
+   "source": "helix-floor/floor/m0_click.py:23; helix-floor/floor/stage_metro.py:332-346",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "code_check": {
+    "file": "helix-floor/floor/m0_click.py",
+    "regex": "^GAP = \\((0x[0-9A-Fa-f]+),",
+    "field": "start"
+   }
+  },
+  {
+   "id": "metro-m0-ctl",
+   "space": "arm",
+   "start": "0x20009970",
+   "end": "0x20009a08",
+   "owner": "metronome",
+   "what": "The click engine's control block, state and sound slots (152 B), zeros at boot: the M4 module writes the control words, the engine its state. In the audio core's unused RAM above its main stack (m0_click.FREE 0x20009970..0x2000be00, unchanged across streaming and MIDI on the unit).",
+   "kind": "fixed",
+   "within": "ahb-stock-data",
+   "when": "METRONOME=1 (every --mix and web build); or auto/m0_click_ctl.py",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m0_click.py:24",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "code_check": {
+    "file": "helix-floor/floor/m0_click.py",
+    "regex": "^FREE = \\((0x[0-9A-Fa-f]+),",
+    "field": "start"
+   }
+  },
+  {
+   "id": "metro-m4-module",
+   "space": "arm",
+   "owner": "metronome",
+   "kind": "floating",
+   "within": "seg0-cave",
+   "what": "The metronome's M4 module (metro_core.c, metro_m4.s, metro_mode.c; 10,620 B with Look A, after the store or in NAM Full's tail on a 4 KB boundary: fn_hole.ALIGN, its data inside, budget metronome.LIMIT 12 KB; without Look A +64 B (the reset copy), without the DSP meter (M) +32 B more (the post thunk)) in the tables' hole. With NAM Full: NAM Full's FN6c tail, after afb and before the boot stub: 0x10017000..0x1001997c in MNLFI (19,696 B of the hole left); the boot stub calls its mc_init last. Without NAM Full: a room stage_main reserves in the hole ('metro_room' in the build's live.json): store builds (C) after the store's modules (0x10015000 in MLC, SPMNLCI, MC), other builds at the hole's start 0x100119a4, with the settings module (up to 3,556 B) behind its room when the cave has none; a boot stub follows the module (24 B, or 44 B with the store's two calls). mc_init registers the class-3 listener mc_tick and writes the two boot trampolines.",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "persist": "image",
+   "source": "helix-floor/floor/stage_full.py:612-649; helix-floor/floor/metronome.py:40; helix-floor/floor/stage_main.py; helix-floor/floor/stage_metro.py",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
   }
  ],
  "known_overlaps": [
@@ -3970,12 +4053,12 @@
    "addr": "0x10000118",
    "len": 4,
    "stock": "bl 0x10000144 (reset code's call of its zeroing routine, r0/r1 range)",
-   "becomes": "bl 0x1008E4E0 (look_reset)",
+   "becomes": "bl 0x1008E4E0 (look_reset); with METRONOME=1 and no Look A: bl to the prebuilt look_reset.bin (64 B, position independent) in the metronome module's tail, which copies the one-part LAA1 blob at 0x28156d20 (the sound bank) and jumps to 0x10000145",
    "owner": "look-a",
-   "when": "Look A",
+   "when": "Look A; METRONOME=1 without Look A (written by stage_metro)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_look.py:48,208; helix-floor/floor/m4/look_reset.s:3-6",
+   "source": "helix-floor/floor/stage_look.py:48,208; helix-floor/floor/m4/look_reset.s:3-6; helix-floor/floor/stage_metro.py",
    "evidence": "STOCK",
    "evidence_note": "stock_check.py: bl at 0x10000118 targets 0x10000144; EMU test_look_boot.py reset()",
    "stock_sha": "cfc9e3aeb87cdf41"
@@ -4006,10 +4089,10 @@
    "stock": "bl 0x200007A8 (stream start's mutex take)",
    "becomes": "bl 0x200066D0 (pre)",
    "owner": "look-a",
-   "when": "Look A",
+   "when": "Look A; METRONOME=1 without Look A (written by stage_metro)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_look.py:51,210; helix-floor/floor/m4/m0_idle.s:5-8,15-33",
+   "source": "helix-floor/floor/stage_look.py:51,210; helix-floor/floor/m4/m0_idle.s:5-8,15-33; helix-floor/floor/stage_metro.py",
    "evidence": "STOCK",
    "evidence_note": "EMU test_look_boot.py sound()",
    "stock_sha": "c67a6a04e9725449"
@@ -4022,10 +4105,10 @@
    "stock": "literal 0x200045C9 (I2S stop pointer the start-up hands the USB audio context)",
    "becomes": "0x200066F5 (idle|1)",
    "owner": "look-a",
-   "when": "Look A",
+   "when": "Look A; METRONOME=1 without Look A (written by stage_metro)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_look.py:52,211",
+   "source": "helix-floor/floor/stage_look.py:52,211; helix-floor/floor/stage_metro.py",
    "evidence": "STOCK",
    "stock_sha": "28c06b4b34ce9b52"
   },
@@ -4037,10 +4120,10 @@
    "stock": "movs r0,#1; add sp,#12 (audio core start-up's last two instructions)",
    "becomes": "bl 0x20006728 (boot: calls idle, then returns as the start-up would)",
    "owner": "look-a",
-   "when": "Look A",
+   "when": "Look A; METRONOME=1 without Look A (written by stage_metro)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_look.py:53,212; helix-floor/floor/m4/m0_idle.s:35-75",
+   "source": "helix-floor/floor/stage_look.py:53,212; helix-floor/floor/m4/m0_idle.s:35-75; helix-floor/floor/stage_metro.py",
    "evidence": "STOCK",
    "evidence_note": "EMU test_look_boot.py sound()",
    "stock_sha": "21dc599ede2b67e6"
@@ -4286,7 +4369,9 @@
    "evidence_note": "STOCK for the stock prologue; CODE for the build's trampoline",
    "shares_site_with": [
     "dsp-meter-event-post",
-    "screen-mirror-spy-event-post"
+    "screen-mirror-spy-event-post",
+    "metro-post",
+    "metro-event-post-tramp"
    ],
    "stock_sha": "c6e89bb21810af0d"
   },
@@ -4948,7 +5033,9 @@
    "evidence_note": "8 B asserted (STOCK, dsp_meter.py:65); unit FIND:908 2026-11-14",
    "alt_group": "event-post-0x2808b668",
    "shares_site_with": [
-    "look-a-post-literal"
+    "look-a-post-literal",
+    "metro-post",
+    "metro-event-post-tramp"
    ],
    "stock_sha": "147c85d569e44d5d"
   },
@@ -5051,7 +5138,9 @@
    "evidence_note": "8 B asserted (STOCK, screen_mirror.py:126-128); spy used on unit for key codes (FIND:909)",
    "alt_group": "event-post-0x2808b668",
    "shares_site_with": [
-    "look-a-post-literal"
+    "look-a-post-literal",
+    "metro-post",
+    "metro-event-post-tramp"
    ],
    "stock_sha": "147c85d569e44d5d"
   },
@@ -5980,7 +6069,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/arm_guards.py:5-8, 33; helix-floor/floor/stage_main.py:611",
+   "source": "helix-floor/floor/arm_guards.py:5-8, 33; helix-floor/floor/stage_main.py:628",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); behaviour EMU test_arm_guards; only the first 4 B are asserted",
    "stock_sha": "9fbaf819e7cfcc7d"
@@ -5991,12 +6080,12 @@
    "addr": "0x28114368",
    "len": 8,
    "stock": "the join after `bl app_init2` (0x28114362; `mov r4, r0` at 0x28114366) in the boot function 0x2811431c: mov r0, r4; add.w sp, sp, #0x208; pop {r4, pc} (word aligned; also the join of the three error paths, r4 < 0)",
-   "becomes": "ldr.w pc, [pc, #0]; .word target|1. NAM Full: stage_full's boot stub (r4 < 0 -> the stock three instructions only; else the NAM folder's count word 0x28134418 := its count less the engine (stage_full.hide_engine), nc_init (the store, NAM_STORE_CMD), then afb_init (AFB, NAM_AFB)). Without NAM Full: the feed host's afb_boot (nam_afb.s assembled without the Full's parts; r4 >= 0: nc_init, then afb_init, the class-3 listener whose tick caps both DSPs' pools, runs store_idle and feeds the Lite pool). Both end with the three displaced instructions. 0x28114362 itself holds no 8-byte jump (not word aligned, and 0x28114368 is a branch target)",
+   "becomes": "ldr.w pc, [pc, #0]; .word target|1. NAM Full: stage_full's boot stub (r4 < 0 -> the stock three instructions only; else the NAM folder's count word 0x28134418 := its count less the engine (stage_full.hide_engine), nc_init (the store, NAM_STORE_CMD), then afb_init (AFB, NAM_AFB), then mc_init (the metronome, METRONOME=1)). Without NAM Full and with METRONOME=1: the metronome's boot stub (r4 < 0 -> the stock three instructions only; else nc_init and the feed host's afb_init (store builds, the same calls afb_boot makes), then mc_init, then the three displaced instructions). Without NAM Full and without METRONOME=1: the feed host's afb_boot (nam_afb.s assembled without the Full's parts; r4 >= 0: nc_init, then afb_init, the class-3 listener whose tick caps both DSPs' pools, runs store_idle and feeds the Lite pool). All end with the three displaced instructions. 0x28114362 itself holds no 8-byte jump (not word aligned, and 0x28114368 is a branch target)",
    "owner": "nam-store",
-   "when": "NAM_STORE_CMD=1 (builder mixes with the store, C; NAM Full: NAM_FN6C with NAM_STORE_CMD or NAM_AFB)",
+   "when": "NAM_STORE_CMD=1 (builder mixes with the store, C; NAM Full: NAM_FN6C with NAM_STORE_CMD or NAM_AFB); METRONOME=1 without NAM Full",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_full.py (BOOT_SITE, _boot_stub, fn6c_check_boot_site); helix-floor/floor/nam_afb.py (BOOT_SITE, boot_tramp, check_host_stock); helix-floor/floor/stage_store.py (patch_boot)",
+   "source": "helix-floor/floor/stage_full.py (BOOT_SITE, _boot_stub, fn6c_check_boot_site); helix-floor/floor/nam_afb.py (BOOT_SITE, boot_tramp, check_host_stock); helix-floor/floor/stage_store.py (patch_boot); helix-floor/floor/stage_metro.py (boot_stub)",
    "evidence": "EMU",
    "evidence_note": "stage_full.fn6c_check_boot_site and stage_store.patch_boot assert the stock bytes and that no branch lands inside the 8 B; the Full stub runs in test_afb.py / test_store_cmd.py / test_fn_release.py, the feed host's in test_store_tick.py test_boot_hook / test_image_boot_hook (the built Lite-only and Pedal images' own bytes, r4 < 0 and >= 0); the Full stub on a Floor with the FN6c image 2026-12-09 (installed, the store and AFB came up) [Floor]; the feed host's has not run on a Floor",
    "stock_sha": "435a1c9b140b78c7"
@@ -6012,7 +6101,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:37, 214; helix-floor/floor/stage_main.py:618",
+   "source": "helix-floor/floor/ir_title.py:37, 214; helix-floor/floor/stage_main.py:635",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title; all 8 B asserted",
    "stock_sha": "500cbe6c53529c63"
@@ -6028,7 +6117,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:616-617",
+   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:633-634",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title",
    "stock_sha": "b81e9403414f2d6e"
@@ -6755,6 +6844,113 @@
    "evidence": "EMU",
    "evidence_note": "stock bytes and the whole stock reply code (0x280ed460..0x280ee19c, 0x280f3a98, 0x280f42f0: SHA-256) asserted by check_stock; EMU tests/test_bridge_port_firmware.py (two tasks replying at once, Line 6's code) and helix-floor/floor/test_bridge_port.py; not run on a Floor",
    "stock_sha": "7b9078f937bf2651"
+  },
+  {
+   "id": "metro-tap",
+   "space": "arm",
+   "addr": "0x280dd7c8",
+   "len": 8,
+   "stock": "the tap-tempo handler's first 8 bytes (two replayable instructions, then a bl that mc_init decodes)",
+   "becomes": "ldr.w pc, [pc]; .word metro_tap: written by mc_init at boot with PRIMASK set; metro_tap replays the 8 bytes and rejoins (inert while Metronome is Off)",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/metronome.py:30-38; helix-floor/floor/m4/metro_core.c:165",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "stock_sha": "5e4d879cc9fed025"
+  },
+  {
+   "id": "metro-fsp",
+   "space": "arm",
+   "addr": "0x280b6238",
+   "len": 8,
+   "stock": "the performance view's full redraw, first 8 bytes",
+   "becomes": "ldr.w pc, [pc]; .word mm_fsp: written by mc_init at boot with PRIMASK set; mm_fsp replays the 8 bytes and rejoins (inert while Off)",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/metronome.py:30-38; helix-floor/floor/m4/metro_core.c:165",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "stock_sha": "6eadd760d7c0b2c1"
+  },
+  {
+   "id": "metro-send",
+   "space": "arm",
+   "addr": "0x28156a44",
+   "len": 4,
+   "stock": "the strip/ring send veneer's literal",
+   "becomes": "mm_send while the metronome is On (one word store, from the class-3 tick); back to the image's word when Off",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/metronome.py:30-38; helix-floor/floor/m4/metro_core.c:165",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "stock_sha": "5361cc231c728e33"
+  },
+  {
+   "id": "metro-event-post-tramp",
+   "space": "arm",
+   "addr": "0x2808b668",
+   "len": 8,
+   "stock": "UI event post (event*): calls every listener of the event's class under list mutex 0x28175a08",
+   "becomes": "ldr.w pc, [pc, #-0]; .word thunk: a 32-B replay of the post's first 8 bytes in the metronome module's tail, which goes on at 0x2808b670. ALTERNATIVE to dsp-meter-event-post and screen-mirror-spy-event-post (the same site): written only when neither is in the build",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build) without the DSP meter (M)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_metro.py (POST, thunk); helix-floor/floor/dsp_meter.py:36",
+   "evidence": "EMU",
+   "evidence_note": "EMU: test_stage_metro.py test_base_module_boot_and_post; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "alt_group": "event-post-0x2808b668",
+   "shares_site_with": [
+    "look-a-post-literal",
+    "metro-post"
+   ],
+   "stock_sha": "147c85d569e44d5d"
+  },
+  {
+   "id": "metro-post",
+   "space": "arm",
+   "addr": "0x2808b66c",
+   "len": 4,
+   "stock": "the event post's literal (Look A's lp_post at run time; without Look A the image's own word: dm_event, or the thunk)",
+   "becomes": "mm_filter while On, chained behind that target (Look A's lp_post, or without Look A the image's own word); back to it when Off",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/metronome.py:30-38; helix-floor/floor/m4/metro_core.c:165",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)",
+   "shares_site_with": [
+    "look-a-post-literal",
+    "dsp-meter-event-post",
+    "screen-mirror-spy-event-post",
+    "metro-event-post-tramp"
+   ],
+   "stock_sha": "c6e89bb21810af0d"
+  },
+  {
+   "id": "metro-tx",
+   "space": "arm",
+   "addr": "0x20009518",
+   "len": 4,
+   "not_in_stock_image": true,
+   "stock": "the audio core's tx word callback pointer (in its zeroed data; its start-up writes 0x20002d95)",
+   "becomes": "click_tx while On (re-armed if the audio core's restart puts the stock value back; a value neither stock nor ours is never written, and counted); back to 0x20002d95 when Off",
+   "owner": "metronome",
+   "when": "METRONOME=1 (every --mix and web build)",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/m0_click.py:21-22; helix-floor/floor/metronome.py:30-38; helix-floor/floor/m4/metro_core.c:165",
+   "evidence": "CODE",
+   "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
   }
  ],
  "stock_symbols": [
@@ -9220,7 +9416,7 @@
     "dsp-meter",
     "look-a"
    ],
-   "source": "helix-floor/floor/settings.py:98",
+   "source": "helix-floor/floor/settings.py:52",
    "evidence": "STOCK",
    "also_called": [
     "gs_page_table_preferences",
@@ -11965,7 +12161,7 @@
     "source": "helix-floor/floor/settings.py",
     "evidence": "CODE",
     "name": "pack word 58",
-    "values": "bit 31 0, bits 30..27 0xA (the magic), bits 26..0 the settings' fields, each (value - min) XOR (default - min); a word without the magic reads as all defaults. Fields (lsb, width): dsp_meter.blocks 0, 1; dsp_meter.paths 1, 2; ir_filter.enabled 3, 1; look_a.model_list_view 4, 1; look_a.name_entry 5, 1"
+    "values": "bit 31 0, bits 30..27 0xA (the magic), bits 26..0 the settings' fields, each (value - min) XOR (default - min); a word without the magic reads as all defaults. Fields (lsb, width): dsp_meter.blocks 0, 1; dsp_meter.paths 1, 2; ir_filter.enabled 3, 1; look_a.model_list_view 4, 1; look_a.name_entry 5, 1; metronome.on 6, 2; metronome.switch 8, 4; metronome.hold_time 12, 3; metronome.sound 15, 4; metronome.level 19, 3; metronome.beats 22, 4; metronome.accent 26, 1"
    },
    {
     "id": 59,
@@ -11987,7 +12183,7 @@
     "source": "helix-floor/floor/settings.py",
     "evidence": "CODE",
     "name": "pack word 59",
-    "values": "bit 31 0, bits 30..27 0xA (the magic), bits 26..0 the settings' fields, each (value - min) XOR (default - min); a word without the magic reads as all defaults. No field assigned"
+    "values": "bit 31 0, bits 30..27 0xA (the magic), bits 26..0 the settings' fields, each (value - min) XOR (default - min); a word without the magic reads as all defaults. Fields (lsb, width): metronome.tap_light 0, 4; metronome.tuner 4, 1; metronome.click_to 5, 2; metronome.dest_saved 7, 4"
    },
    {
     "id": 60,
@@ -12009,7 +12205,7 @@
     "source": "helix-floor/floor/settings.py",
     "evidence": "CODE",
     "name": "settings.marker2",
-    "values": "0x5E8 << 19 plus one bit per feature group a build has set up (dsp_meter, ir_filter, look_a); on no page",
+    "values": "0x5E8 << 19 plus one bit per feature group a build has set up (dsp_meter, ir_filter, look_a, metronome); on no page",
     "named_in": [
      "helix-floor/floor/settings.py"
     ]
@@ -13365,6 +13561,127 @@
     "evidence": "CODE",
     "name": "look_a.name_entry (vid 0xD0)",
     "values": "0 = Wheel (stock), 1 = QWERTY (default 1)"
+   },
+   {
+    "id": 209,
+    "name": "metronome.on (vid 0xD1)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Off, On, On, No Marker (On without the switch's MET / <MET> marker); default Off",
+    "stored": "field of pack word 58: lsb 6, width 2; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 1",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:40",
+    "evidence": "CODE"
+   },
+   {
+    "id": 210,
+    "name": "metronome.switch (vid 0xD2)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "FS1..FS5, FS7..FS11 (value 0..9; metronome.SWITCH_KS gives the switch); default FS5",
+    "stored": "field of pack word 58: lsb 8, width 4; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 2",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:41",
+    "evidence": "CODE"
+   },
+   {
+    "id": 211,
+    "name": "metronome.hold_time (vid 0xD3)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "0.4 s, 0.5 s, 0.6 s, 0.8 s, 1.0 s; default 0.6 s",
+    "stored": "field of pack word 58: lsb 12, width 3; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 3",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:42",
+    "evidence": "CODE"
+   },
+   {
+    "id": 212,
+    "name": "metronome.sound (vid 0xD4)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Click, Woodblock, Claves, Cowbell, Agogo, Stick, Count, Off; default Click",
+    "stored": "field of pack word 58: lsb 15, width 4; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 4",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:43",
+    "evidence": "CODE"
+   },
+   {
+    "id": 213,
+    "name": "metronome.level (vid 0xD5)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "-6 dB .. -36 dB in 6 dB steps; default -24 dB",
+    "stored": "field of pack word 58: lsb 19, width 3; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 5",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:44",
+    "evidence": "CODE"
+   },
+   {
+    "id": 214,
+    "name": "metronome.beats (vid 0xD6)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "2..12 beats (value 0 = 2); default 4",
+    "stored": "field of pack word 58: lsb 22, width 4; no store of its own; Global Settings > Unbound > Metronome, page 1, slot 6",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:46",
+    "evidence": "CODE"
+   },
+   {
+    "id": 215,
+    "name": "metronome.accent (vid 0xD7)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Off, On; default On",
+    "stored": "field of pack word 58: lsb 26, width 1; no store of its own; Global Settings > Unbound > Metronome, page 2, slot 1",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:47",
+    "evidence": "CODE"
+   },
+   {
+    "id": 216,
+    "name": "metronome.tap_light (vid 0xD8)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Off, then a ring colour per choice; default the first colour",
+    "stored": "field of pack word 59: lsb 0, width 4; no store of its own; Global Settings > Unbound > Metronome, page 2, slot 2",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:48",
+    "evidence": "CODE"
+   },
+   {
+    "id": 217,
+    "name": "metronome.tuner (vid 0xD9)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Keep, Mute; default Keep",
+    "stored": "field of pack word 59: lsb 4, width 1; no store of its own; Global Settings > Unbound > Metronome, page 2, slot 3",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:49",
+    "evidence": "CODE"
+   },
+   {
+    "id": 218,
+    "name": "metronome.click_to (vid 0xDA)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "Multi, 1/4\", XLR; default Multi",
+    "stored": "field of pack word 59: lsb 5, width 2; no store of its own; Global Settings > Unbound > Metronome, page 2, slot 4",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:50",
+    "evidence": "CODE"
+   },
+   {
+    "id": 219,
+    "name": "metronome.dest_saved (vid 0xDB)",
+    "owner": "metronome",
+    "status": "main",
+    "values": "0..15 (0 = none; the USB In 1/2 destination saved and written); default 0",
+    "stored": "field of pack word 59: lsb 7, width 4; no store of its own; on no page (hidden)",
+    "when": "METRONOME=1",
+    "source": "helix-floor/floor/metro_settings.py:51",
+    "evidence": "CODE"
    },
    {
     "id": 250,
@@ -15682,7 +15999,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1072",
+   "read_at": "helix-floor/floor/build_floor2.py:1078",
    "offline_evidence": "test_dsp_opt.py; tests/test_dsp_opt.py (jump_faults)",
    "floor_evidence": "24 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a); the Non-Linear pair (nonlin_taps_a/_b) froze a Floor and was dropped 2026-12-08"
   },
@@ -15704,7 +16021,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1083",
+   "read_at": "helix-floor/floor/build_floor2.py:1089",
    "offline_evidence": "test_stage_splash.py",
    "floor_evidence": "boot screen on the test Floor 2026-11-27 (git 09c84fe)"
   },
@@ -15824,7 +16141,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:866",
+   "read_at": "helix-floor/floor/stage_main.py:894",
    "offline_evidence": "test_draft_names.py; tests/test_floor_tables_sdram.py",
    "floor_evidence": "PAIR_NAMES 2026-11-11 (FINDINGS.md:857); c4cdd52b on the test Floor 2026-11-29"
   },
@@ -15859,7 +16176,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1067",
+   "read_at": "helix-floor/floor/build_floor2.py:1073",
    "offline_evidence": "",
    "floor_evidence": "FOCUS6-14 (FINDINGS.md:924-931), FOCUS17 map 44 px (FINDINGS.md:979), FOCUS26/27"
   },
@@ -15872,7 +16189,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1069",
+   "read_at": "helix-floor/floor/build_floor2.py:1075",
    "offline_evidence": "",
    "floor_evidence": "44 in FOCUS26/27"
   },
@@ -16088,10 +16405,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1074-1076",
+   "read_at": "helix-floor/floor/build_floor2.py:1080-1082",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1074-1076"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1080-1082"
   },
   {
    "name": "NAM_DSP_OPT_WITHOUT",
@@ -16102,10 +16419,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1074-1076",
+   "read_at": "helix-floor/floor/build_floor2.py:1080-1082",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1074-1076"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1080-1082"
   },
   {
    "name": "NAM_MAX_STEADY",
@@ -16183,7 +16500,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:961",
+   "read_at": "helix-floor/floor/build_floor2.py:967",
    "offline_evidence": "",
    "floor_evidence": "meter images 2026-11-06/07 (FINDINGS.md:632,705); 88762000 on the test Floor 2026-11-29",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16195,7 +16512,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:880",
+   "read_at": "helix-floor/floor/build_floor2.py:886",
    "offline_evidence": "fn_meter_proof.py (simulator: same work, exact frames, window = release + 4)",
    "floor_evidence": "",
    "set_by": "build_floor2.py --meter with F sets it for the images stages (images_stage_env); read in fn6_relink.py and fn6b_f0l.py"
@@ -16207,7 +16524,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:960",
+   "read_at": "helix-floor/floor/build_floor2.py:966",
    "offline_evidence": "",
    "floor_evidence": "diag v1-v4 2026-11-02/03 (FINDINGS.md:571-586)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16219,7 +16536,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:962",
+   "read_at": "helix-floor/floor/build_floor2.py:968",
    "offline_evidence": "",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16231,7 +16548,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:963",
+   "read_at": "helix-floor/floor/build_floor2.py:969",
    "offline_evidence": "",
    "floor_evidence": "PROFILE PAIR 2026-11-11 (FINDINGS.md:826)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16243,7 +16560,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:964",
+   "read_at": "helix-floor/floor/build_floor2.py:970",
    "offline_evidence": "",
    "floor_evidence": "PROFILE 2 2026-11-08 c1fb07a6 (FINDINGS.md:757)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16255,7 +16572,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:965",
+   "read_at": "helix-floor/floor/build_floor2.py:971",
    "offline_evidence": "",
    "floor_evidence": "2026-11-10 (FINDINGS.md:801)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16267,7 +16584,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:966",
+   "read_at": "helix-floor/floor/build_floor2.py:972",
    "offline_evidence": "",
    "floor_evidence": "CH1_METER hangs the Floor 2026-11-06 (FINDINGS.md:687)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16279,7 +16596,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:946",
+   "read_at": "helix-floor/floor/build_floor2.py:952",
    "offline_evidence": "",
    "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:119-120)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16293,7 +16610,7 @@
    ],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1079",
+   "read_at": "helix-floor/floor/build_floor2.py:1085",
    "offline_evidence": "test_fn_release.py (test_store_dsp_opt)",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -16971,9 +17288,49 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:955",
+   "read_at": "helix-floor/floor/build_floor2.py:961",
    "offline_evidence": "test_fn_release.py",
    "floor_evidence": ""
+  },
+  {
+   "name": "METRONOME",
+   "default": "on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); off in other PC builds, which refuse it",
+   "what": "The global metronome in the image (stage_metro.py: the click engine in segment 3, the sound bank in the power-on reset copy, the M4 module in the tables' hole; in every --mix and web build, with Look A's keep-alive, reset copy and event-post point or, without Look A, the same three staged by stage_metro; the Metronome settings pages). 0: the mix without any byte of it. Its code is compiled ahead of time (metro_prebuilt.py, m4/metronome.json)",
+   "needs": [],
+   "excludes": [],
+   "group": "everyday",
+   "read_at": "helix-floor/floor/build_floor2.py:873",
+   "offline_evidence": "test_stage_metro.py, test_metro_core.py, test_metro_boot.py",
+   "floor_evidence": "ran on one Helix Floor (2026-12-18, MNLFI and the mix with no options: the click, the mode, the buttons, again after a restart; on MNLFI also every sound, setting and Click To, a power cut, HX Edit backup and restore, and Restore Global Settings)",
+   "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); METRONOME=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"METRONOME\") in build_floor2.py, stage_full.py, stage_main.py and metro_settings.py"
+  },
+  {
+   "name": "METRO_COMPILE",
+   "default": "off",
+   "what": "Compile the metronome's code fresh (zig) instead of taking the prebuilt parts m4/metronome.json lists",
+   "needs": [
+    "METRONOME"
+   ],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/metro_prebuilt.py:45",
+   "offline_evidence": "tests/test_floor_web_build.py",
+   "floor_evidence": "none",
+   "set_by": "the shell; read as os.environ.get(\"METRO_COMPILE\") in metro_prebuilt.py"
+  },
+  {
+   "name": "METRO_BANK",
+   "default": "full",
+   "what": "small: the sound bank with CLICK's and OFF's samples only, every entry in its place (the others play CLICK's); a smaller segment 2, for the fallback image",
+   "needs": [
+    "METRONOME"
+   ],
+   "excludes": [],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_metro.py:229",
+   "offline_evidence": "test_stage_metro.py",
+   "floor_evidence": "none",
+   "set_by": "the shell; read as os.environ.get(\"METRO_BANK\") in stage_metro.py"
   }
  ],
  "stages": [
@@ -16989,7 +17346,7 @@
    "order": 1,
    "script": "build_floor2.py flag gates",
    "entry_changed": [],
-   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:870-875)",
+   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:876-881)",
    "self_checks": "sys.exit",
    "in_builder": false
   },
@@ -17042,7 +17399,7 @@
     0
    ],
    "what": "Seg0 cave: guards, Tables 1/2, browser lists, optional modules (mirror, meter, clk stop, info, IR filter, Focus View, names, TABLES_SDRAM); writes live.json",
-   "self_checks": "verify() read-back (stage_main.py:719-823); stock bytes at hooked sites; Entry 1 stock (stage_main.py:884)",
+   "self_checks": "verify() read-back (stage_main.py:739-849); stock bytes at hooked sites; Entry 1 stock (stage_main.py:912)",
    "in_builder": true
   },
   {
@@ -17112,6 +17469,16 @@
   },
   {
    "order": 14,
+   "script": "helix-floor/floor/stage_metro.py (METRONOME=1: every --mix and web build)",
+   "entry_changed": [
+    0
+   ],
+   "what": "The metronome: click engine appended to seg3 after Look A's audio hooks, the sound bank as one more part of Look A's reset-copy blob in seg2; without Look A the shared base below (the keep-alive m0_idle.bin and its three branches, a one-part reset-copy blob with Look A's prebuilt look_reset.bin and the call at 0x10000118) and, without the DSP meter, the event-post trampoline and thunk; the boot site 0x28114368 without NAM Full; checks the M4 module (stage_full's in the FN6c tail, or stage_main's room)",
+   "self_checks": "check_mix refuses a build without --mix (stage_metro.py:73-76); the placed module == m4(at, this image's stock bytes); the boot loader's segment checks; other entries unchanged",
+   "in_builder": true
+  },
+  {
+   "order": 15,
    "script": "build_floor2.py bf.report",
    "entry_changed": [],
    "what": "CHANGES_NAM2.txt",
@@ -17119,7 +17486,7 @@
    "in_builder": false
   },
   {
-   "order": 15,
+   "order": 16,
    "script": "helix-floor/floor/floor_hxf.py pack",
    "entry_changed": [],
    "what": "Pack the one-dinf .hxf with the stock file as donor",
@@ -17127,7 +17494,7 @@
    "in_builder": true
   },
   {
-   "order": 16,
+   "order": 17,
    "script": "build_floor2.py live.json",
    "entry_changed": [],
    "what": "<out>.hxf.live.json (builder hands it out as the developer file)",
@@ -17401,67 +17768,67 @@
  "builder_mixes": [
   {
    "mix": "",
-   "reference_md5": "e009d2794d54dc8442ae006d069f0b5f",
+   "reference_md5": "df99e48ec8557a234d7f0f8b2630becf",
    "tested_mark": false
   },
   {
    "mix": "M",
-   "reference_md5": "a62b0e52fcf00ec8e170e657ae180f29",
+   "reference_md5": "fa29acaabe2df60be91a6ffe27c80537",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "62df13e08184741d1a56110b13557663",
+   "reference_md5": "c302e7d010a9a253d5d0e0a3ccc63c02",
    "tested_mark": false
   },
   {
    "mix": "C",
-   "reference_md5": "c9a69a985b3dc4fd8291ed899443c0ca",
+   "reference_md5": "146c9dba1479610b55ad374e340fb61c",
    "tested_mark": false
   },
   {
    "mix": "SPMC",
-   "reference_md5": "730e492e3115d9353abd030115f3b38a",
+   "reference_md5": "3a508248d468c9da10f85954152c27bc",
    "tested_mark": false
   },
   {
    "mix": "F",
-   "reference_md5": "fed974db94e981212c014ae87f81b986",
+   "reference_md5": "499cb0df3f81cbcdf58e0b829a60fec3",
    "tested_mark": false
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "15b2318981efdb7fc055ee613bc2d6ef",
+   "reference_md5": "fc08f0b3b58306a5666ae3583301155b",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "6ca7f0c8f4df69d11c1c45de0b356dde",
+   "reference_md5": "82924b68cc632497d2f44c26a3bcf0ac",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "decd6b4a5da3d0e5d8d657480bb81925",
+   "reference_md5": "aa2d625baba412499638377c46826340",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "1a6965632bfe8b0860e2fcc8740bdfc8",
+   "reference_md5": "f295032660c12fc62eca928f01214db8",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "d472737f937950d8b420c0ca14fe3808",
+   "reference_md5": "a581178ebb47cb0a66f94b521580b895",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "988b1a79e0eb091c1391d7e610f33e51",
+   "reference_md5": "3f80699bb05074d9421b6d9e5e7b1bf5",
    "tested_mark": false
   }
  ],
  "measured": {
-  "what": "Where each module lands in reference option mixes, measured by building the main program offline (firmware_map.py measure). cave_free: bytes left in the seg0 cave. before_look_a: bytes between the end of segment 1 (with our appended modules) and Look A's header module; negative means Look A cannot be added.",
+  "what": "Where each module lands in reference option mixes, measured by building the main program offline (firmware_map.py measure), without the metronome, which takes its room in the tables' hole. cave_free: bytes left in the seg0 cave. before_look_a: bytes between the end of segment 1 (with our appended modules) and Look A's header module; negative means Look A cannot be added.",
   "zones": [
    "seg0-cave",
    "seg1-tail",

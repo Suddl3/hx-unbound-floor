@@ -24,18 +24,18 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // REFERENCE holds a short list of mixes (helix-floor/scripts/builder_references.py REFERENCE_MIXES says why these):
 // the page builds every mix, and a build of a mix not on it reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
-  "": "e009d2794d54dc8442ae006d069f0b5f",
-  "M": "a62b0e52fcf00ec8e170e657ae180f29",
-  "SPMN": "62df13e08184741d1a56110b13557663",
-  "C": "c9a69a985b3dc4fd8291ed899443c0ca",
-  "SPMC": "730e492e3115d9353abd030115f3b38a",
-  "F": "fed974db94e981212c014ae87f81b986",
-  "SMNLF": "15b2318981efdb7fc055ee613bc2d6ef",
-  "SPMLI": "6ca7f0c8f4df69d11c1c45de0b356dde",
-  "MNLFI": "decd6b4a5da3d0e5d8d657480bb81925",
-  "SPMNLV": "1a6965632bfe8b0860e2fcc8740bdfc8",
-  "PMNLCIV": "d472737f937950d8b420c0ca14fe3808",
-  "SMNLFIV": "988b1a79e0eb091c1391d7e610f33e51",
+  "": "df99e48ec8557a234d7f0f8b2630becf",
+  "M": "fa29acaabe2df60be91a6ffe27c80537",
+  "SPMN": "c302e7d010a9a253d5d0e0a3ccc63c02",
+  "C": "146c9dba1479610b55ad374e340fb61c",
+  "SPMC": "3a508248d468c9da10f85954152c27bc",
+  "F": "499cb0df3f81cbcdf58e0b829a60fec3",
+  "SMNLF": "fc08f0b3b58306a5666ae3583301155b",
+  "SPMLI": "82924b68cc632497d2f44c26a3bcf0ac",
+  "MNLFI": "aa2d625baba412499638377c46826340",
+  "SPMNLV": "f295032660c12fc62eca928f01214db8",
+  "PMNLCIV": "a581178ebb47cb0a66f94b521580b895",
+  "SMNLFIV": "3f80699bb05074d9421b6d9e5e7b1bf5",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor (short-list mixes only)
 };
@@ -43,10 +43,11 @@ var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
 // when REFERENCE was made.
 // tests/test_floor_web_build.py fails when they change: rebuild the table with helix-floor/scripts/builder_references.py
 // <stock .hxf> (the short list: about 5 minutes).
-var INPUTS_SHA256 = "febd3871cef698358f8c96d751e9a5aabc15e53b8ce3cb7e271e92478e0bc63b";
+var INPUTS_SHA256 = "bb3c1d6b795fbd20e6df1171ac47dd6c4b26ebd0582907ff1db1b47e68a8c99f";
 
-// Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix and
-// the model tables in SDRAM. The store (C) puts the captures store in the cave hole the tables leave
+// Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix,
+// the model tables in SDRAM and the metronome (helix-floor/floor/stage_metro.py; Off until it is switched on in Global
+// Settings > Unbound: Metronome). The store (C) puts the captures store in the cave hole the tables leave
 // (helix-floor/floor/stage_store.py) as the lite store's release (build_floor2.py store_mix_env: the Lite kinds, the
 // store's title, the Lite kernels on the pool, the release profile), so the NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14
 // blocks play their captures from the store; without it they play them from User IR slots.
@@ -57,6 +58,7 @@ var BASE_ENV = {
   NAM_PAIR: "1", NAM_NOSENT: "1", NAM_LB_B0: "2", NAM_DSP_COST: "3250",
   NAM_SCREEN_MIRROR: "1", NAM_CLK_STOP: "1",
   NAM_TABLES_SDRAM: "1",
+  METRONOME: "1",
 };
 var TOGGLE_ENV = {
   pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" },        // NAM Pedal, NAM Lite 16 and NAM Lite 14
@@ -85,6 +87,15 @@ var SOURCES = [
   "helix-floor/floor/ir_filter.py",
   "helix-floor/floor/settings.py",
   "helix-floor/floor/look_settings.py",
+  "helix-floor/floor/metro_settings.py",
+  "helix-floor/floor/stage_metro.py",                // the metronome (every build)
+  "helix-floor/floor/metronome.py",
+  "helix-floor/floor/metro_prebuilt.py",
+  "helix-floor/floor/metro_bank.py",
+  "helix-floor/floor/m0_click.py",
+  "helix-floor/floor/fullnam_guard.py",              // (its small assembler makes the metronome's boot stub)
+  "helix-floor/floor/fn1_arm_facts.py",
+  "helix-floor/floor/fn1_layout.py",
   "helix-floor/floor/partition_guard.py",
   "helix-floor/floor/spec555.py",
   "helix-floor/floor/unbound_info.py",
@@ -165,7 +176,43 @@ var SOURCES = [
   "helix-floor/floor/m4/m0_idle.bin",
   "helix-floor/floor/m4/look_boot_1001fb34.bin",
   "helix-floor/floor/m4/look_boot_1001fedc.bin",
+  "helix-floor/floor/m4/metronome.json",         // the metronome's code, compiled ahead of time (m4/metronome.json lists it)
+  "helix-floor/floor/m4/m0_click.bin",
+  "helix-floor/floor/m4/metronome_100119a4_look.bin",
+  "helix-floor/floor/m4/metronome_100119a4_1001fd7f.bin",
+  "helix-floor/floor/m4/metronome_100119a4_1001f9d7.bin",
+  "helix-floor/floor/m4/metronome_100119a4_10014361.bin",
+  "helix-floor/floor/m4/metronome_10015000_look.bin",
+  "helix-floor/floor/m4/metronome_10015000_1001fd7f.bin",
+  "helix-floor/floor/m4/metronome_10015000_1001f9d7.bin",
+  "helix-floor/floor/m4/metronome_10015000_100179bd.bin",
+  "helix-floor/floor/m4/metronome_10017000_look.bin",
+  "helix-floor/floor/m4/metronome_10017000_1001f9d7.bin",
+  "helix-floor/floor/m4/metronome_10017000_100199bd.bin",
+  "helix-floor/floor/sounds/metronome/agogo_beat1.wav",
+  "helix-floor/floor/sounds/metronome/agogo_normal.wav",
+  "helix-floor/floor/sounds/metronome/claves_beat1.wav",
+  "helix-floor/floor/sounds/metronome/claves_normal.wav",
+  "helix-floor/floor/sounds/metronome/count_eight.wav",
+  "helix-floor/floor/sounds/metronome/count_eleven.wav",
+  "helix-floor/floor/sounds/metronome/count_five.wav",
+  "helix-floor/floor/sounds/metronome/count_four.wav",
+  "helix-floor/floor/sounds/metronome/count_nine.wav",
+  "helix-floor/floor/sounds/metronome/count_one.wav",
+  "helix-floor/floor/sounds/metronome/count_seven.wav",
+  "helix-floor/floor/sounds/metronome/count_six.wav",
+  "helix-floor/floor/sounds/metronome/count_ten.wav",
+  "helix-floor/floor/sounds/metronome/count_three.wav",
+  "helix-floor/floor/sounds/metronome/count_twelve.wav",
+  "helix-floor/floor/sounds/metronome/count_two.wav",
+  "helix-floor/floor/sounds/metronome/cowbell_beat1.wav",
+  "helix-floor/floor/sounds/metronome/cowbell_normal.wav",
+  "helix-floor/floor/sounds/metronome/stick_beat1.wav",
+  "helix-floor/floor/sounds/metronome/stick_normal.wav",
+  "helix-floor/floor/sounds/metronome/woodblock_beat1.wav",
+  "helix-floor/floor/sounds/metronome/woodblock_normal.wav",
   "tools/hxf.py",
+  "tools/hxf_ram.py",                                // (stage_metro: the boot loader's checks)
   "tools/l6ia.py",
   "tools/l6ia_verify.py",
   "tools/patch_amp.py",
@@ -183,8 +230,6 @@ var FULL_SOURCES = [
   "helix-floor/floor/stage_full.py",                 // (stage_main loads it with NAM_FULL=1)
   "helix-floor/floor/a2_ref.py",
   "helix-floor/floor/build_floor2.py",
-  "helix-floor/floor/fn1_arm_facts.py",
-  "helix-floor/floor/fn1_layout.py",
   "helix-floor/floor/fn2_checks.py",
   "helix-floor/floor/fn2_ep.py",
   "helix-floor/floor/fn2_layout.py",
@@ -204,7 +249,6 @@ var FULL_SOURCES = [
   "helix-floor/floor/fn_overlay.py",
   "helix-floor/floor/fn_profile.py",
   "helix-floor/floor/fullnam_cost.py",
-  "helix-floor/floor/fullnam_guard.py",
   "helix-floor/floor/fullnam_lock.py",
   "helix-floor/floor/fullnam_route.py",
   "helix-floor/floor/nam_full2_floor.py",
@@ -229,10 +273,10 @@ var DRIVER = [
   "os.chdir('/repo')",
   "sys.modules['capstone'] = None          # (listing only; not in Pyodide)",
   "def setenv(pairs):",
-  "    for k in [k for k in os.environ if k.startswith('NAM_')]:",
+  "    for k in [k for k in os.environ if k.startswith(('NAM_', 'METRO'))]:",
   "        del os.environ[k]",
   "    os.environ.update(pairs)",
-  "    # the stages' modules read NAM_* when first imported: forget them, so each build sees its own toggles",
+  "    # the stages' modules read these when first imported: forget them, so each build sees its own toggles",
   "    for n, m in list(sys.modules.items()):",
   "        if str(getattr(m, '__file__', '') or '').startswith('/repo/'):",
   "            del sys.modules[n]",
@@ -287,6 +331,7 @@ function envOf(o) {
     Object.assign(env, TOGGLE_ENV.store);
     FULL_DROPS.forEach(function (k) { delete env[k]; });
   }
+  env.METRO_MIX = mixOf(o);                          // (stage_metro.py: which parts Look A, the meter and NAM Full bring)
   return env;
 }
 
@@ -298,7 +343,7 @@ async function build(stock, options) {
     throw new Error("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do not fit in the firmware's free room together without the NAM store: with the store their modules move into the larger space the store build makes, so switch the NAM store on (or one of them off).");
   if (options.full) options = Object.assign({}, options, { store: false });   // NAM Full already includes the NAM store (no C)
   var mix = mixOf(options), n = 0;
-  var total = options.full ? 2 : 8 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
+  var total = options.full ? 2 : 9 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
   function step(text) { post({ type: "progress", step: ++n, of: total, text: text }); }
   step("Loading Python and the build tools (first time: about a minute)");
   if (!py) await boot();
@@ -362,6 +407,8 @@ async function build(stock, options) {
       if (!live) throw new Error("The build left no addresses for the new screens (no .live.json).");
       stage("Adding the new screens", function (a, b) { return [F + "stage_look.py", "--l6ia", a, b, "--live", "/work/live.json"]; });
     }
+    if (!live) throw new Error("The build left no addresses for the metronome (no .live.json).");
+    stage("Adding the metronome", function (a, b) { return [F + "stage_metro.py", a, b, "--live", "/work/live.json"]; });
     step("Packing the firmware file (checks every partition's size)");
     post({ type: "log", text: run(py.toPy([F + "floor_hxf.py", "pack", cur, "/work/out.hxf", "--donor", "/work/stock.hxf"])) });
   }

@@ -4,8 +4,8 @@ zeros): one allocator object, replayed by every step that needs an address (stag
 step, the checks), so each computes the same places from the same sizes.
 
     Hole(start, end)            the room [start, end); end None: no upper bound (a placement without an image)
-    take(name, size, align=4)   -> the address: the lowest free address, aligned (FN's modules, from the start up, back
-                                   to back)
+    take(name, size, align=None) -> the address: the lowest free address, aligned (FN's modules, from the start up, back
+                                   to back); None: a word, or what ALIGN has for the name
     reserve(name, size, align=4) -> the address: room at the top, below what is reserved already (the modules stage_main
                                    places before FN's tail exists, from the end down)
     used()                      -> [(name, start, end)] in address order (end = start + size)
@@ -16,6 +16,11 @@ step, the checks), so each computes the same places from the same sizes.
 
 A module may be placed once. fullnam_route.fn_hole gives the hole of a built image with its reservations
 (fullnam_route.fn6a_place takes FN's modules from it)."""
+
+
+# The metronome's module is compiled ahead of time for each address it is built at (metro_prebuilt.PLACES): on a 4 KB
+# boundary, so that a module before it can change its size without moving it.
+ALIGN = {"metro": 0x1000}
 
 
 def r4(n):
@@ -33,7 +38,8 @@ class Hole:
         assert name not in self._used, f"fn_hole: {name} placed twice"
         self._used[name] = (va, va + size)
 
-    def take(self, name, size, align=4):
+    def take(self, name, size, align=None):
+        align = align or ALIGN.get(name, 4)
         va = (self._lo + align - 1) & -align
         assert self._top is None or va + size <= self._top, \
             f"fn_hole: {name} ({size} B at {va:#x}) does not fit below {self._top:#x}, where the rooms reserved from " \

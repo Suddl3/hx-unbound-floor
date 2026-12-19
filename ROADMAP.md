@@ -40,7 +40,7 @@ In the order we expect them to be useful. Each is its own branch and pull reques
 
 - [x] **Opt-in screen mirror source.** Red Dragon's PR #4 adds `NAM_SCREEN_MIRROR=1` and host screenshot/view tools. His PR reports hardware results; the subsequent stack-alignment, byte-guard and host-validation fixes are **verified offline only**. Normal builds leave it disabled. See the integration review for exact tests and remaining limits.
 
-- [ ] **Metronome.** HXtra's is a block (`tools/patch_click.py`, `tools/features/metronome.py`, `src/m4/metronome.s`) and is HX Stomp only. Decide whether the Floor's is a block too, and what DSP budget it may take next to two NAM blocks.
+- [x] **Metronome.** The Floor's is global, not a block: it plays through USB In 1/2 and takes no room on either DSP. It is in every web builder and `--mix` build, Off until it is switched on in Global Settings > Unbound: Metronome.
 - [ ] **NAM block menu options**, for amp and for pedal captures. Scope to be agreed first: which parameters, which categories the blocks appear under, and how the settings are stored in a preset.
 - [x] **Settings pages** for features that need them: Global Settings > Unbound, a page per feature
   (`helix-floor/docs/SETTINGS.md`: a feature declares its settings in Python; kept across installs; HXtra's virtual

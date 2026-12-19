@@ -259,9 +259,11 @@ def test_full_mix_ignores_the_overlay(monkeypatch, tmp_path):
 @pytest.mark.parametrize("tables", [True, False])
 def test_store_from_the_callers_environment(monkeypatch, tmp_path, tables):
     """Without --mix and without --full: a caller's builder environment (the tables in SDRAM and the store) keeps the
-    store's variables as given; without the tables in SDRAM they are removed as every FN6c switch is."""
+    store's variables as given; without the tables in SDRAM they are removed as every FN6c switch is. (Without the
+    metronome, which needs --mix.)"""
     import build_floor2 as b
-    shell = [(k, v) for k, v in b.mix_env("C").items() if tables or k != "NAM_TABLES_SDRAM"]
+    shell = [(k, v) for k, v in b.mix_env("C").items()
+             if k not in ("METRONOME", "METRO_MIX") and (tables or k != "NAM_TABLES_SDRAM")]
     env = first_stage_env(monkeypatch, tmp_path, [], shell=shell)
     if tables:
         assert {k: env.get(k) for k in ENV} == ENV and "NAM_STORE_DEBUG" not in env

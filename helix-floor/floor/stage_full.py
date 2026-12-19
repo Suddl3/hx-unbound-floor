@@ -609,10 +609,14 @@ def _fn6c_apply_e0(e0, linfo, template=None, env=None):
         assert template is not None, "NAM_AFB needs the image's Full table (fn6c_template)"
         selm = 1 if env.get("NAM_RELEASE") == "1" else 0     # C_SELM: the release's Model = slot (nam_afb.py)
         acode = nam_afb.build(lock, template=template, selm=selm, lite=lite)
-    names = (["nc_init"] if cmd else []) + (["afb_init"] if afb else [])
+    metro = env.get("METRONOME") == "1"              # the metronome's M4 module (stage_metro.py), its init last
+    if metro:
+        import stage_metro
+    names = (["nc_init"] if cmd else []) + (["afb_init"] if afb else []) + (["mc_init"] if metro else [])
     hide = hide_engine(im, linfo["syms"]["engine"])
     sizes = ([("cmd", len(nam_store.load("cmd", lite)[0]))] if cmd else []) + \
         ([("emmc", len(nam_store.load("emmc", lite)[0]))] if cmd and emmc else []) + ([("afb", len(acode))] if afb else []) + \
+        ([("metro", stage_metro.m4_size())] if metro else []) + \
         [("stub", len(_boot_stub(0x1000, [(n, 1) for n in names], hide)[1])), ("table", len(traw))]
     assert len(traw) <= slot, f"the FN6c 0x4f table is {len(traw)} B, its slot {slot}"
     slots = [(n, slot if n == "table" else s) for n, s in sizes]     # (the table: its slot, not its length)
@@ -637,7 +641,12 @@ def _fn6c_apply_e0(e0, linfo, template=None, env=None):
     if afb:
         parts.append(("afb", place["afb"], acode))
         ae = nam_afb.entries(place["afb"], lite)
-    inits = ([("nc_init", ns["nc_init"])] if cmd else []) + ([("afb_init", ae["init"])] if afb else [])
+    if metro:                                          # (its stock bytes: this image's, stage_metro.stock)
+        mstock = stage_metro.stock(bytes(im.b), place["metro"])
+        mcode, msyms = stage_metro.m4(place["metro"], mstock)
+        parts.append(("metro", place["metro"], mcode))
+    inits = ([("nc_init", ns["nc_init"])] if cmd else []) + ([("afb_init", ae["init"])] if afb else []) + \
+        ([("mc_init", msyms["mc_init"] | 1)] if metro else [])
     sa, scode = _boot_stub(place["stub"], inits, hide)
     parts += [("stub", place["stub"], scode), ("table", place["table"], traw)]
     assert [(n, len(b)) for n, _, b in parts] == sizes, "a part's size is not the one placed"
@@ -682,6 +691,9 @@ def _fn6c_apply_e0(e0, linfo, template=None, env=None):
         info["afb"] = dict(ae, size=len(acode), tpl_hash=nam_afb.check_template(template))
         if selm:                                       # (the key only in the release)
             info["afb"]["selm"] = 1
+    if metro:                                          # (the key only in a flag-on build)
+        info["metro"] = dict(at=place["metro"], size=len(mcode), stock={f"{a:#x}": b.hex() for a, b in mstock.items()},
+                             **{k: msyms[k] for k in ("mc_init", "mc_tick", "mc_data")})
     if title:
         info["title"] = dict(nam_title.entries(tva, lite=lite), words={f"{va:#x}": list(v) for va, v in tw.items()})
         if fw:
@@ -745,7 +757,13 @@ def fn6c_verify_e0(new, base, info):
                 "the FN6c info module"
             pl, traw = info["place"], bytes.fromhex(info["table"])
             assert b.rd(pl["table"], len(traw)) == traw, "the FN6c 0x4f table"
-            inits = [(nm, info["store"]["nc_init"] if nm == "nc_init" else info["afb"]["init"]) for nm in info["inits"]]
+            init_of = {"nc_init": lambda: info["store"]["nc_init"], "afb_init": lambda: info["afb"]["init"],
+                       "mc_init": lambda: info["metro"]["mc_init"] | 1}
+            inits = [(nm, init_of[nm]()) for nm in info["inits"]]
+            if "metro" in info:                        # the metronome (stage_metro.py): its module as built
+                import stage_metro
+                mc = stage_metro.m4(info["metro"]["at"], stage_metro.stock(new, info["metro"]["at"]))[0]
+                assert b.rd(info["metro"]["at"], len(mc)) == mc, "the metronome module"
             import stage_main as sm
             word, count = info["hide"]
             lp = b.u32(sm.BLIST_PTR_TAB + word - sm.BLIST_CNT_TAB)

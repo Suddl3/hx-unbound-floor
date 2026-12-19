@@ -397,7 +397,7 @@ _C = {}
 
 def image(mix, debug=False):
     """The mix's .hxf (debug: its debug twin), built once per source key (build_floor2.py --mix, a clean stage; about
-    20 s)."""
+    20 s). METRONOME=0: the boot site is the feed host's alone (test_metro_boot.py runs the metronome's in front of it)."""
     ck = (mix, debug)
     if ck in _C:
         return _C[ck]
@@ -412,7 +412,7 @@ def image(mix, debug=False):
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
         print(f"    test_store_tick: building mix {mix or 'none'}{' (debug twin)' if debug else ''} ({key})")
-        env = RI.build_env(os.path.join(tmp, "stage"))
+        env = dict(RI.build_env(os.path.join(tmp, "stage")), METRONOME="0")
         if debug:                               # (the folder is only the selector: the Lite kernel has no debug parts)
             os.makedirs(os.path.join(tmp, "overlay"))
             env["NAM_FN_OVERLAY"] = os.path.join(tmp, "overlay")
@@ -801,7 +801,7 @@ def test_stage_store_refusals():
 
 def test_build_keeps_store_switches():
     """build_floor2 without --mix and without --full: the store's variables from the caller (the builder's environment:
-    build_floor2.mix_env) with NAM_TABLES_SDRAM=1 stay in the build's environment (stage_store places the store: its
+    build_floor2.mix_env, less the metronome) with NAM_TABLES_SDRAM=1 stay in the build's environment (stage_store places the store: its
     log lines; nothing removed), and the image is the mix's; without NAM_TABLES_SDRAM they are removed as every FN6c
     switch is, and the build has no store."""
     stock = os.environ.get("HX_FLOOR_HXF")
@@ -809,7 +809,7 @@ def test_build_keeps_store_switches():
         raise Skip("HX_FLOOR_HXF (the stock .hxf the mixes are built from) is not set")
     import hashlib
     import build_floor2 as BF
-    base = BF.mix_env("C")
+    base = {k: v for k, v in BF.mix_env("C").items() if k not in ("METRONOME", "METRO_MIX")}    # (it needs --mix)
     assert base["NAM_TABLES_SDRAM"] == "1" and all(base[k] == "1" for k in STORE_ENV)
     tmp = os.path.join(CACHE, f"keep.tmp{os.getpid()}")
     shutil.rmtree(tmp, ignore_errors=True)

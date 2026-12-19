@@ -39,7 +39,7 @@ This repository exists to take the Floor further than NAM, the way [HXtra](https
 |---|---|
 | Keep NAM A2 Lite on the Floor working and in step with the Floor port | Inherited, builds from `main` |
 | A feature engine for the Floor's main program (small, self-checking patches, one module per feature), modelled on HXtra's | Not started. HXtra's tooling is on the [`integration/hxtra-tooling`](../../tree/integration/hxtra-tooling) branch to port from |
-| A metronome | Not started. HXtra has one for the HX Stomp |
+| A metronome | In every build of the web builder and of `build_floor2.py --mix`; Off until it is switched on at the Floor (Global Settings > Unbound: Metronome) |
 | More menu options on the NAM blocks, for amp and pedal captures | Not started, scope to be written down |
 | A maintained Floor editor, NAM library and TONE3000 workflow | [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound) and its [setup guide](https://github.com/Suddl3/hx-edit-unbound/blob/main/docs/FLOOR-SETUP.md): NAM library, TONE3000 browsing, capture artwork, DSP meter and Level presets (a test build, exercised on one Floor) |
 

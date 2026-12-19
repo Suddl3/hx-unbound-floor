@@ -60,3 +60,14 @@ def test_no_end():
         fn_hole.Hole(0x1002)                            # the start must be word aligned
     with pytest.raises(AssertionError):
         fn_hole.Hole(0x1000, 0xFFC)                     # and the end not below it
+
+
+def test_the_metronome_keeps_its_place_when_a_part_before_it_grows():
+    """Its module is compiled for its address: on a 4 KB boundary, the same one for sizes that end below it."""
+    places = set()
+    for size in (0x800, 0x828, 0xC00):
+        h = fn_hole.Hole(0x10011000)
+        h.take("afb", size)
+        places.add(h.take("metro", 0x2000))
+        assert h.take("stub", 44) == 0x10014000
+    assert places == {0x10012000}

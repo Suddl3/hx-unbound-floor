@@ -35,6 +35,7 @@ LOCK, UNLOCK, SLOT_PAINT = 0x2808EE38, 0x2808EE44, 0x280C2DA4
 PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb the page
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
+HERE_KEYS = [p.key for p in S.REGISTRY if p.group != "metronome"]        # what `images` (no metronome) can show
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
 
@@ -186,8 +187,10 @@ def test_boot_defaults(images):
     f.boot()
     assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, S.MAGIC2 << 19 | 0b111]
     decl = S.declared()
-    for key, v in V.items():
-        assert f.get(v) == decl[key].default, key
+    for key in HERE_KEYS:
+        assert f.get(V[key]) == decl[key].default, key
+    f.u.mem_write(SCRATCH, bytes(8))
+    assert f.call(GET_VALUE, V["metronome.on"], SCRATCH) < 0, "the vid of a feature not in the build: no setting"
     f.set(73, 1)
     assert f.get(73) == 1, "a stock ID reads as before"
 
@@ -390,7 +393,7 @@ def old_image(tmp_path_factory):
     env = dict(os.environ)
     env.update(__import__("re").findall(r'(\w+): "([^"]*)"', WORKER.split("var BASE_ENV")[1].split("};")[0]))
     env.update(NAM_DSP_OPT="1", NAM_DSP_METER="1", NAM_IR_FILTER="1", NAM_STAGE_DIR=str(tmp / "stage"))
-    for k in ("NAM_NAMES", "NAM_SPLASH"):
+    for k in ("NAM_NAMES", "NAM_SPLASH", "METRONOME"):
         env.pop(k, None)
     out = tmp / "old.hxf"
     r = subprocess.run([sys.executable, str(Path(root) / "helix-floor" / "floor" / "build_floor2.py"),
@@ -439,7 +442,7 @@ def test_old_backup_on_the_new_build(images):
     mi = fw(images, "MI")
     mi.boot(install=True)
     mi.boot({**OLD_MAIN, 58: 1023, 59: 0, 60: 1023})
-    assert [mi.get(p.vid) for p in S.REGISTRY] == [1] * len(S.REGISTRY)     # (every default is 1)
+    assert [mi.get(V[k]) for k in HERE_KEYS] == [1] * len(HERE_KEYS)        # (every default is 1)
 
 
 def test_old_backup_then_knob_then_install(images):

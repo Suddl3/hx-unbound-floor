@@ -1,6 +1,7 @@
 """The Floor build with and without feature settings (settings.py), from the stock Helix Floor 3.80.0 .hxf (not in the
 repo: point HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf). Each build runs build_floor2.py with the web builder's
-environment (floor-web/floor-worker.js BASE_ENV + toggles; the page always runs the DSP rewrites), about 15 s each.
+environment (floor-web/floor-worker.js BASE_ENV + toggles; the page always runs the DSP rewrites) but without the
+metronome, which only a --mix build can have (METRONOME: its own tests are test_floor_settings_metronome.py), about 15 s each.
 
 - With no feature that declares a setting, the plain mix is its reference MD5: the framework adds nothing.
 - With the DSP meter, Global Settings gets the Unbound category: the built main program is run in unicorn (the stock
@@ -35,7 +36,7 @@ def build(tmp_path, mix="", **extra):
         if letter in mix:
             env.update(re.findall(r'(\w+): "([^"]*)"', re.search(key + r": \{([^}]*)\}", toggles).group(1)))
     env["NAM_DSP_OPT"] = "1"
-    for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH"):
+    for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME"):
         env.pop(k, None)
     env.update(extra)
     # the stage files (floor2_s1..s4.l6ia, 90 MB each) next to the output, not in helix-floor/build, which every build of
@@ -53,9 +54,10 @@ def reference(mix):
     return dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))[mix]
 
 
-# The store's plain mix C (CLI, the worker's environment: the store in the tables' hole, no feature that declares a
-# setting): the worker's REFERENCE["C"]. The framework-adds-nothing check pins the build itself.
+# The store's plain mix C and the meter's mix M without the metronome (as --mix with METRONOME=0): no feature of C's
+# declares a setting then. The framework-adds-nothing check pins the build itself.
 MAIN_PLAIN = "c9a69a985b3dc4fd8291ed899443c0ca"
+METER_PLAIN = "a62b0e52fcf00ec8e170e657ae180f29"
 # The builder's PM without the tables in SDRAM and the store (NO_STORE): #38's own placement, the settings module in
 # the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store)
 NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": ""}
@@ -64,14 +66,14 @@ PM_NO_STORE = "e5a720b901e23e4848751303378679ad"
 
 def test_no_settings_no_module(tmp_path):
     md5, log, live, _ = build(tmp_path, "C")
-    assert md5 == MAIN_PLAIN == reference("C")
+    assert md5 == MAIN_PLAIN
     assert "settings:" not in log and "settings" not in live
 
 
 @pytest.fixture(scope="module")
 def meter_build(tmp_path_factory):
     md5, log, live, out = build(tmp_path_factory.mktemp("m"), "M")
-    assert md5 == reference("M")
+    assert md5 == METER_PLAIN
     import patch_amp as pa  # noqa: E402  (tools/, via upstream)
     import stage_main  # noqa: E402
     data, _ = pa.load_l6ia_from_any(str(out))
@@ -352,7 +354,7 @@ def test_look_a_keeps_the_grid(meter_build):
 def test_filter_switch_with_full(tmp_path, monkeypatch):
     """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
     by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
-    "IR/NAM Filter", the switch's knob steps its vid 0xCE, marker 2 names the three groups (0x2F400007), the
+    "IR/NAM Filter" and the metronome's two, the switch's knob steps its vid 0xCE, marker 2 names the four groups (0x2F40000F), the
     filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
     is pack word 58's value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
     NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
@@ -361,7 +363,7 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     if not stock:
         pytest.skip("HX_FLOOR_HXF is not set")
     out = tmp_path / "out.hxf"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "LOOK_", "FN6"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "LOOK_", "FN6", "METRO"))}
     env.update(PYTHONUTF8="1", NAM_STAGE_DIR=str(tmp_path / "stage"))
     r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", "MNLFI", "-o", str(out)], env=env,
                        capture_output=True, text=True, timeout=1800)
@@ -373,16 +375,19 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     import settings as S  # noqa: E402
     import ir_filter as IF  # noqa: E402
     import dsp_meter as DM  # noqa: E402
+    import metro_settings as MS  # noqa: E402
     import fn1_arm_facts as F  # noqa: E402
     im = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0))
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
     assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR/NAM Filter"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF)])
-    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F400007 and S.groups_mask(decl) == 0b111
+    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS)])
+    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F40000F and S.groups_mask(decl) == 0b1111
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
-                                                               ("Unbound: IR/NAM Filter", [0xCE])]
+                                                               ("Unbound: IR/NAM Filter", [0xCE]),
+                                                               ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
+                                                               ("Unbound: Metronome", [*range(0xD7, 0xDB)])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)

@@ -49,6 +49,14 @@ HAND_RUN_SCRIPTS = [
     "test_store_tick",
 ]
 
+# The metronome's checks: pytest modules, run by hand in helix-floor/floor (python -m pytest -n 16 ...).
+# Those that need the stock firmware (HX_FLOOR_HXF), an MNLFI image without the metronome (METRO_IMAGE_HXF) or the built images
+# (METRO_STAGE_OUT) skip without them, naming what is missing.
+METRONOME_MODULES = [
+    "test_click_sounds", "test_m0_click", "test_m0_click_ctl", "test_metro_bank", "test_metro_boot", "test_metro_core",
+    "test_metro_fs", "test_metro_m4", "test_metro_m4_ctl", "test_metro_mode", "test_stage_metro",
+]
+
 
 def run(*args, timeout=300):
     return subprocess.run([sys.executable, *args], cwd=FLOOR, capture_output=True, text=True, timeout=timeout)
@@ -103,7 +111,7 @@ def test_floor_scripts_are_classified():
     classified = set(EMULATOR) | {os.path.splitext(script)[0] for script in [
         "test_bg_store.py", "test_picture_store_doc.py", "test_store_input.py"
     ]} | set(HOST_SCRIPTS) | set(PYTEST_MODULES) | set(SLOW_PYTEST_MODULES) | set(FIRMWARE_SCRIPTS) | set(EXTERNAL_INPUTS) | \
-        set(HAND_RUN_SCRIPTS)
+        set(HAND_RUN_SCRIPTS) | set(METRONOME_MODULES)
     present = {
         os.path.splitext(name)[0]
         for name in os.listdir(FLOOR)
