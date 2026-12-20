@@ -3,7 +3,7 @@
  "sources": {
   "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
   "m4/look_header.c": "24ab0da4002f1d7a16c3167ca869b1f7",
-  "m4/look_panel.c": "399508b29a3c6aa1485891c216f8faf9",
+  "m4/look_panel.c": "a959a0fc078c290a12db5de1585b6814",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",

@@ -18686,7 +18686,7 @@
    "group": "everyday",
    "read_at": "helix-floor/floor/nam_pedal.py:9",
    "offline_evidence": "test_nam_pedal.py",
-   "floor_evidence": "FOCUS28_NAMPEDAL 2026-11-17 on savedadodo's Floor (helix-floor/README.md:272)"
+   "floor_evidence": "FOCUS28_NAMPEDAL 2026-11-17 on savedadodo's Floor (helix-floor/README.md:274)"
   },
   {
    "name": "NAM_PEDAL_COST",
@@ -20433,7 +20433,7 @@
    "date": "2026-11-17",
    "whose_floor": "savedadodo's",
    "outcome": "NAM unchanged, pedal plays, refusals both ways, 30 s steady",
-   "source": "helix-floor/README.md:272"
+   "source": "helix-floor/README.md:274"
   },
   {
    "name": "savedadodo's 2026-11-20 image",
@@ -20649,7 +20649,7 @@
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "42ddbb8741392751bc144687440fa337",
+   "reference_md5": "2f5058ed2bebc3c624ca84b58b1b6859",
    "tested_mark": false
   },
   {
@@ -20659,7 +20659,7 @@
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "26fe9134c788c0e65a60520c9d1a54d0",
+   "reference_md5": "61a649d0f5593cbad132a07ca18980f7",
    "tested_mark": false
   },
   {
@@ -20674,7 +20674,7 @@
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "37c02c16e913d044f33fa85f7603952c",
+   "reference_md5": "cada644c7b11721ade6e86ae9cf91d1a",
    "tested_mark": false
   }
  ],

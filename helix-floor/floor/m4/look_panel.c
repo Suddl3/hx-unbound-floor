@@ -424,6 +424,7 @@ FAR __attribute__((used)) static u32 lp_ml(u32 event, u32 shown, u32 view)
  * its place and sends the stock the keys it knows, with the choice moved first where one step is not enough. Keys 8 up,
  * 9 down, 10 left, 11 right; turning the joystick is another routine, one step at a time, left as it is. */
 enum { UP = 8, DOWN, LEFT, RIGHT };
+#define JOY_PRESS 19                    /* the joystick's press */
 #define HOME_KEYS_SLOT 0x2818c248u      /* the home view's key routine */
 #define HOME_KEYS_STOCK 0x280d5215u
 #define SPLITS 3                        /* the model list's columns for the pickers of a split, an input and an output */
@@ -492,7 +493,12 @@ FAR __attribute__((used)) static void lp_keys(u32 event, u32 view)
         ((void (*)(int, int))0x2808a061)(1, 0); /* and the page's, leaving the old row's layout: ask for one after */
         return;
     }
+#ifdef NAM_RAIL
+    /* (the joystick's press too: on the NAM row and in NAM's bar it is nam_keys', anywhere else the stock's) */
+    if (!GRID || R32(event + 4) != 1 || key < UP || (key > RIGHT && key != JOY_PRESS) || (col > 2 && col != 6)) {
+#else
     if (!GRID || R32(event + 4) != 1 || key < UP || key > RIGHT || (col > 2 && col != 6)) {
+#endif
         send(old, event, view, key, 1);
         return;
     }
@@ -502,6 +508,10 @@ FAR __attribute__((used)) static void lp_keys(u32 event, u32 view)
 #ifdef NAM_RAIL
     if (nam_keys(view, key, col, cat, type, 0))
         return;
+    if (key == JOY_PRESS) {
+        send(old, event, view, key, 1);
+        return;
+    }
 #endif
     if (col == 0) {                                     /* right goes past the types, which are not beside it here */
         send(old, event, view, key, key == RIGHT && cat > 1 ? 2 : 1);
@@ -2159,8 +2169,11 @@ FAR static void nam_into(u32 view, int t, int from_rail)
 {
     u32 which = 0;
     SEL_BLOCK(&which);
-    u32 at = view + 0x54 + 4 * (which & 0xff);
+    u32 at = view + 0x54 + 4 * (which & 0xff), last = view + (which & 0xff);
     int keep = nam_keep && (int)nam_tab == t;
+    /* the stock's way in, onto a type other than the last it picked from (+0x4b / +0x4d, a byte a DSP), picks that
+     * type's first offered model itself: the part's first, so the step onto it would pick it a second time */
+    int picks = R8(last + 0x4b) != AMP_CAT || R8(last + 0x4d) != NAM_TYPE;
     nam_tab = (u32)t;
     nam_window(view, t);
     u32 to = keep && nam_win_e ? R32(at) : 0;   /* (the block's entry, moved into the part with it) */
@@ -2175,7 +2188,7 @@ FAR static void nam_into(u32 view, int t, int from_rail)
         nam_window(view, -1);
         return;
     }
-    if (!from_rail && !keep && nam_win_e) {     /* down from the bar: onto the tab's first by the stock's step */
+    if (!from_rail && !keep && nam_win_e && !picks) {   /* down from the bar: onto the tab's first by the stock's step */
         u32 n = R32(NAM_CNT), grow = n == 1 && nam_win_first + 1 < nam_win_n;
         if (n >= 2 || grow) {
             volatile u32 e[2];
@@ -2205,7 +2218,7 @@ FAR static void nam_into(u32 view, int t, int from_rail)
  * The bar's tabs are ours alone: a tab change that presses no stock key asks for the paint itself */
 FAR static int nam_keys(u32 view, int key, int col, int cat, int type, int turn)
 {
-    if (!GRID || key < UP || key > RIGHT)
+    if (!GRID || key < UP || (key > RIGHT && key != JOY_PRESS))
         return 0;
     int nam = cat == AMP_CAT && type == NAM_TYPE;
     u32 bits = room_bits(AMP_CAT);
@@ -2224,11 +2237,14 @@ FAR static int nam_keys(u32 view, int key, int col, int cat, int type, int turn)
             nam_switch(view, 1, LEFT);  /* up from below lands on NAM; down onto Amp with no room for its types too */
         return 1;
     }
-    if (col == 0 && nam && key == RIGHT) {  /* into NAM's models (the stock's way in starts on the first type), on */
-        int first[TABS_NAM], count[TABS_NAM], kind;     /* the block's tab, else the default; an empty one: its bar */
+    /* right: into NAM's models (the stock's way in starts on the first type), on the block's tab, else the default; an
+     * empty one: its bar. The press: that tab in the bar, as the stock's press goes into every other row's bar (the
+     * stock's own would open Amp's, Guitar and Bass) */
+    if (col == 0 && nam && (key == RIGHT || key == JOY_PRESS)) {
+        int first[TABS_NAM], count[TABS_NAM], kind;
         nam_parts(first, count, &kind);
         int t = nam_keep ? nam_tab_now(count, kind) : nam_default(count, kind);
-        if (count[t] > 0) {
+        if (count[t] > 0 && key == RIGHT) {
             nam_into(view, t, 1);
         } else {
             nam_tab = (u32)t;
@@ -2250,8 +2266,8 @@ FAR static int nam_keys(u32 view, int key, int col, int cat, int type, int turn)
                 t = to;
             else if (key == LEFT && !turn)
                 nam_press(view, LEFT);  /* left of the first tab: the rail, on NAM */
-        } else if (key == DOWN && count[t] > 0) {
-            nam_into(view, t, 0);       /* into the tab's models (an empty tab: nothing) */
+        } else if ((key == DOWN || key == JOY_PRESS) && count[t] > 0) {
+            nam_into(view, t, 0);       /* into the tab's models (an empty tab: nothing); the press as down */
             return 1;
         }
         if ((u32)t != nam_tab) {        /* the bar's highlight moved: no stock key asks for that paint, so ask here */
@@ -3895,7 +3911,6 @@ static void timed(u32 began)
 #define SLOW_CONST __attribute__((section(".far.rodata")))
 #define EDIT_CHAR ((void (*)(int, u32))0x280cf529)      /* the character under the cursor moved on by r0, shown */
 #define EDIT_DELETE ((void (*)(u32))0x280cf669)         /* the character under the cursor taken out */
-#define JOY_PRESS 19
 
 #define KB_SHIFT 1                      /* the keys that are no character */
 #define KB_CAPS 2

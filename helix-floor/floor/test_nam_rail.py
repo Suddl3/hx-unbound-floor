@@ -42,6 +42,7 @@ EMMC_READ, TRYLOCK, MUNLOCK = 0x1000504C, 0x28156C90, 0x281569F8
 TAB_NAMES = ("Amps", "Amp+Cab", "Pedals", "Other", "Blocks")    # nam_tab's values (look_panel.c nam_tab_names)
 AMPS, AMPCAB, PEDALS_TAB, OTHER, BLOCKS = range(5)
 UP, DOWN, LEFT, RIGHT = 8, 9, 10, 11
+PRESS = 19                                                       # the joystick's press
 RAIL = ["None", "Favorites", "Distortion", "Dynamics", "EQ", "Modulation", "Delay", "Reverb", "Pitch/Synth", "Filter",
         "Wah", "Amp+Cab", "Amp", "NAM", "Preamp", "Cab", "IR", "Volume/Pan", "Send/Return", "Looper"]
 NAM_ROW = 13
@@ -96,6 +97,8 @@ class Floor:
             u.mem_map(b, s)
         for _, p, l, d, _ in im.segs:
             u.mem_write(d, bytes(im.b[p:p + l]))
+            if d < 0x28156D20 < d + l:                   # a reset-copy blob past stock segment 2 (as test_full_note):
+                u.mem_write(0x28156D20, bytes(d + l - 0x28156D20))  # the reset code zeroes it after the copy
         blob = al.look_blob(im)
         for a, w, q in blob[1]:                          # Look A's reset copy, the amp list's veneers with it
             u.mem_write(a, bytes(im.b[q:q + 4 * w]))
@@ -490,6 +493,53 @@ class TestRail(unittest.TestCase):
         self.assertEqual((s["col"], s["type"]), (2, 0), "from Amp: the Guitar amps")
         s = f.key(LEFT)
         self.assertEqual(f.chosen_row(), "Amp")
+
+    def test_press_on_the_nam_row(self):
+        """The joystick's press (key 19) on a row goes into its bar, as the stock's press does on every row: on NAM,
+        NAM's tabs (not Amp's Guitar and Bass, issue 97); a press in NAM's bar goes into the highlighted tab's models,
+        as down does; up and left lead back to the NAM row"""
+        f = Floor(CAPS)
+        f.open(0, 12, 2, top=7)
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], s["cat"], s["type"]), (1, 12, 2), "the press on NAM: NAM's bar")
+        self.assertEqual(f.chosen_row(), "NAM")
+        self.assertEqual(f.u32(f.places["nam_tab"]), AMPS, "on the default tab")
+        self.assertEqual(f.window(), None, "the bar: the whole list")
+        f.picks.clear()
+        f.cur = 99                                                  # (the block's number before: another)
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], s["cat"], s["type"], s["chosen"]), (2, 12, 2, 0), "a press in the bar: the models")
+        self.assertEqual(f.numbers(), LITES, "Amps' part")
+        self.assertEqual(f.picks, [("block", 380), ("number", LITES[0])], "the first Lite capture, as down picks it")
+        s = f.key(UP)
+        self.assertEqual((s["col"], s["type"], f.u32(f.places["nam_tab"])), (1, 2, AMPS))
+        f.key(RIGHT)
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], f.numbers()), (2, PEDALS), "a press on Pedals: Pedals' part")
+        f.key(UP)
+        f.key(LEFT)
+        s = f.key(LEFT)
+        self.assertEqual((s["col"], s["cat"], s["type"]), (0, 12, 2), "back on the NAM row")
+        self.assertEqual(f.chosen_row(), "NAM")
+        self.assertEqual(f.window(), None)
+        f.open(0, 12, 0, top=7)                                     # Amp: the stock's press, as before
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], s["cat"], s["type"]), (1, 12, 0), "the press on Amp: Amp's bar")
+        self.assertEqual(f.chosen_row(), "Amp")
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], s["type"]), (2, 0), "and on into the Guitar amps")
+
+    def test_press_on_nam_with_the_blocks_capture(self):
+        """The list opened on a NAM block (a Pedal capture): the press on the NAM row opens the bar on the block's tab,
+        as right opens that tab's models"""
+        f = Floor(CAPS)
+        f.stubs[0x28114A1C] = lambda: f.r0(0x28700000)              # (as test_open_on_the_blocks_own_capture)
+        f.cur = PEDALS[1]
+        f.open(0, 12, 2, top=7, chosen=len(LITES))                  # the stock's choice: the first Pedal capture
+        f.call(f.places["nam_open"])
+        self.assertEqual(f.u32(f.places["nam_tab"]), PEDALS_TAB)
+        s = f.key(PRESS)
+        self.assertEqual((s["col"], s["type"], f.u32(f.places["nam_tab"])), (1, 2, PEDALS_TAB))
 
     def test_tabs(self):
         """Up from the first line: the bar, on the tab shown; left / right along the tabs; down: the tab's own part of
@@ -904,6 +954,30 @@ class TestKindTabs(unittest.TestCase):
             f.open(2, 12, 2, top=7, chosen=i, mtop=0)
             f.key(UP)
             self.assertEqual((f.state()["col"], f.u32(f.places["nam_tab"])), (1, want))
+
+    def test_down_into_a_tab_picks_once(self):
+        """Right from the NAM row onto an empty default tab (Amp+Cab) leaves the joystick in the bar with nothing picked
+        from NAM yet; down into Amps then picks the tab's first once: the stock's way in picks it itself (a type other
+        than the last it picked from), so no second step onto it"""
+        f = Floor({1: ("lite", "A"), 4: ("lite", "B")}, kinds={1: 1, 4: 1})
+        f.open(0, 12, 2, top=7)
+        s = f.key(RIGHT)
+        self.assertEqual((s["col"], f.u32(f.places["nam_tab"])), (1, AMPCAB))
+        f.key(LEFT)
+        f.picks.clear()
+        f.cur = 99
+        s = f.key(DOWN)
+        self.assertEqual((s["col"], s["chosen"], f.numbers()), (2, 0, [1, 4]))
+        self.assertEqual(f.picks, [("block", 380), ("number", 1)], "one pick")
+        f.key(UP)                                                   # the bar again: the stock picked from NAM last,
+        f.key(RIGHT)                                                # so down from Other is the step onto its first
+        f.key(RIGHT)
+        f.key(RIGHT)
+        self.assertEqual(f.u32(f.places["nam_tab"]), OTHER)
+        f.picks.clear()
+        s = f.key(DOWN)
+        self.assertEqual((s["col"], s["chosen"], f.numbers()[0]), (2, 0, -380))
+        self.assertEqual(f.picks, [("block", 380)], "one pick: the plain A2 Lite")
 
     def test_picks_from_each_tab(self):
         """The first card of each tab gives its block and its own number; every card of a tab, stepped through by the

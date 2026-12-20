@@ -222,7 +222,9 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   and Bass; on NAM it shows the tabs Amps (Lite captures), Pedals and Blocks, each only when it has something. The
   tabs jump to their part of one list (not a filter), so the stock's chosen index, scrolling and assign stay as they
   are. Every move is made by the stock's own key routine (nothing new is stored in the view or a preset); the
-  joystick's turn steps the rail and the tabs as up/down and left/right do (the knobs do not scroll this list); a
+  joystick's turn steps the rail and the tabs as up/down and left/right do (the knobs do not scroll this list); the
+  joystick's press on NAM goes into NAM's tabs (as the press goes into every row's bar; before, it opened Amp's
+  Guitar and Bass, issue 97) and in NAM's bar into the highlighted tab, as down does; a
   move between tabs presses no stock key, so it asks for the stock's paint itself. On NAM the tab jump and paging
   down never leave the first shown model past the stock's own last page (N - 8), the place the stock itself goes
   back to when the engine the Full's pick adds tells the list of a block change. The list view and Look A off keep Amp > NAM. Tests: `floor/test_nam_rail.py` (the stock's key and turn routines,

@@ -2,7 +2,7 @@
  "sources": {
   "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
   "m4/look_header.c": "24ab0da4002f1d7a16c3167ca869b1f7",
-  "m4/look_panel.c": "399508b29a3c6aa1485891c216f8faf9",
+  "m4/look_panel.c": "a959a0fc078c290a12db5de1585b6814",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -20,39 +20,39 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_nam_note_violet_browse.bin",
-   "md5": "712bdcfaa75cba3aedaf49928b3b06d6"
+   "md5": "c5c20d7d8b75a8b1b6458f6487b5f694"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_nam_note_violet_browse.bin",
-   "md5": "5e2340fcf0b5e999c90ec9cfc8f5f772"
+   "md5": "789009c67bae5c620151f2ced8837c19"
   }
  },
  "places": {
-  "lp_home": "0x29f93c48",
+  "lp_home": "0x29f93c74",
   "nam_closed": "0x29f90318",
   "nam_open": "0x29f90336",
-  "nam_win_e": "0x29f97c8c",
-  "nam_keep": "0x29f97c84",
-  "nam_tab": "0x29f97c88",
-  "nam_win_first": "0x29f97ca4",
-  "nam_win_n": "0x29f97ca8",
-  "lp_turn": "0x29f913c4",
-  "nam_rail": "0x29f91c1a",
-  "violet_panel": "0x29f91de8",
-  "nam_top": "0x29f97cac",
+  "nam_win_e": "0x29f97cec",
+  "nam_keep": "0x29f97ce4",
+  "nam_tab": "0x29f97ce8",
+  "nam_win_first": "0x29f97d04",
+  "nam_win_n": "0x29f97d08",
+  "lp_turn": "0x29f913f0",
+  "nam_rail": "0x29f91c46",
+  "violet_panel": "0x29f91e14",
+  "nam_top": "0x29f97d0c",
   "pictured": "0x10090ef0",
-  "stored_picture": "0x29f9519e",
-  "note_box": "0x29f93e04",
+  "stored_picture": "0x29f951fe",
+  "note_box": "0x29f93e30",
   "named": "0x10090f90",
-  "picture_of_name": "0x29f952f6",
+  "picture_of_name": "0x29f95356",
   "violet_hooked": "0x10090fb8",
-  "violet_text": "0x29f93b94",
-  "violet_slider": "0x29f93bb8",
-  "violet_slider_dim": "0x29f93bdc",
-  "violet_slider_mid": "0x29f93c00",
-  "violet_rect": "0x29f93c24",
-  "noted": "0x29f97c9c",
-  "note_locked": "0x29f97c98"
+  "violet_text": "0x29f93bc0",
+  "violet_slider": "0x29f93be4",
+  "violet_slider_dim": "0x29f93c08",
+  "violet_slider_mid": "0x29f93c2c",
+  "violet_rect": "0x29f93c50",
+  "noted": "0x29f97cfc",
+  "note_locked": "0x29f97cf8"
  }
 }
