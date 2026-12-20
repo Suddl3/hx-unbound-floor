@@ -13,7 +13,7 @@ capture). v4 (2026-11-04): eight fields of two samples, signs + - + - + - + -:
   6  +DM(7, I0) & 0x7FFF      its low bits (an int index)
   7  -(P_SLOT*8 + DMok*4 + PMok*2 + S_INIT)  DMok/PMok = m_init's bounds guard on I0/I8
 
-`floor/meter_read.py --v4` finds the frame (field 0) and prints each field.
+`floor/meter_read.py` finds the frame (field 0) and prints each field.
 
 Why v4: v1..v3 read 41% more in a split path for every field at once (cycles 77.1K vs 54.6K,
 polls 391 vs 276, I0 field 9471 vs 6705: all x1.41 = +3 dB), the pattern of a gain on the meter

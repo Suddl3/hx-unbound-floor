@@ -26,6 +26,7 @@ import itertools
 import os
 import struct
 import sys
+import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import powercab_vol as P  # noqa: E402
@@ -37,7 +38,11 @@ BASE = 0x29C00000                     # where the live test puts the module (SDR
 STACK = 0x20008000
 EV = 0x20001000                       # the event struct on the caller's stack
 DONE = 0x20000F00                     # a return address that stops the run (mapped, never executed)
-IDS = (58, 59)
+KEYS = ("powercab_vol.cab1", "powercab_vol.cab2")
+MAX = "powercab_vol.max"
+WORD = 62                             # the pack word of all three settings (settings.REGISTRY)
+WORD_AT = S.RECORDS + S.RECORD * WORD + S.VALUE
+CAB1, CAB2, MAXV = WORD, WORD | 2 << 8, WORD | 4 << 8     # their fields as the module holds them: word | lsb << 8
 CALLEE = [getattr(A, "UC_ARM_REG_R%d" % i) for i in range(4, 12)]
 SAVED_D = [getattr(A, "UC_ARM_REG_D%d" % i) for i in range(8, 16)]
 SCRATCH_S = [getattr(A, "UC_ARM_REG_S%d" % i) for i in range(16)]
@@ -63,11 +68,11 @@ def write(addr, k, sub=1):
 
 
 class Machine:
-    def __init__(self, src=(2, 2), cabs=((1, 1), (2, 1)), ids=IDS, cal_span=P.CAL_SPAN, hold_ticks=None, linked=False,
-                 max_id=P.MAX_ID, max_idx=9, quiet=None):
+    def __init__(self, src=(2, 2), cabs=((1, 1), (2, 1)), keys=KEYS, cal_span=P.CAL_SPAN, hold_ticks=None, linked=False,
+                 max_key=MAX, max_idx=9, quiet=None):
         self.hold = P.HOLD_TICKS if hold_ticks is None else hold_ticks
         self.quiet = P.QUIET_TICKS if quiet is None else quiet
-        self.code, self.syms = P.build(ids, cal_span, hold_ticks=self.hold, max_id=max_id, quiet_ticks=self.quiet)
+        self.code, self.syms = P.build(keys, cal_span, hold_ticks=self.hold, max_key=max_key, quiet_ticks=self.quiet)
         u = self.u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         for base, size in ((BASE, 0x1000), (0x20000000, 0x10000), (0x28082000, 0x1000), (0x280C5000, 0x1000),
                            (0x28156000, 0x1000), (0x284E8000, 0x2000), (0x10007000, 0x1000), (0x10086000, 0x1000),
@@ -76,7 +81,8 @@ class Machine:
         u.mem_write(BASE, self.code)
         u.reg_write(A.UC_ARM_REG_C1_C0_2, u.reg_read(A.UC_ARM_REG_C1_C0_2) | 0xF << 20)   # the FPU on
         u.reg_write(A.UC_ARM_REG_FPEXC, 0x40000000)
-        self.ids = ids
+        self.keys = keys
+        self.set_word(S.PACK_WORD)                   # as a fresh unit has it: every field at its default
         self.set_cabs(cabs)
         self.set_src(src)
         self.set_task(SCAN)                          # the scan task posts, the app is ready, every EXP calibrated
@@ -182,13 +188,27 @@ class Machine:
             u.mem_write(rec + 0x10, bytes([a, product, sub, 0, 1]))
         u.mem_write(P.DRV + 0x78, struct.pack("<I", len(cabs) if count is None else count))
 
+    def word(self):
+        return struct.unpack("<I", self.u.mem_read(WORD_AT, 4))[0]
+
+    def set_word(self, w):
+        self.u.mem_write(WORD_AT, struct.pack("<I", w))
+
+    def store(self, key, v):
+        """A setting's value as the settings module stores it: value XOR default in its field, the rest of the word kept."""
+        s, p = next(s for s in P.SETTINGS if s.key == key), S.registry(key)
+        mask = (1 << p.width) - 1
+        assert p.word == WORD and 0 <= v <= mask, (key, v)
+        self.set_word(self.word() & ~(mask << p.lsb) | (v ^ s.default) << p.lsb)
+
     def set_max(self, idx):
         """The Max Volume setting's value (choice index: 0 = 10 % .. 9 = 100 %)."""
-        self.u.mem_write(S.value_addr(P.MAX_ID), struct.pack("<I", idx & 0xFFFFFFFF))
+        self.store(MAX, idx)
 
     def set_src(self, src):
-        for sid, v in zip(self.ids, src):
-            self.u.mem_write(S.value_addr(sid), struct.pack("<I", v & 0xFFFFFFFF))
+        for key, v in zip(self.keys, src):
+            if key:
+                self.store(key, v)
 
     def set_task(self, index, entry=P.SCAN_ENTRY):
         """The running task's index; task slot `index` (if one of the 40) gets `entry`, every other slot none."""
@@ -510,14 +530,16 @@ def test_all_off_sends_nothing():
     m.event(1, report(2, 30))
     assert m.sends == []
     assert m.known() == [88, 30, 0xFF, 0xFF]
-    m = Machine(linked=True, src=(0, 0), ids=(0, 0))              # positions without a setting are Off
+    m = Machine(linked=True, src=(0, 0), keys=(None, None))              # positions without a setting are Off
     m.event(1, report(1, 88))
     assert m.sends == []
 
 
-def test_out_of_range_source_is_off():
-    for v in (4, 5, 7, 0xFFFFFFFF, 0x104):
-        m = Machine(linked=True, src=(v, v))
+def test_out_of_range_override_is_off():
+    for v in (4, 5, 7, 0xFF):
+        m = Machine(linked=True)
+        m.poke("pv_over", [v, v, 0, 0])
+        m.poke("pv_cfg", [1])
         m.poke("pv_grp", [0xFF, 40, 50, 60])         # every source with a level, and a stray bit 4: a value 4 taken
         m.poke("pv_gset", [0xFE])                    # for a source would find one
         m.event(1, report(1, 88))
@@ -728,16 +750,45 @@ def test_cab_knob_does_not_change_level():
     m.pedal(2, 0.5)
     assert [s for s, _ in m.sends] == [write(1, 128), write(2, 128)]
 
-def test_out_of_range_setting_is_off():
-    for v in (4, 7, 0xFFFFFFFF):
-        m = Machine(src=(v, v), linked=True)
+def test_word_without_magic_is_defaults():
+    """A word that is not a pack word (never written: 0; an older build's or the stock's plain value; a wrong magic) reads as
+    the defaults: both cabs Off, and Max Volume 100 %."""
+    for w in (0, 1, 3, 1023, 0x0A5, 0xFFFFFFFF, S.PACK_WORD ^ 1 << 27 | 0xA5, S.PACK_WORD | 1 << 31 | 0xA5):
+        m = Machine(linked=True)
+        m.set_word(w)
         m.poke("pv_grp", [0xFF, 40, 50, 60])         # every source with a level, and a stray bit 4
         m.poke("pv_gset", [0xFE])
         m.unused(6, 2)                               # no cab uses EXP 3 / EXP 1: their levels are forgotten
         m.unused(6, 0)
         assert m.sends == []
         m.event(1, report(1, 200))                   # and a report is recorded only
-        assert m.pending() == 0 and m.answer() == [], v
+        assert m.pending() == 0 and m.answer() == [], hex(w)
+        m.poke("pv_over", [1, 1, 0, 0])              # Max Volume: the sources from RAM, the cap from the word
+        m.poke("pv_cfg", [1])
+        m.post(6, 0, 1.0)
+        assert [s for s, _ in m.sends] == [write(1, 255), write(2, 255)], hex(w)
+
+
+def test_fields_of_the_word():
+    """The module decodes the word the way the settings module does (value XOR default, settings.PACK_WORD's magic): a fresh
+    word is Off / Off / 100 %, each setting has its own bits, and the word's other bits change nothing."""
+    m = Machine(src=(1, 1), linked=True)
+    m.set_word(S.PACK_WORD)
+    m.unused(6, 0)                                   # every field 0: both cabs Off ...
+    m.set_word(S.PACK_WORD | 1 | 1 << 2)
+    m.post(6, 0, 1.0)                                # ... and Max Volume 100 %
+    assert [s for s, _ in m.sends] == [write(1, 255), write(2, 255)]
+    for other in (0, S.PACK_WORD ^ (S.PACK_WORD | 0x7FFFF00)):
+        for c1, c2 in itertools.product(range(4), repeat=2):
+            for idx in (0, 4, 8, 9):
+                m = Machine(src=(0, 0), linked=True)
+                m.set_word(S.PACK_WORD | other | c1 | c2 << 2 | (idx ^ 9) << 4)
+                if 1 not in (c1, c2):
+                    m.unused(6, 0)
+                    continue
+                m.post(6, 0, 1.0)
+                k = scaled(1.0, idx)
+                assert [s for s, _ in m.sends] == [write(a, k) for a, c in ((1, c1), (2, c2)) if c == 1], (other, c1, c2, idx)
 
 
 def test_unused_source_not_counted():
@@ -745,7 +796,7 @@ def test_unused_source_not_counted():
     m.unused(6, 2, 1.0)                              # EXP 3: no cab on it
     m.ignored(6, 3, 1.0)                             # not a pedal
     m.ignored(6, 0xFF, 1.0)
-    m = Machine(src=(0, 0), ids=(0, 0))
+    m = Machine(src=(0, 0), keys=(None, None))
     m.unused(6, 0, 1.0)
 
 
@@ -948,7 +999,7 @@ def test_transient_then_unplug_sends_nothing():
 def test_hold_ticks_from_the_build():
     """The hold's length is a data byte (pv_holdn) the build writes from HOLD_TICKS (or hold_ticks), so a live test can
     change it in RAM without a new module."""
-    assert P.build(IDS)[0][P.build(IDS)[1]["pv_holdn"]] == P.HOLD_TICKS
+    assert P.build()[0][P.build()[1]["pv_holdn"]] == P.HOLD_TICKS
     for n in (1, 2, 5, P.HOLD_TICKS + 1):
         m = Machine(src=(3, 3), hold_ticks=n)
         assert m.bytes_at("pv_holdn", 1) == [n]
@@ -966,7 +1017,7 @@ def test_hold_ticks_from_the_build():
     assert [s for s, _ in m.sends] == [write(1, 128), write(2, 128)]
     for bad in (0, 256):
         try:
-            P.build(IDS, hold_ticks=bad)
+            P.build(hold_ticks=bad)
         except AssertionError:
             continue
         raise AssertionError(f"hold_ticks={bad} accepted")
@@ -1083,22 +1134,25 @@ def test_first_event_after_boot_not_sent():
         m.ticks(h + 1)
         m.pedal(p, 0.5)
         assert [s for s, _ in m.sends] == [write(1, 128), write(2, 128)], p
-    code, syms = P.build(IDS)
+    code, syms = P.build()
     assert code[syms["pv_sset"]] == 0 and code[syms["pv_snap"]:syms["pv_snap"] + 24] == bytes(24)
 
 
 def test_settings_declared():
-    """Global Settings > Unbound > Powercab: a Vol Source per chain position 1 / 2 (IDs 58 / 59), Off by default; the
+    """Global Settings > Unbound > Powercab: a Vol Source per chain position 1 / 2, Off by default; the
     choice index is the source code the module reads (0 Off, 1..3 EXP 1..3)."""
     choices = ("Off", "EXP 1", "EXP 2", "EXP 3")
-    assert [(s.id, s.key, s.label, s.choices, s.default, s.category) for s in P.SETTINGS[:2]] == [
-        (58, "powercab_vol.cab1", ("Powercab 1", "Vol Source"), choices, 0, S.UNBOUND),
-        (59, "powercab_vol.cab2", ("Powercab 2", "Vol Source"), choices, 0, S.UNBOUND)]
+    assert [(s.key, s.label, s.choices, s.default, s.category) for s in P.SETTINGS[:2]] == [
+        ("powercab_vol.cab1", ("Powercab 1", "Vol Source"), choices, 0, S.UNBOUND),
+        ("powercab_vol.cab2", ("Powercab 2", "Vol Source"), choices, 0, S.UNBOUND)]
     for s in P.SETTINGS:
         S.check(s)
-        assert S.IDS[s.id] == s.key
+    S.check_registry()
+    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in S.REGISTRY if p.group == "powercab_vol"] == [
+        ("powercab_vol.cab1", 62, 0, 2, 0xE1, 0), ("powercab_vol.cab2", 62, 2, 2, 0xE2, 1),
+        ("powercab_vol.max", 62, 4, 4, 0xE3, 2)]
     assert P.SETTINGS_TITLE == "Powercab"
-    assert P.SETTING_IDS == IDS == (58, 59)
+    assert P.CAB_KEYS == KEYS and P.MAX_KEY == MAX
     assert P.ENABLED == (os.environ.get("NAM_PC_VOLUME") == "1")
     m = Machine(src=(0, 0))                          # each choice index drives (or not) as its name says
     for v, name in enumerate(choices):
@@ -1115,29 +1169,10 @@ def test_settings_declared():
                 m.tick()
         assert m.bytes_at("pv_gset", 1) == ([0] if name == "Off" else [1 << v]), name
 
-def test_stored_value_4_is_off():
-    """A stored Vol Source value of 4 (one past the last choice, EXP 3 at index 3; a build with a fifth choice could
-    have stored it) is out of range: the framework treats it as the default, Off, and so does the module. Such a cab
-    is left alone: its reports are recorded only, and an EXP move does not reach it."""
+def test_every_stored_source_is_a_choice():
+    """The 2-bit field has no value past the last choice (a fifth source needs a wider field, so a new registry line)."""
     for s in P.SETTINGS[:2]:
-        assert len(s.choices) - 1 == 3 and not 0 <= 4 < len(s.choices) and s.default == 0
-    m = Machine(src=(4, 4), linked=True)
-    m.poke("pv_grp", [0xFF, 40, 50, 60])             # every source with a level, and stray bits past them: value 4
-    m.poke("pv_gset", [0xFE])                        # never reads a level from past pv_grp
-    m.event(1, report(1, 200))
-    m.event(1, report(2, 0))
-    assert m.sends == [] and m.known()[:2] == [200, 0]
-    for p in range(3):                               # no cab uses any source: each move forgets its level
-        m.unused(6, p)
-    assert m.bytes_at("pv_gset", 1)[0] & 0b1110 == 0
-    m.set_cabs(((1, 1),))
-    m.event(0)
-    m.set_cabs(((1, 1), (2, 1)))
-    m.event(0)
-    assert m.sends == []
-    m.set_src((4, 1))                                # cab 2 on EXP 1, cab 1 still at the old value
-    m.post(6, 0, 0.2)
-    assert [s for s, _ in m.sends] == [write(2, 51)]
+        assert len(s.choices) - 1 == (1 << S.registry(s.key).width) - 1 == 3 and s.default == 0
 
 
 def scaled(v, idx):
@@ -1154,27 +1189,25 @@ def scaled(v, idx):
 
 
 def test_max_volume_declared():
-    """Global Settings > Unbound > Powercab / Max Volume: ID 60, 10 % .. 100 %, default 100 % (index 9), after the
-    two Vol Source settings on the same page; the build writes its ID into the module."""
+    """Global Settings > Unbound > Powercab / Max Volume: 10 % .. 100 %, default 100 % (index 9), after the
+    two Vol Source settings on the same page; the build writes its field into the module."""
     s = P.SETTINGS[2]
-    assert len(P.SETTINGS) == 3 and P.MAX_ID == 60
-    assert (s.id, s.key, s.label, s.default, s.category) == (60, "powercab_vol.max", ("Powercab", "Max Volume"), 9,
-                                                              S.UNBOUND)
+    assert len(P.SETTINGS) == 3
+    assert (s.key, s.label, s.default, s.category) == (MAX, ("Powercab", "Max Volume"), 9, S.UNBOUND)
     assert s.choices == tuple(f"{10 * (i + 1)}%" for i in range(10)) and len(s.choices) == 10
     S.check(s)
-    assert S.IDS[60] == "powercab_vol.max"
-    pages = S.unbound_pages([type("F", (), {"ENABLED": True, "SETTINGS": P.SETTINGS, "SETTINGS_TITLE": "Powercab"})])
-    assert pages == [("Unbound: Powercab", [58, 59, 60, S.EMPTY, S.EMPTY, S.EMPTY])]
-    code, syms = P.build(IDS)
-    assert struct.unpack_from("<H", code, syms["pv_maxid"])[0] == 60
-    assert struct.unpack_from("<H", P.build(IDS, max_id=0)[0], syms["pv_maxid"])[0] == 0
+    feature = types.SimpleNamespace(ENABLED=True, SETTINGS=P.SETTINGS, SETTINGS_TITLE="Powercab", __name__="powercab_vol")
+    pages = S.unbound_pages([feature], S.collect([feature]))
+    assert pages == [("Unbound: Powercab", [0xE1, 0xE2, 0xE3, S.EMPTY, S.EMPTY, S.EMPTY])]
+    code, syms = P.build()
+    assert struct.unpack_from("<H", code, syms["pv_maxid"])[0] == MAXV
+    assert struct.unpack_from("<H", P.build(max_key=None)[0], syms["pv_maxid"])[0] == 0
     assert struct.unpack_from("<H", P.load()[0], syms["pv_maxid"])[0] == 0, "assembled: no setting (100 %)"
-    for bad in (1, 58, 200):             # not a pool ID, a Vol Source ID, past the pool
-        try:
-            P.build(IDS, max_id=bad)
-        except AssertionError:
-            continue
-        raise AssertionError(f"max_id={bad} accepted")
+    try:
+        P.build(max_key=KEYS[0])         # a Vol Source: not the field the module decodes there
+    except AssertionError:
+        return
+    raise AssertionError("a Vol Source accepted as Max Volume")
 
 
 def test_source_scaled_by_max():
@@ -1217,13 +1250,13 @@ def test_report_answered_with_scaled_level():
 
 def test_max_out_of_range_is_100():
     """A Max Volume value out of 0..9, or no setting in the build, is 100 % (half travel: 128, not more)."""
-    for idx in (10, 11, 255, 0xFFFFFFFF, 0x109):
+    for idx in range(10, 16):                        # (what the 4-bit field can hold past the last choice)
         m = Machine(src=(1, 1), max_idx=idx)
         m.post(6, 0, 0.5)
         assert [s for s, _ in m.sends] == [write(1, 128), write(2, 128)], idx
         m.post(6, 0, 1.0)
         assert [s for s, _ in m.sends] == [write(1, 255), write(2, 255)], idx
-    m = Machine(src=(1, 1), max_id=0, max_idx=0)     # no Max Volume setting in the build: 100 %
+    m = Machine(src=(1, 1), max_key=None, max_idx=0)     # no Max Volume setting in the build: 100 %
     m.post(6, 0, 0.5)
     assert [s for s, _ in m.sends] == [write(1, 128), write(2, 128)]
 
@@ -1450,7 +1483,7 @@ class FakeImage:
 def test_site_patch():
     """The image patch: the literal the boot hands the link driver as its app callback (0x280c61f0, stock 0x280c59a1)
     becomes pv_cb in the placed module; apply checks every stock byte the module relies on first."""
-    code, syms = P.build(IDS)
+    code, syms = P.build()
     assert P.CB_LITERAL == 0x280C61F0
     stock = {va: bytes.fromhex(want) for va, want, _ in P.STOCK}
     assert stock[P.CB_LITERAL] == struct.pack("<I", P.STOCK_CB)
@@ -1484,11 +1517,11 @@ def test_site_patch():
         raise AssertionError(f"{va:#x} not checked")
 
 
-def test_ids_written():
-    code, syms = P.build((58, 59))
-    assert list(struct.unpack_from("<4H", code, syms["pv_ids"])) == [58, 59, 0, 0]
-    code, syms = P.build(P.SETTING_IDS)
-    assert list(struct.unpack_from("<4H", code, syms["pv_ids"])) == [58, 59, 0, 0]
+def test_fields_written():
+    for code, syms in (P.build(), P.build(KEYS)):
+        assert list(struct.unpack_from("<4H", code, syms["pv_ids"])) == [CAB1, CAB2, 0, 0]
+    code, syms = P.build((None, KEYS[0]))
+    assert list(struct.unpack_from("<4H", code, syms["pv_ids"])) == [0, CAB1, 0, 0]
 
 
 def set_group(m, src, k):
@@ -1560,8 +1593,10 @@ def test_join_without_group_value_sends_nothing():
     m.poke("pv_gset", [0b11110])                     # and a stray bit 4 (no entry: never read)
     m.event(0)
     assert m.sends == []
-    for v in (5, 0xFFFFFFFF):                        # out of range is Off
-        m = Machine(src=(v, v))
+    for v in (5, 0xFF):                              # out of range (only pv_over can hold it) is Off
+        m = Machine()
+        m.poke("pv_over", [v, v, 0, 0])
+        m.poke("pv_cfg", [1])
         m.poke("pv_gset", [0b1111])
         m.event(0)
         assert m.sends == [], v
@@ -1784,7 +1819,7 @@ def test_burst_answered_once_after_quiet():
     one before, gets no answer during the burst and exactly one once the cab has been quiet for the quiet time
     (QUIET_TICKS scan ticks after its last report), at the source's level as it is then (Max Volume scaling at the
     move, then the vmax cap at the send)."""
-    assert P.QUIET_TICKS == 20 and P.build(IDS)[0][P.build(IDS)[1]["pv_quiet"]] == 20, "about 0.2 s of 10 ms ticks"
+    assert P.QUIET_TICKS == 20 and P.build()[0][P.build()[1]["pv_quiet"]] == 20, "about 0.2 s of 10 ms ticks"
     for n in (2, 5, 60):
         m = Machine(src=(2, 2), linked=True)
         m.pedal(1, 38 / 255)
@@ -1835,7 +1870,7 @@ def test_answers_per_cab():
     m.event(1, report(2, 1))
     m.event(1, report(1, 2))
     assert m.pending() == 0b11 and m.answer() == [write(1, 38), write(2, 38)]
-    m = Machine(src=(1, 1), cabs=((1, 1), (2, 1), (3, 1), (4, 1)), ids=(58, 59, 60, 61), max_id=0, linked=True)
+    m = Machine(src=(1, 1), cabs=((1, 1), (2, 1), (3, 1), (4, 1)), keys=KEYS + KEYS, linked=True)
     m.set_src((1, 1, 1, 1))                          # four positions, each its own answer
     m.post(6, 0, 0.2)
     for a in (4, 2):
@@ -1957,7 +1992,7 @@ def test_answer_clock():
     assert m.answer() == [write(1, 38)]
     for bad in (0, 128, 255):
         try:
-            P.build(IDS, quiet_ticks=bad)
+            P.build(quiet_ticks=bad)
         except AssertionError:
             continue
         raise AssertionError(f"quiet_ticks={bad} accepted")
@@ -1965,15 +2000,15 @@ def test_answer_clock():
 
 def test_calibration_span_per_pedal():
     """Each EXP input has its own travel threshold (pv_cal, three halfwords): build takes one for all or three."""
-    code, syms = P.build(IDS)
+    code, syms = P.build()
     assert struct.unpack_from("<3H", code, syms["pv_cal"]) == (P.CAL_SPAN,) * 3
-    code, syms = P.build(IDS, cal_span=420)
+    code, syms = P.build(cal_span=420)
     assert struct.unpack_from("<3H", code, syms["pv_cal"]) == (420, 420, 420)
-    code, syms = P.build(IDS, cal_span=(300, 400, 500))
+    code, syms = P.build(cal_span=(300, 400, 500))
     assert struct.unpack_from("<3H", code, syms["pv_cal"]) == (300, 400, 500)
     for bad in ((300, 400), (0, 400, 500), (300, 400, 0x10000), 0, -1):
         try:
-            P.build(IDS, cal_span=bad)
+            P.build(cal_span=bad)
         except AssertionError:
             continue
         raise AssertionError(f"cal_span={bad} accepted")
@@ -2028,8 +2063,8 @@ def test_symbols_listed():
 
 
 def test_build():
-    code, syms = P.build((58, 59), cal_span=420)
-    assert struct.unpack_from("<4H", code, syms["pv_ids"]) == (58, 59, 0, 0)
+    code, syms = P.build(cal_span=420)
+    assert struct.unpack_from("<4H", code, syms["pv_ids"]) == (CAB1, CAB2, 0, 0)
     assert struct.unpack_from("<3H", code, syms["pv_cal"]) == (420, 420, 420)
     assert code[syms["pv_vmax"]] == 255 and code[syms["pv_cfg"]] == 0
     assert list(code[syms["pv_known"]:syms["pv_known"] + 4]) == [0xFF] * 4
@@ -2043,13 +2078,13 @@ def test_build():
     raw, rsyms = P.load()                            # the module as assembled is safe to load without build()
     assert raw[rsyms["pv_holdn"]] == 3, "the assembled default: powercab_vol.HOLD_TICKS's value"
     assert struct.unpack_from("<3H", raw, rsyms["pv_cal"]) == (P.CAL_SPAN,) * 3
-    assert code[syms["pv_holdn"]] == P.HOLD_TICKS and P.build((58, 59), hold_ticks=7)[0][syms["pv_holdn"]] == 7
+    assert code[syms["pv_holdn"]] == P.HOLD_TICKS and P.build(hold_ticks=7)[0][syms["pv_holdn"]] == 7
     assert raw[rsyms["pv_quiet"]] == P.QUIET_TICKS == code[syms["pv_quiet"]], "the assembled default: QUIET_TICKS"
-    assert P.build((58, 59), quiet_ticks=5)[0][syms["pv_quiet"]] == 5
+    assert P.build(quiet_ticks=5)[0][syms["pv_quiet"]] == 5
     assert code[syms["pv_aset"]] == 0 and code[syms["pv_now"]] == 0
     assert code[syms["pv_due"]:syms["pv_due"] + 4] == bytes(4)
-    assert P.build((58, 59))[0][syms["pv_cal"]:syms["pv_cal"] + 6] == struct.pack("<3H", 350, 350, 350)
-    for bad in ((), (58, 59, 60, 61, 62), (58, 1)):
+    assert P.build()[0][syms["pv_cal"]:syms["pv_cal"] + 6] == struct.pack("<3H", 350, 350, 350)
+    for bad in ((), KEYS + KEYS + KEYS[:1], (KEYS[0], MAX)):
         try:
             P.build(bad)
         except AssertionError:

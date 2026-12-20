@@ -36,15 +36,15 @@ HOME = sm.TABLES_HOME
 # kernel settings (NAM_PAIR=1, NAM_NOSENT=1, NAM_LB_B0=2, as floor-worker.js sets them): the cost guard refuses 3250
 # without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
-# The filter mix was re-pinned for #39's switch (ID 61: the filter declares a page in that module) and for the NAM Full
-# knob's branch (its two words 0 outside FN): m4/ir_filter.bin is 728 B.
+# The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
+# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
 MIXES = {
     "plain": ({}, "1d3afb57e71521d87463af70b1f06449"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "3f03fe5da082581a88a7bb19baab931d"),
+                                   "NAM_NAMES": str(NAMES)}, "b2e3131da18078cf0e7eb833d87aabcc"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "dc4fed330dc3fb300335eeb13c6887ab"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "e1a9237ac9ce35b320aebec2a1b85176"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)

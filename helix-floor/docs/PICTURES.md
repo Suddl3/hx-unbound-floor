@@ -24,7 +24,7 @@ The store is loaded once, from a PC. Without it:
 - every gear picture once, **see-through**, so it sits on any background (hard edges for now);
 - every background in the scenes folder;
 - the chain icons;
-- a picture for each NAM block type: Full, Light 16, Lighter 14, Pedal, and A2 Lite for a capture slot with no picture of its own. You can choose these in the look file's `nam.type_pictures` ([PICTURE_STORE.md](PICTURE_STORE.md#the-nam-blocks-own-pictures));
+- every NAM capture picture: each NAM block (Full and its engine, A2 Lite, Light 16, Lighter 14, Pedal) shows the picture of its Model number, or the stock frame without one; there are no pictures per NAM type, and the look file's `nam.type_pictures` is ignored ([PICTURE_STORE.md](PICTURE_STORE.md#the-nam-blocks-pictures));
 - a scene table with room for every stored preset.
 
 It goes on where it stopped after a Cancel or a lost USB link. It checks what it wrote, and leaves a record of what is on the Floor. Restart the Floor once afterwards.

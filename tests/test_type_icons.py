@@ -1,8 +1,8 @@
-"""The NAM blocks' own pictures (floor_emmc_art NAM_TYPE_ART, nam_type_icons/, store_input nam.type_pictures): the picture
-store's header map by preset id, the A2 Lite's picture for capture slots with none of their own, and the editor file's
-choice. (The icon store and the firmware's reading of it: helix-floor/floor/test_block_icons.py.) No Floor, no HX Edit:
-the catalog is a small stand-in; the last test reads this PC's HX Edit when it is there."""
-import os
+"""The NAM blocks' preset ids (floor_emmc_art.NAM_PIDS) in the stores the tools write: no picture in the picture store's maps
+(set A and set B) or the icon store's, so every NAM block shows the picture of its capture from the one capture table
+(and the stock frame without one), never HX Edit's I/O sprites. A capture slot with no picture holds 0xffff in both
+tables. The editor file's nam.type_pictures is ignored. (The firmware's reading: helix-floor/floor/test_block_icons.py.)
+No Floor, no HX Edit: the catalog is a small stand-in."""
 import struct
 import sys
 from pathlib import Path
@@ -17,11 +17,10 @@ pytest.importorskip("msgpack")                  # (floor_emmc_art -> floor_manif
 from PIL import Image  # noqa: E402
 
 import floor_emmc_art as fea  # noqa: E402
-import nam_type_art  # noqa: E402
 import store_input  # noqa: E402
 
 N = 833
-TYPES = {383: "full", 380: "lite", 516: "lite16", 517: "full", 572: "lite14", 768: "pedal"}
+NAM = (380, 383, 516, 517, 572, 768)
 COLOURS = {"icons_io.png": (40, 200, 240), "icons_amp.png": (200, 120, 40)}
 
 
@@ -38,107 +37,79 @@ def catalog(monkeypatch, tmp_path):
     return tmp_path, str(cap)
 
 
-def header_map(hdr):
-    return struct.unpack_from(f"<{N}H", hdr, 24)
+def test_the_one_list():
+    assert fea.NAM_PIDS == NAM
 
 
-def test_the_committed_pictures_are_the_generators():
-    """nam_type_icons/ is what nam_type_art.py draws (run it after changing the drawing), one 256 x 256 RGBA each. (Close,
-    not byte for byte: another Pillow may round its font and scaling a little differently.)"""
-    from PIL import ImageChops, ImageStat, __version__
-    if tuple(int(x) for x in __version__.split(".")[:2]) < (10, 1):
-        pytest.skip("nam_type_art.py needs Pillow 10.1 or later (its built-in font at a size)")
-    assert set(TYPES.values()) == set(nam_type_art.TYPES) and fea.NAM_TYPE_ART == TYPES
-    for kind in nam_type_art.TYPES:
-        saved = Image.open(FLOOR / "nam_type_icons" / f"{kind}.png")
-        assert saved.size == (256, 256) and saved.mode == "RGBA"
-        diff = ImageStat.Stat(ImageChops.difference(saved, nam_type_art.draw(kind))).mean
-        assert max(diff) < 2, f"{kind}.png differs from the drawing ({diff}): run nam_type_art.py"
-
-
-def test_picture_store_map_by_type(catalog):
+def test_picture_store_has_no_picture_at_the_nam_ids(catalog):
     _, cap = catalog
     hdr, pics, spp, _ = fea.build(8, nam=([cap], {1: 0}))
-    mp = header_map(hdr)
-    assert [mp[pid] for pid in sorted(TYPES)] == [2, 3, 4, 3, 5, 6], "after HX Edit's 2 pictures, by preset id"
-    assert mp[517] == mp[383] and mp[3] == 1, "the engine A2 Full's picture (stored once); the other models as HX Edit's"
-    assert len({pics[k] for k in range(2, 7)}) == 5 and pics[mp[383]] != pics[0], "five different pictures, no I/O arrows"
-    assert struct.unpack_from("<H", hdr, 6)[0] == 8 == len(pics), "2 + 5 + the capture picture, which comes last"
-    assert struct.unpack_from("<H", hdr, 1784)[0] == 381
+    mp = struct.unpack_from(f"<{N}H", hdr, 24)
+    assert [mp[pid] for pid in NAM] == [0xFFFF] * 6 and mp[3] == 1, "no I/O arrows; the other models as HX Edit's"
+    assert struct.unpack_from("<H", hdr, 6)[0] == 3 == len(pics), "HX Edit's 2 pictures + the capture picture"
+    assert struct.unpack_from("<H", hdr, 1784)[0] == 381, "the NAM marker: the first of nam.preset_ids (380) + 1"
     tab = struct.unpack_from("<128H", hdr, 1792)
-    assert tab[0] == 7 and set(tab[1:]) == {0xFFFF}, "Focus View takes map[380] (the A2 Lite's) for a slot with none"
+    assert tab[0] == 2 and set(tab[1:]) == {0xFFFF}
 
 
-def test_picture_store_as_a_send_writes_it(catalog, monkeypatch):
-    """floor_look.py send: scenes, cutout; one stored picture per gear picture, the types' among them."""
+def test_both_sets_as_a_send_writes_them(catalog, monkeypatch):
+    """floor_look.py send: scenes, cutout, a theme pack (set B): no picture at the NAM ids in either map."""
     import bg_store
     tmp, cap = catalog
     monkeypatch.setattr(bg_store, "categories", lambda: ({}, [None] * N))
     Image.new("RGB", (800, 480), (10, 20, 30)).save(tmp / "studio.png")
     assign = {"scenes": ["studio"], "default": "studio", "category": {}, "preset": {}, "stored": {}}
-    hdr, pics, spp, bgs = fea.build(16, str(tmp), assign, None, cutout=True, nam=([cap], {1: 0}))
-    mp = header_map(hdr)
-    assert len({mp[pid] for pid in TYPES}) == 5 and 0xFFFF not in {mp[pid] for pid in TYPES}
-    assert mp[383] == mp[517] != mp[516]
-    assert len(pics) == len({mp[p] for p in range(N)} - {0xFFFF}) + 1 and len(bgs) == 1
+    hdr, pics, spp, bgs = fea.build(16, str(tmp), assign, dict(assign), cutout=True, nam=([cap], {1: 0}))
+    for at in (24, bg_store.SETB_MAP):
+        mp = struct.unpack_from(f"<{N}H", hdr, at)
+        assert [mp[pid] for pid in NAM] == [0xFFFF] * 6 and mp[3] != 0xFFFF, at
 
 
-def test_the_editors_file_chooses(catalog):
+def test_icon_store_has_no_picture_at_the_nam_ids(catalog):
+    """The icon map holds ICON_NAM_NONE (0xfffe: no picture, past every count; Look A reads 0xffff as a block the picture
+    module does not draw). A capture slot with no icon of its own holds 0xffff (no picture filled in from the map)."""
+    _, cap = catalog
+    ihdr, _, _ = fea.icons_build(4, nam=([cap], {3: 0}))
+    imp = struct.unpack_from(f"<{N}H", ihdr, 144)
+    assert [imp[pid] for pid in NAM] == [fea.ICON_NAM_NONE] * 6 == [0xFFFE] * 6 and imp[3] == 1, "Look A: drawn by the module"
+    assert struct.unpack_from("<H", ihdr, 1912)[0] == 380
+    tab = struct.unpack_from("<128H", ihdr, 1920)
+    assert tab[2] == 2 and tab.count(0xFFFF) == 127
+
+
+def test_type_pictures_are_ignored(catalog):
+    """An older editor's nam.type_pictures: accepted whatever it holds, and the stores are as without it."""
     tmp, cap = catalog
     mine = tmp / "mine.png"
     Image.new("RGB", (64, 64), (10, 250, 10)).save(mine)
-    obj = {"format": 1, "nam": {"type_pictures": {"383": str(mine), "768": None, "516": str(mine)}}}
-    fea.STORE_INPUT = store_input.normalize(obj)
-    assert fea.STORE_INPUT["type_pictures"] == {383: str(mine), 768: None, 516: str(mine)}
-    hdr, pics, _, _ = fea.build(8, nam=([], {}))
-    mp = header_map(hdr)
-    assert mp[768] == 0xFFFF, "null: no picture, the stock frame shows"
-    assert mp[383] == mp[516] != 0 and pics[mp[383]][:128] == pics[mp[383]][:2] * 64, "the file's own png, stored once"
-    assert mp[572] not in (0xFFFF, mp[383]) and mp[380] not in (0xFFFF, mp[383]), "ids it leaves out: the tools' own"
-    ihdr, _, _ = fea.icons_build(4, nam=([cap], {1: 0}))
-    imp = struct.unpack_from(f"<{N}H", ihdr, 144)
-    assert imp[768] == 0xFFFF and imp[383] == imp[516]
-    tab = struct.unpack_from("<128H", ihdr, 1920)
-    assert tab[0] == struct.unpack_from("<H", ihdr, 12)[0] - 1 and set(tab[1:]) == {imp[380]}, "own icon, else the A2 Lite's"
+    want = fea.build(8, nam=([cap], {1: 0})), fea.icons_build(4, nam=([cap], {1: 0}))
+    for tp in ({"383": str(mine), "768": None}, {"x": 5}, [1]):
+        fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"preset_ids": [380], "type_pictures": tp}})
+        assert "type_pictures" not in fea.STORE_INPUT
+        assert (fea.build(8, nam=([cap], {1: 0})), fea.icons_build(4, nam=([cap], {1: 0}))) == want
+    assert store_input.CONTRACT == 9
 
 
-def test_an_id_past_the_catalog_is_skipped_with_a_message(catalog, capsys):
-    tmp, _ = catalog
-    fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"type_pictures": {"900": None, "3": None}}})
-    hdr, _, _, _ = fea.build(8, nam=([], {}))
-    assert "preset id 900 skipped" in capsys.readouterr().out
-    assert header_map(hdr)[3] == 0xFFFF, "any model's id below the catalog's count is taken"
-
-
-def test_a2_lite_with_no_picture_of_its_own(catalog):
-    """The file takes the A2 Lite's picture off: its empty capture slots show the stock frame, as before the types."""
+def test_icon_store_kinds(catalog):
+    """nam.kinds: the icon header's bytes 2176..2303, one a capture slot (left out: 0); none given: 0s, as before"""
     _, cap = catalog
-    fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"type_pictures": {"380": None}}})
-    ihdr, _, _ = fea.icons_build(4, nam=([cap], {3: 0}))
-    tab = struct.unpack_from("<128H", ihdr, 1920)
-    assert tab[2] != 0xFFFF and tab.count(0xFFFF) == 127
+    ihdr, _, _ = fea.icons_build(4, nam=([cap], {3: 0}), kinds={3: 1, 7: 2, 128: 4})
+    assert ihdr[2176 + 2] == 1 and ihdr[2176 + 6] == 2 and ihdr[2176 + 127] == 4 and sum(ihdr[2176:2304]) == 7
+    plain, _, _ = fea.icons_build(4, nam=([cap], {3: 0}))
+    assert not any(plain[2176:2304]) and plain[:2176] == ihdr[:2176] and plain[2304:] == ihdr[2304:]
+    fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"preset_ids": [380], "kinds": {"3": 3}}})
+    try:
+        assert fea.icons_build(4, nam=([cap], {3: 0}))[0][2176 + 2] == 3, "the editor's file's kinds"
+    finally:
+        fea.STORE_INPUT = None
 
 
-@pytest.mark.parametrize("bad, words", [
-    ([1], "an object"), ({"x": None}, "not a preset id"), ({"0": None}, "1..999"), ({"383": 5}, "a path"),
-    ({"383": "no/such/file.png"}, "does not exist")])
-def test_store_input_refuses(bad, words):
-    with pytest.raises(store_input.StoreInputError, match=words):
-        store_input.normalize({"format": 1, "nam": {"type_pictures": bad}})
-
-
-def test_store_input_without_the_field():
-    assert store_input.normalize({"format": 1})["type_pictures"] is None
-    assert store_input.CONTRACT == 8                    # (8: nam.type_pictures)
-
-
-def test_this_pcs_hx_edit():
-    """On a PC with HX Edit: the I/O sprites HX Edit gives Full (383) and Light 16 (516) are not what they show."""
-    import art_map
-    if not os.path.isfile(os.path.join(art_map.RES, "Helix.sym")):
-        pytest.skip("no HX Edit on this PC")
-    m = art_map.build()
-    t = fea.art_with_types(m)
-    for pid, kind in TYPES.items():
-        assert t["pictures"][t["ids"][pid]] == os.path.abspath(FLOOR / "nam_type_icons" / f"{kind}.png")
-    assert t["pictures"][:len(m["pictures"])] == m["pictures"], "HX Edit's pictures keep their indexes"
+def test_clear_nam_map():
+    blob = struct.pack("<4H", 1, 2, 3, 4) + struct.pack(f"<{N}H", *range(N))
+    out = fea.clear_nam_map(blob, 8, N)
+    mp = struct.unpack_from(f"<{N}H", out, 8)
+    assert out[:8] == blob[:8] and all(mp[k] == (0xFFFF if k in NAM else k) for k in range(N))
+    short = fea.clear_nam_map(blob, 8, 500)
+    smp = struct.unpack_from(f"<{N}H", short, 8)
+    assert [smp[k] for k in NAM] == [0xFFFF, 0xFFFF, 516, 517, 572, 768], "only the ids below the header's count"
+    assert fea.clear_nam_map(out, 8, N) == out, "idempotent"

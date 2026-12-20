@@ -57,6 +57,22 @@ pytest -m slow
 
 The `firmware` tests need a stock file and are skipped without one.
 
+### When `test_floor_web_build` says the build inputs changed (the reference table is stale)
+
+A change to anything the browser builder reads (the firmware sources it fetches, `build_floor2.py`, its environment)
+makes `tests/test_floor_web_build.py::test_references_are_for_these_build_inputs` fail. Rebuild the builder's reference
+table with your stock Floor 3.80.0 file and commit what it changes (`floor-web/floor-worker.js` and the builder-mixes
+table in `helix-floor/docs/firmware_map.json` and `FIRMWARE_MAP.md`):
+
+```bash
+python helix-floor/scripts/builder_references.py path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf -n 4
+```
+
+It builds the short list of 12 mixes (about 5 minutes with `-n 4`; the list and why each is there:
+`REFERENCE_MIXES` in that script), not all 194 the page offers. `--all` builds every mix for a one-off audit (about
+31 minutes) and writes nothing. Mixes off the short list still build on the page; it tells the user such a build was
+not checked against a reference build.
+
 ## Credit
 
 Refer to other projects' authors by their GitHub handles, link their repositories, and keep their commits and notices intact when code is brought in. The licence is GPL-3.0-or-later throughout.

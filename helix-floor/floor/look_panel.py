@@ -6,6 +6,9 @@ look_dial.h (generated; the dial's table and the cards' face go to SDRAM): one q
 the centre, drawn narrower by ASPECT so that it is round on the screen: bits 0..3 the ring's
 coverage, 4..7 the face's, 8..15 the angle from the vertical towards the side (0..64 of 256 a turn); and a quarter sine
 (0..64 of 256 a turn, in 1/16384) for the pointer.
+
+With browsing settings (browse.py, BROWSE=1) a build takes the part with what those need (browsing(), compiled ahead of time
+by browse_prebuilt.py): the drawings and the cards' names' font are the part's own without them, so that needs no font.
 """
 import math
 import os
@@ -13,6 +16,8 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+import settings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "m4", "look_panel.c")
@@ -22,6 +27,25 @@ CODE_LIMIT = 0x10091000 - 0x1008E540    # up to the reserve at the top of the sp
 FAR_VA = 0x29F90000             # the part in SDRAM: watched unchanged through use before it was taken (watch_range.py)
 FAR_LIMIT = 0x10000
 FAR_BIN = os.path.join(HERE, "m4", "look_panel_far.bin")
+# the NAM_AMP_LIST builds' own pair (-DNAM_RAIL: NAM as a row of the grid's category rail, the amp list's names and
+# pictures through its veneers), compiled from the same source; the plain pair above stays as it is
+NAM_BIN = os.path.join(HERE, "m4", "look_panel_nam.bin")
+NAM_FAR_BIN = os.path.join(HERE, "m4", "look_panel_far_nam.bin")
+# the variants' defines, by tag (m4/look_panel_<tag>.bin, m4/look_panel_far_<tag>.bin, m4/look_a_<tag>.json): nam for
+# NAM_AMP_LIST=1, note for NAM_FULL_NOTE=1 (FULL_NOTE: "Used by NAM Full" on path 2's row while the engine lock holds),
+# nam_note for both
+VARIANTS = {"nam": ("NAM_RAIL",), "note": ("FULL_NOTE",), "nam_note": ("NAM_RAIL", "FULL_NOTE"),
+            "nam_note_violet": ("NAM_RAIL", "FULL_NOTE", "NAM_VIOLET")}
+# nam_note_violet for NAM_VIOLET=1 (with both above): a NAM block's colours violet (VIOLET) instead of Amp's red
+# <tag>_browse: the same with BROWSE=1 too (browsing settings' waiting card, browsing_defs): stage_look takes it then
+BROWSE_SUFFIX = "_browse"
+BROWSE_VARIANTS = tuple(t + BROWSE_SUFFIX for t in VARIANTS)
+
+
+def variant_paths(tag):
+    m4 = os.path.join(HERE, "m4")
+    return (os.path.join(m4, f"look_panel_{tag}.bin"), os.path.join(m4, f"look_panel_far_{tag}.bin"),
+            os.path.join(m4, f"look_a_{tag}.json"))
 DIAL = 72
 NAME_PX, NAME_SQUEEZE = 23, 0.76    # the model list's cards' names: small enough that none reaches its picture
 ASPECT = 1.07                   # a screen pixel's width over its height (the dials looked stretched sideways on the unit)
@@ -39,16 +63,27 @@ SETTINGS_AT, OLD_SETTINGS_AT = 68, 72                  # Global Settings' paint 
 MODELS_AT, OLD_MODELS_AT = 76, 80                      # the model list's paint and the old one
 GS_AT, OLD_GS_AT, GS_ON_AT = 84, 88, 92                 # Global Settings' show / hide handler, the old one, shown
 PL_AT, OLD_PL_AT, PL_ON_AT = 96, 100, 104               # the preset list's likewise
-GRID_ID = 118                   # the spare Global Setting the module reads: 1 (its default), the model list as a picture grid; 0, a list
+GRID_ID = 0xCF                  # the switch's vid (settings.py, look_a.model_list_view): 1 (its default), the model list as a picture grid; 0, a list
 TEXT_AT, OLD_TEXT_AT = 108, 112                         # the value-text branch and the routine it goes on to
 ML_AT, OLD_ML_AT, ML_ON_AT = 116, 120, 124              # the model list's show / hide handler, the old one, shown
 KEYS_AT, PKEYS_AT = 128, 136                            # the model list's and the preset list's key routines
 EKEYS_AT = 176                  # the name editor's key routine
-KB_ID = 119                     # the spare Global Setting of the keyboard: 1 (its default) QWERTY, 0 the wheel
+KB_ID = 0xD0                    # the keyboard's switch's vid (look_a.name_entry): 1 (its default) QWERTY, 0 the wheel
 EDIT_KEYS_SLOT, EDIT_KEYS_STOCK = 0x2818A380 + 0x28, 0x280CF791
 HOME_AT, OLD_HOME_AT, SETTINGS_BYTES_AT = 144, 148, 152  # the home view's paint, the old one, the meter's settings
 POST_AT, OLD_POST_AT, HKEYS_AT = 156, 160, 164          # the event post's branch, the old target, the home view's keys
-GRID_VALUE = 0x284E80AC + 40 * GRID_ID + 0xC            # its value in the settings' store
+# The two switches (look_settings.py: settings.py reads them there in every build)
+from look_settings import SETTINGS, SETTINGS_TITLE, ENABLED  # noqa: E402,F401
+assert (GRID_ID, KB_ID) == tuple(settings.vid(s.key) for s in SETTINGS)
+# look_panel.c reads the two switches from pack word 58 itself (no lock): bits 4 and 5, one bit each, default 1
+PACK_AT = settings.RECORDS + settings.RECORD * 58 + settings.VALUE
+assert [(p.word, p.lsb, p.width) for p in map(settings.registry, (s.key for s in SETTINGS))] == [(58, 4, 1), (58, 5, 1)]
+assert [(s.min, s.max, s.default) for s in SETTINGS] == [(0, 1, 1)] * 2
+
+
+def word(grid=1, kb=1):
+    """Pack word 58 with the two switches at these values (the other fields at their defaults): for the tests."""
+    return settings.PACK_WORD | ((grid ^ 1) << 4) | ((kb ^ 1) << 5)
 PRESENT_AT = 20                 # lp_present's branch
 HANDLER_AT, OLD_HANDLER_AT, LIFTED_AT = 40, 44, 48      # lp_handler's branch, the old handler, 1 while home is shown
 
@@ -129,6 +164,7 @@ def name_face():
 
 ICON_PX, SMALL_PX = 56, 28      # a source's / output's icon on its strip, and the small one in a list setting's box
 SPLIT_W, SPLIT_H = 108, 80      # a split's drawing, in two layers: the card's ink and a blue second one
+ART_SIZES = ([(ICON_PX, ICON_PX)] * 15 + [(SMALL_PX, SMALL_PX)] * 2 + [(SPLIT_W, SPLIT_H)] * 8 + [(32, 16), (14, 9)])
 ICONS = ("none", "multi", "guitar", "aux", "variax", "mags", "mic", "return", "digital", "usb", "path", "outs", "jack",
          "xlr", "send")
 RADII = (2, 3, 6, 7, 8, 10, 17, 21, 23)     # the round corners the strips use
@@ -349,12 +385,58 @@ def corner(r):
             for j in range(r) for i in range(r)]
 
 
-def drawings():
-    images = art_images()
+def prebuilt_tables():
+    """The prebuilt part's own drawings and font, as header() makes them: (runs, their places), (words, centre). Each is
+    found by what it must look like: the drawings' sizes, the font's table of places."""
+    far = open(FAR_BIN, "rb").read()
+    n = len(ART_SIZES)
+
+    def only(found, what):
+        found = list(found)
+        assert len(found) == 1, f"m4/look_panel_far.bin: {len(found)} tables like {what}"
+        return found[0]
+
+    def pixels(a, b):
+        return sum((v >> 4) + 1 for v in far[a:b])
+
+    def places(o):
+        at = struct.unpack_from(f"<{n}H", far, o)
+        return at if at[0] == 0 and all(a < b for a, b in zip(at, at[1:])) else None
+
+    at = only((v for v in map(places, range(0, len(far) - 2 * n, 2)) if v), "the drawings' places")
+    sizes = [w * h for w, h in ART_SIZES]
+    start = only((o for o in range(len(far) - at[-1])
+                  if all(pixels(o + a, o + b) == size for a, b, size in zip(at, at[1:], sizes))), "the drawings")
+    end = start + at[-1]
+    while pixels(start + at[-1], end) < sizes[-1]:
+        end += 1
+    assert pixels(start + at[-1], end) == sizes[-1]
+
+    def font(o):
+        place = 4 + 8 * 95
+        for k in range(95):
+            _, cut, _, rows, to = struct.unpack_from("<4BI", far, o + 4 + 8 * k)
+            if to != place:
+                return None
+            place += 4 * rows * ((cut + 7) // 8)
+        return place if o + place <= len(far) else None
+
+    o, size = only(((o, font(o)) for o in range(0, len(far) - 4 - 8 * 95, 4) if font(o)), "the names' font")
+    top, rows = far[o + 4 + 8 * (ord("H") - 32) + 2:][:2]
+    return (far[start:end], list(at)), (list(struct.unpack_from(f"<{size // 4}I", far, o)), (2 * top + rows - 1) // 2)
+
+
+def art_table():
     data, at = bytearray(), []
-    for im in images:
+    for im, size in zip(art_images(), ART_SIZES, strict=True):
+        assert im.size == size
         at.append(len(data))
         data += runs(im)
+    return data, at
+
+
+def drawings(art):
+    data, at = art
     covers, where = [], {}
     for r in RADII:
         where[r] = len(covers)
@@ -367,8 +449,8 @@ def drawings():
     n = len(ICONS)
     return (table("unsigned char", "art", list(data), "art")
             + table("unsigned short", "art_at", at, "artat")
-            + table("unsigned char", "art_w", [im.size[0] for im in images], "artw")
-            + table("unsigned char", "art_h", [im.size[1] for im in images], "arth")
+            + table("unsigned char", "art_w", [w for w, _ in ART_SIZES], "artw")
+            + table("unsigned char", "art_h", [h for _, h in ART_SIZES], "arth")
             + table("unsigned char", "corner_cover", covers, "corners")
             + table("unsigned short", "corner_at", [where.get(r, 0) for r in range(max(RADII) + 1)], "cornerat")
             + f"#define ICON_PX {ICON_PX}\n#define SMALL_PX {SMALL_PX}\n#define SPLIT_W {SPLIT_W}\n"
@@ -377,8 +459,9 @@ def drawings():
             + "".join(f"#define ICON_{name.upper()} {i}\n" for i, name in enumerate(ICONS)))
 
 
-def header():
-    words, centre = name_face()
+def header(tables=None):
+    """look_dial.h. tables: prebuilt_tables(), instead of drawing them now."""
+    art, (words, centre) = tables or (art_table(), name_face())
     t = [v for row in quadrant() for v in row]
     d = ", ".join(str(v) for v in sines())
     f = ", ".join("{ %d, %d }" % tuple(v) for v in face_rows())
@@ -391,10 +474,23 @@ def header():
             f"static const unsigned short dial_q[{len(t)}] __attribute__((section(\".far.q\"))) = "
             f"{{ {', '.join(map(str, t))} }};\n"
             f"static const short dial_sin[65] = {{ {d} }};\n"
-            + drawings() +
+            + drawings(art) +
             f"#define NAME_CENTRE {centre}\n"
             f"static const unsigned int name_font[{len(words)}] __attribute__((section(\".far.font\"))) = "
             f"{{ {', '.join(map(str, words))} }};\n")
+
+
+def violet_header():
+    """look_violet.h: the header module's tile tables (look_header.tile_tables()) under names of their own (vt_...,
+    VT_GREY), in the SDRAM part, for NAM_VIOLET's tiles (m4/look_panel.c violet_tile draws a tile as the header does)."""
+    import re
+    import look_header as lh
+    t = lh.tile_tables()
+    t = re.sub(r"#define TILE_EDGE \d+\n", "", t).replace("#define TILE_GREY", "#define VT_GREY")
+    t = re.sub(r"static const (u16|u8) tile_corner\[.*?\};\n", "", t, flags=re.S)
+    t = re.sub(r"static const (u16|u8) (\w+)\[", lambda m: "static const %s vt_%s[" % (
+        "unsigned short" if m.group(1) == "u16" else "unsigned char", m.group(2)), t)
+    return t.replace("] = {", "] __attribute__((section(\".far.rodata\"))) = {")
 
 
 def parts(elf):
@@ -415,28 +511,128 @@ def parts(elf):
     return bytes(out[VA]), bytes(out[FAR_VA])
 
 
-def build():
-    """Compile and link at VA -> the code bytes (also written to m4/look_panel.bin)."""
+AMP_LIST_PLACES = ("named", "pictured", "picture_of_name", "stored_picture")    # what amp_list.py's module calls / keeps
+NAM_PLACES = AMP_LIST_PLACES + ("lp_turn", "nam_rail", "nam_top", "nam_tab", "nam_open", "nam_win_e", "nam_win_n",
+                                 "nam_win_first", "nam_keep", "nam_closed")   # and what test_nam_rail.py calls / reads
+NOTE_PLACES = ("note_locked", "noted", "lp_home", "note_box")          # what full_note.py writes, test_full_note.py reads
+VIOLET_PLACES = ("violet_text", "violet_slider", "violet_slider_dim", "violet_slider_mid", "violet_rect",
+                 "violet_hooked", "violet_panel")       # what test_nam_violet.py calls / reads (NAM_VIOLET's setter hooks)
+LAST_SYMBOLS = {}
+
+
+def map_symbols(text, names):
+    """{name: address} of these symbols in the linker's map (lld: VMA LMA size align, then the symbol's name)."""
+    out = {}
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) == 5 and f[4] in names and f[0].isalnum():
+            assert f[4] not in out, f[4]
+            out[f[4]] = int(f[0], 16) & ~1
+    assert sorted(out) == sorted(names), out
+    return out
+
+
+def elf_symbols(elf, names):
+    """{name: address} of these symbols in the linked file (a function's without its thumb bit)."""
+    shoff, = struct.unpack_from("<I", elf, 32)
+    size, num = struct.unpack_from("<2H", elf, 46)
+    secs = [struct.unpack_from("<10I", elf, shoff + size * k) for k in range(num)]
+    out = {}
+    for sec in secs:
+        if sec[1] != 2:                                 # SHT_SYMTAB
+            continue
+        strings = secs[sec[6]][4]
+        for at in range(sec[4], sec[4] + sec[5], 16):
+            name, value = struct.unpack_from("<2I", elf, at)
+            text = elf[strings + name:elf.index(bytes(1), strings + name)].decode()
+            if text in names:
+                assert text not in out, text
+                out[text] = value & ~1
+    assert sorted(out) == sorted(names), out
+    return out
+
+
+def compiled(defs=(), tables=None, symbols=(), debug=False):
+    """Compile and link at VA and FAR_VA -> (the code bytes, the SDRAM part's); `symbols`' addresses into LAST_SYMBOLS."""
     with tempfile.TemporaryDirectory() as d:
         ld, elf = os.path.join(d, "m.ld"), os.path.join(d, "m.elf")
         open(ld, "w").write(LD % (VA, FAR_VA))
-        open(os.path.join(d, "look_dial.h"), "w").write(header())
+        open(os.path.join(d, "look_dial.h"), "w").write(header(tables))
+        open(os.path.join(d, "look_violet.h"), "w").write(violet_header())
         zig = [sys.executable, "-m", "ziglang"]
         env = dict(os.environ, ZIG_LOCAL_CACHE_DIR=os.path.join(d, "l"), ZIG_GLOBAL_CACHE_DIR=os.path.join(d, "g"))
         subprocess.run(zig + ["cc", "-target", "thumb-freestanding-eabi", "-mcpu=cortex_m4", "-Os", "-ffreestanding",
                               "-fno-builtin", "-fno-sanitize=undefined", "-fno-unwind-tables",
                               "-fno-asynchronous-unwind-tables", "-nostdlib", "-g0", f"-DVA={VA:#x}", "-Wall", "-Werror",
+                              *defs] + (["-g"] if debug else []) + [
                               "-I", d, "-Wl,-T," + ld, "-Wl,-e,entry", SRC, "-o", elf], check=True, timeout=180, env=env)
-        code, far = parts(open(elf, "rb").read())
+        raw = open(elf, "rb").read()
+        code, far = parts(raw)
+        LAST_SYMBOLS.clear()
+        if symbols:
+            LAST_SYMBOLS.update(elf_symbols(raw, symbols))
     code += bytes(-len(code) % 4)
     far += bytes(-len(far) % 4)
     assert 0 < len(far) <= FAR_LIMIT, f"the SDRAM part is {len(far)} bytes"
-    open(BIN, "wb").write(code)
-    open(FAR_BIN, "wb").write(far)
+    return code, far
+
+
+def browsing_defs():
+    import browse
+    return ["-DBROWSE", f"-DBR_MARKS={browse.MARKS:#x}u"]
+
+
+def browsing():
+    """The two parts with browsing settings' looks (m4/look_panel.c, BROWSE), as compiled() gives them. Writes nothing."""
+    code, far = compiled(browsing_defs(), prebuilt_tables())
+    assert len(code) <= CODE_LIMIT, f"the screen module with browsing settings: {len(code)} bytes, room {CODE_LIMIT}"
+    return code, far
+
+
+def build(nam=False, tag=None):
+    """Compile and link at VA -> the code bytes (also written to m4/look_panel.bin; a variant (tag, or nam: "nam") to
+    its own pair, variant_paths(tag))."""
+    tag = tag or ("nam" if nam else None)
+    browsing_too = bool(tag) and tag.endswith(BROWSE_SUFFIX)        # a variant with browsing settings' waiting card
+    defines = VARIANTS[tag[:-len(BROWSE_SUFFIX)] if browsing_too else tag] if tag else ()
+    symbols = ((NAM_PLACES if "NAM_RAIL" in defines else ()) + (NOTE_PLACES if "FULL_NOTE" in defines else ()) +
+               (VIOLET_PLACES if "NAM_VIOLET" in defines else ())) if tag else ()
+    code, far = compiled([f"-D{x}=1" for x in defines] + (browsing_defs() if browsing_too else []), symbols=symbols,
+                         debug=bool(tag))
+    assert len(code) <= CODE_LIMIT, f"the screen module ({tag}): {len(code)} bytes, room {CODE_LIMIT}"
+    near_bin, far_bin = variant_paths(tag)[:2] if tag else (BIN, FAR_BIN)
+    open(near_bin, "wb").write(code)
+    open(far_bin, "wb").write(far)
     return code
 
 
+def write_nam_manifest(tag="nam"):
+    """m4/look_a_nam.json: the NAM_AMP_LIST builds' panel and far parts (just built), their MD5s, the sources they were
+    made from (stage_look's list) and the places amp_list.py and test_nam_rail.py use."""
+    import hashlib
+    import json
+    import stage_look
+    parts = {}
+    near_bin, far_bin, manifest = variant_paths(tag)
+    for name, at, path in (("panel", VA, near_bin), ("far", FAR_VA, far_bin)):
+        data = open(path, "rb").read()
+        parts[name] = {"at": hex(at), "file": os.path.basename(path), "md5": hashlib.md5(data).hexdigest()}
+    man = {"sources": stage_look.sources_md5(), "parts": parts, "places": {k: hex(v) for k, v in LAST_SYMBOLS.items()}}
+    with open(manifest, "w", newline="\n") as fh:
+        json.dump(man, fh, indent=1)
+        fh.write("\n")
+    return manifest
+
+
 if __name__ == "__main__":
-    code = build()
-    print(f"code {len(code)} bytes at {VA:#x} (limit {CODE_LIMIT}), "
-          f"{os.path.getsize(FAR_BIN)} bytes at {FAR_VA:#x}")
+    # --nam (NAM_AMP_LIST builds), --note (NAM_FULL_NOTE builds), --variants (all three variants); none: the plain pair
+    tags = list(VARIANTS) + list(BROWSE_VARIANTS) if "--variants" in sys.argv else \
+        ["nam_note" if "--nam" in sys.argv and "--note" in sys.argv else "nam" if "--nam" in sys.argv else
+         "note" if "--note" in sys.argv else None]
+    for tag in tags:
+        code = build(tag=tag)
+        far = variant_paths(tag)[1] if tag else FAR_BIN
+        print(f"{tag or 'plain'}: code {len(code)} bytes at {VA:#x} (limit {CODE_LIMIT}), "
+              f"{os.path.getsize(far)} bytes at {FAR_VA:#x}")
+        if tag:
+            print(f"wrote {write_nam_manifest(tag)}")

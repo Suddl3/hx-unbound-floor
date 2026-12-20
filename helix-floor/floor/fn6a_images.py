@@ -1064,7 +1064,8 @@ def fn6a_append_cli(s_in, s_out, res_path, variant=FN6A_VARIANT, check=True, sta
                boot_dead={a: b["boot"].get(a) for lo, hi in DEAD_RUNS_DSP0.values() for a in range(lo, hi)},
                lite_pool=RL.n5.nf.LITE_POOL,          # NAM_LITE_POOL as image L was built (build_floor2.pool_arrived)
                lite_layout={"L": lite_layout(li)},    # its layout (build_floor2.layout_arrived)
-               kernel_flags={"L": kernel_flags(li)})  # its switches (build_floor2.flags_arrived)
+               kernel_flags={"L": kernel_flags(li)},  # its switches (build_floor2.flags_arrived)
+               fn_meter={"L": getattr(lay, "fn_meter", None)})   # the cycles meter (NAM_FN_METER; build_floor2.meter_arrived)
     if check:
         t = __import__("time").time()
         ok, kres, _k = kernel_check(b["full_end"], variant)

@@ -133,6 +133,8 @@ def relinked(tables_base, inst_bounds=None):
         n5.PLACE.update(PIN)
         n5.SLOTS = 2
         asm, lay = n5.build(tables_base=tables_base, inst_bounds=inst_bounds)
+        if os.environ.get("NAM_FN_METER") == "1":      # the cycles-meter test image (fn_meter.py; off: never read)
+            asm, lay = _metered(asm, lay, tables_base, inst_bounds)
     finally:
         R.clear()
         R.update(saved_r)
@@ -140,6 +142,31 @@ def relinked(tables_base, inst_bounds=None):
         n5.PLACE.update(saved_p)
         n5.SLOTS = saved_s
     return asm, lay
+
+
+METER_GAP = 2                                 # (fn meter) spare words left between R1's last item and the stubs
+
+
+def _metered(asm, lay, tables_base, inst_bounds):
+    """(NAM_FN_METER=1) The same build with fn_meter's stubs at the top of R1's spare (Block 3, right below the cold
+    code); everything else at the release build's (lay's) addresses, asserted. Returns (asm, lay) of the metered
+    build and records lay.fn_meter = dict(pm, nw, n, spare)."""
+    import fn_meter as FM
+    lo, hi = lay.rg.free["R1"]
+    assert hi == lay.cold_nw, "R1's spare does not end at the cold code"
+    with FM.installed(n5, 0):
+        n = FM.n_stub(n5.kernel_src())
+    nw0 = hi - (n + 1) // 2 * 3
+    assert (nw0 - nm.NW3) % 3 == 0 and nw0 >= lo + METER_GAP, \
+        f"fn meter: the stubs ({n} instructions) do not fit R1's spare {lo:#x}..{hi:#x}"
+    pm = nm.NW3 + (nw0 - nm.NW3) * 2 // 3
+    with FM.installed(n5, pm):
+        masm, mlay = n5.build(tables_base=tables_base, inst_bounds=inst_bounds)
+    assert mlay.alloc == lay.alloc and mlay.rg.free == lay.rg.free and mlay.slot == lay.slot, "fn meter: an item moved"
+    assert (mlay.n_code, mlay.n_cold, mlay.code_pm, mlay.cold_pm, mlay.ddr2_to) == \
+        (lay.n_code, lay.n_cold, lay.code_pm, lay.cold_pm, lay.ddr2_to), "fn meter: the code or the tables moved"
+    mlay.fn_meter = dict(pm=pm, nw=nw0, n=n, spare=(lo, hi))
+    return masm, mlay
 
 
 class Rig6(n5.Rig):

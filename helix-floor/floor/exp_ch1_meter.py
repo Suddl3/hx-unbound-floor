@@ -1,5 +1,5 @@
 """METER v4 image of the channel-1 kernel (exp_ch1_nomask): the same eight 2-sample fields as
-nam_floor5m (meter_read.py --v4), written at METER_EXIT (there is no x_nomsk: nothing is masked).
+nam_floor5m (meter_read.py), written at METER_EXIT (there is no x_nomsk: nothing is masked).
 usage: NAM_KERNEL=exp_ch1_meter (build_floor2.py --ch1 --meter); env CH1_METER_SLOTS (default 2)."""
 import os
 import sys

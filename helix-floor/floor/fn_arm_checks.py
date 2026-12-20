@@ -12,7 +12,7 @@ def fn6a_arm_checks(s3, s4, mlog):
     check themselves: fullnam_route.verify_e0 / fullnam_lock.verify_e0 in their apply_l6ia). They stand in for
     fn2_checks' ARM block (the guard keyed on HD2_AmpNAMLite, the main row's cost). No reference image is read. Asserts:
     - the three models by name (fn1_arm_facts.fn6a_symbols): symbols distinct, Full / engine not Lite's 0x1094; their
-      Table 1 rows 380 / 383 / 517 at 3,600 / 100 / 7,500, once each;
+      Table 1 rows 380 / 383 / 517 at stage_full.FN6A_COSTS (3,250 / 100 / 7,500; the Full-only fallback's Lite 3,600), once each;
     - Table 2: Lite "NAM A2 Lite" and Full "NAM A2 Full" with counts n / n / n, the engine a one-character name with
       counts 1 / n / n;
     - browser lists: every list holding Lite holds Full right after it; the engine's item only in the NAM folder, last
@@ -46,7 +46,8 @@ def fn6a_arm_checks(s3, s4, mlog):
     syms = F.fn6a_symbols(s4)
     t1 = new.u32(sm.TAB1_BASE_PTRS[0])
     rows = [struct.unpack('<IHHI', new.rd(a, 12)) for a in range(t1, new.u32(sm.TAB1_END_PTR), 12)]
-    want = {"lite": 3600, "full": 100, "engine": 7500}
+    import nam_cost
+    want = dict(sf.FN6A_COSTS, lite=nam_cost.default("NAM_DSP_COST", os.environ))   # (this build's profile: 3,250, the Full-only fallback's 3,600)
     more = [(k, disp) for k, disp, _ in sf.FN_ALL_ROWS] if sf.fn_all_blocks() else []    # NAM Pedal, NAM Lite 16 / 14
     want.update((k, row[3]) for (k, _), row in zip(more, sf.fn_all_rows()))
     assert list(syms) == list(want) == list(sf.fn6a_keys()), (list(syms), list(want))

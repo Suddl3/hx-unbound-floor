@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""The browser builder's reference builds (floor-web/floor-worker.js REFERENCE): rebuild every mix on a PC and write
-their MD5s, and the fingerprint of the files the builds read (INPUTS_SHA256), into the worker.
+"""The browser builder's reference builds (floor-web/floor-worker.js REFERENCE): rebuild the SHORT LIST of mixes
+(REFERENCE_MIXES below) on a PC and write their MD5s, and the fingerprint of the files the builds read
+(INPUTS_SHA256), into the worker.
 
   python builder_references.py STOCK.hxf [--out DIR] [--check] [-n N]
-                                                    build every mix the page offers (build_floor2.page_mixes()) from the
-                                                    stock Floor 3.80.0 file, N at once (into DIR, default
-                                                    build/references); --check only compares them with the table and
-                                                    writes nothing
+                                                    build the short list (12 mixes, about 5 minutes with 4 at once)
+                                                    from the stock Floor 3.80.0 file, N at once (into DIR, default
+                                                    build/references), and write them (and the builder-mixes table of
+                                                    docs/firmware_map.json and FIRMWARE_MAP.md); --check only compares
+                                                    them with the table and writes nothing
+  python builder_references.py STOCK.hxf --all [--out DIR] [-n N]
+                                                    a one-off audit: build every mix the page offers
+                                                    (build_floor2.page_mixes(), 194, about 31 minutes) and print their
+                                                    MD5s; compares the short list's with the table, writes nothing
   python builder_references.py --check              only check that the fingerprint is current
 
+The page builds every mix; only the short list is checked against a PC build (the page says so for the rest).
 A mix is built as the table says: build_floor2.py <stock> --mix <mix>, the worker's environment (BASE_ENV, the toggles'
-TOGGLE_ENV, FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L; V is the "live" toggle), each in a
+TOGGLE_ENV (C is the "store" toggle; F has it too), FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L;
+V is the "live" toggle), each in a
 process and stage folder of its own (build_mixes_parallel.py). The fingerprint covers every file the worker fetches
 (SOURCES, FULL_SOURCES, NAMES_CSV, SPLASH, read from the worker itself) and build_floor2.py, with git's line endings,
-and the worker's BASE_ENV and TOGGLE_ENV; tests/test_floor_web_build.py fails when it no longer matches, as the table
-is then stale."""
+and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the short list's; tests/test_floor_web_build.py
+fails when it no longer matches, as the table is then stale."""
 import hashlib
 import os
 import re
@@ -69,21 +77,54 @@ def fingerprint(text=None):
         h.update(rel.encode() + b"\0" + hashlib.sha256(git_content(open(os.path.join(ROOT, rel), "rb").read())).digest())
     base, toggles = env_of(text)
     h.update(repr((sorted(base.items()), sorted((k, sorted(v.items())) for k, v in toggles.items()))).encode())
+    h.update(repr(nam_features_of(text)).encode())
     return h.hexdigest()
+
+
+def nam_features_of(text=None):
+    """The worker's NAM features: (NAM_FEATURES's variables, namFeatures's body: which options carry them)."""
+    text = text or worker_text()
+    return (sorted(re.findall(r'(\w+): "([^"]*)"', block(text, "NAM_FEATURES"))),
+            re.search(r"function namFeatures\(o\) \{(.*?)\}", text, re.S).group(1).strip())
 
 
 def recorded(text=None):
     text = text or worker_text()
-    ref = dict(re.findall(r'"([SPMNLFIV]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
+    ref = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
     m = re.search(r'var INPUTS_SHA256 = "([0-9a-f]{64})"', text)
     return ref, m and m.group(1)
 
 
-def mixes():
-    """Every mix the page offers, in the REFERENCE table's order (build_floor2.page_mixes, the one definition)."""
+# The short list: the mixes REFERENCE holds (in the page's order, mixes()). Until the next firmware release cuts the page
+# to two builds, the page builds all of its mixes but checks only these against a PC build, so a change to the firmware
+# sources costs a 5-minute rebuild instead of 31. Chosen so that, between them, every option letter is on in one mix and
+# off in another, all three store states (none, C, F) are built, and NAM Pedal (P) is built with and without the store:
+#   ""         no option: the plain base build
+#   M          the meter alone (tests/test_floor_settings.py's meter build)
+#   SPMN       the page's default selection
+#   C          the store alone: the Lite release (test_fn_release's MAIN_LITE_MD5)
+#   SPMC       NAM Pedal with the store
+#   F          NAM Full alone
+#   SMNLF      NAM Full with the boot screen, meter, names and Look A (test_fn_release's WORKER_MIX)
+#   SPMLI      the IR/NAM filter without a store, with NAM Pedal and Look A
+#   MNLFI      NAM Full with the filter: the lite release with Look A (test_fn_release's LITE_RELEASE_MD5)
+#   SPMNLV     the fullest no-store build (no room for I beside P and L without the store): the store-off build
+#   PMNLCIV    everything with the store (C) but the boot screen: the fullest non-Full layout
+#   SMNLFIV    the all-in-one: every option NAM Full allows
+# TESTED (a mix run on a Floor) may only name short-list mixes (tests/test_floor_web_build.py).
+REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV")
+
+
+def page_mixes():
+    """Every mix the page offers, in its order (build_floor2.page_mixes, the one definition)."""
     sys.path.insert(0, FLOOR)
     import build_floor2
     return build_floor2.page_mixes()
+
+
+def mixes():
+    """The short list, in the page's order: the REFERENCE table's mixes."""
+    return [m for m in page_mixes() if m in REFERENCE_MIXES]
 
 
 def payload(path):
@@ -121,15 +162,31 @@ def write(ref, fp):
     open(WORKER, "w", encoding="utf-8", newline="").write(head + "var REFERENCE" + table + "};" + tail)
 
 
+def write_map(ref):
+    """helix-floor/docs/firmware_map.json's builder_mixes (the REFERENCE table with TESTED's marks) and the table in
+    FIRMWARE_MAP.md made from it (firmware_map.py doc)."""
+    sys.path.insert(0, HERE)
+    import firmware_map as fm
+    tested = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(worker_text(), "TESTED")))
+    m = fm.load()
+    m["builder_mixes"] = [dict(mix=x, reference_md5=ref[x], tested_mark=tested.get(x) == ref[x]) for x in mixes()]
+    fm.save(m)
+    text, bad = fm.render_doc(m, open(fm.DOC, encoding="utf-8").read())
+    with open(fm.DOC, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    assert not bad, bad
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stock", nargs="?")
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "references"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--all", action="store_true", help="build every mix the page offers (an audit: writes nothing)")
     ap.add_argument("-n", type=int, help="builds at once (build_mixes_parallel.py's default without it)")
     a = ap.parse_args()
-    check, stock = a.check, a.stock and os.path.abspath(a.stock)
+    check, stock = a.check or a.all, a.stock and os.path.abspath(a.stock)
     ref, fp = recorded()
     now = fingerprint()
     if not stock:
@@ -145,22 +202,25 @@ def main():
     new = {}
     t = time.time()
     with open(os.path.join(out_dir, "builds.log"), "w", encoding="utf-8") as log:
-        paths = build(stock, mixes(), out_dir, log, a.n)
+        paths = build(stock, page_mixes() if a.all else mixes(), out_dir, log, a.n)
     for mix, path in paths.items():
         new[mix] = md5(path)
         size, pmd5 = payload(path)
-        same = "same" if ref.get(mix) == new[mix] else f"was {ref.get(mix)}"
+        same = ("same" if ref.get(mix) == new[mix] else f"was {ref.get(mix)}") if mix in ref else "(not on the short list)"
         print(f"{mix or '(none)':8} {new[mix]}  {os.path.getsize(path):>9} bytes  payload {size} md5 {pmd5}  {same}",
               flush=True)
     print(f"{len(new)} mixes in {time.time() - t:.0f} s")
     if check:
-        bad = [m for m in new if new[m] != ref.get(m)]
+        bad = [m for m in mixes() if new[m] != ref.get(m)]
         if bad or fp != now:
             sys.exit(f"stale: mixes {bad}, fingerprint {'ok' if fp == now else 'changed'}")
-        print("references current")
+        print("references current" + (f" ({len(new) - len(mixes())} more mixes built, not on the short list)"
+                                         if a.all else ""))
         return
     write(new, now)
-    print(f"wrote {len(new)} references and INPUTS_SHA256 {now} into floor-web/floor-worker.js")
+    write_map(new)
+    print(f"wrote {len(new)} references and INPUTS_SHA256 {now} into floor-web/floor-worker.js, and the builder-mixes "
+          "table into helix-floor/docs/firmware_map.json and FIRMWARE_MAP.md")
 
 
 if __name__ == "__main__":

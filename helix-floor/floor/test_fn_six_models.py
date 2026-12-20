@@ -90,7 +90,7 @@ def test_switch_default_on():
     with Flag(False):
         assert F.FN_ALL_BLOCKS is False and SM.FN_ALL_BLOCKS is False
         assert SM.fn_all_blocks() is False and SF.fn_all_blocks() is False
-        assert SF.fn6a_blocks() == SF.FN6A_BLOCKS == ((380, 3600), (383, 100), (517, 7500))
+        assert SF.fn6a_blocks() == SF.FN6A_BLOCKS == ((380, 3250), (383, 100), (517, 7500))   # (the Lite's 3250: image L's, a lite profile)
         assert SF.fn6a_keys() == tuple(F.fn6a_names()) == ("lite", "full", "engine")
     with Flag(True):
         assert SM.fn_all_blocks() is True and SF.fn_all_blocks() is True and SM.FN_ALL_BLOCKS is True
@@ -206,12 +206,12 @@ def test_configure():
             and configure(True, True) == six
         assert raises(configure, False, False, True)
         bad = ("HD2_AmpNAMPedal", "NAM Pedal", 768, 1)                     # a cost the build does not give it
-        assert raises(SF.configure, True, False, False, 3600, "NAM A2 Lite", F.FN6A_LITE_NAME, [bad])
+        assert raises(SF.configure, True, False, False, 3250, "NAM A2 Lite", F.FN6A_LITE_NAME, [bad])
         for var in ("NAM_PEDAL_COST", "NAM_LITE16_COST", "NAM_LITE14_COST"):    # a cost variable left in the shell
             assert var not in os.environ, var
             try:
                 os.environ[var] = str(nam_cost.DEFAULTS[var] - 1)
-                assert raises(SF.configure, False, False, False, 3600, "NAM A2 Lite", F.FN6A_LITE_NAME, []), var
+                assert raises(SF.configure, False, False, False, 3250, "NAM A2 Lite", F.FN6A_LITE_NAME, []), var
                 os.environ[var] = str(nam_cost.DEFAULTS[var])                   # (the default by name: the same build)
                 assert configure() == six
             finally:

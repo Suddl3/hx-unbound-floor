@@ -80,10 +80,10 @@ def main(path):
     f.mu.mem_write(live.MODELS_SLOT - 4, struct.pack("<4I", 0, live.MODELS_PAINT, 0x280CBA0D, live.MODELS_VIEW))
     watched = [(live.POST_LITERAL, 4), (node + 4, 4), (node + 8, 4), (live.PRESETS_SLOT, 4), (live.SETTINGS_SLOT, 4), (live.MODELS_SLOT, 4), (live.GS_SLOT, 4), (live.PL_SLOT, 4), (live.ML_SLOT, 4), (live.KEYS_SLOT, 4), (live.PKEYS_SLOT, 4)] + [(at, 8) for at, _ in lp.HOOKS.values()] + [(live.PRESENT_LITERAL, 4), (live.PROBE_AT, 4),
                                                           (live.WIPE_AT, 4), (live.WIPE_WORD, 4), (live.PICTURE_AT, 4)]
-    entry = [(live.SLOT_AT, 2)] + [(table + live.LABEL * lp.GRID_ID, live.LABEL) for table in live.LABEL_TABLES]
-    watched += entry + [(live.TEXT_LITERAL, 4)]         # the Grid switch on Preferences, and its words
+    entry = [(at, 2) for _, at in live.ENTRIES]         # the two switches' Preferences slots (the settings module's vids)
+    watched += entry + [(live.TEXT_LITERAL, 4)]
     before = [pk.read(*w) for w in watched]
-    assert [pk.read(*w) for w in entry] == [live.NO_SETTING, bytes(27), bytes(27)], "the image's slot or labels are taken"
+    assert [pk.read(*w) for w in entry] == [live.NO_SETTING] * 2, "the image's slots are taken"
     code = lp.build()
     saved = os.path.join(tempfile.mkdtemp(), "positions.json")
     f.call(t.LAYOUT)                                    # the stock panel as it stands before `on`
@@ -143,13 +143,13 @@ def main(path):
         f.mu.mem_write(at, struct.pack("<I", (lp.VA + mine_at) | 1))
     assert f.word(live.ML_SLOT) == (lp.VA + lp.ML_AT) | 1 and f.word(lp.VA + lp.OLD_ML_AT) == live.ML_STOCK
     assert pk.read(live.WIPE_AT, 4) == live.WIPE_NEW and f.word(live.WIPE_WORD) == 248 * 1600
-    assert [pk.read(*w) for w in entry] == [struct.pack("<H", 118)] + [live.GRID_LABEL] * 2
-    assert live.GRID_LABEL.startswith(b"Model List") and len(live.GRID_LABEL) == 27
-    # what the settings page asks for the switch, through the hooks as written: words (never the stock's endless call),
-    # the meter's own entries and a stock one as before
+    assert [pk.read(*w) for w in entry] == [struct.pack("<H", sid) for sid, _ in live.ENTRIES]
+    # what the settings page asks for the switches, through the hooks as written: words (never the stock's endless
+    # call), the settings module's (its table's choices: the meter's too) and a stock one as before
     value, out = 0x28700200, 0x28700300
-    for sid, number, want in ((118, 1, b"Grid"), (118, 0, b"List"), (119, 1, b"QWERTY"), (119, 0, b"Wheel"), (74, 1, b"Off"),
-                              (136, 0, b"Off")):
+    grid, kb = lp.GRID_ID, lp.KB_ID
+    for sid, number, want in ((grid, 1, b"Grid"), (grid, 0, b"List"), (kb, 1, b"QWERTY"), (kb, 0, b"Wheel"),
+                              (0xCC, 1, b"Off"), (136, 0, b"Off")):
         f.mu.mem_write(value, struct.pack("<II", 2, number))
         f.mu.mem_write(out, bytes(32))
         f.mu.ctl_flush_tb()
@@ -158,7 +158,7 @@ def main(path):
         assert got == want, (sid, number, got)
     f.mu.mem_write(out, bytes([7]) * 8)
     f.mu.ctl_flush_tb()
-    f.call(live.TEXT_FN, 118, value, out, 3)
+    f.call(live.TEXT_FN, grid, value, out, 3)
     assert bytes(f.mu.mem_read(out, 4)) == b"Li" + bytes([0, 7]), "the words ran past their room"
     md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB | capstone.CS_MODE_MCLASS)
     ins = next(md.disasm(pk.read(live.WIPE_AT, 4), live.WIPE_AT))
@@ -205,7 +205,7 @@ def main(path):
         assert "not the stock ones" in str(e), e
     assert len(p.patched) == count
     f.mu.mem_write(lp.HOOKS["rect"][0], bytes.fromhex(live.STOCK["rect"]))
-    f.mu.mem_write(live.SLOT_AT, struct.pack("<H", 77))     # another feature holds the slot: refused, nothing written
+    f.mu.mem_write(live.SLOT_AT, struct.pack("<H", 77))     # another setting holds the slot: refused, nothing written
     try:
         live.switch(p, pk, "on", code, read_local, saved)
         raise AssertionError("a taken settings slot was not refused")

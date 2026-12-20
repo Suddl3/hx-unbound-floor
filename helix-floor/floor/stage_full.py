@@ -4,7 +4,7 @@ NAM_FULL=1; a build without it never reads this file or the modules it imports.
 
 What it adds to stage_main (the caller passes what it owns; nothing here imports stage_main at import time):
 - the settings: NAM_DISPLAY (another display name for the NAM model), NAM_FULL_COST, NAM_FN6A, NAM_FN6B (configure);
-- NAM_FN6A=1: three NAM models. The main row is NAM A2 Lite (HD2_AmpNAMLite, the first free id 380, 3,600, "NAM A2 Lite":
+- NAM_FN6A=1: three NAM models. The main row is NAM A2 Lite (HD2_AmpNAMLite, the first free id 380, 3,250 (3,600 in the Full-only fallback), "NAM A2 Lite":
   NAM_DSP_COST / NAM_DISPLAY must be unset or those values); the extras are NAM A2 Full (383, 100) and the engine (517,
   7,500 in Table 1: PRE adds nothing for it, a one-character name, Table 2 counts 1 / n / n: one knob shown, Model; its
   browser item in the NAM folder only, last, and not listed once the boot stub has run: hide_engine). ir_title names
@@ -59,6 +59,7 @@ import arm_guards  # noqa: E402
 import unbound_info  # noqa: E402
 import fullnam_guard  # noqa: E402
 import fullnam_cost  # noqa: E402
+import nam_cost  # noqa: E402
 
 E_MAIN = 0
 CAVE = arm_guards.CAVE
@@ -66,7 +67,9 @@ FULL_COST = os.environ.get("NAM_FULL_COST") == "1"
 FN6A = os.environ.get("NAM_FN6A") == "1"
 FN6B = FN6A and os.environ.get("NAM_FN6B") == "1"
 FN6A_ENGINE_DISPLAY = "-"
-FN6A_COSTS = {"lite": 3600, "full": 100, "engine": 7500}   # NAM_FN6A's Table 1 costs (configure; the Lite's is NAM_DSP_COST's)
+# NAM_FN6A's Table 1 costs (configure). The Lite's is nam_cost's default for the build: 3250 in the release and debug
+# profiles (the Lite kernels image L measures, 2026-12-16), 3600 in the Full-only fallback (no Lite pool; its bytes stay).
+FN6A_COSTS = {"lite": nam_cost.default("NAM_DSP_COST", os.environ), "full": 100, "engine": 7500}
 
 
 def _fn6a_blocks():
@@ -156,12 +159,11 @@ def configure(pedal, layers, e555, dsp_cost, display, name, extras):
     engine: (internal name, display name, preset id, DSP cost, folder only, Table 2 display count); with
     fn1_arm_facts.FN_ALL_BLOCKS, then NAM Pedal, NAM Lite 16 and NAM Lite 14 (fn_all_rows, whatever NAM_PEDAL / NAM_LAYERS
     say: stage_model adds the six models either way; a row stage_main passes in must be the same) and only NAM_555 is
-    refused. Their costs are nam_cost.DEFAULTS' (as the main row's 3,600): NAM_PEDAL_COST / NAM_LITE16_COST /
+    refused. Their costs are nam_cost.DEFAULTS' (the main row's is nam_cost.default's: 3,250, the Full-only fallback's 3,600): NAM_PEDAL_COST / NAM_LITE16_COST /
     NAM_LITE14_COST naming another value is refused."""
     display = os.environ.get("NAM_DISPLAY", display)
     if FN6A:
         import fn1_arm_facts as F
-        import nam_cost
         assert FULL_COST, "NAM_FN6A=1 needs NAM_FULL=1 and NAM_FULL_COST=1"
         every = fn_all_blocks()
         if every:
@@ -175,7 +177,7 @@ def configure(pedal, layers, e555, dsp_cost, display, name, extras):
         else:
             assert not (pedal or layers or e555), "NAM_FN6A excludes NAM_PEDAL, NAM_LAYERS and NAM_555"
         assert dsp_cost == FN6A_COSTS["lite"] and display == "NAM A2 Lite" and name == F.FN6A_LITE_NAME, \
-            "NAM_FN6A: the main row is NAM A2 Lite at 3,600 (unset NAM_DSP_COST / NAM_DISPLAY)"
+            f"NAM_FN6A: the main row is NAM A2 Lite at {FN6A_COSTS['lite']:,} (unset NAM_DSP_COST / NAM_DISPLAY)"
         extras = [(F.FN6A_FULL_NAME, "NAM A2 Full", F.FN6A_PIDS["full"], FN6A_COSTS["full"], False, None),
                   (F.FN6A_ENGINE_NAME, FN6A_ENGINE_DISPLAY, F.FN6A_PIDS["engine"], FN6A_COSTS["engine"], True, 1)] + \
             (rows if every else [])
@@ -557,6 +559,14 @@ def fn6c_check_boot_site(im):
 
 
 def fn6c_apply_e0(e0, linfo, template=None, env=None):
+    """_fn6c_apply_e0 with the settings module's presence (the info module's variant, the filter's room) taken from the
+    image itself (settings.image_has_module), whatever this process's switches."""
+    import settings
+    with settings.assume(settings.image_has_module(Image(e0))):
+        return _fn6c_apply_e0(e0, linfo, template, env)
+
+
+def _fn6c_apply_e0(e0, linfo, template=None, env=None):
     """The locked Entry 0 (fullnam_lock.apply_e0's output) -> (Entry 0 with FN6c's ARM side, info,
     log). linfo: the lock's info (FN6a's: syms, the ids; with NAM_AFB its hold / scan0 / cens1 / getm / setm / map, and
     shadow). template: the image's Full table (fn6c_template; needed with NAM_AFB). env: the switches (os.environ by
@@ -601,10 +611,14 @@ def fn6c_apply_e0(e0, linfo, template=None, env=None):
         assert template is not None, "NAM_AFB needs the image's Full table (fn6c_template)"
         selm = 1 if env.get("NAM_RELEASE") == "1" else 0     # C_SELM: the release's Model = slot (nam_afb.py)
         acode = nam_afb.build(lock, template=template, selm=selm, lite=lite)
-    names = (["nc_init"] if cmd else []) + (["afb_init"] if afb else [])
+    metro = env.get("METRONOME") == "1"              # the metronome's M4 module (stage_metro.py), its init last
+    if metro:
+        import stage_metro
+    names = (["nc_init"] if cmd else []) + (["afb_init"] if afb else []) + (["mc_init"] if metro else [])
     hide = hide_engine(im, linfo["syms"]["engine"])
     sizes = ([("cmd", len(nam_store.load("cmd", lite)[0]))] if cmd else []) + \
         ([("emmc", len(nam_store.load("emmc", lite)[0]))] if cmd and emmc else []) + ([("afb", len(acode))] if afb else []) + \
+        ([("metro", stage_metro.m4_size())] if metro else []) + \
         [("stub", len(_boot_stub(0x1000, [(n, 1) for n in names], hide)[1])), ("table", len(traw))]
     assert len(traw) <= slot, f"the FN6c 0x4f table is {len(traw)} B, its slot {slot}"
     slots = [(n, slot if n == "table" else s) for n, s in sizes]     # (the table: its slot, not its length)
@@ -629,7 +643,12 @@ def fn6c_apply_e0(e0, linfo, template=None, env=None):
     if afb:
         parts.append(("afb", place["afb"], acode))
         ae = nam_afb.entries(place["afb"], lite)
-    inits = ([("nc_init", ns["nc_init"])] if cmd else []) + ([("afb_init", ae["init"])] if afb else [])
+    if metro:                                          # (its stock bytes: this image's, stage_metro.stock)
+        mstock = stage_metro.stock(bytes(im.b), place["metro"])
+        mcode, msyms = stage_metro.m4(place["metro"], mstock)
+        parts.append(("metro", place["metro"], mcode))
+    inits = ([("nc_init", ns["nc_init"])] if cmd else []) + ([("afb_init", ae["init"])] if afb else []) + \
+        ([("mc_init", msyms["mc_init"] | 1)] if metro else [])
     sa, scode = _boot_stub(place["stub"], inits, hide)
     parts += [("stub", place["stub"], scode), ("table", place["table"], traw)]
     assert [(n, len(b)) for n, _, b in parts] == sizes, "a part's size is not the one placed"
@@ -674,6 +693,9 @@ def fn6c_apply_e0(e0, linfo, template=None, env=None):
         info["afb"] = dict(ae, size=len(acode), tpl_hash=nam_afb.check_template(template))
         if selm:                                       # (the key only in the release)
             info["afb"]["selm"] = 1
+    if metro:                                          # (the key only in a flag-on build)
+        info["metro"] = dict(at=place["metro"], size=len(mcode), stock={f"{a:#x}": b.hex() for a, b in mstock.items()},
+                             **{k: msyms[k] for k in ("mc_init", "mc_tick", "mc_data")})
     if title:
         info["title"] = dict(nam_title.entries(tva, lite=lite), words={f"{va:#x}": list(v) for va, v in tw.items()})
         if fw:
@@ -737,7 +759,13 @@ def fn6c_verify_e0(new, base, info):
                 "the FN6c info module"
             pl, traw = info["place"], bytes.fromhex(info["table"])
             assert b.rd(pl["table"], len(traw)) == traw, "the FN6c 0x4f table"
-            inits = [(nm, info["store"]["nc_init"] if nm == "nc_init" else info["afb"]["init"]) for nm in info["inits"]]
+            init_of = {"nc_init": lambda: info["store"]["nc_init"], "afb_init": lambda: info["afb"]["init"],
+                       "mc_init": lambda: info["metro"]["mc_init"] | 1}
+            inits = [(nm, init_of[nm]()) for nm in info["inits"]]
+            if "metro" in info:                        # the metronome (stage_metro.py): its module as built
+                import stage_metro
+                mc = stage_metro.m4(info["metro"]["at"], stage_metro.stock(new, info["metro"]["at"]))[0]
+                assert b.rd(info["metro"]["at"], len(mc)) == mc, "the metronome module"
             import stage_main as sm
             word, count = info["hide"]
             lp = b.u32(sm.BLIST_PTR_TAB + word - sm.BLIST_CNT_TAB)

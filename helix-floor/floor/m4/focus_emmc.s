@@ -26,7 +26,7 @@
 .equ BGCACHE, 0x29940000            @ one background, up to 0xc0000 B (to the icon store's RAM at TBL)
 .equ BGMAX, 0xc0000
 .equ HDR_SECS, 12                   @ header sectors read on the first call (4096 B held set A only)
-.equ FNAM_PID, 1784                @ this store's header: u16 the NAM block's preset id + 1 (0 none); +1792 u16 picture[128] by capture slot
+.equ FNAM_PID, 1784                @ this store's header: u16 the NAM marker, a NAM preset id + 1 (0: no capture table); +1792 u16 picture[128] by Model
 .equ FNAM_TAB, 1792
 .equ SETB_MAP, 3072                 @ set B (theme pack): u16 map[preset id] here, u8 slot[preset id] at SETB_SLOT (ids <= 1000)
 .equ SETB_SLOT, 5072
@@ -55,8 +55,9 @@
 .equ MAGICI, 0x49505848             @ "HXPI"
 .equ HDR_SEC, 10                    @ header sectors; the pictures follow it in RAM
 .equ MAXSEC, 10230                  @ picture sectors that fit: 0x29a00000 + 10 sectors up to 0x29f00000 (live code)
-.equ NAM_PID, 1912                  @ header: u16 the NAM block's preset id; +1920 u16 picture[128] by capture slot
+.equ NAM_PID, 1912                  @ header: u16 the NAM marker, a NAM preset id (0: no capture table); +1920 u16 picture[128] by Model
 .equ NAM_TAB, 1920
+.equ NAM_N, 6                       @ nam_ids' count
 .equ COLOURS, 2304                  @ header: u16 category colour[1024] by stock frame image index
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 
@@ -203,10 +204,13 @@ fh_isblk:                           @ the block lifted with the Action button (t
     ldrh r1, [r6, #6]
     cmp r0, r1
     bhs fh_next
-    ldrh r1, [r6, #NAM_PID]
-    cmp r0, r1
-    beq fh_nam                      @ a NAM block: the picture of its capture
+    ldrh r2, [r6, #NAM_PID]         @ the icon store's NAM marker (0: no capture table)
+    mov r1, r10
+    bl nam_slot                     @ a NAM block: the icon of its Model's capture (lo), else the model's
     add.w r2, r6, #144
+    itt lo
+    addlo.w r2, r6, #NAM_TAB
+    movlo r0, r1
     ldrh r10, [r2, r0, lsl #1]      @ its picture
 fh_pic:
     movw r1, #0xffff
@@ -334,32 +338,6 @@ fh_ar_px:
     subs r2, #1
     bne fh_ar_row
     b fh_next
-fh_nam:                             @ r10 the block id: knob 0 (the capture slot, 1..128) through the title's reader
-    mvn r1, #1
-    str r1, [sp, #0x44]
-    movs r1, #0
-    str r1, [sp, #0x48]
-    str r1, [sp, #0x4c]
-    str r1, [sp, #0x50]
-    str r1, [sp, #0x54]
-    str r1, [sp, #0x58]
-    ldr r3, =PRESET_OBJ
-    blx r3
-    mov r1, r10
-    add r2, sp, #0x44
-    add r3, sp, #0x50
-    ldr lr, =PARAM_FN
-    blx lr
-    ldrb r0, [sp, #0x54]
-    ldr r1, [sp, #0x50]
-    lsls r0, r0, #24
-    orr r0, r0, r1, lsr #8
-    subs r0, #1
-    cmp r0, #128
-    bhs fh_next
-    add.w r1, r6, #NAM_TAB
-    ldrh r10, [r1, r0, lsl #1]
-    b fh_pic
 fh_next:
     adds r7, #1
     cmp r7, #32
@@ -556,15 +534,55 @@ fo_mr:
     bne fo_mr
 fo_done:
     pop {r4-r9, pc}
-fo_fill:                            @ r0 pixel, r3 count
-    strh r4, [r0], #2
+
+
+@ nam_slot: r0 a block's preset id, r1 its block id, r2 the store's NAM marker (0: the store has no capture table) ->
+@ r0 kept, r1 its Model - 1 for a NAM block (any of nam_ids) when the marker is set, else -1; the flags of
+@ `cmp r1, #128` (lo: a NAM block at Model 1..128). The Model is knob 0, read with the block title's reader (PARAM_FN)
+@ as the title reads it: the store Model number in a build with the store, the User IR slot without. Keeps r4-r11.
+.thumb_func
+nam_slot:
+    push {r4-r6, lr}
+    sub sp, #0x20
+    mov r4, r0
+    mov r5, r1
+    mov r1, #-1
+    cbz r2, ns_out
+    adr.w r2, nam_ids
+    movs r3, #NAM_N
+ns_id:
+    ldrh r6, [r2], #2
+    cmp r6, r4
+    beq ns_read
     subs r3, #1
-    bne fo_fill
-    bx lr
-.balign 4
-fo_tab:
-    .byte 6, 4, 3, 2, 1, 1, 0, 0, 0
-    .byte 255, 255, 6, 5, 4, 3, 2, 2, 2
+    bne ns_id
+    b ns_out
+ns_read:
+    mvn r1, #1
+    str r1, [sp]
+    movs r1, #0
+    str r1, [sp, #4]
+    str r1, [sp, #8]
+    str r1, [sp, #12]
+    str r1, [sp, #16]
+    str r1, [sp, #20]
+    ldr r3, =PRESET_OBJ
+    blx r3
+    mov r1, r5
+    mov r2, sp
+    add r3, sp, #12
+    ldr r12, =PARAM_FN
+    blx r12
+    ldrb r0, [sp, #16]
+    ldr r1, [sp, #12]
+    lsls r0, r0, #24
+    orr r1, r0, r1, lsr #8
+    subs r1, #1
+ns_out:
+    mov r0, r4
+    add sp, #0x20
+    cmp r1, #128
+    pop {r4-r6, pc}
 
 .equ MEMSET_, 0
 .ltorg
@@ -634,43 +652,37 @@ fe_ready:
     ldr r2, =HDR + SETB_MAP
 fe_seta:
     ldrh r9, [r2, r0, lsl #1]       @ r9 its picture
-    ldr r1, =HDR + FNAM_PID
-    ldrh r1, [r1]                   @ the NAM block's preset id + 1 (0: no NAM pictures in this store)
-    cmp r1, #0
-    beq fe_nonam
-    subs r1, r1, #1
-    cmp r1, r8
-    bne fe_nonam
-    sub sp, #0x20                   @ a NAM block: its capture's picture. knob 0 (the capture slot, 1..128), as fh_nam reads it
-    mvn r1, #1
-    str r1, [sp]
-    movs r1, #0
-    str r1, [sp, #4]
-    str r1, [sp, #8]
-    str r1, [sp, #12]
-    str r1, [sp, #16]
-    str r1, [sp, #20]
-    ldr r3, =PRESET_OBJ
-    blx r3
+    ldrh.w r2, [r5, #FNAM_PID - 16] @ the store's NAM marker (0: no capture table)
     mov r1, r11
-    mov r2, sp
-    add r3, sp, #12
-    ldr lr, =PARAM_FN
-    blx lr
-    ldrb r0, [sp, #16]
-    ldr r1, [sp, #12]
-    add sp, #0x20
-    lsls r0, r0, #24
-    orr r0, r0, r1, lsr #8
-    subs r0, #1
-    cmp r0, #128
+    bl nam_slot                     @ a NAM block: its Model's capture picture
     bhs fe_nonam
-    ldr r1, =HDR + FNAM_TAB
-    ldrh r1, [r1, r0, lsl #1]
+    add.w r2, r5, #FNAM_TAB - 16
+    ldrh r1, [r2, r1, lsl #1]
     movw r2, #0xffff
     cmp r1, r2
     it ne
     movne r9, r1                    @ no picture for this capture: the model's own stays
+    b fe_nonam
+@ (fe_hook's helpers, in the room left here: fe_nonam and what follows stay at their offsets)
+fe_old:                             @ r7 the slot, r4 the frame: wipe the border this slot has in this buffer (fh_outer, not selected)
+    push {r0-r3, lr}
+    bl fe_fbrow
+    ldr r0, [r2, r7, lsl #2]
+    cbz r0, fo_none
+    movs r1, #0
+    str r1, [r2, r7, lsl #2]
+    bl fh_outer
+fo_none:
+    pop {r0-r3, pc}
+fo_fill:                            @ r0 pixel, r3 count
+    strh r4, [r0], #2
+    subs r3, #1
+    bne fo_fill
+    bx lr
+fo_tab:
+    .byte 6, 4, 3, 2, 1, 1, 0, 0, 0
+    .byte 255, 255, 6, 5, 4, 3, 2, 2, 2
+.org 0x62c                          @ fe_nonam's offset (block_look.py FE_PICK_SITE; look_layout.py)
 fe_nonam:
     movw r1, #0xffff
     cmp r9, r1
@@ -878,16 +890,7 @@ fr_a:
     adr.w r2, fe_rows
     pop {r3, pc}
 
-fe_old:                             @ r7 the slot, r4 the frame: wipe the border this slot has in this buffer (fh_outer, not selected)
-    push {r0-r3, lr}
-    bl fe_fbrow
-    ldr r0, [r2, r7, lsl #2]
-    cbz r0, fo_none
-    movs r1, #0
-    str r1, [r2, r7, lsl #2]
-    bl fh_outer
-fo_none:
-    pop {r0-r3, pc}
+
 
 .ltorg
 .org 0x880                          @ (focus_emmc.py LIT: the code before the literals outgrew 0x800)
@@ -912,6 +915,9 @@ fe_bgcached:
     .word 0xffffffff                @ the background (slot) in BGCACHE
 fe_sbstate:
     .word 0                         @ the per-preset scene table: 0 not read, 1 ready, 2 none
+.balign 4
+nam_ids:                            @ the NAM blocks' preset ids: A2 Lite, A2 Full, Light 16, the Full's engine, Lighter 14, Pedal
+    .hword 380, 383, 516, 517, 572, 768
 
 @ ---- fe_pre: Focus View's exit cleanup, in the paint task (the owner's double-Home bug, FINDINGS 2026-11-16) ------------------
 @ A jump over dm_paint's `ldr.w r3, [pc, #0x400]; blx r3; str r0, [sp, #0x80]` (8 bytes: the stock paint of the home view, its result

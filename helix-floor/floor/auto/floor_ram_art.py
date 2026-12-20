@@ -3,6 +3,7 @@
   floor_ram_art.py [SIZE]      HX Edit's model pictures (art_map.py, the user's own install; never stored on the unit)
                                at SIZE x SIZE (default 86: all 412 fit in 6 MB), uploaded to free SDRAM, and Focus View
                                switched to draw them (m4/ram_art.bin over focus_img). Gone at the next restart.
+                               No picture at the NAM blocks' preset ids (floor_emmc_art.NAM_PIDS), as in the eMMC stores.
 
 Turn Focus View off before running it (the jump over focus_img is written in place). live.json gives the addresses.
 """
@@ -27,7 +28,8 @@ def blob(size):
     import art_map
     from PIL import Image
     from stage_art import rgb555
-    m = art_map.build()
+    import floor_emmc_art
+    m = floor_emmc_art.art_without_nam(art_map.build())
     n = len(m["symbols"])
     mp = [m["ids"].get(pid, 0xFFFF) for pid in range(n)]
     head = 8 + 2 * n

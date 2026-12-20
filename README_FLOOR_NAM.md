@@ -4,7 +4,7 @@
 
 This is a fork of [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), which does the same for the HX Stomp. The `helix-floor` branch ports it to the Floor, whose firmware and DSP layout are different enough to need their own kernel, memory plan and fixes. Everything Floor-specific lives in [`helix-floor/`](helix-floor/README.md). The rest of the repository is upstream as of commit `2e80164` (its README is kept as [README_UPSTREAM.md](README_UPSTREAM.md)).
 
-> **Captures in HX Unbound Floor's builds live in the Floor's NAM store, not in User IR slots.** This README is the Floor port's, kept as it was: the port's builds play NAM A2 Lite captures from User IR slots, as described below. Every build from HX Unbound Floor's firmware builder has the NAM store instead, and its NAM blocks play the capture at their Model number in the store: see [helix-floor/README.md](helix-floor/README.md#captures).
+> **Captures in HX Unbound Floor's builds with the NAM store live in the Floor's NAM store, not in User IR slots.** This README is the Floor port's, kept as it was: the port's builds play NAM A2 Lite captures from User IR slots, as described below, and so do HX Unbound Floor's builds without the store. A build from HX Unbound Floor's firmware builder with the NAM store (a preview option, and part of NAM Full) plays the capture at its NAM blocks' Model number in the store instead: see [helix-floor/README.md](helix-floor/README.md#captures).
 
 > **Unofficial and experimental.** Not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Tested on one Helix Floor. Installing modified firmware is at your own risk and may void your warranty. Rehearse the [recovery](#install-and-recovery) before you rely on it.
 

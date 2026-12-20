@@ -33,6 +33,7 @@ CMD_VA, EMMC_VA = NS.SB + NS.FN_SPAN, NS.SB + NS.FN_SPAN + 0x2000   # just past 
 RET = 0x0FFF0000
 STACK = 0x200F0000
 STREAM, CTX, REQ = 0x20010000, 0x20011000, 0x20012000
+BRIDGE = (0x20013000, 0x20014000, 0x20015000)  # a second editor port's stream, ctx and request (the bridge port, 0x03F1)
 REPAIR = (0x28111E80, 0x28111E74, 0x28111FC0)
 RJFS_SIZE = 0x281128B8
 ENV_ALL = {"NAM_STORE_CMD": "1", "NAM_STORE_EMMC": "1", "NAM_STORE_DEBUG": "1", "NAM_AFB": "1"}
@@ -106,6 +107,7 @@ class Floor:
         self.repairs = 0
         self.periph = []
         self.replies = []
+        self.reply_streams = []     # the stream each reply went to (STREAM, or the bridge port's)
         self.registered = []
         self.us = 200_000_000
         self.ir_busy = False
@@ -252,13 +254,15 @@ class Floor:
     def _reply_ok(self):
         stream, seq, status, payload = (self.r(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
         n = self.word(self.r(UC_ARM_REG_SP))
-        assert stream == STREAM
+        assert stream in (STREAM, BRIDGE[0])
+        self.reply_streams.append(stream)
         self.replies.append(("ok", seq, status, self.rd(payload, n)))
         self._ret(0)
 
     def _reply_err(self):
         stream, seq, err = (self.r(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
-        assert stream == STREAM
+        assert stream in (STREAM, BRIDGE[0])
+        self.reply_streams.append(stream)
         self.replies.append(("err", seq, s32(err)))
         self._ret(0)
 
@@ -322,23 +326,30 @@ class Floor:
         return self.op({1: 0x48, 12: NS.ARM_MAGIC, 13: 1 if on else 0})
 
     # --- one 0x13 request through the module's validator and sync handler, as the dispatcher runs them
-    def raw_request(self, params, seq=0x1234, prefix=b"\x93\x13\x00\x00\x01\x02"):
+    def validate(self, params, seq=0x1234, prefix=b"\x93\x13\x00\x00\x01\x02", port=(STREAM, CTX, REQ)):
+        """nc_valid alone on one port's request (the dispatcher's first step) -> its result."""
+        stream, ctx, reqa = port
         req = prefix + params
-        self.wr(REQ, req)
-        self.wr(CTX, bytes(0x170))
-        self.wr(CTX, struct.pack("<III", REQ, len(req), len(prefix)))
-        self.wr(CTX + 0xC, struct.pack("<HB", seq, NS.CMD))
+        self.wr(reqa, req)
+        self.wr(ctx, bytes(0x170))
+        self.wr(ctx, struct.pack("<III", reqa, len(req), len(prefix)))
+        self.wr(ctx + 0xC, struct.pack("<HB", seq, NS.CMD))
+        return self.call(self.cmd_fn("nc_valid"), stream, ctx)
+
+    def raw_request(self, params, seq=0x1234, prefix=b"\x93\x13\x00\x00\x01\x02", port=(STREAM, CTX, REQ)):
+        stream, ctx, _ = port
         before = len(self.replies)
-        v = self.call(self.cmd_fn("nc_valid"), STREAM, CTX)
+        v = self.validate(params, seq, prefix, port)
         if v < 0:
             assert self.word(NS.REGION["VARS"][0] + NS.VARS["TOKEN"]) == 0, "token left set after a refusal"
-            r = self.call(self.cmd_fn("nc_sync"), STREAM, CTX)        # the dispatcher would not; it must do nothing
+            r = self.call(self.cmd_fn("nc_sync"), stream, ctx)        # the dispatcher would not; it must do nothing
             assert r == 0 and len(self.replies) == before
             return ("err", v)
-        assert self.word(NS.REGION["VARS"][0] + NS.VARS["TOKEN"]) == CTX
-        r = self.call(self.cmd_fn("nc_sync"), STREAM, CTX)
+        assert self.word(NS.REGION["VARS"][0] + NS.VARS["TOKEN"]) == ctx
+        r = self.call(self.cmd_fn("nc_sync"), stream, ctx)
         assert r == 0, f"sync returned {r}"
         assert len(self.replies) == before + 1, "not exactly one reply"
+        assert self.reply_streams[-1] == stream, "the reply went to another port"
         assert self.word(NS.REGION["VARS"][0] + NS.VARS["TOKEN"]) == 0
         rep = self.replies[-1]
         assert rep[1] == seq

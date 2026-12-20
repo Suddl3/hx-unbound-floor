@@ -149,7 +149,12 @@ def word_of(a):
 
 
 def nw_of_pm(pm):
+    if METER_B1[0] <= pm < METER_B1[1]:                # (fn meter) Block 1: only the meter build's stubs
+        return METER_B1[2] + (pm - METER_B1[0]) * 3 // 2
     return L.nw3(pm) if pm >= L.NW3 else L.nw0(pm)
+
+
+METER_B1 = (0xAC000, 0xB4000, 0xB2000)                  # Block 1's 48-bit range and first normal word (fn_meter.BLOCKS)
 
 
 def pair_words(pm):
@@ -316,10 +321,11 @@ def trimmed_source():
         n5.kernel_src = k0
 
 
-def lite_build(chunk_lo, l6save, tables_base, inst_bounds=None):
-    """nam_floor5 (SLOTS = 1, insured with L6SAVE, REP_TRIM's stores out) at F0L's data homes. Returns (asm, lay)."""
+def lite_build(chunk_lo, l6save, tables_base, inst_bounds=None, meter_pm=None):
+    """nam_floor5 (SLOTS = 1, insured with L6SAVE, REP_TRIM's stores out) at F0L's data homes. Returns (asm, lay).
+    meter_pm (NAM_FN_METER=1 only): the same build with fn_meter's CALL sites and stub section (METER_PM = meter_pm)."""
     with _Regions(chunk_lo):
-        with trimmed_source(), FI6.variant_source("insured", l6save):
+        with trimmed_source(), FI6.variant_source("insured", l6save), _meter(meter_pm):
             asm, lay = n5.build(tables_base=tables_base, inst_bounds=inst_bounds)
     for k, a in lay.alloc.items():
         if a < 0x100000:
@@ -334,6 +340,28 @@ def lite_build(chunk_lo, l6save, tables_base, inst_bounds=None):
         f"REP at {lay.rep:#x}, not {REP_ADDR:#x}: host readers peek the census there"
     assert lay.report()["OVER (in RX)"] == 0
     return asm, lay
+
+
+@contextlib.contextmanager
+def _meter(pm):
+    if pm is None:
+        yield
+        return
+    import fn_meter as FM
+    with FM.installed(n5, pm):
+        yield
+
+
+METER_GAP = 1                                           # (fn meter) a spare word after each pad's items
+
+
+def meter_pads(lay, t):
+    """(fn meter) The persistent tail's unused words under PAIR (the grow writes them 0; nothing reads them): H4's
+    after SLOTTAB, H4R's after FLAGREP up to tail_layout's I0_L. [(lo, hi)] normal words, Block 1."""
+    assert n5.PAIR, "fn meter: F0L's stubs use the PAIR layout's tail pad"
+    h4, h4r = lay.rg.free["H4"], lay.rg.free["H4R"]
+    assert h4[1] == FLAGREP_ADDR and h4r[1] == t["I0_L"], (h4, h4r, t)
+    return [(h4[0] + METER_GAP, h4[1]), (h4r[0] + METER_GAP, h4r[1])]
 
 
 def persist_end(lay):
@@ -695,9 +723,17 @@ def build_variant(x, kinds=None, adopt_src=None, tables_base=None, shared=True, 
     n_persist = t["PERSIST"][1] - t["PERSIST"][0]           # (persist_end holds the guard: this restates it)
     assert n_persist == N_PERSIST, \
         f"{n_persist} persistent words, not {N_PERSIST}: tail_layout, the grow's tail run and the json assume it"
+    meter = None
+    if os.environ.get("NAM_FN_METER") == "1":            # the cycles-meter test image (fn_meter.py; off: never read)
+        asm, lay, meter = _metered_variant(asm, lay, chunk_lo, l6save, tables_base, inst_bounds, t)
     head, secs, tail = split_source(asm)
+    meter_st = secs.pop("METER_PM", None)
+    assert (meter_st is None) == (meter is None)
     assert list(secs) == ["CODE_PM", "COLD_PM"], list(secs)
     hot, cold = units_of(secs["CODE_PM"], "hot"), units_of(secs["COLD_PM"], "cold")
+    if meter is not None:
+        assert [u.n for u in hot] == meter["hot_n"] and [u.n for u in cold] == meter["cold_n"], \
+            "fn meter: the CALL sites changed the units"
     eq = dict(BI.f0l_equs(kinds), I0_13=rec[13][0], I0_14=rec[14][0], D_IL=t["I0_L"], D_CL=t["C_L"],
               D_FSEEN=t["FSEEN"], ATCB_CP=atcb_cp, FSENT=fsent, ADOPT_POLL=ADOPT_POLL)
     dsrc = "".join(f".equ {k}, {v:#x}\n" for k, v in eq.items())
@@ -707,7 +743,11 @@ def build_variant(x, kinds=None, adopt_src=None, tables_base=None, shared=True, 
     assert f0l.labels[0] == "F0L_DISP"
     rr = runs(ks, shared)
     placed = pack(hot, cold + disp, rr, f0l)
-    src = stmt_text(head) + dsrc + emit(rr, placed) + stmt_text(tail)
+    msrc = ""
+    if meter is not None:
+        import fn_meter as FM
+        msrc, meter["jumps"] = FM.place(meter_st, meter["pads"])
+    src = stmt_text(head) + dsrc + emit(rr, placed) + msrc + stmt_text(tail)
     secs_a, syms = sasm.assemble(src, f"f0l{x}.asm")
     syms = {k: v for k, v in syms.items() if isinstance(v, int)}
     # every run's section fits its run
@@ -716,12 +756,39 @@ def build_variant(x, kinds=None, adopt_src=None, tables_base=None, shared=True, 
         assert pmsec.get(a, 0) <= n, f"{name}: {pmsec.get(a)} instructions in {n}"
     assert syms["F0L_DISP"] == dict((r[0], r[2]) for r in rr)["LK1_PRE"], "F0L_DISP is not LK1_PRE's first"
     assert syms["REP"] == REP_ADDR, f"REP at {syms['REP']:#x}, not {REP_ADDR:#x}: host readers peek the census there"
+    if meter is not None:
+        key = lambda pl: {k: [(u.src, u.idx, u.n) for u in us] for k, us in pl.items()}          # noqa: E731
+        assert key(placed) == key(pack(meter.pop("hot_r"), meter.pop("cold_r") + disp, rr, f0l)), \
+            "fn meter: the packing moved"
+        msecs = [sc for sc in secs_a if sc.kind == "pm" and METER_B1[0] <= sc.addr < METER_B1[1]]
+        assert msecs, "fn meter: no stub section"
+        for sc in msecs:
+            a0, a1 = nw_of_pm(sc.addr), nw_of_pm(sc.addr) + (len(sc.words) + 1) // 2 * 3
+            assert any(lo <= a0 and a1 <= hi for lo, hi in meter["pad_nw"]), f"fn meter: a stub outside its pad {a0:#x}"
+        meter["sections"] = [(sc.addr, len(sc.words)) for sc in msecs]
     return dict(x=x, asm=src, lay=lay, syms=syms, secs=secs_a, runs=rr, placed=placed, i0=i0, chunk=(chunk_lo, chunk_hi),
+                fn_meter=meter,
                 fsent=fsent, n_persist=n_persist, items=persist_items(lay), rep_dropped=rep_dropped(), tail=t,
                 tail_words=tw, l6save=l6save, atcb_cp=atcb_cp, kinds=kinds, eq=eq,
                 hot=hot, cold=cold, disp=disp, adopt_src=adopt_src[x], tables_base=tables_base,
                 n_hot=sum(u.n for u in hot), n_cold=sum(u.n for u in cold), n_disp=sum(u.n for u in disp),
                 pm_used={r[0]: pmsec.get(r[2], 0) for r in rr})
+
+
+def _metered_variant(asm, lay, chunk_lo, l6save, tables_base, inst_bounds, t):
+    """(NAM_FN_METER=1) The variant's Lite rebuilt with fn_meter's CALL sites and stubs; every item, unit and run
+    placement asserted to be the release build's (asm, lay). The stubs go in the tail pads (meter_pads), cut by
+    fn_meter.place. Returns (asm, lay, meter info)."""
+    import fn_meter as FM
+    _h, secs, _t = split_source(asm)
+    hot_r, cold_r = units_of(secs["CODE_PM"], "hot"), units_of(secs["COLD_PM"], "cold")
+    pad_nw = meter_pads(lay, t)
+    pads = FM.pad_pms(pad_nw, METER_B1[2])
+    masm, mlay = lite_build(chunk_lo, l6save, tables_base, inst_bounds, meter_pm=pads[0][0])
+    assert mlay.alloc == lay.alloc and mlay.rg.free == lay.rg.free and mlay.ddr2_to == lay.ddr2_to, "fn meter: an item moved"
+    assert (mlay.n_code, mlay.n_cold) == (lay.n_code, lay.n_cold)
+    return masm, mlay, dict(pads=pads, pad_nw=pad_nw, hot_r=hot_r, cold_r=cold_r, hot_n=[u.n for u in hot_r],
+                            cold_n=[u.n for u in cold_r])
 
 
 ADOPT_SRC_PLACEHOLDER = {13: 0x2C0000, 14: 0x2C0600}   # the old placeholder (past Blob 0's cap): refused, kept for
@@ -782,6 +849,7 @@ def grow_image(v, ks=None):
             assert (a, n) == v["tail"]["RUN"], (hex(a), n, v["tail"]["RUN"])
         for k in range(n):
             img[a + k] = word_of(a + k)
+    code_nw = set()                                        # (fn meter: the stubs' words in the tail are code)
     for p in sorted(code):                                 # per instruction: only the words it occupies change
         a, ws = pair_words(p)
         ins = list(L.unpack48([img.get(w, word_of(w)) for w in ws]))
@@ -790,6 +858,7 @@ def grow_image(v, ks=None):
         for w in instr_words(p):
             assert w in img, f"code at pm {p:#x} writes {w:#x}, outside the grow runs"
             img[w] = new[w]
+            code_nw.add(w)
     chunk_lo = v["chunk"][0]
     src = [0] * COPY_N
     for a, w in internal.items():
@@ -802,7 +871,7 @@ def grow_image(v, ks=None):
         assert a in img and a not in internal
         img[a] = w
     for a in range(TAIL0, v["tail"]["END"]):
-        if a not in internal and a not in v["tail_words"]:
+        if a not in internal and a not in v["tail_words"] and a not in code_nw:
             img[a] = 0                                     # (unused persistent words: the grow writes 0)
     src[COPY_N - 1] = v["kinds"].k_f0l13 if v["x"] == 13 else v["kinds"].k_f0l14
     ft = v["lay"].alloc["FTAB"]

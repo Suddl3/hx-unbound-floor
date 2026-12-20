@@ -3,7 +3,7 @@
 the unit?). Like the meter (nam_floor5m), every NAM block plays numbers instead of its output: eight
 fields of two samples, signs + - + - + - + -, each n / 32768 (meter v4 framing, field 0 = +16384):
 
-  0  +16384                  calibration (`meter_read.py --v4` divides every field by field 0 / 16384)
+  0  +16384                  calibration (`meter_read.py` divides every field by field 0 / 16384)
   1  -(total cycles / 8)     EMUCLK, the call's start to its exit (as meter v4's field 1)
   2  +(lwait / 8)            in lwait: a layer waits for its row + weights (pump calls inside)
   3  -(fwait / 8)            in fwait: a far layer waits for its taps (pump calls inside)

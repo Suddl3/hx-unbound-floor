@@ -3,188 +3,298 @@
 A feature can put its own options on the Floor, in **Global Settings > Unbound**: a 7th category beside Ins/Outs ..
 Displays (an open padlock), with a page per feature titled "Unbound: <feature>". The feature declares its options in
 Python and the build does the rest: labels, value strings, range and default, the page, saving, and carrying the values
-over firmware installs. The feature's M4 code reads a value from one address. Code: `helix-floor/floor/settings.py` and
-`m4/settings.s`.
+over firmware installs. Values are stored as bit fields of "pack words" and shown through virtual IDs, so every
+build stores and shows each setting in the same place and switching builds keeps them. Code: `helix-floor/floor/settings.py` and
+`m4/settings.s`. Every setting the Floor has, and changing them from a PC: [GLOBAL_SETTINGS.md](GLOBAL_SETTINGS.md).
 
-A build where no enabled feature declares a setting is unchanged: no module, no patch.
+A build where no enabled feature declares a setting is unchanged: no module, no patch (its MD5 is the stock pipeline's).
+Installing such a build resets Global Settings as stock firmware does, ours included.
 
 With Look A (`stage_look.py`, the builder's "New screens") Global Settings shows the seven categories as cards four a
 row, each picture over its name, Unbound in the seventh (the third of the second row); with the six stock categories
 alone it keeps its three wide cards a row. Look A tells the two apart by the grid map's 7th byte (6: the 4 x 2 grid
 below). The joystick moves on that grid with or without Look A.
 
+## How a setting is stored and shown
+
+- **Storage.** Thirteen spare main-store IDs (58, 59, 62, 63, 120, 121, 123..125 and 129..132) are *pack words*:
+  bit 31 is 0, bits 30..27 are `0b1010` (the
+  magic), and bits 26..0 hold the settings' fields. A field holds `(value - min) XOR (default - min)`, so a word with
+  every field 0 is every setting at its default (`settings.PACK_WORD`, 0x50000000). A word without the magic reads as
+  all defaults, and a field above its max reads as its default.
+- **Virtual IDs (vids).** Each setting is shown, turned and labelled under an ID no stock record uses. The stock
+  settings code accepts any ID; the module hooks its six per-ID functions (value, limits, class, label, step, reset) so
+  that a vid reads and writes its field of the pack word through the stock setter. Global Settings pages hold vids in
+  their slots as they hold stock IDs. Vids are taken from 0xCC..0xF9 first (they fit an M4 `movs` / `cmp`), then
+  0x89..0x95, 0xA5..0xBD and 0x17F..0x7FFF.
+- **Markers.** ID 57 holds `0x5E7 << 20`: an older build stored settings as plain values and set a bit in it for each ID
+  it used (`settings.POOL`). ID 60 holds `0x5E8 << 19` plus a bit for each feature group a build has set up (`GROUPS`).
+  An install copies an older build's plain values only into a pack word the file holds without the magic: a word
+  with the magic was written by a build with the packs (at an install or by the knob) and is kept as it is.
+
+### The registry
+
+`settings.REGISTRY` fixes every setting's storage, vid and place for good. It is append-only: a line never changes once
+a build has used it, and a removed setting's line stays, so its bits and vid are never reused. Every build (any mix)
+stores a setting in the same bits, shows it under the same vid, on the same page and in the same slot.
+
+| Key | Vid | Word | Lsb | Width | Shown | Stored at before the packs |
+|---|---|---|---|---|---|---|
+| `dsp_meter.blocks` | 0xCC | 58 | 0 | 1 | Unbound: DSP Meter, slot 1 | 74 |
+| `dsp_meter.paths` | 0xCD | 58 | 1 | 2 | Unbound: DSP Meter, slot 2 | 122 |
+| `ir_filter.enabled` | 0xCE | 58 | 3 | 1 | Unbound: IR/NAM Filter, slot 1 | 61 |
+| `look_a.model_list_view` | 0xCF | 58 | 4 | 1 | Preferences page 2, slot 5 (Look A's boot code puts it there) | 118 |
+| `look_a.name_entry` | 0xD0 | 58 | 5 | 1 | Preferences page 2, slot 6 (likewise) | 119 |
+| `metronome.on` | 0xD1 | 58 | 6 | 2 | Unbound: Metronome, page 1, slot 1 | - |
+| `metronome.switch` | 0xD2 | 58 | 8 | 4 | Unbound: Metronome, page 1, slot 2 | - |
+| `metronome.hold_time` | 0xD3 | 58 | 12 | 3 | Unbound: Metronome, page 1, slot 3 | - |
+| `metronome.sound` | 0xD4 | 58 | 15 | 4 | Unbound: Metronome, page 1, slot 4 | - |
+| `metronome.level` | 0xD5 | 58 | 19 | 3 | Unbound: Metronome, page 1, slot 5 | - |
+| `metronome.beats` | 0xD6 | 58 | 22 | 4 | Unbound: Metronome, page 1, slot 6 | - |
+| `metronome.accent` | 0xD7 | 58 | 26 | 1 | Unbound: Metronome, page 2, slot 1 | - |
+| `metronome.tap_light` | 0xD8 | 59 | 0 | 4 | Unbound: Metronome, page 2, slot 2 | - |
+| `metronome.tuner` | 0xD9 | 59 | 4 | 1 | Unbound: Metronome, page 2, slot 3 | - |
+| `metronome.click_to` | 0xDA | 59 | 5 | 2 | Unbound: Metronome, page 2, slot 4 | - |
+| `metronome.dest_saved` | 0xDB | 59 | 7 | 4 | hidden: on no page (the metronome's own record of USB In 1/2 Destination) | - |
+| `browse.presets` | 0xDD | 59 | 12 | 4 | Unbound: Browsing, slot 1 | - |
+| `browse.blocks` | 0xDE | 59 | 16 | 4 | Unbound: Browsing, slot 2 | - |
+| `browse.chain` | 0xDF | 59 | 20 | 4 | Unbound: Browsing, slot 3 | - |
+| `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
+| `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: Model Knob, slot 1 | - |
+| `powercab_vol.cab1` | 0xE1 | 62 | 0 | 2 | Unbound: Powercab, slot 1 | - |
+| `powercab_vol.cab2` | 0xE2 | 62 | 2 | 2 | Unbound: Powercab, slot 2 | - |
+| `powercab_vol.max` | 0xE3 | 62 | 4 | 4 | Unbound: Powercab, slot 3 | - |
+
+Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
+bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
+all thirteen words their limits, carries them over an install and repaints their vids, whether or not it has a setting
+in them, so going back to an earlier build with the packs keeps what a later one stored. A new setting therefore needs
+no change to `m4/settings.s`: a registry line and a declaration are enough.
+`next_place` and `check_registry` stop the build before the last five, which the module does not carry: using them is the
+owner's decision. A freed ID is never used again as a plain setting. HX Edit's backup leaves out 118..125 and 132
+(GLOBAL_SETTINGS.md), so a setting in one of those words would not be in a backup. Words 58 and 59 come back whole from a
+backup (checked on a Floor); 62, 63, 130 and 131 are in it, their restore with a value not checked. No setting may use 129
+(`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 324 bits.
+
+Pages: the Unbound pages come in the groups' fixed order (`GROUPS`), each setting in its fixed slot. A build without a
+feature leaves its page out (no blank page) and leaves its bits alone.
+
 ## Adding a setting to a feature
 
-1. **Claim an ID** on its own line in `settings.IDS` (`settings.py`):
+1. **Add a registry line** in `settings.REGISTRY`, at the end. `settings.next_place(width)` gives the word, lsb and vid
+   to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   122: "dsp_meter.paths",         # DSP Meter / Paths
+   Place("my_feature.mode", "my_feature", 62, 8, 2, 0xE4, 0),   # word, lsb, width, vid, slot on its page
    ```
 
-   Take a free ID from the list below. An ID never changes meaning once a build has used it, because a unit may still
-   hold its value. A removed setting's line stays in `IDS`.
+   A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
+   every build, with or without the feature (the registry's check reads its declarations), so a feature whose code needs
+   more than plain Python declares its settings in a small module of its own (`metro_settings.py`, `look_settings.py`).
+   `stage_main.py` imports it too (the build takes the features it has imported), and the web builder's `SOURCES`
+   list it.
 
 2. **Declare it** in the feature's module, next to its `ENABLED` flag:
 
    ```python
-   SETTINGS = (settings.Setting(122, "dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1),)
+   SETTINGS = (settings.Setting("dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1),)
    SETTINGS_TITLE = "DSP Meter"            # its page: "Unbound: DSP Meter"
    ```
 
    | Field | Meaning |
    |---|---|
-   | `id`, `key` | the claimed ID and its `IDS` key |
+   | `key` | its registry line's key |
    | `label` | the two lines above the knob: `(section, name)`, each 1 to 12 printable characters |
    | `choices` | 2 to 16 value strings of up to 15 characters; the value is the choice's index |
    | `lo`, `hi` | instead of `choices`: a whole number `lo..hi` (0 to 9999), shown as digits |
    | `default` | the value on a fresh unit and after "Restore Global Settings" |
-   | `category` | `"Unbound"` (the default), or a stock one: `"Ins/Outs"`, `"Preferences"`, `"MIDI/Tempo"`, `"Footswitches"`, `"EXP Pedals"`, `"Displays"` |
+   | `category` | `"Unbound"` (the default), or a stock one, for a setting whose feature places it itself (Look A) |
+   | `hidden` | `True`: stored, checked and carried like any setting, but on no page (its registry line's slot is `None`): a feature's own record. Default `False` |
 
-   `SETTINGS_TITLE` names the feature's page (default: the module's name; "Unbound: " + it fits 63 characters);
-   `SETTINGS_ORDER` (default 100, then the module name) orders the pages.
-
-That is all: the build finds every imported feature module that declares `SETTINGS` (a tuple of `Setting`) and uses the
-enabled ones. Nothing in `stage_main.py` changes. `collect` refuses a declaration that breaks a rule (an ID that isn't
-spare or isn't claimed for this key, a label or choice that is too long, a default out of range, an ID declared twice),
-so a mistake fails the build.
+The build finds every feature module that declares `SETTINGS` and uses the enabled ones. `collect` refuses a
+declaration that breaks a rule (no registry line, a field too narrow for the range, a label or choice too long, a
+default out of range, a key declared twice), so a mistake fails the build.
 
 ## Reading a setting from M4 code
 
-The value is one aligned 32-bit word in the firmware's settings store:
-
-```
-value = *(u32 *)settings.value_addr(id)        # = 0x284e80ac + 0x28 * id + 0xc
-```
-
-- Give the module a data word and have the feature's `build()` write `settings.value_addr(id)` into it, so the
-  assembly never hard-codes an ID:
+- **Lock-free (any code):** load the pack word and decode the field. The feature's `build()` writes the word's value
+  address (`settings.RECORDS + 0x28 * word + 0xc`) and the field's lsb, mask, default - min, min, max and default into
+  the module (`ir_filter.switch_words` does this; `look_panel.c` has its two bits as constants, checked against the
+  registry by `look_panel.py`):
 
   ```
-      ldr r12, my_switch      @ the address of the value (the build writes it)
-      ldr r12, [r12]
-      cmp r12, #0             @ Off
-      beq stock_path
+  w = *word_addr
+  value = (w >> 27) == 0xA ? min + (((w >> lsb) & mask) ^ (default - min)) : default
+  if value > max: value = default
   ```
 
-- A single word load needs no lock, so it is safe from any task and inside hooks that run under other locks.
-  `GET_VALUE` (0x28150828) also works (the DSP meter uses it), but it takes the settings store's mutex. Use it only
-  where taking that lock can't cause trouble, for example in paint code.
-- **Treat a value outside the range as the default.** A stored value only changes through the knob, which keeps it in
-  range, but a unit can hold an old value from an experiment.
+- **Through the stock call:** `GET_VALUE` (0x28150828) with the vid: `GET_VALUE(vid, out)`, the value at `out + 4`.
+  It takes the settings store's mutex: use it only where that can't cause trouble, for example paint code (the DSP
+  meter's paint reads its two settings this way).
 - A change on the unit takes effect at the next read; nothing has to be notified.
+
+**Writing a setting from M4 code** (the metronome's mode does): read the word, change the field's bits, and give the word
+to the stock setter (0x28150914 with r0 = 0x28125f98(), the word's ID, `{2, word}`, 1), which posts the ID so an open page
+repaints. The setter locks its own store only: a knob turn, or a write from the editor, on the same word from another
+task can fall between the read and the store. So read the word back and write again if the field is not in it, and put
+fields that change together in one write. Don't hold the settings mutex around the setter: it posts the change after
+releasing it, under another lock. `m4/metro_core.c`'s `save` is the example; what must not be lost (the saved
+Destination) is compared again on every tick while the metronome is installed.
 
 ## What a user gets
 
 | Event | Feature settings | Stock Global Settings |
 |---|---|---|
 | Restart or power cycle | kept | kept |
-| Installing a build that also has the setting | **kept** | reset (stock) |
-| Installing a build without it (or without any feature settings) | reset | reset |
-| Installing a build that brings it back after a build without it | default | reset |
+| Installing a build with the settings module | **kept**, whichever features it has (a feature it lacks keeps its bits for a later build) | reset (stock) |
+| Installing a build without any feature settings | reset | reset |
+| Installing a build that stored the settings as plain IDs (before the packs) | its defaults | reset |
+| Installing a build with the packs after such a build | **copied** once from the plain IDs (a value in range, of a feature that build had) | reset |
 | Global Settings > "Restore Global Settings" | default | default |
 | Footswitch "reset Global Settings" at power-on | **kept** (the firmware can't tell it from an install) | reset |
 | Other power-on factory resets | default | reset |
-| HX Edit restoring a Global Settings backup | the backup's value | the backup's |
+| HX Edit restoring a Global Settings backup | the backup's pack words; a backup from stock or from an older build (58 = 1023, 59 = 0, as stock keeps them) reads as the defaults, and the next install copies its plain values unless a knob has changed a setting in that word since | the backup's |
 
 How the "kept" rows work: every firmware install ends in a boot that deletes the Global Settings file before the settings
-are loaded. The module reads our values from the file first. It keeps a value only when the file came from a build that
-declared the same ID (the marker, ID 57, records which spare IDs the build declared) and the value is in range. Once
-the boot has finished setting up the settings (it clears their "needs saving" state at the end), the module marks them
-to be saved, so the file holds the value again before the next power-off or install.
+are loaded. The module reads the file first (`fs_keep`): it carries a pack word with the magic as it is (else starts it
+at the defaults), copies an older build's plain values into a word that had no magic (each value in range, of an ID
+that build declared), and records the groups in marker 60. Once the boot has finished setting up the settings, it marks them to be saved, so the file holds the values again
+before the next power-off or install.
+
+A backup made on this build and restored on an older one is harmless: the older build never reads 58..60; 61 gets the
+value this build left there (the stock default 0: the filter Off, as a stock backup gives), and 74, 118, 119 and 122
+(not in a backup) stay as they were; its marker 57 without IDs makes its next install start at its defaults.
+
+## HX Edit Unbound
+
+**The settings table.** In a build with the settings module, the editor's identify query (command 0x4f,
+`unbound_info.py`) ends with a key `"set"`: the module's table (below) as a bin 16 (nil should the module not be found).
+A build without the module has no `"set"` key: its info module is the one it has always had. The info module finds it on the
+unit: the trampoline at 0x2814ea2c jumps to `fs_limits`, which the module's 12-byte descriptor precedes ("SETS", the
+blob's offset in the module, its length). `settings.read_blob` reads it the way the editor does.
+
+The table, little-endian:
+
+- head, 16 bytes: u8 format (1), u8 entries, u8 entries the hooks look up (the first ones; the others only carry an
+  older build's value at an install and have no strings), u8 Unbound pages, u32 the groups this build has (bit i:
+  `GROUPS[i]`), u32 the table's own address on the unit (the title pointers are absolute), u16 the strings' offset,
+  u16 the pages' offset;
+- an entry, 16 bytes: u16 vid, u8 word ID, u8 lsb, u8 width, u8 flags (bit 0 a number, not choices; bits 1..5 the older
+  ID's bit in marker 57; bit 6 copy that ID whatever marker 57 says; bit 7 shown on a page in this build), u16 its
+  strings' offset from the strings (0xffff: none), u16 min, u16 max, u16 default, u8 the ID it was stored at before the
+  packs (0: none), u8 its group;
+- the strings: per entry the label `"Section\nName"` and, for choices, each choice, NUL-ended;
+- the pages (4-byte aligned): 6 u16 vids a page (0x17e an empty slot), then a u32 title pointer a page, then the titles.
+
+**Changing a setting from the editor** is a read-modify-write of its field: read the word with command 24, start from
+0x50000000 if it has no magic, put `(value - min) XOR (default - min)` in the field, and write the word with command 25.
+The stock setter posts the word's ID, and the module repaints every slot showing one of its vids. A write to a vid does
+nothing (it has no record). A malformed word or field reads as defaults on the unit, and the next knob turn rewrites
+the word whole.
+
+The two writes are not atomic: a knob turn on the unit between the editor's read and write, on another field of the
+same word, is lost (that field returns to its earlier value; nothing reads as garbage). The editor keeps the window
+small by reading right before each write, and reads back after it.
 
 ## Limits
 
-- **IDs:** 20 spare IDs exist (no stock code reads or writes them). Used:
-
-  | ID | Key | |
-  |---|---|---|
-  | 57 | `settings.marker` | the framework's marker (on no page) |
-  | 58 | `powercab_vol.cab1` | Powercab 1 / Vol Source |
-  | 59 | `powercab_vol.cab2` | Powercab 2 / Vol Source |
-  | 60 | `powercab_vol.max` | Powercab / Max Volume |
-  | 61 | `ir_filter.enabled` | IR/NAM / Slot Filter |
-  | 74 | `dsp_meter.blocks` | DSP Meter / Blocks |
-  | 118 | `look_a.model_list_view` | Look A's Model List / View (not the framework's: see below) |
-  | 119 | `look_a.name_entry` | Look A's Name Entry / Keyboard (likewise) |
-  | 122 | `dsp_meter.paths` | DSP Meter / Paths |
-
-  Free IDs: 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132.
-
-  118 and 119 belong to Look A (`stage_look.py`): its boot code labels them and puts them in Preferences page 2's last
-  two slots itself, and the stock code keeps their values. `settings.RESERVED_OWN_CODE` refuses a declaration of either,
-  and a setting put in Preferences never takes those two slots (`RESERVED_SLOTS`). Preferences gets no appended pages
-  either, since its table would move away from them: a full Preferences fails the build.
-
-- **Pages:** 6 settings a page; a feature with more gets more pages under the same title. A setting put in a stock
-  category takes its first empty slot (stock 3.80.0 has empty slots in Ins/Outs page 4, Preferences page 2 (two, besides
-  Look A's), MIDI/Tempo page 2 and Displays), and pages are appended when the category is full (not Preferences).
-- **Code room:** the module is 1,648 bytes (192 of them the Unbound icon's widgets) plus its table: 4 + 24 x (settings +
-  1, the marker) + 16 x choice strings, and the Unbound pages (12 bytes of IDs, a 4-byte title pointer and the title
-  each). It goes in the segment-0 cave, or after segment 1 when the cave is full (as the other modules do). Segment 1's
-  tail is shared with Look A, whose parts go at 0x1008cd00..0x10091000 after the build (`stage_look.py`): when the
-  module would run past 0x1008cd00, it goes to the 4 KB above Look A's parts (0x10091000..0x10092000, which Look A leaves
-  free) and the bytes between stay zero, where Look A puts its parts (`stage_main.LOOK_A`, `RESERVE`). In the builder
-  that is every mix with the DSP meter and without NAM Full, with Look A or without. With NAM Full the module goes in
-  the tables' hole instead (`stage_full.settings_place`): its room is reserved from the hole's top, right below the
-  editor info module's room, sized to the built module, and NAM Full's own modules are placed from the hole's start up
-  below it. Segment 1 and the 4 KB reserve are not used.
+- **Bits:** 27 a pack word. Words 58 and 59 are full; 62 has 8 of its 27 used. A field takes `bits(max - min)` bits.
+- **Vids:** about 32,000.
+- **Pages:** 6 settings a page; a feature with more gets more pages under the same title.
+- **Code room:** the module is about 2.5 KB plus its table (16 + 16 a setting, the strings, 16 + the title a page). It
+  goes in the segment-0 cave, or after segment 1 when the cave is full (as the other modules do). Segment 1's tail is
+  shared with Look A, whose parts go at 0x1008cd00..0x10091000 after the build (`stage_look.py`): when the module would
+  run past 0x1008cd00 it goes to the 4 KB above Look A's parts (0x10091000..0x10092000, which Look A leaves free) and
+  the bytes between stay zero (`stage_main.LOOK_A`, `RESERVE`). The editor info module does the same when it does not
+  fit below Look A's place. With NAM Full or the NAM capture store (a builder mix with C or F) the module goes in the
+  tables' hole instead (`stage_full.settings_place` with NAM Full, `stage_store.settings_room` with the store alone):
+  its room is reserved from the hole's top, right below the editor info module's room.
+  With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
+  behind the metronome's, and never after segment 1.
+  The Powercab volume module (`powercab_vol.py`, in every `--mix` build) sits right behind the settings module, in the
+  same room; in a store-off build without the metronome (`METRONOME=0`) that room is the hole's start when the cave is full.
+- **Next setting:** word 62 from bit 8, vid 0xE4 (`next_place` gives the place).
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
-Two settings whose values the meter's existing M4 code reads with `GET_VALUE`, so the declarations keep its encoding
-(Blocks 0 = On, 1 = Off):
-
 ```python
-SETTINGS = (settings.Setting(74, "dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
-            settings.Setting(122, "dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
+SETTINGS = (settings.Setting("dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
+            settings.Setting("dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
 SETTINGS_TITLE = "DSP Meter"
 ```
 
-On the unit: Global Settings > Unbound > "Unbound: DSP Meter", Blocks and Paths on the first two knobs.
+On the unit: Global Settings > Unbound > "Unbound: DSP Meter", Blocks and Paths on the first two knobs. The meter's
+paint reads them with `GET_VALUE(0xCC)` and `GET_VALUE(0xCD)`.
 
 ## Worked example: the IR/NAM filter's switch (`NAM_IR_FILTER=1`)
 
 ```python
-SETTINGS = (settings.Setting(61, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS = (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
 SETTINGS_TITLE = "IR/NAM Filter"
 ```
 
-`ir_filter.build()` writes `settings.value_addr(61)` into the module's `if_on` word, and `ir_filter.s` checks it in two
-places: after the knob's stock step, Off (0) returns the step untouched; after a model assignment, Off skips the settle.
-The class table keeps updating either way, so turning the switch back On needs no reload. `test_ir_filter.py`'s
-`TestSwitch` sets the value word to each value and checks both behaviours.
+`ir_filter.build()` writes word 58's address and the field into the module, and `ir_filter.s` decodes it without a lock
+in two places: after the knob's stock step, Off (0) returns the step untouched; after a model assignment, Off skips the
+settle. The class table keeps updating either way, so turning the switch back On needs no reload.
 
-A value saved under ID 118 by an older build (where the switch used that ID, before Look A took it) is not carried over
-to ID 61: the carry-over rule goes by the marker, and such a build's marker lists 118, not 61. Installing this build
-drops the old 118 value (the framework no longer reads it) and the switch starts at its default, On.
+## Worked example: the metronome
+
+Every `--mix` and web build has it (`METRONOME=1` in their environment; `METRONOME=0` with `--mix` leaves it out, to
+compare builds). Its code is compiled ahead of time: after changing one of its sources or settings, or the registry's
+fields they use, run `floor/metro_prebuilt.py --prebuild`
+(needs `ziglang` 0.17.1, the version `m4/metronome.json` records: another one gives other bytes).
+
+`metro_settings.py` declares eleven settings, ten on two "Unbound: Metronome" pages and one hidden. `metronome.py` gives
+`m4/metro_core.c` each one's word, lsb, mask, highest value and default from the registry; its 10 ms tick loads the word
+and decodes the field without a lock, and applies a value that changed. While Metronome is Off the tick loads word 58
+once and nothing else. Values changed in metronome mode are written as above. A "Restore Global Settings", or a backup
+whose words have no magic, puts Metronome at its default, Off, at the next tick. A backup made while the click ran holds
+the click's output as USB In 1/2 Destination and the original in `metronome.dest_saved`: the tick puts the original back
+(while Metronome is Off: when it is turned on, or at the next power-on).
+
+## Worked example: Browsing
+
+`browse_settings.py` declares four settings on one "Unbound: Browsing" page: Presets / Load, Blocks / Load and
+Chain / Select (Default, Click, or a delay of 0.5, 1, 1.5, 2, 3 or 5 s; Default unless changed) and Highlight / Goes Back
+(Never, 3, 5, 10 or 20 s; default Never). Its `DELAYS_MS` and `BACK_MS` give each value's time in milliseconds.
+
+Every `--mix` and web build has the page and the module behind it (`BROWSE=1` in their environment; `BROWSE=0` with
+`--mix` leaves them out, to compare builds). The module and Look A's screen module with the waiting card are compiled
+ahead of time: after changing one of their sources (`m4/browse*`, `m4/look_panel.c`, `look_panel.py`), these settings or
+the registry's fields they use, run `floor/browse_prebuilt.py --prebuild` (needs `ziglang` 0.17.1). Tested on a
+Floor with Look A; with the original screens in the emulator only.
 
 ## Tests
 
-- `floor/test_settings.py`: the declarations, the rules, the automatic collection (a made-up feature gets its page from
-  its declaration alone), Unbound pages, the padlock's pixels, page placement, and this file against `settings.IDS`.
-- `floor/test_settings_m4.py` and `floor/test_settings_tab.py` (unicorn): the limits, carry-over and value-text code, and
-  the Unbound hooks (grid highlight, the 7th icon's widgets, slot lookup, knob turn / press, repaint, titles), each
-  against the registers and stack the stock code has at its site.
-- A feature's own test should set the value word to each of its values and check each behaviour.
-- `tests/test_floor_settings.py` (with `HX_FLOOR_HXF` = the stock Floor 3.80.0 file): the plain build is still its
-  reference MD5; with the DSP meter, the built main program runs in unicorn: every joystick move over the 4 x 2 grid, the
-  stock categories' slots unchanged, the Unbound page and its title, the icon in the picture store. With Look A added
-  to that build, the grid's code, map and places are unchanged and every joystick move is the same.
-- `floor/test_look_panel.py BUILT.hxf` (a Look A build): Global Settings drawn for the six-category grid and for the
-  4 x 2 one (the seven cards in their cells, nothing under them), the widgets placed and put back at the grid's places,
-  and the build's `fs_show7` placing the Unbound picture and name in the seventh card.
+- `floor/test_settings.py`: the declarations, the rules, the registry (fixed places, append only, `next_place`), the
+  automatic collection, Unbound pages, the padlock's pixels, page placement, and this file's registry table.
+- `floor/test_settings_m4.py` and `floor/test_settings_tab.py` (unicorn): the module's hooks against the registers and
+  stack the stock code has at each site.
+- `tests/test_floor_settings_packs.py` (with `HX_FLOOR_HXF` = the stock Floor 3.80.0 file): two built images (meter and
+  filter; the filter alone) run in unicorn with the stock settings code around the hooks: defaults at boot, the knob
+  (step, press, text, label), bad words, repaint, the install matrix (twice, from an older build, a bad word), switching
+  builds both ways, the same place in every build, HX Edit's write on a vid and on a word, Restore, and the editor's
+  table. With `HX_FLOOR_OLD` (a checkout of the code before the packs: commit a30b12d) an older build's image too: installing it over
+  this one, this build's backup restored on it, and its backup restored on this one.
+- `tests/test_floor_settings_browse.py`: Browsing's places and declarations, its page by switch beside the
+  metronome's, and (with `HX_FLOOR_HXF`) built images in unicorn: the page in every build but `BROWSE=0`'s, the
+  knobs, and values kept between builds with and without the feature.
+- `tests/test_floor_settings.py`: the plain build is still its reference MD5; with the DSP meter, the Global Settings
+  grid and the Unbound page in unicorn.
+- `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
+  Look A build): Look A's switches by their vids and their bits of word 58.
 
 ## How it hooks the firmware (3.80.0)
 
 | Site | Hook | What it does |
 |---|---|---|
-| `0x2814ea2c` limits function | `fs_limits` | our IDs: int, the declared min / max / default (or the carried value on the boot after an install) |
-| `0x280fa758` Global Settings reset | `fs_keep` | on an install's boot (state 0x100), reads the settings file first and keeps the values the rules allow |
+| `0x2814ea2c` limits function | `fs_limits` | the markers (57, 60) and the pack words (their defaults, or the carried values on the boot after an install). The module's descriptor for the editor sits right before it |
+| `0x28150828`, `0x28150be8`, `0x28150bac`, `0x28094020`, `0x28150cb0`, `0x28150930` (value, limits, class, long label, step, reset) | `fs_gv`, `fs_lg`, `fs_cls`, `fs_lab`, `fs_step`, `fs_reset` | a vid: its field of the pack word, its range and default, its label; the step and reset write the whole word through the stock setter (which posts the word's ID). Other IDs go to the stock code |
+| `0x280fa758` Global Settings reset | `fs_keep` | on an install's boot (state 0x100), reads the settings file first: carries the pack words, copies an older build's plain values once |
 | `0x281514a4` end of the settings' boot init | `fs_saved` | after the stock clear of the store's state: marks it for saving when a value was carried over |
-| `0x280941c0` value text | `fs_text` | our IDs' strings or numbers; other IDs go to the stock code. The trampoline is `ldr.w pc, [pc, #-0]`, the form Look A's boot code checks for before it takes over the target word: its own text for 118 / 119 runs first, then `fs_text` |
+| `0x280941c0` value text | `fs_text` | a vid's choice or number; other IDs go to the stock code. The trampoline is `ldr.w pc, [pc, #-0]`, the form Look A's boot code checks for before it takes over the target word: its own text for its two vids runs first, then `fs_text` |
 | `0x280c3f2c`, `0x280c4420`, `0x280c4128`, `0x280c41f0` (category grid) | `fs_hilite`, `fs_init7`, `fs_paint7`, `fs_show7` | the Unbound icon and label: highlight, create, paint, and on show place (column 2's x and row 1's y, as the menu's own widgets there are placed: the stock grid's cell or Look A's card) and invalidate (outside the stock widget block) |
-| `0x280c2d54`, `0x280c3b1c`, `0x280c3740`, `0x280c3200` | `fs_slot`, `fs_turn`, `fs_press`, `fs_repaint` | category 6: its page table for slots, knobs, knob press and repaint; 0..5 go to the stock cases |
+| `0x280c2d54`, `0x280c3b1c`, `0x280c3740`, `0x280c3200` | `fs_slot`, `fs_turn`, `fs_press`, `fs_repaint` | category 6: its page table for slots, knobs, knob press and repaint; 0..5 go to the stock cases. A posted 58 or 59 repaints the slots of its vids in any category |
 | `0x280c2f54` knob panel title | `fs_title` | "Unbound: <feature>" per page |
 | grid code `0x280c3ee0..0x280c4450`, positions `0x28083618..`, the page count / title / icon literals | in place | the 4 x 2 grid, "no cell" = 0xff, 7-entry arrays in the module. The map at `0x280c4450` gets 6 in its 7th byte (padding in the stock), which Look A reads to draw four cards a row; Look A puts the six stock widgets back at the positions here when Global Settings hides |
 | pictures 690 / 691 / 435 (the stock Info set, unused) | in place | the padlock, drawn by `settings.padlock` (the same bytes on every platform) |
-| labels `0x28097c58` / `0x28098acc` | data | each setting's label |

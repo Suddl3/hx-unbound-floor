@@ -23,6 +23,7 @@ import nam_cost  # noqa: E402
 WORKER = (ROOT / "floor-web/floor-worker.js").read_text(encoding="utf-8")
 PAIR = {"NAM_PAIR": "1", "NAM_NOSENT": "1"}
 ALL_BLOCKS = {**PAIR, "NAM_PEDAL": "1", "NAM_LAYERS": "1"}
+FULL = {"NAM_FULL": "1", "NAM_FN6A": "1", "NAM_LITE_POOL": "1"}            # a NAM Full build's stages (a Full build drops PAIR)
 
 
 def js_env(name):
@@ -41,6 +42,31 @@ def test_the_floors_are_the_measured_shares():
     assert nam_cost.floor("NAM_DSP_COST", {}) == 3520                       # 52,800 of 150,000 cycles
     assert [nam_cost.floor(v, ALL_BLOCKS) for v in nam_cost.built(ALL_BLOCKS)] == [3162, 660, 2711, 2490]
     assert nam_cost.floor("NAM_PEDAL_COST", {}) is None                     # never measured without PAIR (nor buildable)
+
+
+def test_a_full_build_is_checked_against_image_l():
+    """NAM Full builds drop NAM_PAIR but their Lite kernels are image L's (meter image, 2026-12-16)."""
+    assert nam_cost.layout(FULL) == "full" and nam_cost.layout({**FULL, "NAM_FN_FULL_ONLY": "1"}) == "default"
+    assert nam_cost.layout({"NAM_FULL": "1", "NAM_FN6A": "1"}) == "default"      # the Full-only fallback has no Lite pool
+    assert [nam_cost.floor(v, FULL) for v in nam_cost.built(FULL)] == [3184, 2761, 2542]
+    assert [nam_cost.default(v, FULL) for v in nam_cost.built(FULL)] == [3250, 2800, 2575]
+    assert nam_cost.default("NAM_DSP_COST", {**FULL, "NAM_FN_FULL_ONLY": "1"}) == 3600
+    assert nam_cost.problems(FULL) == [] and nam_cost.problems({**FULL, "NAM_FN_FULL_ONLY": "1"}) == []
+    nam_cost.check({**FULL, "NAM_DSP_COST": "3184"})                            # the floor itself is allowed
+    text = refused({**FULL, "NAM_DSP_COST": "3100"})
+    assert "3184 is a lower bound" in text and "tested on a Floor for this layout is 3250" in text and "image L" in text
+    assert "NAM Lite 16" in refused({**FULL, "NAM_LITE16_COST": "2700"})
+
+
+def test_stage_full_takes_the_lite_cost_from_the_profile():
+    """A NAM Full build's Lite row: 3250 with the Lite pool (release / debug profiles), 3600 in the Full-only fallback."""
+    pytest.importorskip("capstone")
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("NAM_")}
+    probe = "import stage_full as s, nam_cost; print(s.FN6A_COSTS['lite'], nam_cost.default('NAM_DSP_COST', __import__('os').environ))"
+    base = {**clean, "PYTHONUTF8": "1", "NAM_FULL": "1", "NAM_FULL_COST": "1", "NAM_FN6A": "1", "NAM_TABLES_SDRAM": "1"}
+    for extra, want in (({"NAM_LITE_POOL": "1"}, "3250 3250"), ({}, "3600 3600")):
+        r = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=FLOOR, env={**base, **extra})
+        assert r.returncode == 0 and r.stdout.strip() == want, (extra, r.stdout, r.stderr[-1500:])
 
 
 def test_default_costs_pass_on_both_layouts():
@@ -89,7 +115,7 @@ def test_the_message_names_the_tested_cost_and_the_lower_bound():
     text = refused({**PAIR, "NAM_DSP_COST": "3000"})
     assert "3162 is a lower bound" in text and "tested on a Floor for this layout is 3250" in text and "CYCLES" in text
     for lay, costs in nam_cost.TESTED.items():
-        env = PAIR if lay == "pair" else {}
+        env = {"pair": PAIR, "full": FULL}.get(lay, {})
         assert all(int(c) >= nam_cost.floor(v, env) for v, c in costs.items()), lay
 
 

@@ -27,7 +27,7 @@ STUBS = {0x2808EE38: "lock", 0x2808EE44: "unlock", 0x2808E604: "set_image", 0x28
          0x2808E4C4: "invalidate_image", 0x2808DE24: "invalidate_label", 0x2808E78C: "image_init",
          0x2808E678: "image_pos", 0x2808E6F4: "image_anchor", 0x2808E200: "label_init", 0x2808E008: "label_pos",
          0x2808E0B0: "label_font", 0x2808E140: "label_anchor", 0x2808E198: "label_buffer", 0x280C2DA4: "slot_paint",
-         0x280CD274: "set_title", 0x2808DF40: "set_text"}
+         0x280CD274: "set_title", 0x2808DF40: "set_text", 0x280C2CD8: "slot_id"}
 ENDS = {0x280C3F82, 0x2808A060, 0x280C3B48, 0x280C3B34, 0x280C375E, 0x280C3790,
         0x280C3230, 0x280C3560, 0x280C2F5E, 0xDEAD0000}
 TURN = (0x280C3BB6, 0x280C3BA4, 0x280C3B92, 0x280C3B80, 0x280C3B6E, 0x280C3B38)
@@ -37,24 +37,25 @@ STOCK_TITLES = 0x280C3EBC
 ENDS |= set(TURN) | set(PRESS) | set(REPAINT)          # the stock cases the hooks hand categories 0..5 to
 
 
-def feature(name, ids, title):
+def feature(name, group, n, title, word, vid0):
+    """A made-up feature (its settings in `group`, one of GROUPS): the module, and its n table entries, each a bit of
+    pack word `word`, on vids vid0.. and slots 0.."""
     m = types.ModuleType(name)
     m.ENABLED, m.SETTINGS_TITLE = True, title
-    m.SETTINGS = tuple(S.Setting(i, f"t.{name}{i}", ("T", str(i)), ("A", "B")) for i in ids)
-    return m
+    m.SETTINGS = tuple(S.Setting(f"{group}.{name}{k}", ("T", str(k)), ("A", "B")) for k in range(n))
+    return m, [S.Entry(x, S.Place(x.key, group, word, k, 1, vid0 + k, k), True) for k, x in enumerate(m.SETTINGS)]
 
 
-FEATURES = [feature("alpha", [118, 119], "Alpha"), feature("beta", [120, 121, 123, 124, 125, 129, 130], "Beta")]
-for m in FEATURES:
-    for s in m.SETTINGS:
-        S.IDS.setdefault(s.id, s.key)
-SETTINGS = tuple(s for m in FEATURES for s in m.SETTINGS)
-PAGES = S.unbound_pages(FEATURES)            # Alpha, Beta, Beta (2)
+ALPHA, E_ALPHA = feature("alpha", "dsp_meter", 2, "Alpha", 58, 0xE0)
+BETA, E_BETA = feature("beta", "ir_filter", 7, "Beta", 59, 0xE8)
+ENTRIES = tuple(E_ALPHA + E_BETA)
+PAGES = S.unbound_pages([ALPHA, BETA], ENTRIES)     # Alpha, Beta, Beta (2)
+PREFS_PAGE = [S.EMPTY, S.EMPTY, S.EMPTY, 0xE0, 0xE9, S.EMPTY]     # a stock category's page showing vids of both words
 
 
 class Machine:
     def __init__(self):
-        code, self.syms = S.build(SETTINGS, 0, None, PAGES, BASE, [4, 2, 2, 1, 1, 1])
+        code, self.syms = S.build(ENTRIES, 0, PAGES, BASE, [4, 2, 2, 1, 1, 1])
         self.code = code
         u = self.u = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         for base, size in ((BASE, 0x2000), (0x20000000, 0x10000), (0x28080000, 0x10000), (0x280C0000, 0x20000),
@@ -79,8 +80,13 @@ class Machine:
         r = [u.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)]
         sp = u.reg_read(UC_ARM_REG_SP)
         assert sp % 8 == 0, f"{STUBS[addr]}: sp {sp:#x} not 8-byte aligned at the call"
-        self.calls.append((STUBS[addr], *r))
-        u.reg_write(UC_ARM_REG_R0, 0)
+        ret = 0
+        if STUBS[addr] == "slot_id":                        # the stock slot lookup (fs_slot's trampoline is on it)
+            cat, page = self.u.mem_read(r[0] + 0xA, 2)
+            ret = PAGES[page][1][r[1]] if cat == 6 else PREFS_PAGE[r[1]]
+        else:
+            self.calls.append((STUBS[addr], *r))
+        u.reg_write(UC_ARM_REG_R0, ret)
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
     def _end(self, u, addr, size, _):
@@ -135,19 +141,41 @@ def test_knob_turn_press_unbound():
     assert m.run("fs_press", {UC_ARM_REG_R0: INSP, UC_ARM_REG_R3: 7})[0] == 0x280C3790
 
 
+def painted(m):
+    """The slots painted, each between the widget lock and unlock."""
+    names = [c[0] for c in m.calls]
+    assert names == ["lock", "slot_paint", "unlock"] * (len(names) // 3), m.calls
+    assert all(c[1] == INSP for c in m.calls[1::3])
+    return [c[2] for c in m.calls[1::3]]
+
+
 def test_repaint_cat6():
     m = Machine()
     m.u.mem_write(INSP + 0xA, bytes([6, 2]))                  # Beta (2): its one setting in slot 0
     sp = STACK - 16                                            # the stock push {r3, r4, r5, lr}
-    at, r = m.run("fs_repaint", {UC_ARM_REG_R3: 6, UC_ARM_REG_R4: INSP, UC_ARM_REG_R5: PAGES[2][1][0]}, sp=sp)
+    ident = PAGES[2][1][0]
+    at, r = m.run("fs_repaint", {UC_ARM_REG_R3: 6, UC_ARM_REG_R4: INSP, UC_ARM_REG_R5: ident}, sp=sp)
     assert at == 0x280C3230 and r[UC_ARM_REG_SP] == sp and r[UC_ARM_REG_R4] == INSP
-    assert [c[:3] for c in m.calls] == [("lock", m.calls[0][1], m.calls[0][2]), ("slot_paint", INSP, 0),
-                                        ("unlock",) + m.calls[2][1:3]]
+    assert painted(m) == [0]
     at, r = m.run("fs_repaint", {UC_ARM_REG_R3: 6, UC_ARM_REG_R4: INSP, UC_ARM_REG_R5: 118}, sp=sp)
     assert at == 0x280C3230 and not m.calls, "an ID not on this page: nothing painted"
     for cat in range(6):
         assert m.run("fs_repaint", {UC_ARM_REG_R3: cat, UC_ARM_REG_R4: INSP}, sp=sp)[0] == REPAINT[cat]
     assert m.run("fs_repaint", {UC_ARM_REG_R3: 7, UC_ARM_REG_R4: INSP}, sp=sp)[0] == 0x280C3560
+
+
+def test_repaint_pack_word():
+    """A posted pack word (the setter posts the word's ID, not a vid): every slot on the page, in any category, showing a
+    vid of that word."""
+    m = Machine()
+    sp = STACK - 16
+    for cat, page, word, want in ((6, 0, 58, [0, 1]), (6, 0, 59, []), (6, 1, 59, list(range(6))), (6, 1, 58, []),
+                                  (6, 2, 59, [0]), (1, 1, 58, [3]), (1, 1, 59, [4])):
+        m.u.mem_write(INSP + 0xA, bytes([cat, page]))
+        at, r = m.run("fs_repaint", {UC_ARM_REG_R3: cat, UC_ARM_REG_R4: INSP, UC_ARM_REG_R5: word}, sp=sp)
+        assert at == 0x280C3230 and r[UC_ARM_REG_SP] == sp and r[UC_ARM_REG_R4] == INSP, (cat, page, word)
+        assert r[UC_ARM_REG_R6] == 0x1116, "r6 kept"
+        assert painted(m) == want, (cat, page, word, m.calls)
 
 
 def test_title_per_page():

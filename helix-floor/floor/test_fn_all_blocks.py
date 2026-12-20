@@ -63,7 +63,7 @@ import fullnam_lock  # noqa: E402
 import unbound_info  # noqa: E402
 
 PY = sys.executable
-SIX = [(380, 3600), (383, 100), (517, 7500), (768, 750), (516, 2800), (572, 2575)]
+SIX = [(380, 3250), (383, 100), (517, 7500), (768, 750), (516, 2800), (572, 2575)]
 PRE_THREE, PRE_SIX = 784, 916                    # PRE with rules S1 / S2: the three models; with the Lite kind's others
 _CACHE = {}
 # a stage with the switch set before its own imports
@@ -279,7 +279,7 @@ def test_stage_main_on():
     for disp, pid, cost in (("NAM A2 Full", 383, 100), ("-", 517, 7500), ("NAM Pedal", 768, 750),
                             ("NAM Lite 16", 516, 2800), ("NAM Lite 14", 572, 2575)):
         assert f"Table 1: {disp} preset id {pid}, DSP cost {cost}" in mlog, (disp, pid)
-    assert "NAM preset id 380" in mlog and "DSP cost 3600" in mlog and "new folder 'NAM'" in mlog and "6 item(s)" in mlog
+    assert "NAM preset id 380" in mlog and "DSP cost 3250" in mlog and "new folder 'NAM'" in mlog and "6 item(s)" in mlog
     # the NAM folder: every block, the engine last (the boot stub's count less one leaves it out of the browser)
     out, _ = s4()
     syms = F.fn6a_symbols(out)

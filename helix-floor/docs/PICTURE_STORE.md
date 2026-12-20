@@ -2,7 +2,8 @@
 
 What the Focus View firmware (`NAM_EMMC_ART=1`, `m4/focus_emmc.s`) reads from the Floor's eMMC, and what
 `auto/floor_emmc_art.py` + `bg_store.py` write. Everything sits **past the last partition**, in sectors of 512 bytes. All
-numbers are little-endian. Nothing here is shared with Line 6's own data: never write below `0x400000`.
+numbers are little-endian. Nothing here is shared with Line 6's own data: these tools never write below `0x400000` (the NAM store has
+`0x3c0000..0x3c8100`, `nam_store.py`; nothing of ours is below `0x3b7607`, the last partition's end).
 
 This page is the reference for both sides (firmware tools and the editor). If code and page disagree, the code is right: fix
 the page. The test vectors at the bottom are checked by `test_picture_store_doc.py`.
@@ -32,9 +33,9 @@ The picture store may grow up to the icon store; `write` refuses when it would. 
 | 16 | u16 | S: the pictures' side in pixels (at most 256) |
 | 18 | u16 | N: number of preset ids covered (at most 1000) |
 | 20 | u32 | sector of picture 0 (`0x400000 + 12`) |
-| 24 | u16 x N | `map[preset id]` = picture index, `0xffff` none |
-| 1784 | u16 | the NAM block's preset id + 1 (0: this store has no per-capture pictures) |
-| 1792 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none: the NAM block's own picture per capture. A look rewrites it ([The capture set](#the-capture-set)) |
+| 24 | u16 x N | `map[preset id]` = picture index, `0xffff` none (always at the NAM blocks' ids: [The NAM blocks' pictures](#the-nam-blocks-pictures)) |
+| 1784 | u16 | the NAM marker: a NAM preset id + 1 (the first of `nam.preset_ids`); 0: this store has no capture table |
+| 1792 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none: the picture of each capture, for every NAM block at that Model number ([The NAM blocks' pictures](#the-nam-blocks-pictures)). A look rewrites it ([The capture set](#the-capture-set)) |
 | 2048 | | background section, below |
 | 3072 | u16 x N | set B: `map[preset id]` (theme pack) |
 | 5072 | u8 x N | set B: `slot[preset id]` |
@@ -107,8 +108,9 @@ fails or the magic is wrong (`test_block_look.py`). The tools write the RAM copy
 | 8 | 8 x count | entries: u32 key, u32 value |
 
 - **key** = stored preset (setlist x 128 + preset, as the scene table) << 16 | who. `who` is the model's preset id, or
-  `0x8000 | capture slot` (1..128) for the NAM block that the picture header names at 1784. A NAM block is looked up by its
-  slot first, then by its model. `0xffffffff` is an empty entry; entries need no order.
+  `0x8000 | Model number` (1..128, its capture slot) for any NAM block (preset id 380, 383, 516, 517, 572 or 768) when the
+  picture header's NAM marker (1784) is set. A NAM block is looked up by its Model number first, then by its model.
+  `0xffffffff` is an empty entry; entries need no order.
 - **value** byte 0: the scene (a slot of the background section); `0xff` no say (the preset's, then the model's), `0xfe`
   the model's own slot even in a preset with a scene. Byte 1: 0. Bytes 2-3: the picture index (as `map` gives one),
   `0xffff` no say.
@@ -136,9 +138,10 @@ anti-aliasing against the scene). A store written without `--cutout` is drawn ex
 | 12 | u16 | number of pictures |
 | 14 | u16 | sectors a picture |
 | 16 | 128 | bitmap by stock frame image index: 1 = a bypassed ("Off") frame |
-| 144 | u16 x N | `map[preset id]` = picture index, `0xffff` none |
-| 1912 | u16 | the NAM block's preset id |
-| 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index; a slot with none of its own holds `map[NAM block's id]` ([The NAM blocks' own pictures](#the-nam-blocks-own-pictures)). A look rewrites it ([The capture set](#the-capture-set)) |
+| 144 | u16 x N | `map[preset id]` = picture index, `0xffff` none; `0xfffe` at the NAM blocks' ids |
+| 1912 | u16 | the NAM marker: a NAM preset id (the first of `nam.preset_ids`); 0: no capture table |
+| 1920 | u16 x 128 | `nam[capture slot - 1]` = picture index, `0xffff` none ([The NAM blocks' pictures](#the-nam-blocks-pictures)). A look rewrites it ([The capture set](#the-capture-set)) |
+| 2176 | u8 x 128 | `kind[capture slot - 1]`: 0 not known, 1 amp, 2 amp + cab, 3 pedal, 4 other ([The capture kinds](#the-capture-kinds)). Written from `nam.kinds` by a send and a look |
 | 2304 | u16 x 1024 | category colour (RGB555) by stock frame image index, 0 none |
 
 ## Manifest (8 sectors at `0x45fff0`)
@@ -159,15 +162,14 @@ The rest of the 8 sectors is zero.
 
 **Why there.** Nothing else reads or writes `0x442800..0x45fffd`:
 - the icon store's firmware read ends by `0x442800` (10 header sectors and at most 10230 picture sectors, `m4/focus_emmc.s` MAXSEC);
-- `pedal_picture.py` stays inside that too;
 - the block table is `0x45fff8..0x45fffd` (its firmware reads exactly those 6 sectors);
 - the scene table is `0x45fffe..0x45ffff`;
 - the backgrounds start at `0x460000`.
 
 **When.**
 - `floor_look.py send` clears it with the store's headers, and writes it after the headers and the read-back check. So a manifest means a finished send.
-- `look` rewrites it when it changes the capture slots (`packs.captures.slots` and `written`; the rest stays the send's).
-- The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `bg-test` / `bg-off` / `erase`, and `pedal_picture.py`.
+- `look` rewrites it when it changes the capture slots (`packs.captures.slots` and `written`; the rest stays the send's), and when it clears the NAM blocks' entries in set A's map of a store sent with pictures there (`pictures_sha` only; [The NAM blocks' pictures](#the-nam-blocks-pictures)).
+- The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `bg-test` / `bg-off` / `erase`.
 - `status --backfill` writes one for a Floor that has pictures but no manifest:
   - from this PC's record when its `pictures_sha` is the store's (`"backfill": "record"`);
   - else from the header alone (`"backfill": "store"`: counts, no names).
@@ -185,7 +187,7 @@ The rest of the 8 sectors is zero.
  "names": "real", "backfill": null}
 ```
 
-- `pictures_sha` ties the manifest to the store: the header's first 1792 bytes (the pictures, the maps and the NAM block's id), not the capture slot table or the background section, which a look changes. A store sent before the capture set has the hash of the first 2048 bytes; readers accept both (`floor_manifest.matches`). A reader that has the header (the eMMC way in) calls a manifest whose hash matches neither "stale" and does not believe it.
+- `pictures_sha` ties the manifest to the store: the header's first 1792 bytes (the pictures, the maps and the NAM marker), not the capture slot table or the background section, which a look changes (a look that clears the NAM blocks' map entries writes the new hash into the manifest and the record). A store sent before the capture set has the hash of the first 2048 bytes; readers accept both (`floor_manifest.matches`). A reader that has the header (the eMMC way in) calls a manifest whose hash matches neither "stale" and does not believe it.
 - `packs.gear` comes from the editor (store input `packs.gear`). Without it, it comes from the models folder's name (`models-<variant>`, `models-3d` = no overlay). Otherwise it is null: not known.
 - A capture slot's hash is the first 12 hex digits of the SHA-256 of the picture file as sent (for a slot that names a picture of the set, that png's).
 - `captures.set` is the capture set on the Floor (null when the send had none): the editor's `id` and `version` (store input `packs.captures`), how many pictures, and `ids_sha` (SHA-256 of its sorted idents joined by `\n`, 12 hex digits). The full list is in the record.
@@ -208,6 +210,8 @@ map. From firmware `ver` 1 it is:
 - `ver`: the HX Unbound firmware's release number for HX Edit, an integer. 1 is the first with this query. It goes up
   when something every build relies on changes. An optional feature never changes it: it says itself in `feat` (the
   block table: `"blk"`, only with `"art"`), so builds of different branches never disagree on what a number means.
+- `store`: in a build with the NAM store, the store's map (format, numbers, layout and value-map ids, the largest
+  piece, and the kinds with Lite captures); the editor finds the store by it, not by `ver`.
 - `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
   is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
 - `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with
@@ -300,7 +304,7 @@ instead of a send.
 - Each png of the set goes to the Floor once: a Focus View picture (picture store) and a chain icon (icon store, from the same png), used by a slot or not.
 - Then each slot's own pictures. A file that is already there (the same bytes) is not stored twice.
 - Store order: the set's pictures in ident order, then the slots' own, after the models' pictures.
-- The NAM table (1784 and 1792) is written even when no slot is in use, so a look can add one.
+- The NAM marker and capture table (1784 and 1792; the icon header's 1912 and 1920) are written even when no slot is in use, so a look can add one.
 
 **The record** (`--record FILE`) keeps what a look needs:
 
@@ -341,46 +345,89 @@ instead of a send.
 - At 256 px it is 12.2 MB, about 5.6 minutes more.
 - Room is no problem. The picture store holds about 1160 pictures of 240 px before the icon store, and the icon RAM about 1700 icons of 36 px (MAXSEC 10230).
 
-## The NAM blocks' own pictures
+## The capture kinds
 
-HX Edit's catalog has no picture for the NAM models, and it gives Full (383), its engine (517) and Light 16 (516) its
-I/O sprites. So both
-stores put a picture of their own under these preset ids (`floor_emmc_art.NAM_TYPE_ART`; `write`, `icons` and
-`floor_look.py send`). They are stored after HX Edit's pictures and before the capture pictures:
+What each capture slot's capture is, for the Floor's NAM list (`NAM_AMP_LIST=1` builds, `m4/amp_list.s`, and Look A's NAM
+tabs): icon header bytes 2176..2303, one a slot (they were zeros before; older tools write zeros there).
 
-| Preset id | NAM block | Picture (`nam_type_icons/`) |
+| Value | Kind | Tab |
 |---|---|---|
-| 383 | A2 Full | `full.png`: a head on a 2 x 12 cab |
-| 380 | A2 Lite | `lite.png`: a small combo |
-| 516 | Light 16 | `lite16.png`: a mini amp, "16" on its front |
-| 517 | A2 Full's engine (path 2's block; its item is not listed in the browser) | `full.png`, the same picture as 383 |
-| 572 | Lighter 14 | `lite14.png`: a mini amp, "14" on its front |
-| 768 | Pedal | `pedal.png`: a stompbox |
+| 0 | not known | Other (a NAM Pedal file: Pedals) |
+| 1 | amp | Amps |
+| 2 | amp + cab | Amp+Cab |
+| 3 | pedal | Pedals |
+| 4 | other (cab, outboard, ...) | Other |
 
-- The pictures are original art drawn by `nam_type_art.py` (run it to draw them again).
-- The A2 Lite block (the NAM block's id, 380 or the first of `nam.preset_ids`) shows its capture slot's picture. Its own
-  picture shows only for a capture slot with no picture:
-  - in Focus View, `fe_img` takes `map[id]` when `nam[slot-1]` is `0xffff`;
-  - in the icon store, the send writes `map[id]` into the slots with no icon, and a look keeps doing that.
-  - Look A's model list and tiles show no stored picture for this id (they skip the icon header's NAM id, 1912).
-- **Store input:** `nam.type_pictures` = `{"<preset id>": png or null}`. A png replaces the tools' picture for that id, as
-  both the Focus View picture and the chain icon. `null` gives that id no picture, so the stock frame icon shows. An id
-  left out keeps the tools' picture. It is meant for the NAM ids, but it takes any model's id (1..999). An id past the
-  firmware's catalog is skipped, and the tool says so. For example, `"nam": {"type_pictures": {"768": "C:/art/my_pedal.png", "380": null}}`.
-- A png is stored once, however many ids name it (383 and 517 share `full.png`). So `auto/pedal_picture.py --pid N`,
-  which rewrites the picture an id points at in place, changes it for every id that shares it.
-- A send is needed after a change. A store sent before these pictures existed shows the I/O arrows for 383, 516 and 517, and
-  the stock frame for the others.
+A value above 4 counts as 0.
+
+**Store input.** `nam.kinds` = `{"<slot>": kind}` (store_input CONTRACT 9).
+- A send writes every slot: one left out gets 0. A send without `nam.kinds` writes 0s, as older tools did.
+- A look (and each change of the live look) changes only the slots listed. Without `nam.kinds` the bytes stay as they are.
+- A changed kind alone is a change: the look writes icon header sector 4 on the eMMC (`floor_look.ICON_SECTORS` 5 covers it).
+- No RAM copy is written: the firmware reads the kinds from the card, not from `0x29A00000`.
+- The events say what was written: `"kinds": {"<slot>": kind}` in `send`'s `done`, in `look` and in `live` (null: the
+  file had none, or the Floor has no icon store).
+
+**On the Floor.**
+- Read once a boot, from the card, just before the list is first written (`al_kinds`): about 3 s after start, once the
+  store's names are ready. Sectors 0..4 of the icon store go to free SDRAM at `0x29905000` with the firmware's own read,
+  under the card's mutex taken by a try (busy: the next UI tick; busy 500 ticks, about 5 s: no kinds).
+- The kinds are trusted only with `"HXPI"` at 0 and a NAM marker (1912) other than 0.
+- **A kind changed by a look shows after the next restart.** The list is written once a boot.
+- Order: by group, then by capture number. Amps (1), Amp+Cab (2), Pedals (3, and a NAM Pedal file of kind 0), Other (4 and 0,
+  then the NAM block types). A tab with nothing in it is not shown.
+- **No table:** no icon store, a wrong magic, the marker 0, a failed read, or every byte 0 (after values above 4 count as 0).
+  Then the tabs of before: Amps (the Lite captures), Pedals (the Pedal captures), Blocks.
+
+## The NAM blocks' pictures
+
+When the headers' NAM marker is set, every NAM block shows the picture of its Model number from the one capture table
+(`nam` at picture header 1792 and icon header 1920), whatever its preset id:
+
+| Preset id | NAM block |
+|---|---|
+| 383 | A2 Full |
+| 517 | A2 Full's engine (path 2's block; its item is not listed in the browser) |
+| 380 | A2 Lite |
+| 516 | Light 16 |
+| 572 | Lighter 14 |
+| 768 | Pedal |
+
+- The Model number is a capture number of `nam.slots`: on a store build the store's Model number, on a store-off build
+  the User IR slot. The card holds one table, written for the build the editor finds: after switching between a store
+  build and a store-off build, one look update from the editor (Apply, or the live look) makes the NAM pictures match.
+- A number with no picture (`0xffff`) shows the stock frame. There are no pictures per NAM type.
+- So the stores hold no picture at these ids (`floor_emmc_art.NAM_PIDS`): `0xffff` in set A's and set B's `map` of the
+  picture header, and `0xfffe` (`floor_emmc_art.ICON_NAM_NONE`) in the icon header's `map`. Look A treats an icon map
+  entry other than `0xffff` as a block the picture module draws (a NAM block gets its capture's icon from the slot
+  table), and no picture index reaches `0xfffe`, so the chain icons draw nothing from it. `floor_emmc_art.py write` /
+  `icons` and `floor_look.py send` write them so. (HX Edit's catalog has no picture for the NAM models, and gives 383, 516 and 517 its I/O sprites.)
+- A capture slot with no picture holds `0xffff` in both tables.
+- Every look (`floor_look.py look`, and each change of `floor_look.py live`) writes these values at these ids (those
+  below the header's N) in the three maps, in the RAM copies (`0x29900000 + 24 + 2 * id`, set B `0x29900000 + 3072 + 2 * id`,
+  `0x29A00000 + 144 + 2 * id`) and on the eMMC (`live`: at its save), so a store sent with pictures there needs no new
+  send. In the same look, every icon slot that points at a picture the icon map had at these ids (an index below its picture count) becomes `0xffff`:
+  on the eMMC the map and the table go in one write; in the RAM copy the table goes first, then the map.
+- Set A's map is inside the bytes `pictures_sha` hashes: when a look changes it, the record (before the header is
+  written) and the manifest take the new hash. A look takes the record's hash of the header as it is or as cleared.
+- The headers' NAM marker (1784: id + 1; 1912: id) is the first of `nam.preset_ids` (380 by default). Focus View and the
+  chain icons test only whether it is 0; Look A reads it as the one preset id with no stored picture of its own.
+- **Store input:** `nam.type_pictures` (sent by older editors) is accepted and ignored.
 
 ## What the firmware does with it
 
+- `nam_slot` (shared by the three below): a block whose preset id is a NAM block's (`nam_ids`: 380, 383, 516, 517, 572,
+  768), with the header's NAM marker set, gives its Model number: knob 0, read with the block title's parameter reader, as
+  the title reads it (the store Model number in a build with the NAM store, the User IR slot in a build without).
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
-  1). For the NAM block (preset id at 1784, minus 1) it asks the block's knob 0 for the capture slot and takes `nam[slot-1]`
-  when that is not `0xffff`. The background comes from `slot[preset id]`. The header is read once, at the first call.
-- The block table (`"blk"` in `feat`): the selected block's entry in the stored preset, if any, overrides the scene and the picture
-  (above).
-- `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store, dimmed 0 % on a bypassed frame,
-  with a category-coloured outline.
+  1). A NAM block at Model 1..128 takes `nam[Model - 1]` (picture header 1792) when that is not `0xffff`, else
+  `map[preset id]`. A Model outside 1..128, or a marker of 0: `map[preset id]`, as for any model. The background comes
+  from `slot[preset id]`. The header is read once, at the first call.
+- The block table (`"blk"` in `feat`): the selected block's entry in the stored preset, if any, overrides the scene and the
+  picture (above). A NAM block at Model 1..128 is looked up as `0x8000 | Model` first, then by its preset id.
+- `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store: `map[preset id]`, or for a NAM
+  block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
+  bypassed frame, with a category-coloured outline.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors
@@ -399,14 +446,14 @@ Background section for `slot = [none, 0, 0, none]`, 2 backgrounds at `0x460000`:
 
 (The first 40 bytes of `bg_store.section(...)`; 900 sectors = `0x0384`, y0 52 = `0x34`, rows 288 = `0x120`.)
 
-NAM table for NAM preset id 380, capture slot 2 -> picture 1, others none:
+NAM table with the marker for NAM preset id 380 (381), capture slot 2 -> picture 1, others none:
 
 ```
 7d01 000000000000 ffff 0100 ffff ffff
 ```
 
-Block table, model 380 in stored preset 3 with scene 4, and capture slot 2 in stored preset 129 with the model's own scene
-and picture 7 (first 24 bytes):
+Block table, model 380 in stored preset 3 with scene 4, and a NAM block at Model 2 in stored preset 129 with the model's
+own scene and picture 7 (first 24 bytes):
 
 ```
 4858424c 0200 0100 7c010300 0400ffff 02808100 fe000700

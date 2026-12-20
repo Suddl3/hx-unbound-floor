@@ -26,8 +26,6 @@ OPS_FW = dict(INFO=0, LIST=1, BEGIN=2, PUT=3, COMMIT=4, ABORT=5, DELETE=6, READ=
 # the debug twin's ops the editor never sends, so not in its contract: CLEAR_OLD (0x4B, key 12 CLEAR_MAGIC) clears an
 # FN6c store (a host tool outside the repository sends it)
 TWIN_ONLY_FW = {"CLEAR_OLD": 0x4B, "POOL": 0x4C}     # POOL (NAM_STORE_LITE): the Lite feed's debug push (a host tool outside the repository)
-FW_ONLY_INFO = {"idle_st": 35}          # INFO's idle-mount state (the runbook's standalone check): not in the editor's
-                                        # contract; its client reads INFO's named keys only and ignores this one
 FW_ONLY_INFO_LITE = {"pool_caps": 36, "feed": 37}   # NAM_STORE_LITE: the caps / highest entry ends, the feed's words
 # the keys each operation requires (the validator's op_table masks), by the contract's request-key names
 NEEDS = dict(INFO=(), LIST=(), BEGIN=("token", "kind", "total", "crc", "name", "cid", "layout", "idx", "vmap"),
@@ -99,7 +97,8 @@ def test_contract_keys():
     R = K.R
     fl = C.booted(store_card([1]), env=C.DEBUG_ENV)
     info = fl.op({1: 0})[1]
-    only = set(FW_ONLY_INFO.values()) | (set(FW_ONLY_INFO_LITE.values()) if fl.lite else set())
+    assert R["idle_st"] == 35 and R["idle_st"] in info          # INFO's idle-mount state: shared with the editor
+    only = set(FW_ONLY_INFO_LITE.values()) if fl.lite else set()
     assert not only & set(R.values()) and only <= set(info)
     assert set(info) - only <= set(R.values()), sorted(set(info) - set(R.values()))
     assert (info[R["fmt"]], info[R["n"]], info[R["file_max"]], info[R["put_max"]], info[R["mounted"]], info[R["free"]],
@@ -146,7 +145,8 @@ def test_contract_sizes_and_identify():
     assert K.STORE_FMT == NS.STORE_FMT == 2
     assert (K.SLOT_LO, K.SLOT_HI, K.SLOT_N) == (NS.LO, NS.HI, NS.NCAP) == (1, 128, 128)
     assert K.PAGE == NS.PAGE == 16
-    # the built 0x4f reply (the release image's table): the identify format, the version and the store map
+    # the built 0x4f reply (the release image's table): the identify format, ver 1 (the store is the `store` map, which
+    # the editor reads; ver plays no part in it) and the store map
     import fn_release_image as RI
     try:
         table = bytes.fromhex(RI.arm()["table"])
@@ -154,7 +154,7 @@ def test_contract_sizes_and_identify():
         raise Skip(f"no release image: {e}")
     import unbound_info
     t = msgpack.unpackb(table + bytes(unbound_info.MANIFEST[1] * 512), raw=False)      # the reply: the manifest follows
-    assert t["fmt"] == K.IDENTIFY_FMT == 1 and t["ver"] == K.IDENTIFY_VER == 2
+    assert t["fmt"] == K.IDENTIFY_FMT == 1 and t["ver"] == unbound_info.VERSION == 1
     assert t["store"]["fmt"] == K.STORE_FMT and (t["store"]["lo"], t["store"]["hi"], t["store"]["n"]) == (
         K.SLOT_LO, K.SLOT_HI, K.SLOT_N) and t["store"]["put_max"] <= K.PUT_MAX_LIMIT
     lite = RI.lite()                            # the release profile's form, checked (fn_release_image.lite): lite

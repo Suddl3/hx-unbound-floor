@@ -101,7 +101,7 @@ def hole_start():
 
 def filter_room():
     """The IR filter's room: the lite filter's size, word aligned (as fullnam_route.filter_room with NAM_STORE_LITE)."""
-    return (len(ir_filter.load(lite=True)[0]) + 3) & ~3
+    return ir_filter.room(True)
 
 
 def filter_build(pids):

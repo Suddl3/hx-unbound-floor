@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = open(os.path.join(HERE, "m4", "focus_emmc.bin"), "rb").read()
 BASE, FB, STORE = 0x1008ba38, 0x285a3f50, 0x400000
 STUBS = {0x281043e8: "sel", 0x28155f34: "memset", 0x28114a1c: "obj", 0x28148ccc: "desc", 0x1000504c: "read", 0x2813aab8: "param"}
-S, N = 20, 10
+S, N = 20, 800                                          # N past the NAM preset ids (768 the highest)
+NAM_IDS = (380, 383, 516, 517, 572, 768)                # A2 Lite, A2 Full, Light 16, the Full's engine, Lighter 14, Pedal
 SPP = (S * S * 2 + 511) // 512
 FIRST = STORE + 12
 
@@ -32,7 +33,7 @@ def stored_table(entries, n=640, magic=b"HXSB"):
     return t + bytes(1024 - len(t))
 
 
-def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=False):
+def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=False, marker=380):
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     for b, s in ((0x10000000, 0x100000), (0x28000000, 0x2000000), (0x20000000, 0x10000)):
         mu.mem_map(b, s)
@@ -44,6 +45,8 @@ def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=
     if with_store:
         mp = [0xffff] * N
         mp[5], mp[9], mp[7] = 2, 0, 1
+        for pid in NAM_IDS[:-1]:                          # the NAM ids: picture 0 as the model's own (the Pedal: none)
+            mp[pid] = 0
         hdr = b"HXPC" + bytes(12) + struct.pack("<HHI", S, N, FIRST) + struct.pack(f"<{N}H", *mp)
         hdr += bytes(12 * 512 - len(hdr))
         if bg is not None:
@@ -60,10 +63,10 @@ def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=
                 data += bytes(BGSPB * 512 - len(data))
                 for j in range(BGSPB):
                     emmc[BGFIRST + k * BGSPB + j] = data[512 * j:512 * (j + 1)]
-        if nam:                                           # pid 9 is the NAM block: capture slot 3 -> picture 1, slot 4 -> 0xffff
+        if nam:                                           # the NAM marker (a NAM id + 1): Model 3 -> picture 1, Model 4 -> 0xffff
             tab = [0xFFFF] * 128
             tab[2] = 1
-            hdr = hdr[:1784] + struct.pack("<H", 9 + 1) + bytes(6) + struct.pack("<128H", *tab) + hdr[1784 + 8 + 256:]
+            hdr = hdr[:1784] + struct.pack("<H", marker + 1) + bytes(6) + struct.pack("<128H", *tab) + hdr[1784 + 8 + 256:]
         for j in range(12):
             emmc[STORE + j] = hdr[512 * j:512 * (j + 1)]
         for k in range(3):
@@ -187,21 +190,27 @@ run, st = machine(bg=bg_section(mode=0), setb=True)
 assert bgdrawn(run(5), 1) and drawn(run(5), 2)                                 # mode 0: set A as before
 run, st = machine(bg=bg_section(mode=7), setb=True)
 assert bgdrawn(run(5), 1) and drawn(run(5), 2)                                 # anything but 1: set A
-# NAM block (pid 9): the capture's own picture by slot; no entry / slot out of range: the model's picture; other blocks never ask
-run, st = machine(nam=True)
-assert drawn(run(9, slot=3), 1) and st["asked"] == 1      # slot 3 (1 based) -> table[2] = picture 1
-assert drawn(run(9, slot=4), 0) and drawn(run(9, slot=0), 0) and drawn(run(9, slot=129), 0)
-assert drawn(run(5), 2) and st["asked"] == 4                                    # another model: its own picture, no query
+# every NAM block (each NAM id, whichever NAM id the marker names): the picture of its Model's capture; no entry / Model
+# out of range: the model's own picture (none for the Pedal here: nothing drawn); other blocks never ask
+for marker in (380, 768):
+    run, st = machine(nam=True, marker=marker)
+    for k, pid in enumerate(NAM_IDS):
+        own = 0 if pid != 768 else None
+        assert drawn(run(pid, slot=3), 1) and st["asked"] == 4 * k + 1, (marker, pid)   # Model 3 (1 based) -> table[2] = picture 1
+        for slot in (4, 0, 129):
+            fb = run(pid, slot=slot)
+            assert (drawn(fb, own) if own is not None else not any(drawn(fb, p) for p in (0, 1, 2))), (marker, pid, slot)
+    assert drawn(run(9, slot=3), 0) and drawn(run(5), 2) and st["asked"] == 4 * len(NAM_IDS)   # other models: no query
 run, st = machine(nam=False)
-assert drawn(run(9, slot=3), 0) and st["asked"] == 0                            # a store without NAM pictures: as before
+assert drawn(run(380, slot=3), 0) and drawn(run(383, slot=3), 0) and st["asked"] == 0   # a store without the NAM marker: as before
 # a look (floor_look.py) rewrites the slot table in the header's RAM copy (0x29900000 + 1792): the next paint uses it, the
 # header is not read again; the picture cache is by picture, so the new one is read
 run, st = machine(nam=True)
-assert drawn(run(9, slot=3), 1)
+assert drawn(run(516, slot=3), 1)
 st["mu"].mem_write(0x29900000 + 1792 + 2 * 3, struct.pack("<H", 2))           # slot 4 -> picture 2
 st["mu"].mem_write(0x29900000 + 1792 + 2 * 2, struct.pack("<H", 0xFFFF))      # slot 3 -> none: the model's picture
-assert drawn(run(9, slot=4), 2) and st["reads"] == [(FIRST + 2 * SPP, SPP)]
-assert drawn(run(9, slot=3), 0) and (STORE, 12) not in st["reads"]
+assert drawn(run(516, slot=4), 2) and st["reads"] == [(FIRST + 2 * SPP, SPP)]
+assert drawn(run(516, slot=3), 0) and (STORE, 12) not in st["reads"]
 print("focus_emmc: a capture slot table changed in RAM shows at the next paint: OK")
 
 # per-preset scenes: the table at STORED_SEC (read once) overrides the model's background; setlist * 128 + preset indexes it

@@ -15,7 +15,8 @@ sectors), the block table is 0x45fff8..0x45fffd, the scene table 0x45fffe..0x45f
 floor_look.py send clears it with the store's headers and writes it last, after the read-back check, so a manifest means
 a finished send. `pictures_sha` ties it to the picture store's header: a manifest whose hash is not the header's (the store
 was rewritten by another tool) is "stale" and not believed. The other tools that rewrite the pictures (floor_emmc_art.py
-write / bg-test / bg-off / erase, pedal_picture.py) clear it. `look` leaves it alone: a look is not a pack.
+write / bg-test / bg-off / erase) clear it. `look` rewrites only its capture slots and, when it clears
+the NAM ids' map entries of a store sent with pictures there, its pictures_sha: a look is not a pack.
 
 Pure Python apart from read() / write() / invalidate(), which take a floor_poke.Poke and floor_emmc.
 """

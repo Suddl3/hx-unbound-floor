@@ -2,25 +2,26 @@
  "font_md5": "afa7a91dadd77b23634a0fdf18c148f3",
  "sources": {
   "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
-  "m4/look_header.c": "5693003c8bd81f3e911d4e03683db7d0",
-  "m4/look_panel.c": "584fa9969cf1f540b62ccd258bcc3d24",
+  "m4/look_header.c": "24ab0da4002f1d7a16c3167ca869b1f7",
+  "m4/look_panel.c": "399508b29a3c6aa1485891c216f8faf9",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
-  "m4/look_boot.c": "2245f648810c31f17b9c07f0ae0b10f4",
+  "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
   "look_header.py": "b362b86bf97ece5fb11f3f5519e30555",
-  "look_panel.py": "570d9d0435d630b3079071493147d29e",
+  "look_panel.py": "95fa228d2926848f1aaac0a1a17e8617",
+  "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
-  "look_boot.py": "e46019a902bdad3dba710f56c5096ea6",
+  "look_boot.py": "bc8dece4f59a6fdcc3f5b082ba923c98",
   "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
-  "auto/look_panel_live.py": "5270d7807e0a4c6616734099cf86d120",
+  "auto/look_panel_live.py": "9355bbeb8fb4ea67cac3cc262af75ee2",
   "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de"
  },
  "parts": {
   "header": {
    "at": "0x1008cd00",
    "file": "look_header.bin",
-   "md5": "be536c57c4774fe7f1a3465bc178ae12"
+   "md5": "15adbb372b2b0e386d5f76bb8ad17716"
   },
   "font": {
    "at": "0x29f80000",
@@ -30,12 +31,12 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel.bin",
-   "md5": "815c2ceb673fc7f3f0c6b41f147a24bd"
+   "md5": "6de909e27613c60ce52019a3579417f3"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far.bin",
-   "md5": "3abb9dab33e41fa026f40dd29981d310"
+   "md5": "98a0c26a83f7c3b6736c16443c9910b7"
   },
   "meter": {
    "at": "0x29f70000",
@@ -66,12 +67,12 @@
  "boot": {
   "0x1001fb34": {
    "file": "look_boot_1001fb34.bin",
-   "md5": "cd31523a8fad5fb83841fe223d5d43c7",
+   "md5": "87c92cf35b063339be2c3b295c51c1aa",
    "symbols": {
-    "lb_background": "0x29f61040",
-    "lb_status": "0x29f61038",
-    "lb_ticks": "0x29f6103c",
-    "lb_delay": "0x29f609ae"
+    "lb_background": "0x29f60f60",
+    "lb_status": "0x29f60f58",
+    "lb_ticks": "0x29f60f5c",
+    "lb_delay": "0x29f6090e"
    },
    "layout": {
     "HOME_PAINT": "0x1001f485",
@@ -85,12 +86,12 @@
   },
   "0x1001fedc": {
    "file": "look_boot_1001fedc.bin",
-   "md5": "73e04fc9d2e924f0468a5f7bc28d8d93",
+   "md5": "970e5b3108e81392a4182eba301a6272",
    "symbols": {
-    "lb_background": "0x29f61040",
-    "lb_status": "0x29f61038",
-    "lb_ticks": "0x29f6103c",
-    "lb_delay": "0x29f609ae"
+    "lb_background": "0x29f60f60",
+    "lb_status": "0x29f60f58",
+    "lb_ticks": "0x29f60f5c",
+    "lb_delay": "0x29f6090e"
    },
    "layout": {
     "HOME_PAINT": "0x1001f82d",

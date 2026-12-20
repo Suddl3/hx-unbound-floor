@@ -26,8 +26,10 @@
 @ k covers all of 0..255, so whether pv_known[i] / pv_grp[s] hold a value is bit i of pv_kset / bit s of pv_gset
 @ (0xff in an entry without its bit only marks it unknown for a reader).
 @
-@ A cab's source is its Vol Source setting (0 Off, 1..3 EXP 1..3; anything else Off), read on every use from the store
-@ word of the setting ID in pv_ids (0: no setting, Off), or from pv_over when pv_cfg bit 0 is set. pv_cfg bit 1 turns
+@ A cab's source is its Vol Source setting (0 Off, 1..3 EXP 1..3), read on every use from its field of a settings pack
+@ word (pv_ids: which word and bit; 0: no setting, Off), or from pv_over when pv_cfg bit 0 is set (anything else there:
+@ Off). A pack word (settings.py) has 0b01010 in its top 5 bits, else every field reads as its default; a field holds
+@ value XOR default, so 0 is the default. pv_cfg bit 1 turns
 @ the whole feature off (the stock callback still runs). While it is off a topology event runs no topology pass
 @ either, so after turning it back on pv_pres / pv_known may be stale until the next topology event.
 @
@@ -53,7 +55,7 @@
 @ mutex, so a cab set to it later does not get a value its knob box no longer shows) and counts nothing; one that is
 @ not a pedal (code 3 or more) does nothing; one turned away by the jack, travel or range test counts as gated.
 @ A move sets the source's value k and sends it to every present Powercab with that source. k is scaled by Max
-@ Volume (the setting ID in pv_maxid, read at every event; index 0..9 = 10 % .. 100 %, anything else or no setting
+@ Volume (the field in pv_maxid, read at every event; index 0..9 = 10 % .. 100 %, anything else or no setting
 @ 100 %): v clamped to at most 1.0, then k = floor(v * (25.5 * (index + 1)) + 0.5) in single precision, clamped to
 @ 0..255, so k never exceeds Max Volume (index 9: round(v * 255), the rule a cab's report uses; a half rounds up).
 @ The source's level is the scaled k; pv_vmax caps what is sent, after the scaling (the level itself is kept). A
@@ -103,6 +105,9 @@
 .equ RX_LEN, 0x2808260c             @ its length (halfword; rx header + 8)
 .equ VALUE0, 0x284e80b8             @ the store word of setting ID 0; ID n at + 0x28 * n
 .equ SETTING, 0x28
+.equ PACK, 0xa                      @ a pack word's top 5 bits (settings.PACK)
+.equ SRC_MASK, 3                    @ a Vol Source field: 2 bits, default 0
+.equ MAX_MASK, 15                   @ the Max Volume field: 4 bits, default MAX_STEPS - 1
 .equ PRODUCT, 0x23
 .equ ADD_LISTENER, 0x2808c1a5       @ ui_addListener(record)
 .equ REMOVE_LISTENER, 0x2808c249    @ its removal (record)
@@ -924,6 +929,26 @@ lv_none:
     mvns r0, r1                     @ (r1 is 0 here)
     bx lr
 
+@ pv_field(r0 a pv_ids / pv_maxid entry: the pack word's ID | lsb << 8, 0 none) -> r0 the pack word shifted down to the
+@ field (the bits above it still there), or 0, the default, when there is no setting or the word is not a pack word.
+@ Uses r1, r2.
+pv_field:
+    uxtb r1, r0
+    cbz r1, fl_default
+    movs r2, #SETTING
+    muls r1, r2
+    ldr r2, =VALUE0
+    ldr r1, [r2, r1]
+    lsrs r2, r1, #27
+    cmp r2, #PACK
+    bne fl_default
+    lsrs r0, r0, #8
+    lsr r0, r1, r0
+    bx lr
+fl_default:
+    movs r0, #0
+    bx lr
+
 @ pv_src(r0 position index 0..3) -> r0 its source 0..3 (out of range: 0, Off). Uses r1, r2.
 pv_src:
     adr r1, pv_ids
@@ -934,17 +959,15 @@ pv_src:
     ldrb r0, [r1, #O_OVER]
     b src_range
 src_setting:
-    ldrh r0, [r1, r0, lsl #1]       @ the setting ID (pv_ids is the data's first field)
-    cbz r0, src_out
-    movs r2, #SETTING
-    ldr r1, =VALUE0
-    mla r1, r0, r2, r1
-    ldr r0, [r1]
+    ldrh r0, [r1, r0, lsl #1]       @ the setting's field (pv_ids is the data's first field)
+    push {r3, lr}                   @ (r3: the stack stays 8-byte aligned)
+    bl pv_field
+    and r0, r0, #SRC_MASK           @ (every value of the field is a source)
+    pop {r3, pc}
 src_range:
     cmp r0, #SOURCES
     it hs
     movhs r0, #0
-src_out:
     bx lr
 
 @ pv_round(r0 float bits) -> r0 k = round(v * 255), 0..255 (negative and NaN: 0): a cab's report, never scaled.
@@ -977,20 +1000,17 @@ pv_scale:
 @ pv_max -> r0 Max Volume in tenths, 1..10: the value of the setting in pv_maxid plus 1; no setting, or a value out
 @ of 0..9, is 10 (100 %). Uses r1, r2.
 pv_max:
+    push {r3, lr}
     adr r1, pv_ids
     ldrh r0, [r1, #O_MAXID]
-    cbz r0, mx_full
-    movs r2, #SETTING
-    ldr r1, =VALUE0
-    mla r1, r0, r2, r1
-    ldr r0, [r1]
-    cmp r0, #MAX_STEPS
-    bhs mx_full
+    bl pv_field
+    and r0, r0, #MAX_MASK
+    eor r0, r0, #MAX_STEPS - 1      @ stored XOR the default
     adds r0, #1
-    bx lr
-mx_full:
-    movs r0, #MAX_STEPS
-    bx lr
+    cmp r0, #MAX_STEPS
+    it hi
+    movhi r0, #MAX_STEPS
+    pop {r3, pc}
 
 @ pv_lock / pv_unlock: the store mutex (recursive), through the stock veneers (r0 = &mutex). Uses r0-r3, r12 as the
 @ stock routines do.
@@ -1009,7 +1029,7 @@ lk_call:
 @ The module's data (the build writes pv_ids, pv_maxid, pv_cal, pv_holdn and pv_quiet; the rest starts as here). The
 @ byte fields the code uses most sit below offset 32, where a byte load or store has a 16-bit encoding.
 pv_ids:
-    .hword 0, 0, 0, 0               @ the Vol Source setting ID per chain position 1..4 (0: none, Off)
+    .hword 0, 0, 0, 0               @ the Vol Source field per chain position 1..4: pack word ID | lsb << 8 (0: none, Off)
 pv_known:
     .byte 0xff, 0xff, 0xff, 0xff    @ each position's volume k as last reported or sent (0xff unknown)
 pv_grp:
@@ -1037,7 +1057,7 @@ pv_cfg:
 pv_cnt:
     .word 0, 0, 0, 0, 0             @ reports, source events, sends, de-duplicated, gated
 pv_maxid:
-    .hword 0                        @ the Max Volume setting ID (0: none, 100 %)
+    .hword 0                        @ the Max Volume field, likewise (0: none, 100 %)
 pv_cal:
     .hword 350, 350, 350            @ per pedal 0..2: raw EXP travel (max - min) before it counts (the build writes it)
 pv_vmax:

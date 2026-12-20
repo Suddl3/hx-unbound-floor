@@ -366,7 +366,7 @@ TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_") and ca
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The built images: the web builder's Lite-only mix ("", NAM A2 Lite only) and its Pedal mix ("P": NAM Pedal, NAM Lite
+# The built images: the web builder's Lite-only store mix ("C", NAM A2 Lite only) and its Pedal one ("PC": NAM Pedal, NAM Lite
 # 16 / 14), each built here by build_floor2.py --mix from the stock .hxf (HX_FLOOR_HXF; without it these tests skip)
 # and kept in helix-floor/build/lite_test_image/<key>/ (the key: fn_release_image.source_key, so a changed source
 # builds them again; other keys' folders are removed then). A mix's debug twin (NAM_FN_OVERLAY set: the store's debug
@@ -386,9 +386,9 @@ import unbound_info as U  # noqa: E402
 import fn_release_image as RI  # noqa: E402
 
 CACHE = os.path.normpath(os.path.join(HERE, "..", "build", "lite_test_image"))
-MIXES = {"": 1, "P": 4}                     # mix -> the NAM blocks its 0x4f table lists
-PIDS = {"": [380], "P": [380, 768, 516, 572]}   # mix -> its NAM blocks' preset ids, in the tables' order
-# the store's switches in a mix without NAM Full (build_floor2.mix_env: the release profile; the debug twin's)
+MIXES = {"C": 1, "PC": 4}                   # mix -> the NAM blocks its 0x4f table lists
+PIDS = {"C": [380], "PC": [380, 768, 516, 572]}   # mix -> its NAM blocks' preset ids, in the tables' order
+# the store's switches in a store mix without NAM Full (build_floor2.mix_env: the release profile; the debug twin's)
 STORE_ENV = {"NAM_STORE_CMD": "1", "NAM_STORE_EMMC": "1", "NAM_STORE_LITE": "1", "NAM_STORE_TITLE": "1",
              "NAM_LITE_POOL": "1", "NAM_RELEASE": "1"}
 DEBUG_ENV = dict({k: v for k, v in STORE_ENV.items() if k != "NAM_RELEASE"}, NAM_STORE_DEBUG="1")
@@ -397,7 +397,9 @@ _C = {}
 
 def image(mix, debug=False):
     """The mix's .hxf (debug: its debug twin), built once per source key (build_floor2.py --mix, a clean stage; about
-    20 s)."""
+    20 s). METRONOME=0: the boot site is the feed host's alone (test_metro_boot.py runs the metronome's in front of it).
+    BROWSE=0 too: an image without settings pages, as a build without --mix is (test_build_keeps_store_switches), and
+    with the info module info_module() reads (unbound_info.with_set: the other one's words lie elsewhere)."""
     ck = (mix, debug)
     if ck in _C:
         return _C[ck]
@@ -412,7 +414,7 @@ def image(mix, debug=False):
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
         print(f"    test_store_tick: building mix {mix or 'none'}{' (debug twin)' if debug else ''} ({key})")
-        env = RI.build_env(os.path.join(tmp, "stage"))
+        env = dict(RI.build_env(os.path.join(tmp, "stage")), METRONOME="0", BROWSE="0")
         if debug:                               # (the folder is only the selector: the Lite kernel has no debug parts)
             os.makedirs(os.path.join(tmp, "overlay"))
             env["NAM_FN_OVERLAY"] = os.path.join(tmp, "overlay")
@@ -584,7 +586,7 @@ def image_modules(fl, env, nblocks):
     t, used = U.unpack(bytes([raw[0] - 1]) + raw[1:-len(U.mf_head())])
     assert used == len(raw) - len(U.mf_head()) and raw.endswith(U.mf_head()), mix
     assert len(raw) <= U.MAX_TABLE_LITE and [b[0] for b in t["blocks"]] == PIDS[mix], (mix, t)
-    assert len(t["blocks"]) == nblocks and t["ver"] == U.FN6C_VERSION, (mix, t)
+    assert len(t["blocks"]) == nblocks and t["ver"] == U.VERSION == 1, (mix, t)
     assert t["store"] == NS.store_table(True) and t["store"]["kinds"] == [1, 2, 3], (mix, t["store"])
     assert t["store"]["layout"] == f"{NS.LAYOUT:08x}" and t["store"]["vmap"] == f"{NS.VMAP:08x}", (mix, t["store"])
     tcode, tsym = NT.load(True)
@@ -611,7 +613,7 @@ def test_image_modules():
     core's jump table, nc_feat FEAT_EMMC | FEAT_HOST: no AFB, no debug op), the core, the feed host (afb_ncinit =
     nc_init | 1), the title module after the table's slot (ir_title's two exit words name it); the boot site jumps to
     afb_boot; the 0x4f table at ui_tabp lists the mix's NAM blocks, says "store" and "store_emmc" (no "afb", no
-    "store_debug"), carries the store map with the kinds marker [1, 2, 3], the layout and value map ids, and ver 2."""
+    "store_debug"), carries the store map with the kinds marker [1, 2, 3], the layout and value map ids, and ver 1."""
     for mix, nblocks in MIXES.items():
         fl = LiteFloor(mix)
         t = image_modules(fl, STORE_ENV, nblocks)
@@ -720,8 +722,8 @@ def test_meter_places():
     NAM Pedal (after the IR title), 0x1001f82c without it (after the title and the screen mirror); the build's
     live.json names it, and Look A has a boot code for its dm_cfg. A title that grows past the place stops the build."""
     import stage_store as SS
-    for mix, at in (("M", 0x1001F82C), ("PM", 0x1001F484), ("MLI", 0x1001F82C), ("PMNLI", 0x1001F484),
-                    ("SM", 0x1001F82C)):
+    for mix, at in (("MC", 0x1001F82C), ("PMC", 0x1001F484), ("MLCI", 0x1001F82C), ("PMNLCI", 0x1001F484),
+                    ("SMC", 0x1001F82C)):
         live = json.load(open(image(mix) + ".live.json"))
         assert int(live["meter"], 16) == at == SS.METER_AT["P" in mix], (mix, live["meter"])
         assert at in SS.meter_places(), mix
@@ -801,7 +803,7 @@ def test_stage_store_refusals():
 
 def test_build_keeps_store_switches():
     """build_floor2 without --mix and without --full: the store's variables from the caller (the builder's environment:
-    build_floor2.mix_env) with NAM_TABLES_SDRAM=1 stay in the build's environment (stage_store places the store: its
+    build_floor2.mix_env, less the metronome) with NAM_TABLES_SDRAM=1 stay in the build's environment (stage_store places the store: its
     log lines; nothing removed), and the image is the mix's; without NAM_TABLES_SDRAM they are removed as every FN6c
     switch is, and the build has no store."""
     stock = os.environ.get("HX_FLOOR_HXF")
@@ -809,7 +811,7 @@ def test_build_keeps_store_switches():
         raise Skip("HX_FLOOR_HXF (the stock .hxf the mixes are built from) is not set")
     import hashlib
     import build_floor2 as BF
-    base = BF.mix_env("")
+    base = {k: v for k, v in BF.mix_env("C").items() if k not in ("METRONOME", "METRO_MIX", "BROWSE")}    # (they need --mix)
     assert base["NAM_TABLES_SDRAM"] == "1" and all(base[k] == "1" for k in STORE_ENV)
     tmp = os.path.join(CACHE, f"keep.tmp{os.getpid()}")
     shutil.rmtree(tmp, ignore_errors=True)
@@ -830,7 +832,7 @@ def test_build_keeps_store_switches():
                 assert removed == (not tables), (k, tables, removed)
             assert ("store (no NAM Full):" in r.stdout and "store boot hook:" in r.stdout) == tables, tables
             if tables:
-                md5 = [hashlib.md5(open(f, "rb").read()).hexdigest() for f in (os.path.join(tmp, "k.hxf"), image(""))]
+                md5 = [hashlib.md5(open(f, "rb").read()).hexdigest() for f in (os.path.join(tmp, "k.hxf"), image("C"))]
                 assert md5[0] == md5[1], "the caller's builder environment does not build the mix's image"
             shutil.rmtree(os.path.join(tmp, "stage"), ignore_errors=True)
             os.remove(os.path.join(tmp, "k.hxf"))

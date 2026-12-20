@@ -1,0 +1,15 @@
+{
+ "ui_cmd": 76,
+ "ui_find": 246,
+ "ui_impl": 384,
+ "ui_len": 388,
+ "ui_more": 392,
+ "ui_nil": 294,
+ "ui_regall": 0,
+ "ui_register": 44,
+ "ui_stock": 20,
+ "ui_stock_after": 40,
+ "ui_table": 400,
+ "ui_tabp": 396,
+ "ui_write": 300
+}

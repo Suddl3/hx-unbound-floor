@@ -39,12 +39,15 @@ import block_look  # noqa: E402
 import clk_stop  # noqa: E402
 import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
+import version_knob_settings  # noqa: E402,F401  (the version knob's lock: settings.loaded_features finds it)
 import settings  # noqa: E402
 import powercab_vol  # noqa: E402
 import nam_pedal  # noqa: E402
 import nam_cost  # noqa: E402
 import bridge_port  # noqa: E402
-
+import metro_settings  # noqa: E402
+METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
+import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -70,7 +73,7 @@ TABLES_HOME, E2_COPY, E2_COPY_MD5 = 0x28001000, (0x28000000, 0x2807BDC0), "3d5ce
 # real, and saw an overloaded DSP hang the UI/USB while audio plays on (the freezes seen on the test unit).
 # 3800 refuses 2 NAMs on one path (7,600 + the ~1,500 an empty preset counts > 9,000), as the unit
 # needs, and admits ~3,700 units of effects beside one. Floor calibration still to measure.
-DSP_COST = int(os.environ.get("NAM_DSP_COST", nam_cost.DEFAULTS["NAM_DSP_COST"]))   # 11-07: measured ~35% a call on the unit (meter 52.8K of ~150K cycles)
+DSP_COST = int(os.environ.get("NAM_DSP_COST", nam_cost.default("NAM_DSP_COST", os.environ)))   # 11-07: measured ~35% a call on the unit (meter 52.8K of ~150K cycles)
 NAME, DISPLAY, SHORT, FOLDER = 'HD2_AmpNAMLite', 'NAM A2 Lite', 'NAM A2 Lite', (12, 'NAM')
 # NAM_FULL=1: NAM Full's part of this stage (NAM_DISPLAY, the record-reset guard and the budget pre-hook in the cave, the
 # FN6a layout NAM_FN6A, and the ARM modules after the lock) is stage_full.py, loaded only then
@@ -408,9 +411,9 @@ def filter_pids(pids, extras):
 # info module, the IR filter (each (address, code, ...) or None), the tables' hole (NAM_TABLES_SDRAM), NAM Full's cave
 # items (stage_full.cave_items: the guard, PRE, the hole's allocator), the settings module (settings.py) and, without
 # NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise), the block-look module
-# (block_look.py: (address, code) or None) and the Powercab volume module (powercab_vol.py: (address, code, symbols) or
-# None; it follows the settings module, in the same room)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk pcv",
+# (block_look.py: (address, code) or None), the metronome's room without NAM Full (metro) and the Powercab volume module
+# (powercab_vol.py: (address, code, symbols) or None; it follows the settings module, in the same room)
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro pcv",
                                defaults=(None, None, None, None))
 
 
@@ -450,6 +453,16 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         sh = ss.new_hole(hole[1], ublocks)
         st = ss.place(sh, *unbound_info.unpack_table(unbound_info.table(ublocks)))
         ss.write(cave, st)
+    metro = None
+    if METRO and not FN6A:                             # the metronome without NAM Full: its room in the tables' hole (the
+        import stage_metro                             # store's next free word, else the hole's start), which
+        size = stage_metro.room_size()                 # stage_metro fills after Look A (NAM Full: stage_full's tail)
+        at = sh.take("metro", size) if sh else hole[0]
+        assert hole and hole[0] <= at and at + size <= hole[1], f"the metronome's room {at:#x} ({size} B) is not in the hole"
+        metro = dict(at=at, size=size)
+        if st:                                         # the store's boot hook's target and its two calls, which the
+            e = st["entries"]                          # metronome's boot stub makes before mc_init
+            metro.update(nc_init=e["nc_init"], afb_init=e["host_init"], afb_boot=e["host_boot"])
     title_base = CAVE + len(cave)
     # 555 amp: Model is knob 6, a float (ir_title knob_pids); hybrid/fx: the item is an effect, not CAT_AMP: no title
     tpids = pids[:1] if FN6A else pids                 # (NAM Full: the NAM A2 Lite's id only)
@@ -504,11 +517,14 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         elif sh:
             ucode = ss.info_module(ubase, ss.info_room(ublocks), mregall and mregall | 1, st)
             ss.into(cave, ubase, ucode)
-        else:
+        else:                                          # behind the others, or (no room below Look A's place) in the
+            if ubase + len(ucode) > LOOK_A:            # reserve above it, as the settings module
+                ubase = max(ubase, RESERVE)
+                ucode = unbound_info.build(ubase, ublocks, mregall)
             assert ubase + len(ucode) <= focus_emmc.END, "the unbound info module does not fit after segment 1"
         ui = (ubase, ucode, ublocks)
     # the next free word after segment 1's appended code (NAM Full: the info module is in the tables' hole, not there)
-    tail_next = tail_end + (((len(ui[1]) + 3) & ~3) if ui and ui[0] >= focus_emmc.VA else 0)
+    tail_next = ui[0] + ((len(ui[1]) + 3) & ~3) if ui and ui[0] >= focus_emmc.VA else tail_end
     filt = None
     if ir_filter.ENABLED:                              # NAM_IR_FILTER=1: knob 1 keeps to slots of the block's kind (ir_filter.py)
         assert not E555, "NAM_IR_FILTER is for the NAM blocks whose Model is knob 1 (not the 555 experiment)"
@@ -532,26 +548,25 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     fx = sf.cave_items(cave, put, new_ni, extras, pids, hole) if sf else None   # NAM Full: the guard, PRE
     sett = pcv = None
     feats = settings.loaded_features()                 # every imported feature module that declares SETTINGS
-    decl = settings.collect(feats)                     # the enabled ones' on-unit settings (settings.py)
+    decl = settings.collect(feats)                     # the build's table entries (settings.py; () without settings)
+    assert bool(decl) == settings.has_module(), "the info module's variant does not match the settings module"
     if decl:                                           # (after NAM Full's block: FN's modules are placed first; NAM Full:
                                                        # in the tables' hole, else #38's rule: cave, segment 1, reserve)
-        view = im                                      # (the other features' patches touch no label, slot or page table the placement reads)
+        view = im                                      # (the other features' patches touch no slot or page table the placement reads)
         placement = settings.place(view, decl)
-        pages = settings.page_tables({c: settings.table(view, c) for c in placement.new_pages}, placement)
-        counts = [len(pages[c]) // settings.PER_PAGE if c in pages else len(settings.table(view, c)) // settings.PER_PAGE
-                  for c in settings.CATEGORIES]
-        ub = settings.unbound_pages(feats)             # the Unbound category: a page per feature
+        counts = [len(settings.table(view, c)) // settings.PER_PAGE for c in settings.CATEGORIES]
+        ub = settings.unbound_pages(feats, decl)       # the Unbound category: a page per feature, in GROUPS order
         text_next = 0                                  # (no feature keeps its own value text)
-        size = len(settings.build(decl, text_next, pages, ub, 0, counts)[0])   # (the module holds pointers to itself)
+        size = len(settings.build(decl, text_next, ub, 0, counts, placement)[0])   # (the module holds pointers to itself)
         pcode = psyms = None
         if powercab_vol.ENABLED:                       # NAM_PC_VOLUME=1: the Powercab volume module follows the settings
-            pcode, psyms = powercab_vol.build(powercab_vol.SETTING_IDS)   # module, in the same room (it needs the IDs)
-        rsize = ((size + 3) & ~3) + (len(pcode) + 3 & ~3 if pcode else 0)   # the settings module's room with it
+            pcode, psyms = powercab_vol.build()        # module, in the same room
+        rsize = ((size + 3) & ~3) + ((len(pcode) + 3) & ~3) if pcode else size   # the settings module's room with it
         sbase = sf.settings_place(fx, rsize) if sf else ss.settings_room(sh, rsize) if sh else None
         if sbase is not None:                          # NAM Full / the store: its room in the tables' hole, below the info
-            scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)   # module's
+            scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)   # module's
             assert len(scode) == size
-            both = scode + bytes(-size & 3) + (pcode or b"")
+            both = scode + (bytes(-size & 3) + pcode if pcode else b"")
             if sf:
                 sput = sf.put_settings(cave, fx, sbase, both)   # (the write is outside the assert: it runs under -O)
                 assert sput == sbase
@@ -559,16 +574,25 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
                 ss.into(cave, sbase, both)
         elif CAVE + len(cave) + rsize <= CAVE_END:
             sbase = CAVE + len(cave)
-            scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
+            scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
             sput = put(scode)                              # (the write is outside the assert: it runs under python -O)
             assert sput == sbase
             if pcode:
                 put(pcode)
+        elif metro or (pcode and hole):                # the cave is full: in the tables' hole, behind the metronome or,
+                                                       # without it (a Powercab volume build), from the hole's start
+            sbase = metro["at"] + ((metro["size"] + 3) & ~3) if metro else hole[0]
+            assert sbase + rsize <= hole[1], "the settings module (with the Powercab volume) does not fit in the tables' hole"
+            scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
+            both = scode + (bytes(-size & 3) + pcode if pcode else b"")
+            o = sbase - CAVE
+            assert len(scode) == size and not any(cave[o:o + len(both)]), f"{sbase:#x} is not zeros in the hole"
+            cave[o:o + len(both)] = both
         else:                                          # the cave is full: after segment 1, behind the others,
             sbase = tail_next if tail_next + rsize <= LOOK_A else max(tail_next, RESERVE)   # or above Look A's place
-            scode, ssyms = settings.build(decl, text_next, pages, ub, sbase, counts)
+            scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
             assert sbase + rsize <= focus_emmc.END, "the settings module (with the Powercab volume) does not fit after segment 1"
-            tail_next = sbase + rsize
+            tail_next = sbase + ((rsize + 3) & ~3)
         sett = (sbase, scode, ssyms, decl, placement)
         if pcode:
             pcv = (sbase + ((size + 3) & ~3), pcode, psyms)
@@ -676,6 +700,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             assert focus_emmc.VA + len(tail) == mirror[0], "the mirror module is not where its trampoline points"
             tail += mirror[1] + bytes((-len(mirror[1])) & 3)
         if utail:
+            tail += bytes(ui[0] - focus_emmc.VA - len(tail))       # (the zeros up to the reserve, when it is there)
             assert focus_emmc.VA + len(tail) == ui[0], "the unbound info module is not where the trampoline points"
             tail += ui[1]
         if ftail:
@@ -700,7 +725,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         if ck:
             log.append(f"clock-stop wrappers appended after segment 1 at {ck[0]:#x} ({len(ck[1])} B)")
         if utail:
-            log.append(f"unbound info appended after segment 1 at {ui[0]:#x} ({len(ui[1])} B)")
+            log.append(f"unbound info appended after segment 1 at {ui[0]:#x} ({len(ui[1])} B)"
+                       + (" in the reserve above Look A's place" if ui[0] >= RESERVE else ""))
         if ftail:
             log.append(f"IR filter appended after segment 1 at {filt[0]:#x} ({len(filt[1])} B)")
         if stail:
@@ -724,10 +750,15 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log += sf.log_lines(fx, mtail)
     if st:
         log += ss.log_lines(sh, st)
+    if sett and hole and not (fx or st) and hole[0] <= sett[0] < hole[1]:
+        behind = "behind the metronome's room" if metro else "from the hole's start"
+        log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, {behind}); "
+                   f"{hole[1] - (pcv[0] + len(pcv[1]) if pcv else sett[0] + len(sett[1]))} B of the hole free after it"
+                   + (" and the Powercab volume module" if pcv else ""))
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, pcv)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, pcv)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -751,7 +782,14 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         # zeros but in the rooms the hole's allocator handed out (NAM Full: stage_full.hole_rooms, fn_hole.Hole.used):
         # the guard, PRE, the route block's place, the settings module's, the info module's and the IR filter's rooms
         # (the store without NAM Full: its modules from the hole's start and the same three rooms, stage_store)
+        # (without either: the metronome's own room, zeros until stage_metro, and the settings module behind it, or at the
+        # hole's start without the metronome); the Powercab volume module is in the settings module's room, behind it
         rooms = sf.hole_rooms(fx) if fx else addrs.sh.used() if addrs.sh else []
+        if not rooms:
+            m = addrs.metro
+            rooms = [("metro", m["at"], m["at"] + m["size"])] if m else []
+            if sett and hole[0] <= sett[0] < hole[1]:
+                rooms.append(("settings", sett[0], pcv[0] + len(pcv[1]) if pcv else sett[0] + len(sett[1])))
         assert all(hole[0] <= lo < hi <= hole[1] for _, lo, hi in rooms) and \
             all(a[2] <= b[1] for a, b in zip(rooms, rooms[1:])), f"the hole's rooms {rooms} are not disjoint inside it"
         items = {"guard": fx and fx.guard, "pre": fx and fx.pre, "info": ui, "filter": filt,
@@ -861,6 +899,8 @@ def live_addresses(addrs):
         live["meter"] = hex(meter[0])
         live["dm_imgs"] = hex(meter[0] + meter[2]["dm_imgs"])
         live["dm_cfg"] = hex(meter[0] + meter[2]["dm_cfg"])
+    if addrs.metro:                                    # (the key only in a flag-on build without NAM Full: stage_metro)
+        live["metro_room"] = {k: hex(v) for k, v in addrs.metro.items()}
     if pcv:
         live["pcvol"] = hex(pcv[0])
     return live

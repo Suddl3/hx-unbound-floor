@@ -7,7 +7,8 @@
 @ and this module goes in the seg0 cave (or after segment 1 when the cave is full: stage_main.py).
 @ Table: "HXBL", +4 u16 count (at most BL_MAX), +6 u16 format 1, +8 count x {u32 key, u32 value}.
 @   key = stored preset (setlist * 128 + preset, STORED_WORD) << 16 | who; who = the model's preset id, or 0x8000 | capture
-@   slot (1..128) for the NAM block (the one the picture store's header names at FNAM_PID). 0xffffffff: an empty entry.
+@   number (its Model, 1..128) for a NAM block (any NAM preset id: focus_emmc's nam_slot, when the picture store's header
+@   has its NAM marker at FNAM_PID). 0xffffffff: an empty entry.
 @   value byte 0 the background (0xff no say: the preset's, then the model's; 0xfe the model's own slot, even over the
 @   preset's), byte 1 spare, bytes 2-3 the picture (0xffff no say).
 @ No table on the card (or a failed read, or a wrong magic): an empty table is put in BLT, so the tools can fill it live;
@@ -20,7 +21,7 @@
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 .equ STORED_WORD, 0x281ee64c        @ setlist * 128 + preset (focus_emmc.s)
 .equ HDR, 0x29900000                @ the picture store header's copy (focus_emmc.s)
-.equ FNAM_PID, 1784                 @ header: u16 the NAM block's preset id + 1 (0 none)
+.equ FNAM_PID, 1784                 @ header: u16 the NAM marker, a NAM preset id + 1 (0: no capture table)
 .equ BLT, 0x29902400                @ the block table's copy: 3072 bytes, after STB (0x29902000, 1 KB)
 .equ BL_SEC, 0x45fff8               @ 6 sectors, between the manifest (0x45fff0) and the scene table (0x45fffe)
 .equ BL_SECS, 6
@@ -31,6 +32,8 @@
 
 bl_stored:
     .word 0                         @ fe_stored's address in the Focus module, Thumb bit set (the build fills it)
+bl_namslot:
+    .word 0                         @ nam_slot's address in the Focus module, Thumb bit set (the build fills it)
 bl_state:
     .word 0                         @ 0: the table not read yet, 1: read (or an empty one put there)
 
@@ -76,8 +79,9 @@ fe_pick:
     movw r1, #0xffff
     pop {r4, pc}
 
-@ fe_look: r0 the model's preset id, r11 the selected block's id -> r0 the block's entry value, -1 none. A NAM block (the
-@ store's FNAM_PID) is looked up by its capture slot first, then by its model. Keeps r4-r11.
+@ fe_look: r0 the model's preset id, r11 the selected block's id -> r0 the block's entry value, -1 none. A NAM block
+@ (focus_emmc's nam_slot: a NAM preset id, the store's NAM marker set) is looked up by its Model number first, then by
+@ its model. Keeps r4-r11.
 fe_look:
     push {r4-r6, lr}
     mov r4, r0
@@ -85,35 +89,14 @@ fe_look:
     ldr r5, =BLT
     ldrh r0, [r5, #4]
     cbz r0, fl_none                 @ no entries: nothing to look up (and no query)
-    ldr r1, =HDR + FNAM_PID
-    ldrh r1, [r1]
-    subs r1, #1
-    cmp r1, r4
-    bne fl_model
-    sub sp, #0x20                   @ the NAM block: knob 0 (the capture slot, 1..128), as fe_img reads it
-    mvn r1, #1
-    str r1, [sp]
-    movs r1, #0
-    str r1, [sp, #4]
-    str r1, [sp, #8]
-    str r1, [sp, #12]
-    str r1, [sp, #16]
-    str r1, [sp, #20]
-    ldr r3, =PRESET_OBJ
-    blx r3
+    ldr r2, =HDR + FNAM_PID
+    ldrh r2, [r2]                   @ the store's NAM marker
+    mov r0, r4
     mov r1, r11
-    mov r2, sp
-    add r3, sp, #12
-    ldr r12, =PARAM_FN
-    blx r12
-    ldrb r0, [sp, #16]
-    ldr r1, [sp, #12]
-    add sp, #0x20
-    lsls r0, r0, #24
-    orr r0, r0, r1, lsr #8
-    subs r1, r0, #1
-    cmp r1, #128
-    bhs fl_model                    @ no capture slot
+    ldr r3, bl_namslot
+    blx r3                          @ r1 its Model - 1 when it is a NAM block (lo)
+    bhs fl_model
+    adds r0, r1, #1
     orr r0, r0, #0x8000
     bl fe_block
     adds r1, r0, #1

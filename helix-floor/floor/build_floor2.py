@@ -35,6 +35,11 @@ compares, test_arm_guards.py, test_ir_title.py) are skipped; the bytes do not de
 --full's simulator check (image L's KernelCheck in the fn6a images step, about two minutes): skipped with --no-check or
 with NAM_DIAG set in the caller's environment (as the web builder sets it, as for the Lite kernel's KernelCheck in
 stage_kernel); the bytes do not depend on it (test_fn_release.py's test_diag_does_not_change_bytes).
+--meter (a TEST image, never in the builder's REFERENCE; off, every build is unchanged): the cycles meter, each NAM
+block plays meter frames instead of audio (no KernelCheck). Alone it is the meter kernel (nam_floor5m) in the personal
+build; with --mix it is that mix's build with the meter kernel, or, in a mix with F or with --full, the cycles meter
+(fn_meter.py) in NAM Full's Lite-kind code (image L and F0L 13 / 14: every item stays at the release's address, two
+CALLs replace one instruction each and the stubs sit in spare words). A --mix meter image is named *_METER.hxf.
 --check (--full): also reassemble the ARM modules' sources (nam_store.py / nam_afb.py / unbound_info.py --check, zig, in
 child processes) and compare them with the committed m4 binaries the build uses.
 
@@ -44,7 +49,7 @@ scratch never touch build/FN6C).
 FN6C_SWITCHES, the profile's variables (fn_profile.OWNED) and the strays FN6C_STRAYS (FN6A_PINS_CHILD, which turns
 every FN6c switch off in nam_full2_floor, fn6c_images' test variables, NAM_FULL_RAW_DIR, which would point nam_afb's
 run tables at another generator, and FN_IMAGE_L_SLOT, image L's slot size for the stages): every build removes them
-from its environment before the first stage runs, but a --mix without F keeps the store's two, MIX_STORE
+from its environment before the first stage runs, but a --mix with C keeps the store's two, MIX_STORE
 (NAM_STORE_CMD, NAM_STORE_EMMC: stage_store, the store without NAM Full) and then sets the store's profile
 (store_mix_env, below); --full sets exactly its own: full_switches(), fn_profile.switches() and FN_IMAGE_L_SLOT
 (image_l_slot()). A build without --mix and without --full whose environment has NAM_TABLES_SDRAM=1 and
@@ -68,12 +73,12 @@ finds the profile's n_chk words in Entry 5's Lite images). NAM_FN_FULL_ONLY=1: n
 Both profiles keep the screen mirror and
 the lock's UNLOCK word, 0 in the image (unlock_check).
 
-Every --mix without F carries the lite store (stage_store) and is built with the profile's variables (store_mix_env,
+Every --mix with C carries the lite store (stage_store) and is built with the profile's variables (store_mix_env,
 set after the removal above): fn_profile.switches() (the release: NAM_RELEASE=1, NAM_STORE_LITE=1, NAM_LITE_POOL=1) and
 NAM_STORE_TITLE=1, the same in every family. NAM_LITE_POOL=1: the kernel in Entry 2 reads the Lite captures from the
 Lite pool (the A2 Lite; with P the Pedal and the Lite 16 / Lite 14 blocks too), and stage_kernel asserts that it differs
 from the same build's IR-slot kernel in n_chk's two instructions only. With NAM_FN_OVERLAY set in the shell, a single
---mix without F is that mix's debug twin, selected as NAM Full's: NAM_STORE_DEBUG=1 (the store's debug ops, "store_debug"
+--mix with C is that mix's debug twin, selected as NAM Full's: NAM_STORE_DEBUG=1 (the store's debug ops, "store_debug"
 in the 0x4f table) and no NAM_RELEASE; its default output name ends _DEBUG, and an -o name without _DEBUG is refused
 (the twin never takes a release's file name). The folder is only the selector here (the
 Lite kernel has no debug parts). --mix all / A,B,... and every mix with F are the page's builds: the overlay never
@@ -88,17 +93,29 @@ stage_main (_lwf_pin). Every other build removes it from its environment before 
 none can build with LITES_WITH_FULL 1.
 
 --mix <letters> = the web builder's build of that mix (floor-web/floor-worker.js; its REFERENCE MD5 is this file): one
-letter per option, in the order SPMNLFIV (S boot screen, P NAM Pedal and Lite blocks, M DSP meter and Focus View, N
-real-gear names, L the new screens / Look A, F NAM Full, I IR/NAM filter, V live look: the second editor port and per-block
-looks; `none` = no option). The build's environment
+letter per option, in the order SPMNLCFIV (S boot screen, P NAM Pedal and Lite blocks, M DSP meter and Focus View, N
+real-gear names, L the new screens / Look A, C the NAM capture store (a preview), F NAM Full, I IR/NAM filter, V live
+look: the second editor port and per-block looks; `none` = no option). The build's environment
 is the worker's
-(MIX_*: every NAM_*, LOOK_* and FN6* variable from the shell is removed but NAM_STAGE_DIR): BASE_ENV, each option's
+(MIX_*: every NAM_*, LOOK_* and FN6* variable from the shell is removed but MIX_KEEP's): BASE_ENV, each option's
 variables, the faster DSP code (NAM_DSP_OPT=1), the boot screen (NAM_SPLASH) with S. F builds the --full image in that
 environment (NAM Full replaces four base settings, MIX_FULL_DROPS; the faster DSP code runs on its final image); L adds
 Look A (stage_look.py, before packing, in the worker's environment). F builds NAM Full with every NAM block
 (fn1_arm_facts.FN_ALL_BLOCKS: NAM Pedal, NAM Lite 16 and NAM Lite 14 beside NAM Full's own), so P with F is
-refused: F already includes P's blocks. Refused as the page refuses them: P with F, L or V without M. Every mix has
-the model tables in SDRAM and the captures store (MIX_STORE; without F: stage_store).
+refused: F already includes P's blocks, and C with F: NAM Full already has the store. Refused as the page refuses
+them: P with F, C with F, L or V without M, and without the store L, P and I with N or V (needs_store: Look A does not
+fit). Every mix has the model tables in SDRAM; C and F add the captures store (MIX_STORE; C: stage_store, F: NAM Full's).
+A mix with neither has no store: its NAM blocks play captures from User IR slots, and its info module, IR filter and
+settings module go in the seg0 cave or after segment 1 (the reserve above Look A's place for the settings module).
+Every mix has the metronome (stage_metro.py) and browsing settings (stage_browse.py: presets, models and chain blocks can
+load after a delay or on a press), both off until they are switched on at the Floor. METRONOME=0 or BROWSE=0 builds the
+mix without that one, to compare with (the default name ends in _NOMETRO / _NOBROWSE); another build refuses them.
+Every mix also has the Powercab volume (powercab_vol.py: linked Powercab cabs follow an EXP input), off until a cab's
+source is set at the Floor. NAM_PC_VOLUME=0 builds the mix without it (the name ends in _NOPCVOL).
+Every mix with NAM Full and the new screens (nam_features: F and L) also has the NAM features, NAM_FEATURES: the NAM
+amp list (amp_list.py), "Used by NAM Full" (full_note.py), NAM in violet (Look A's violet parts) and the version knob
+(version_knob.py). Any of them =0 in the shell builds such a mix without it and what needs it (nam_features_off), to
+compare with; =1 on a mix without F and L is refused (NAM_FEATURES_NEED), and so is any of them =1 without --mix.
 The web builder runs this same command for a NAM Full mix. Default output build/Helix_Floor_v3.80.0_UNBOUND_<mix>.hxf.
 --mix all (every mix the page builds) or --mix A,B,...: each built as above in a clean stage, into the -o folder
 (default build/mixes); prints the worker's REFERENCE table for them (all: the whole table, ready to paste).
@@ -178,8 +195,7 @@ FN6C_ENV = full_build_env({})                                                   
 # (NAM_FULL_A2 unset). One definition for the builder, the image set and the tests; "{NAMES_CSV}" is the repo's
 # names/real_names.csv (store_env).
 STORE_MIX = {"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1",
-           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_IR_FILTER": "1", "NAM_DSP_OPT": "1",
-           "NAM_PC_VOLUME": "1"}
+           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_IR_FILTER": "1", "NAM_DSP_OPT": "1"}
 NAMES_TOKEN = "{NAMES_CSV}"
 
 
@@ -199,16 +215,19 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--store-env"]:     # (the Full-
 # test_full_mix_env holds them equal), the letters in mixOf's order. The options STORE_MIX also has (the screen mirror, the
 # clock-stop fix, the DSP meter and Focus View, the pictures, the names, the faster DSP code) take their values from it:
 # STORE_MIX is the one definition: the Full-only mix is the page's MNLFI (test_full_mix_is_the_store_mix).
-MIX_LETTERS = "SPMNLFIV"
+MIX_LETTERS = "SPMNLCFIV"
 _STORE_ENV = store_env()
-# Every mix has the model tables in SDRAM and the captures store in the hole they leave (NAM Full: after the lock,
-# stage_full; every other mix: stage_store, with the feed host in place of AFB), with the store's switches MIX_STORE; a mix
-# without F also has store_mix_env's (mix_env).
+# Every mix has the model tables in SDRAM. C (the NAM capture store, a preview) and F (NAM Full, which needs it) add the
+# captures store in the hole they leave (NAM Full: after the lock, stage_full; C: stage_store, with the feed host in
+# place of AFB), with the store's switches MIX_STORE; C also has store_mix_env's (mix_env). A mix with neither plays
+# its captures from User IR slots.
 MIX_STORE = ("NAM_STORE_CMD", "NAM_STORE_EMMC")
 MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": "1", "NAM_PAIR": "1", "NAM_NOSENT": "1",
                 "NAM_LB_B0": "2", "NAM_DSP_COST": "3250",
-                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP", "NAM_PC_VOLUME")},
-                "NAM_TABLES_SDRAM": "1", **{k: "1" for k in MIX_STORE}}
+                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP")}, "NAM_TABLES_SDRAM": "1",
+                "METRONOME": "1",            # the metronome (stage_metro.py): in every mix, Off until it is switched on
+                "BROWSE": "1",               # browsing settings (stage_browse.py): likewise, each at Default until changed
+                "NAM_PC_VOLUME": "1"}        # the Powercab volume (powercab_vol.py): likewise, Off until a cab's source is set
 MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
                   "M": {k: _STORE_ENV[k] for k in ("NAM_DSP_METER", "NAM_FOCUS_VIEW", "NAM_EMMC_ART")},
                   "N": {"NAM_NAMES": _STORE_ENV["NAM_NAMES"]},
@@ -217,6 +236,45 @@ MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
 MIX_FULL_DROPS = ("NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_DSP_COST")   # NAM Full's kernel and models replace them
 MIX_SPLASH = os.path.join(HERE, "splash", "unbound_boot.png")
 MIX_SHELL = ("NAM_", "LOOK_", "FN6")         # what --mix removes from the shell (LOOK_COMPILE starts zig; FN6* leak)
+# what --mix keeps from the shell: the stage folder, the NAM features' switches (NAM_FEATURES: =0 builds a mix without
+# one, =1 is refused on a mix without them; nam_features_off), the version knob's controller mask and the Powercab
+# volume's switch (in every mix; =0 builds it without)
+MIX_KEEP = ("NAM_STAGE_DIR", "NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET",    # (NAM_FULL_NOTE: full_note.py, the same kind)
+            "NAM_VERSION_KNOB", "NAM_VERSION_KNOB_KEEP",                       # (version_knob.py: the same kind)
+            "NAM_PC_VOLUME")                                                   # (powercab_vol.py: =0, a mix without it)
+# The NAM features: the NAM amp list (amp_list.py: NAM's captures in the model list, its own row in Look A's rail), "Used
+# by NAM Full" on path 2 (full_note.py), NAM in violet (Look A's nam_note_violet parts) and the version knob
+# (version_knob.py). On in every mix that can carry them, nam_features: NAM Full (F: the amp list takes over the boot
+# stub stage_full writes and lists NAM Full's model folder; the note reads its engine lock) and the new screens (L: the
+# note, the violet and the rail are Look A's parts). floor-worker.js has the same rule (NAM_FEATURES, namFeatures).
+NAM_FEATURES = ("NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET", "NAM_VERSION_KNOB")
+NAM_FEATURE_LETTERS = "LF"
+NAM_FEATURE_NEEDS = {"NAM_VIOLET": ("NAM_AMP_LIST", "NAM_FULL_NOTE"), "NAM_VERSION_KNOB": ("NAM_AMP_LIST",)}
+NAM_FEATURES_NEED = ("{asked}: the NAM amp list, \"Used by NAM Full\", NAM in violet and the version knob are only in a "
+                     "build with NAM Full (F) and the new screens (L), where they are always on; {where}. Leave {them} "
+                     "unset, or build a mix with F and L.")
+
+
+def nam_features(mix):
+    """A mix that carries the NAM features (NAM_FEATURES): NAM Full and the new screens."""
+    return set(NAM_FEATURE_LETTERS) <= set(mix or "")
+
+
+def nam_features_off(env):
+    """The NAM features a --mix build leaves out: each one set to anything but 1 in env, and what needs it."""
+    off = {k for k in NAM_FEATURES if k in env and env[k] != "1"}
+    while True:
+        more = {k for k, need in NAM_FEATURE_NEEDS.items() if set(need) & off} - off
+        if not more:
+            return [k for k in NAM_FEATURES if k in off]
+        off |= more
+
+
+def needs_store(mix):
+    """Look A, NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live look: without the store
+    (C or F) the info module ends 4 to 12 bytes past Look A's header (stage_look's size check); with it the info
+    module, the filter and the settings module are in the tables' hole."""
+    return set("PLI") <= set(mix) and bool(set("NV") & set(mix)) and not set("CF") & set(mix)
 
 
 def page_mixes():
@@ -224,9 +282,9 @@ def page_mixes():
     s3 = ["", "S", "P", "M", "SP", "SM", "PM", "SPM"]
     mixes = s3 + [m + "N" for m in s3]
     mixes += [m + "L" for m in mixes if "M" in m]
-    mixes += [m + "F" for m in mixes if "P" not in m]
+    mixes += [m + "C" for m in mixes] + [m + "F" for m in mixes if "P" not in m]
     mixes += [m + "I" for m in mixes]
-    return mixes + [m + "V" for m in mixes if "M" in m]
+    return [m for m in mixes + [m + "V" for m in mixes if "M" in m] if not needs_store(m)]
 
 
 def mix_check(mix):
@@ -236,11 +294,20 @@ def mix_check(mix):
     mix = "".join(c for c in MIX_LETTERS if c in mix)
     if "F" in mix and "P" in mix:
         sys.exit("NAM Full already includes NAM Pedal and Lite blocks: switch NAM Pedal and Lite blocks off.")
+    if "F" in mix and "C" in mix:
+        sys.exit("NAM Full already includes the NAM store: leave out C.")
     if "L" in mix and "M" not in mix:
         sys.exit("The new screens need the DSP meter and Focus View: switch it on too.")
     if "V" in mix and "M" not in mix:
         sys.exit("Live look needs the DSP meter and Focus View: switch it on too.")
+    if needs_store(mix):
+        sys.exit(NEEDS_STORE)
     return mix
+
+
+NEEDS_STORE = ("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do "
+               "not fit in the firmware's free room together without the NAM store: with the store their modules move into "
+               "the larger space the store build makes, so switch the NAM store on (or one of them off).")
 
 
 MIX_STORE_TITLE = "NAM_STORE_TITLE"
@@ -249,7 +316,7 @@ STORE_CALLER = ("NAM_STORE_LITE", MIX_STORE_TITLE, "NAM_LITE_POOL", "NAM_RELEASE
 
 
 def store_mix_env(env=None):
-    """What a mix without F has beside the store's two (MIX_STORE): the profile's variables (fn_profile.switches(env):
+    """What a mix with C has beside the store's two (MIX_STORE): the profile's variables (fn_profile.switches(env):
     the release, or with NAM_FN_OVERLAY in env the debug twin; both with the lite store and the Lite kernels on the
     pool) and the store's title. mix_env has the release's ({}); the build sets its own (os.environ's profile).
     stage_store.switches asserts the set."""
@@ -260,24 +327,30 @@ def mix_env(mix):
     """The environment of the web builder's build of a mix (the docstring's --mix)."""
     mix = mix_check(mix)
     env = {k: v for k, v in MIX_BASE_ENV.items() if "F" not in mix or k not in MIX_FULL_DROPS}
+    if "C" in mix or "F" in mix:             # the captures store (C, or NAM Full's)
+        env.update({k: "1" for k in MIX_STORE})
     for c in mix:
         env.update(MIX_TOGGLE_ENV.get(c, {}))
     if "S" in mix:
         env["NAM_SPLASH"] = MIX_SPLASH
     env["NAM_DSP_OPT"] = _STORE_ENV["NAM_DSP_OPT"]
-    if "F" not in mix:                       # the lite store (stage_store): the release profile and the store's title
+    if "C" in mix:                           # the lite store (stage_store): the release profile and the store's title
         env.update(store_mix_env({}))
+    if nam_features(mix):                    # the NAM features: always on where they fit
+        env.update(dict.fromkeys(NAM_FEATURES, "1"))
+    env["METRO_MIX"] = mix                  # (stage_metro: which parts Look A, the meter and NAM Full bring)
     return env
 
 
-def mix_file(mix):
-    return f"Helix_Floor_v3.80.0_UNBOUND{'_' + mix if mix else ''}.hxf"   # (the page's download name)
+def mix_file(mix, meter=False):
+    return f"Helix_Floor_v3.80.0_UNBOUND{'_' + mix if mix else ''}{'_METER' if meter else ''}.hxf"   # (the page's name)
 
 
 def _mix_builds(stock, mixes, argv):
     """--mix all / A,B,...: each mix by --mix in a clean stage (fn_run.stage), into the -o folder; prints the REFERENCE
-    table of the MD5s."""
+    table of the MD5s (not with --meter: those are test images, named *_METER.hxf, and no part of the REFERENCE)."""
     import time
+    meter = "--meter" in argv
     import fn_run
     folder = os.path.abspath(argv[argv.index("-o") + 1]) if "-o" in argv else os.path.join(ROOT, "build", "mixes")
     os.makedirs(folder, exist_ok=True)
@@ -285,16 +358,18 @@ def _mix_builds(stock, mixes, argv):
                NAM_STAGE_DIR=os.path.join(folder, "stages"))
     rows = []
     for mix in mixes:
-        out, t = os.path.join(folder, mix_file(mix)), time.time()
-        log = fn_run.stage([os.path.abspath(__file__), stock, "--mix", mix or "none", "-o", out], env=env, cwd=HERE)
+        out, t = os.path.join(folder, mix_file(mix, meter)), time.time()
+        log = fn_run.stage([os.path.abspath(__file__), stock, "--mix", mix or "none", "-o", out] +
+                           (["--meter"] if meter else []), env=env, cwd=HERE)
         with open(out + ".build.log", "w", encoding="utf-8") as f:
             f.write(log)
         md5 = hashlib.md5(open(out, "rb").read()).hexdigest()
         rows.append(f'  "{mix}": "{md5}",')
         print(f"{rows[-1]}   ({time.time() - t:.0f} s, {out})", flush=True)
+    table = mixes == page_mixes() and not meter
     print("\nvar REFERENCE = {        // mix -> MD5 of its PC build: build_floor2.py <stock> --mix all prints this table"
-          if mixes == page_mixes() else "")
-    print("\n".join(rows) + ("\n};" if mixes == page_mixes() else ""))
+          if table else "")
+    print("\n".join(rows) + ("\n};" if table else ""))
 
 
 class _Tee:
@@ -408,6 +483,8 @@ def images_stage_env(drop=("NAM_",), family=None):
     env.update(fn_lite_layout())
     if family is not None:
         env.update(fn_kernel_flags(family))
+    if os.environ.get(FN_METER_ENV) == "1":            # --meter (main() sets it, and only with F): the Lite kernels
+        env[FN_METER_ENV] = "1"
     return env
 
 
@@ -462,6 +539,19 @@ def layout_arrived(res, names, step, env=None):
     return got
 
 
+FN_METER_ENV = "NAM_FN_METER"                   # --meter with F: the cycles meter in image L / F0L (fn_meter.py)
+
+
+def meter_arrived(res, names, on, step):
+    """An images step's pickle says, per Lite kernel, whether its stage built it with the cycles meter (fn_meter
+    {name: the meter's placement or None}): exactly `names`, all metered with --meter (on), none without. -> the dict."""
+    got = res.get("fn_meter") or {}
+    assert sorted(got) == sorted(names), f"{step}: the pickle's meter kernels {sorted(got)}, want {sorted(names)}"
+    bad = [n for n in names if (got[n] is not None) != on]
+    assert not bad, f"{step}: {bad} built {'without' if on else 'with'} the cycles meter (--meter {'on' if on else 'off'})"
+    return got
+
+
 def pool_arrived(res, want, step):
     """An images step's pickle says nam_floor.LITE_POOL as its stage built the Lite kernels: it must be the profile's
     (want). -> want."""
@@ -496,6 +586,7 @@ def _fn6a_images_step(s3, b, check=True):
     pool_arrived(res, os.environ.get("NAM_LITE_POOL") == "1", "the FN6a images step (image L)")
     layout_arrived(res, ("L",), "the FN6a images step (image L)")
     flags_arrived(res, {"L": "image_l"}, "the FN6a images step (image L)")
+    meter_arrived(res, ("L",), os.environ.get(FN_METER_ENV) == "1", "the FN6a images step (image L)")
     return res
 
 
@@ -541,6 +632,8 @@ def _fn6c_images_step(s3, b, on):
     pool_arrived(res, os.environ.get("NAM_LITE_POOL") == "1", "the FN6c images step (F0L 13 / 14)")
     layout_arrived(res, ("L_insured", "F0L13", "F0L14"), "the FN6c images step (image L insured, F0L 13 / 14)")
     flags_arrived(res, {"L_insured": "image_l", "F0L13": "f0l", "F0L14": "f0l"},
+                  "the FN6c images step (image L insured, F0L 13 / 14)")
+    meter_arrived(res, ("L_insured", "F0L13", "F0L14"), os.environ.get(FN_METER_ENV) == "1",
                   "the FN6c images step (image L insured, F0L 13 / 14)")
     return res
 
@@ -590,7 +683,8 @@ def fn6c_src_md5():
     names = ("fn6c_tone.py", "fn6c_images.py", "fn6c_checks.py", "fn_profile.py", "nam_store.py", "nam_afb.py",
              "unbound_info.py", "partition_guard.py", "m4/nam_store_cmd.bin", "m4/nam_store_cmd.json",
              "m4/nam_store_emmc.bin", "m4/nam_store_emmc.json", "m4/nam_afb.bin", "m4/nam_afb.json", "m4/unbound_info.bin",
-             "m4/unbound_info.json", "m4/unbound_info_fn6c.bin", "m4/unbound_info_fn6c.json") + FN6C_RAW
+             "m4/unbound_info.json", "m4/unbound_info_fn6c.bin", "m4/unbound_info_fn6c.json", "m4/unbound_info_set.bin",
+             "m4/unbound_info_set.json", "m4/unbound_info_fn6c_set.bin", "m4/unbound_info_fn6c_set.json") + FN6C_RAW
     if os.environ.get("NAM_STORE_LITE") == "1":          # (the lite build's modules: the key set of the Full-only json is as it was)
         names += tuple(f"m4/{m}_lite.{x}" for m in ("nam_store_cmd", "nam_store_emmc", "nam_afb", "ir_filter", "nam_title")
                        for x in ("bin", "json"))
@@ -800,22 +894,63 @@ def _main():
         if val == "all" or "," in val:
             return _mix_builds(stock, page_mixes() if val == "all" else
                                [mix_check("" if m == "none" else m) for m in val.split(",")], argv)
-        assert not set(argv) & {FULL_FLAG, "--fn6c", "--diag", "--meter", "--probe", "--profile", "--profile2", "--cal",
+        assert not set(argv) & {FULL_FLAG, "--fn6c", "--diag", "--probe", "--profile", "--profile2", "--cal",
                                 "--ch1", "--e555", "--check"}, "--mix is the web builder's build: no other build flag"
         mix = mix_check("" if val == "none" else val)
-        # (a mix without F: NAM_FN_OVERLAY stays, the debug twin's selector, as --full's; with F the page's build)
-        twin = "F" not in mix and fn_profile.debug() and fn_overlay.path()
+        if "--meter" in argv and "-o" in argv and "METER" not in os.path.basename(argv[argv.index("-o") + 1]):
+            sys.exit("build_floor2: --mix with --meter is a test image: name its output *_METER.hxf")
+        # (a mix with C: NAM_FN_OVERLAY stays, the debug twin's selector, as --full's; with F the page's build)
+        twin = "C" in mix and fn_profile.debug() and fn_overlay.path()
         if twin and "-o" in argv and "_DEBUG" not in os.path.basename(argv[argv.index("-o") + 1]):
             sys.exit(f"build_floor2: --mix {mix or 'none'} with {fn_overlay.ENV} set is the store's debug twin, not "
                      f"the release: name its output *_DEBUG.hxf, or unset {fn_overlay.ENV} for the release")
-        shell = sorted(k for k in os.environ if k.startswith(MIX_SHELL) and k != "NAM_STAGE_DIR"
+        shell = sorted(k for k in os.environ if k.startswith(MIX_SHELL) and k not in MIX_KEEP
                        and not (twin and k == fn_overlay.ENV))
         for k in shell:
             del os.environ[k]
+        no_metro, no_browse, no_pcvol = (os.environ.get(k) == "0" for k in ("METRONOME", "BROWSE", "NAM_PC_VOLUME"))
+        nam_asked = [k for k in NAM_FEATURES if os.environ.get(k) == "1"]
+        if nam_asked and not nam_features(mix):
+            sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in nam_asked),
+                                              where=f"--mix {mix or 'none'} has no " +
+                                              " and no ".join(c for c in NAM_FEATURE_LETTERS if c not in mix),
+                                              them="it" if len(nam_asked) == 1 else "them"))
+        nam_off = nam_features_off(os.environ) if nam_features(mix) else []
         os.environ.update(mix_env(mix))
+        if nam_off:                          # NAM_AMP_LIST=0 (or another): the mix without it, to compare with
+            os.environ.update(dict.fromkeys(nam_off, "0"))
+            print(f"build_floor2: {', '.join(k + '=0' for k in nam_off)}: this mix without "
+                  f"{'that NAM feature' if len(nam_off) == 1 else 'those NAM features'} (not a page build)")
+        if no_metro:                         # METRONOME=0: the mix without the metronome, to compare with (not a page build)
+            os.environ["METRONOME"] = "0"
+            print("build_floor2: METRONOME=0: this mix without the metronome")
+        if no_browse:                        # BROWSE=0: likewise without browsing settings
+            os.environ["BROWSE"] = "0"
+            print("build_floor2: BROWSE=0: this mix without browsing settings")
+        if no_pcvol:                         # NAM_PC_VOLUME=0: likewise without the Powercab volume
+            os.environ["NAM_PC_VOLUME"] = "0"
+            print("build_floor2: NAM_PC_VOLUME=0: this mix without the Powercab volume")
         print(f"build_floor2: --mix {mix or 'none'} (the web builder's environment)" +
               (f"; removed from the shell's: {', '.join(shell)}" if shell else ""))
-    nam_cost.check()                         # before the long stages: a cost below what the block measures (issue #21)
+    elif any(os.environ.get(k) == "1" for k in NAM_FEATURES):
+        sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in NAM_FEATURES if os.environ.get(k) == "1"),
+                                          where="this build has no --mix", them="them"))
+    # NAM_FULL_NOTE=1: PRE lets a NAM A2 Full replace a NAM Pedal in place (fullnam_cost.pre_x_replace), told to every
+    # stage through FULLNAM_PRE_XREP (fullnam_cost.X_REPLACE_ENV: the stages' cleaned environments drop NAM_*); never
+    # from the shell otherwise, so only the page mixes with the NAM features (nam_features) have it
+    if os.environ.get("NAM_FULL_NOTE") == "1":
+        os.environ["FULLNAM_PRE_XREP"] = "1"
+    else:
+        os.environ.pop("FULLNAM_PRE_XREP", None)
+    if os.environ.get("METRONOME") == "1":   # the metronome (stage_metro.py) needs --mix: a build without it is refused
+        import stage_metro
+        stage_metro.check_mix(mix)
+    if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py): likewise (a BROWSE_PARTS / BROWSE_PHASE
+        import stage_browse                  # the module can't be built with stops here too)
+        stage_browse.check_mix(mix)
+    # before the long stages: a cost below what the block measures (issue #21); a NAM Full build (--full, a mix with F)
+    # is checked as the stages will see it (full_build_env: the Lite pool, so nam_cost's "full" layout)
+    nam_cost.check(dict(os.environ, **full_build_env()) if FULL_FLAG in argv or "F" in (mix or "") else None)
     if os.environ.get("NAM_PEDAL") == "1" and not (os.environ.get("NAM_PAIR") == "1" and os.environ.get("NAM_NOSENT") == "1"):
         sys.exit("NAM_PEDAL=1 needs the PAIR kernel layout: set NAM_PAIR=1 and NAM_NOSENT=1 too (without them the pedal's code does not fit)")
     if os.environ.get("NAM_LAYERS") == "1" and os.environ.get("NAM_PEDAL") != "1":
@@ -824,9 +959,15 @@ def _main():
                  "stage: FN_F0L_FLAGS)")
     assert hashlib.md5(open(stock, "rb").read()).hexdigest() == bf.STOCK_MD5, "not the stock Floor 3.80.0 file"
     fn6c = FULL_FLAG in argv or "F" in (mix or "")   # the FN6c image: NAM A2 Full beside Lite, tone knobs, captures store
-    assert not (fn6c and any(a in argv for a in ("--diag", "--meter", "--probe", "--profile", "--profile2", "--cal",
+    assert not (fn6c and any(a in argv for a in ("--diag", "--probe", "--profile", "--profile2", "--cal",
                                                   "--ch1", "--e555"))), "--full is its own image"
-    sim = "--no-check" not in argv and not os.environ.get("NAM_DIAG")   # --full: image L's KernelCheck (the docstring)
+    fn_meter = "--meter" in argv and fn6c    # with NAM Full: the cycles meter in image L / F0L (fn_meter.py)
+    if os.environ.pop(FN_METER_ENV, None) is not None:
+        print(f"build_floor2: {FN_METER_ENV} removed from this build's environment (--meter sets it)")
+    if fn_meter:
+        os.environ[FN_METER_ENV] = "1"       # (images_stage_env hands it to the images stages only)
+    sim = "--no-check" not in argv and not os.environ.get("NAM_DIAG") and not fn_meter   # --full: image L's
+    #                                          KernelCheck (the docstring; never on a meter image: its output is the meter)
     modules = "--check" in argv              # --full: the ARM modules reassembled (zig) == the committed binaries
     # (fullnam_cost reads NAM_FN6B at import and the stages get this environment: nothing may have imported it yet.
     #  Every image but --full is built with NAM_FN6B unset, so a NAM_FN6B=1 left in the shell cannot make an LWF 1
@@ -835,7 +976,7 @@ def _main():
     fn6b_leak = None if fn6c else os.environ.pop("NAM_FN6B", None)
     # (the FN6c switches, the profile's variables and the strays: out of every build's environment; --full sets its
     #  own below: the profile NAM_FN_OVERLAY selects, fn_profile)
-    # (the store's switches MIX_STORE: they stay in the environment only in a --mix without F, for stage_store, which
+    # (the store's switches MIX_STORE: they stay in the environment only in a --mix with C, for stage_store, which
     #  gets the store's profile below (mix_env's release values go without a word first); a build without --mix
     #  keeps them, and STORE_CALLER, as its caller gave them when it has NAM_TABLES_SDRAM=1 and NAM_STORE_CMD=1 (the
     #  builder's environment), else it loses them like every other FN6c switch; with --full the build sets its own, so
@@ -844,7 +985,7 @@ def _main():
         os.environ.get("NAM_STORE_CMD") == "1"
     keep = {k: os.environ[k] for k in MIX_STORE + (STORE_CALLER if caller else ()) if k in os.environ} \
         if (mix is not None or caller) and not fn6c else {}
-    if mix is not None:                      # (a mix's own: with F all of them go, without F the profile's, set below)
+    if mix is not None:                      # (a mix's own: with F all of them go, with C the profile's, set below)
         for k in MIX_STORE if fn6c else store_mix_env({}):
             os.environ.pop(k, None)
     fn6c_leak = {k: os.environ.pop(k) for k in FN6C_SWITCHES + fn_profile.OWNED + FN6C_STRAYS
@@ -861,13 +1002,21 @@ def _main():
     full_env = dict(full_env, **kenv) if fn6c else {}
     if fn6c:
         os.environ.setdefault("NAM_SCREEN_MIRROR", "1")      # (the image name says mirror)
-    if mix is not None and not fn6c:         # a builder mix without NAM Full: the lite store, its Lite kernels read
+    if "C" in (mix or ""):                   # a builder mix with the store (C): the lite store, its Lite kernels read
         os.environ.update(store_mix_env())   # the Lite pool (stage_kernel: pool_entry2_check; stage_store.switches)
         assert os.environ["NAM_LITE_POOL"] == fn_profile.LITE["NAM_LITE_POOL"] == "1"
     out = os.path.abspath(argv[argv.index("-o") + 1]) if "-o" in argv else \
         os.path.join(ROOT, "build", (mix_file(mix) if fn6c or not fn_profile.debug() else
                                      mix_file(mix)[:-4] + "_DEBUG.hxf") if mix is not None else FN6C_OUT if fn6c else
                      "Helix_Floor_v3.80.0_NAM2_PERSONAL.hxf")
+    if "--meter" in argv and "-o" not in argv and (mix is not None or fn6c):
+        out = out[:-4] + "_METER.hxf"          # (the personal build's NAM2_PERSONAL is renamed below)
+    if mix is not None and os.environ.get("METRONOME") == "0" and "-o" not in argv:
+        out = out[:-4] + "_NOMETRO.hxf"
+    if mix is not None and os.environ.get("BROWSE") == "0" and "-o" not in argv:
+        out = out[:-4] + "_NOBROWSE.hxf"
+    if mix is not None and os.environ.get("NAM_PC_VOLUME") == "0" and "-o" not in argv:
+        out = out[:-4] + "_NOPCVOL.hxf"
     b = os.path.join(ROOT, "build", FN6C_BUILDS[FULL_FLAG][2]) if fn6c else os.path.join(ROOT, "build")
     if fn6c:
         sys.stdout = _Tee(sys.stdout, open(out + ".log", "w", encoding="utf-8"))
@@ -877,8 +1026,8 @@ def _main():
     for k, v in fn6c_leak.items():
         print(f"build_floor2: {k}={v} removed from this build's environment (FN6c: the build sets its own switches; "
               f"nam_afb reads this folder's generator)")
-    if mix is not None and not fn6c:
-        print(f"build_floor2: --mix {mix or 'none'}: the lite store, profile {fn_profile.name()} "
+    if "C" in (mix or ""):
+        print(f"build_floor2: --mix {mix}: the lite store, profile {fn_profile.name()} "
               f"({', '.join(f'{k}={v}' for k, v in store_mix_env().items())})")
     if fn6c:
         print(f"build_floor2: --full = VARIANT {FN6C_BUILDS[FULL_FLAG][0]}, profile "
@@ -899,7 +1048,7 @@ def _main():
     s0, s1, s2, s3, s4 = (os.path.join(b, f"floor2_{n}.l6ia") for n in ("stock", "s1", "s2", "s3", "s4"))
     bf.run(os.path.join(TOOLS, "hxf.py"), "unpack", stock, s0)
     diag = "--diag" in argv                  # the beep-code test image (nam_floor5d)
-    meter = "--meter" in argv                # the cycles meter test image (nam_floor5m)
+    meter = "--meter" in argv and not fn6c   # the cycles meter test image (nam_floor5m; with F: fn_meter, above)
     probe = "--probe" in argv                # the tap-list DMA probe image (nam_floor5t)
     profile = "--profile" in argv            # the where-does-the-time-go image (nam_floor5p)
     profile2 = "--profile2" in argv          # the compute split by section (nam_floor5q)
@@ -1025,13 +1174,45 @@ def _main():
     if splash:
         bf.run(os.path.join(HERE, "stage_splash.py"), s4, s4 + ".splash", splash)
         os.replace(s4 + ".splash", s4)
+    if os.environ.get("NAM_VIOLET") == "1":     # NAM in violet: Look A's nam_note_violet parts (stage_look.variant_tag)
+        assert "L" in (mix or "") and os.environ.get("NAM_AMP_LIST") == "1" and os.environ.get("NAM_FULL_NOTE") == "1", \
+            "NAM_VIOLET=1 needs Look A (L), NAM_AMP_LIST=1 and NAM_FULL_NOTE=1"
     if "L" in (mix or ""):                   # Look A, as the web builder adds it: before packing, in its environment
         env_now = dict(os.environ)
-        os.environ.update(mix_env(mix))
+        os.environ.update(mix_env(mix), BROWSE=env_now["BROWSE"],        # (BROWSE=0: without its looks too;
+                          NAM_PC_VOLUME=env_now["NAM_PC_VOLUME"],
+                          **{k: env_now[k] for k in NAM_FEATURES if k in env_now})   # NAM_VIOLET=0: its parts)
         bf.run(os.path.join(HERE, "stage_look.py"), "--l6ia", s4, s4 + ".look", "--live", s4 + ".live.json")
         os.environ.clear()
         os.environ.update(env_now)
         os.replace(s4 + ".look", s4)
+    if os.environ.get("NAM_AMP_LIST") == "1":   # the NAM amp list (amp_list.py): the store's captures in Amp > NAM; last,
+        bf.run(os.path.join(HERE, "amp_list.py"), "--l6ia", s4, s4 + ".al")   # into the tables' hole's zeros (and
+        os.replace(s4 + ".al", s4)                                           # Look A's reset copy, with Look A)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
+    if os.environ.get("NAM_FULL_NOTE") == "1":  # "Used by NAM Full" on path 2 (full_note.py): NAM Full and Look A only
+        locked = (locals().get("linfo") or {}).get("locked")
+        assert locked and "L" in (mix or ""), "NAM_FULL_NOTE=1 needs NAM Full (the engine lock) and Look A (L)"
+        bf.run(os.path.join(HERE, "full_note.py"), "--l6ia", s4, s4 + ".fnote", f"{locked:#x}")
+        os.replace(s4 + ".fnote", s4)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
+    if os.environ.get("NAM_VERSION_KNOB") == "1":   # knob 1 of a NAM block as Lock / Amp / Version (version_knob.py):
+        assert os.environ.get("NAM_AMP_LIST") == "1", "NAM_VERSION_KNOB=1 needs NAM_AMP_LIST=1"   # below its NAMES
+        bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk")
+        os.replace(s4 + ".vk", s4)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
+    if os.environ.get("METRONOME") == "1":   # the metronome after Look A (stage_metro.py): NAM Full placed its module;
+        import stage_metro                   # without it, the room stage_main reserved (s4's live.json)
+        print(stage_metro.apply_l6ia(s4, s4, finfo if fn6c else None))
+    if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
+        import stage_browse                  # sites must still not have touched
+        print(stage_browse.apply_l6ia(s4, s4))
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)

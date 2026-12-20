@@ -143,8 +143,7 @@ if_step:                            @ jumped to from 0x2814ae30; sp is the calle
     blx r12                         @ the stock step
     cmp r0, #0
     blt if_back
-    ldr r12, if_on                  @ the switch Off: the step stays stock
-    ldr r12, [r12]
+    bl if_value                     @ the switch Off: the step stays stock
     cmp r12, #0
     beq if_back
     push {r0, r4-r7}
@@ -354,8 +353,7 @@ if_settle:                          @ r0 the assignment's result; the stack: ctx
     mov r4, r0
     cmp r0, #0
     blt if_assigned
-    ldr r12, if_on                  @ the switch Off: no settle, the assignment stays stock
-    ldr r12, [r12]
+    bl if_value                     @ the switch Off: no settle, the assignment stays stock
     cmp r12, #0
     beq if_assigned
     sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, 0: knob 1, 0}
@@ -401,10 +399,35 @@ if_core7:                           @ 0x28147e94 (ctx, block, model): the same f
     movs r7, #0
     ldr pc, =CORE7_REST
 
+if_value:                           @ -> r12 the switch's value: its field of the pack word (settings.py), decoded here
+    push {r0, r1, lr}               @ with a plain load (no lock: the hooks run inside the stock knob and model code);
+    ldr r12, if_on                  @ a word without the pack magic, or a value past max, reads as the default. Every
+    ldr r12, [r12]                  @ other register kept
+    adr r1, if_fld
+    lsrs r0, r12, #27
+    cmp r0, #0xa
+    bne 1f
+    ldrb r0, [r1, #0]
+    lsr r12, r12, r0
+    ldrb r0, [r1, #1]
+    and r12, r12, r0
+    ldrb r0, [r1, #2]
+    eor r12, r12, r0
+    ldrb r0, [r1, #3]
+    add r12, r12, r0
+    ldrb r0, [r1, #4]
+    cmp r12, r0
+    bls 2f
+1:  ldrb r12, [r1, #5]
+2:  pop {r0, r1, pc}
+
     .ltorg
     .align 2
 if_on:
-    .word 0                         @ the address of the switch's value (the build writes it): 0 Off, else On
+    .word 0                         @ the address of its pack word's value (the build writes it, from settings.py)
+if_fld:
+    .byte 0, 0, 0, 0, 0, 0          @ its field: lsb, mask, default - min, min, max, default (the build writes them)
+    .align 2
 .if LITE
 if_ktab:
     .space 32                       @ the store's NAM blocks: 8 x {pid u16, kind u8, class mask u8} (the build writes it)

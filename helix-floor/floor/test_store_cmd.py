@@ -105,6 +105,16 @@ def booted(card=None, armed=False, env=None):
     return fl
 
 
+def idled(card=None, env=None):
+    """booted, then the first idle call, as on the unit: a store build's tick mounts the store (or finds the range blank)
+    within a second of start-up, long before the 2 minutes a host waits for. The client answers busy while the mount is
+    pending, and a host INFO mounts a stored card itself but leaves a blank range pending."""
+    fl = booted(card, env=env)
+    fl.idle(0)
+    assert fl.sb("IDLE_ST") & 0xFF != NS.IDLE["PENDING"], "the idle mount did not run"
+    return fl
+
+
 def upload(fl, seed, idx=-1, replace=False, token=77, put_max=NS.PUT_MAX, commit=True, name=b"n", flag_commit=None):
     d = payload(seed)
     p = {1: OP["BEGIN"], 2: token, 5: 1, 6: len(d), 7: zlib.crc32(d), 8: name, 9: cid_of(seed), 10: NS.LAYOUT,
@@ -139,7 +149,7 @@ def test_client_flow():
     is locked after every call; SELECT is refused (a debug op). The firmware locks the gate itself after each COMMIT /
     DELETE / error (C3): one arm per write, the gate log [1, 0] per write, every client lock finds the gate locked
     already, lock_unconfirmed 0. The debug twin's SELECT plays a stored number."""
-    fl = booted(env=RELEASE_ENV)
+    fl = idled(env=RELEASE_ENV)
     c = client(fl)
     r = c.info()
     assert r.ok and r.status == "ok" and r.data["armed"] == 0 and r.data["mounted"] == 0 and r.data["fmt"] is None
@@ -182,7 +192,7 @@ def test_client_flow():
     assert c.transport.pre_lock == [0] * c.arms, c.transport.pre_lock
     assert all(NS.BASE_SEC <= s < NS.END_SEC for s, _, _ in fl.writes) and fl.repairs == 0
     # the debug twin: SELECT plays a stored number, 0 the blank table
-    fl = booted(env=DEBUG_ENV)
+    fl = idled(env=DEBUG_ENV)
     c = client(fl)
     assert c.upload(*meta(4)).idx == 1
     sel = c.select(1)
@@ -220,7 +230,7 @@ def test_client_mismatch_busy_and_locked():
     """The first 2 minutes after power-on: busy, nothing armed or written; then the upload goes; a micros wrap keeps
     the uptime latch. Another layout: mismatch, nothing sent to the store. A Floor that refuses the arm: the client is
     locked and sends no write."""
-    fl = booted(env=RELEASE_ENV)
+    fl = idled(env=RELEASE_ENV)
     fl.us = 5_000_000
     c = client(fl)
     r = c.upload(*meta(1))
@@ -234,7 +244,7 @@ def test_client_mismatch_busy_and_locked():
     m["layout"] = NS.LAYOUT ^ 1
     n = len(c.transport.sent)
     assert c.upload(d, m).status == "mismatch" and len(c.transport.sent) == n
-    refuse = booted(env=RELEASE_ENV)
+    refuse = idled(env=RELEASE_ENV)
     c = client(refuse)
     real = refuse.op
     refuse.op = lambda p, **kw: ("err", -3) if p.get(1) == 0x48 and p.get(13) == 1 else real(p, **kw)
@@ -249,7 +259,7 @@ def test_client_rearms_after_the_firmware_locks():
     ABORTs, arms again and the second attempt stores the capture. The arm's time limit passing during the PUTs: the
     next request finds the gate locked, COMMIT -68, ABORT, one re-arm, stored. The limit passing in both attempts: the
     second -68 leaves the client locked, nothing written. Every lock the client sends finds the gate locked already."""
-    fl = booted(env=RELEASE_ENV)
+    fl = idled(env=RELEASE_ENV)
     c = client(fl)
     puts = []
 
@@ -1256,6 +1266,37 @@ def test_token_and_continuation():
     assert fl.call(fl.cmd_fn("nc_valid"), T.STREAM, T.CTX) == -3
     assert fl.call(sync, T.STREAM, T.CTX) == 0 and len(fl.replies) == 1
     assert fl.sb("CMODE") == 1
+
+
+def test_two_ports():
+    """0x13 on both editor ports (HX Edit's and the Live look bridge port, 0x03F1: one command table). Every reply goes
+    to the stream its request came on. The write gate and the staging are the store's, not a port's: an arm on one
+    port opens writes for both, and an upload begun on one can be finished on the other. The arm token is one word: the
+    two ports have their own session tasks, so if a second port's request is validated between a request's nc_valid
+    and its nc_sync, the first gets no reply and does nothing (no write, no other port's reply). The ops themselves
+    never overlap: nc_sync holds IR mutex A for the whole op."""
+    B = T.BRIDGE
+    fl = booted()
+    assert fl.op({1: 0x48, 12: NS.ARM_MAGIC, 13: 1}, port=B) == ("ok", {14: 1})        # armed from the bridge
+    assert fl.reply_streams == [B[0]]
+    d = payload(3)
+    assert fl.op(begin_p(3, k11=-1))[0] == "ok" and fl.reply_streams[-1] == T.STREAM    # begun on HX Edit's port
+    for off in range(0, len(d), NS.PUT_MAX):                                            # sent and committed on the bridge
+        piece = d[off:off + NS.PUT_MAX]
+        assert fl.op({1: OP["PUT"], 2: 9, 3: off, 4: piece}, port=B) == ("ok", {3: off + len(piece)})
+    assert fl.op({1: OP["COMMIT"], 2: 9}, port=B) == ("ok", {11: 1, 7: zlib.crc32(d)})
+    assert fl.op({1: 0})[1][14] == 0                                                    # the commit locked the gate
+    assert fl.op({1: 1})[1][1] == 1 and fl.reply_streams[-1] == T.STREAM                # listed on HX Edit's port
+    assert fl.op({1: 6, 11: 1, 9: cid_of(3)}, port=B) == ("err", -68)                  # locked for both ports
+    # one token: validated on HX Edit's port, then on the bridge's before the first one's sync
+    n = len(fl.replies)
+    assert fl.validate(msgpack.packb({1: 0})) == 0
+    assert fl.validate(msgpack.packb({1: 1}), port=B) == 0
+    assert fl.call(fl.cmd_fn("nc_sync"), T.STREAM, T.CTX) == 0 and len(fl.replies) == n          # the first: nothing
+    assert fl.call(fl.cmd_fn("nc_sync"), B[0], B[1]) == 0 and len(fl.replies) == n + 1           # the second: answered
+    assert fl.reply_streams[-1] == B[0] and fl.replies[-1][0] == "ok"
+    assert fl.call(fl.cmd_fn("nc_sync"), T.STREAM, T.CTX) == 0 and len(fl.replies) == n + 1      # and never later
+    assert not fl.writes or all(NS.BASE_SEC <= s < NS.END_SEC for s, _, _ in fl.writes)
 
 
 def test_put_resend_idempotent():
@@ -2312,7 +2353,7 @@ STEP_FN = 0x28122A48
 def knob(fl, old, new, delta=None, switch=1, pid=None, lite=False):
     """One turn of the Full's Model knob from old to new (the stock step stubbed: it gives new; delta its sign, or 0
     for the settle) through ir_filter's if_step, from the knob window to its return -> the value the knob lands on.
-    switch: Global Settings > Unbound "IR/NAM / Slot Filter" (ID 61; 1 On, its default; 0 Off).
+    switch: Global Settings > Unbound "IR/NAM / Slot Filter" (pack word 58, bit 3; 1 On, its default; 0 Off).
     lite: the NAM_STORE_LITE filter (every store block in if_ktab); pid: the block's preset id (the Full's).
     Asserts: no store or card code runs, no card read or write, nothing written in FN's SDRAM block."""
     import ir_filter as IFL
@@ -2328,12 +2369,14 @@ def knob(fl, old, new, delta=None, switch=1, pid=None, lite=False):
     else:
         code, syms = IFL.build([F.FN6A_PIDS["lite"]], 0, full_pid=F.FN6A_PIDS["full"], sb=NS.SB)
     uc.mem_write(FILTER_VA, code)
-    sw = IFL.settings.value_addr(IFL.SETTINGS[0].id)            # the switch's value word (if_on names it)
+    sw = struct.unpack_from("<I", code, syms["if_on"])[0]       # the switch's pack word (if_on names it) ...
+    assert sw == 0x284E89C8, hex(sw)                            # ... the main store's value of ID 58
+    word = struct.pack("<I", IFL.settings.PACK_WORD | (switch ^ 1) << 3)    # its bit holds value ^ default
     try:
-        uc.mem_write(sw, struct.pack("<i", switch))
+        uc.mem_write(sw, word)
     except Exception:                                           # (not mapped in this rig: map its page)
         uc.mem_map(sw & ~0xFFF, 0x1000)
-        uc.mem_write(sw, struct.pack("<i", switch))
+        uc.mem_write(sw, word)
     f = KNOB_FRAME
     uc.mem_write(f, bytes(0x150))
     uc.mem_write(f, struct.pack("<3I", f + 0x38, 1, 0))

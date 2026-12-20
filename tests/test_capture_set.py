@@ -20,7 +20,6 @@ MODELS = 2                                  # model pictures before the capture 
 N = 10                                      # preset ids
 NAM_PID = 9
 ICON_FIRST = fl.fea.ICON_STORE + fl.fea.ICON_HDR
-LITE_OWN = 0xFFFF                           # the NAM block's own icon (map[NAM_PID]); a test sets one
 LOOK_A = (0x29F60000, 0x29FA0000)
 
 
@@ -51,16 +50,49 @@ def fake_icons(size, nam=None):
     count = MODELS + len(order)
     hdr = bytearray(fl.fea.ICON_HDR * 512)
     hdr[:16] = struct.pack("<4sHHIHH", b"HXPI", 4, N, ICON_FIRST, count, 1)
-    mp = [k % MODELS for k in range(N)]
-    mp[NAM_PID] = LITE_OWN
-    struct.pack_into(f"<{N}H", hdr, 144, *mp)
-    tab = [LITE_OWN] * 128                  # a slot with no icon of its own: the NAM block's own (icons_build)
+    struct.pack_into(f"<{N}H", hdr, 144, *[k % MODELS for k in range(N)])
+    tab = [0xFFFF] * 128                    # a slot with no icon of its own: none (icons_build)
     for slot, k in tab_of.items():
         tab[slot - 1] = MODELS + k
     struct.pack_into("<H", hdr, 1912, NAM_PID)
     struct.pack_into("<128H", hdr, 1920, *tab)
     data = b"".join(bytes([0x60 + k]) * 512 for k in range(MODELS)) + b"".join(picture(p) for p in order)
     return bytes(hdr), data, 1
+
+
+OLD_FILL = 1                                # the old tools' A2 Lite picture in the icon store (its map[NAM ids])
+
+
+def old_tools(monkeypatch, n=800):
+    """The stores as the tools before NAM_PIDS sent them: pictures at the NAM blocks' ids in set A's map (fake_build's
+    k % 2), a set B map, the icon map's NAM ids at OLD_FILL and every icon slot with no icon of its own filled with it.
+    n preset ids, so the NAM ids are below the headers' count. Wraps the store builders in place (fake_build /
+    fake_icons, or a test's own)."""
+    import bg_store
+    monkeypatch.setattr(sys.modules[__name__], "N", n)
+    build, icons = fl.fea.build, fl.fea.icons_build
+
+    def old_build(*a, **k):
+        hdr, pics, spp, bgs = build(*a, **k)
+        hdr = bytearray(hdr)
+        struct.pack_into(f"<{n}H", hdr, bg_store.SETB_MAP, *[(k + 1) % MODELS for k in range(n)])
+        hdr[bg_store.SETB_SLOT:bg_store.SETB_SLOT + n] = bytes([0xFF]) * n
+        return bytes(hdr), pics, spp, bgs
+
+    def old_icons(*a, **k):
+        hdr, data, spp = icons(*a, **k)
+        hdr = bytearray(hdr)
+        for pid in fl.fea.NAM_PIDS:
+            struct.pack_into("<H", hdr, 144 + 2 * pid, OLD_FILL)
+        struct.pack_into("<128H", hdr, 1920, *[OLD_FILL if v == 0xFFFF else v for v in table(hdr, 1920)])
+        return bytes(hdr), data, spp
+    monkeypatch.setattr(fl.fea, "build", old_build)
+    monkeypatch.setattr(fl.fea, "icons_build", old_icons)
+
+
+def nam_entries(blob, off):
+    """The u16 map entries at the NAM blocks' ids of a map at byte off."""
+    return [struct.unpack_from("<H", blob, off + 2 * pid)[0] for pid in fl.fea.NAM_PIDS]
 
 
 @pytest.fixture
@@ -157,7 +189,7 @@ def test_a_look_points_slots_at_the_set_live(setup):
     assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == want
     assert table(floor.mem, fl.ICON_RAM - LO + 1920) == want, "the chain icons' RAM copy"
     new = floor.writes[len(before):]
-    assert (fl.fea.STORE + 3, 1) in new and (fl.fea.ICON_STORE + 3, 2) in new and new[-1] == (fm.SECTOR, fm.SECTORS)
+    assert (fl.fea.STORE + 3, 1) in new and (fl.fea.ICON_STORE + 3, 1) in new and new[-1] == (fm.SECTOR, fm.SECTORS)
     assert all(s < fl.fea.STORE + fl.fea.HDR_SECTORS or s >= fm.SECTOR or fl.fea.ICON_STORE <= s < ICON_FIRST
                for s, _ in new), "headers and the manifest only: no picture is sent again"
     assert not any(floor.mem[LOOK_A[0] - LO:LOOK_A[1] - LO]), "nothing written over Look A"
@@ -254,26 +286,83 @@ def test_a_look_changes_only_the_slots_it_lists(setup):
     assert json.loads(Path(path).read_text(encoding="utf-8"))["captures"]["slots"] == {}
 
 
-def test_a_look_keeps_the_nam_blocks_own_icon_for_empty_slots(setup, monkeypatch):
-    """A slot with no icon of its own shows the NAM block's own icon (its map entry in the icon header, as icons_build
-    writes it), not the stock frame: a look that links or unlinks slots keeps that in the eMMC and the RAM copy. Focus
-    View's slot table keeps 0xFFFF there (it falls back to the block's map entry by itself)."""
+def test_an_empty_slot_has_no_icon(setup):
+    """A slot with no icon of its own holds 0xffff in the icon store's table, as icons_build writes it: a look that links
+    or unlinks slots keeps that in the eMMC and the RAM copy (no picture filled in from the map)."""
     floor, inp, path, art, own, _ = setup
-    monkeypatch.setattr(sys.modules[__name__], "LITE_OWN", 1)
     fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
     opened(floor)
     itab = table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920)
-    assert itab.count(1) == 126 and itab[20] == 3 and itab[4] == 5
+    assert itab.count(0xFFFF) == 126 and itab[20] == 3 and itab[4] == 5
     fl.look(inp({"7": {"ident": "tweed_bassman"}, "5": None}), path)
-    want = [1] * 128
+    want = [0xFFFF] * 128
     want[20], want[6] = 3, 4
-    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == want, "slot 5 unlinked: the block's own icon"
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == want, "slot 5 unlinked: no icon"
     assert table(floor.mem, fl.ICON_RAM - LO + 1920) == want, "and in the chain icons' RAM copy"
     pic = table(floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), 1792)
     assert pic[4] == 0xFFFF and pic.count(0xFFFF) == 126
     assert set(fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))[1]["packs"]["captures"]["slots"]) == {"7", "21"}
     fl.look(inp({"7": None, "21": None}), path)
-    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == [1] * 128
+    assert table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920) == [0xFFFF] * 128
+
+
+def test_a_look_clears_the_nam_ids_in_every_map(setup, monkeypatch):
+    """A store sent with pictures at the NAM blocks' preset ids (fea.NAM_PIDS): every look, with capture slots or without,
+    leaves 0xffff there in set A's map, set B's and the icon store's, on the eMMC and in the RAM copies; every other id
+    keeps its picture. The pictures hash changes once: the record and the manifest take it, so the next look and the
+    manifest's check (status) still believe the store."""
+    import bg_store
+    floor, inp, path, art, own, _ = setup
+    n = 800
+    old_tools(monkeypatch, n)
+    nam = list(fl.fea.NAM_PIDS)
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+
+    def maps(hdr, ihdr):
+        return [list(struct.unpack_from(f"<{n}H", hdr, 24)), list(struct.unpack_from(f"<{n}H", hdr, bg_store.SETB_MAP)),
+                list(struct.unpack_from(f"<{n}H", ihdr, 144))]
+
+    def emmc():
+        return floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS), floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR)
+
+    def ram():
+        return (bytes(floor.mem[fl.HDR - LO:fl.HDR - LO + fl.fea.HDR_SECTORS * 512]),
+                bytes(floor.mem[fl.ICON_RAM - LO:fl.ICON_RAM - LO + fl.fea.ICON_HDR * 512]))
+    before = maps(*emmc())
+    assert all(m[pid] != 0xFFFF for m in before for pid in nam) and maps(*ram()) == before, "pictures there"
+    want = [[(0xFFFF if j < 2 else 0xFFFE) if k in nam else v for k, v in enumerate(m)] for j, m in enumerate(before)]
+    lines = said(monkeypatch)
+    fl.look(inp(None), path)                 # (no nam.slots: the maps all the same)
+    assert maps(*emmc()) == want, "eMMC: no picture at the NAM ids, the other ids as they were"
+    assert maps(*ram()) == want, "and in Focus View's and the chain icons' RAM copies"
+    hdr, ihdr = emmc()
+    assert table(hdr, 1792)[20] == 3 and table(ihdr, 1920)[20] == 3, "the capture slots as they were"
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    state, man, _ = fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))
+    assert rec["pictures_sha"] == man["pictures_sha"] == fm.pictures_sha(hdr) and fm.check(state, man, hdr) == "ok"
+    assert "manifest" in lines[-1][2]["emmc"]
+    fl.look(inp({"7": {"ident": "tweed_bassman"}}), path)     # the next look: believed, and the maps stay so
+    assert maps(*emmc()) == want and maps(*ram()) == want
+    assert table(emmc()[0], 1792)[6] == 4
+    state, man, _ = fm.parse(floor.sectors(fm.SECTOR, fm.SECTORS))
+    assert fm.check(state, man, emmc()[0]) == "ok"
+    fl.look(inp(None), path)
+    assert not any(w.startswith("header") or w.startswith("icon header") for w in lines[-1][2]["emmc"]), "nothing more"
+
+
+def test_a_look_cut_off_after_its_record_still_finds_its_store(setup, monkeypatch):
+    """The record takes the new pictures hash before the header is written: a look cut off between the two is still
+    believed by the next one (its check takes the header with the NAM ids' entries cleared), which finishes it."""
+    floor, inp, path, art, own, _ = setup
+    monkeypatch.setattr(sys.modules[__name__], "N", 800)
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    hdr = floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    rec["pictures_sha"] = fm.pictures_sha(fl.clear_nam_maps(hdr))    # as a look leaves it when cut off there
+    fl.save_record(path, rec)
+    fl.look(inp(None), path)
+    assert floor.sectors(fl.fea.STORE, fl.fea.HDR_SECTORS)[:1792] == fl.clear_nam_maps(hdr)[:1792]
 
 
 def test_a_store_sent_before_the_set(setup, monkeypatch):
@@ -370,6 +459,79 @@ def test_a_look_cut_off_before_its_ram_write_is_finished_by_the_next(setup, monk
     fl.look(inp(two), path)                                 # the editor tries the look again at its next start
     assert table(floor.mem, fl.HDR - LO + 1792)[28] == 3, "Focus View's RAM copy finished"
     assert table(floor.mem, fl.ICON_RAM - LO + 1920)[28] == 3, "the chain icons' RAM copy finished"
+
+
+@pytest.mark.parametrize("ram, at", [("HDR", 24), ("ICON_RAM", 144)])
+def test_a_look_cut_off_before_its_map_ram_write_is_finished_by_the_next(setup, monkeypatch, ram, at):
+    """A look without nam.slots cut off after its eMMC writes: the next one (without slots too) still clears the NAM ids'
+    map entries in Focus View's (HDR) and the chain icons' (ICON_RAM) RAM copies, and leaves the slot tables alone."""
+    floor, inp, path, art, own, _ = setup
+    n = 800
+    monkeypatch.setattr(sys.modules[__name__], "N", n)
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}}), path, False)
+    opened(floor)
+    base = getattr(fl, ram)
+    armed = _cut_once(monkeypatch, base, base + 0x2000)
+    with pytest.raises(OSError):
+        fl.look(inp(None), path)
+    assert not armed[0], "the cut happened"
+    nam = list(fl.fea.NAM_PIDS)
+
+    def entries(blob, off):
+        return [struct.unpack_from("<H", blob, off + 2 * pid)[0] for pid in nam]
+    store = (fl.fea.STORE, fl.fea.HDR_SECTORS) if ram == "HDR" else (fl.fea.ICON_STORE, fl.fea.ICON_HDR)
+    assert entries(floor.sectors(*store), at) == [0xFFFF if ram == "HDR" else 0xFFFE] * 6, "the eMMC map was written before the cut"
+    assert 0xFFFF not in entries(floor.mem, base - LO + at), "the RAM copy was not"
+    fl.look(inp(None), path)
+    assert entries(floor.mem, fl.HDR - LO + 24) == [0xFFFF] * 6, "Focus View's RAM copy finished"
+    assert entries(floor.mem, fl.ICON_RAM - LO + 144) == [0xFFFE] * 6, "the chain icons' RAM copy finished"
+    assert table(floor.mem, fl.HDR - LO + 1792)[20] == 3 and table(floor.mem, fl.ICON_RAM - LO + 1920)[20] == 3
+
+
+def _cut_nth(monkeypatch, lo, hi, nth):
+    """The nth RAM write into lo..hi fails (a lost USB link); the others go through."""
+    import test_floor_manifest as tfm
+    seen = [0]
+
+    def wrap(real):
+        def write(self, addr, data):
+            if lo <= addr < hi:
+                seen[0] += 1
+                if seen[0] == nth:
+                    raise OSError("USB link lost")
+            return real(self, addr, data)
+        return write
+    monkeypatch.setattr(tfm.Poke, "write", wrap(tfm.Poke.write))
+    monkeypatch.setattr(tfm.Poke, "write_bulk", wrap(tfm.Poke.write_bulk))
+    return seen
+
+
+@pytest.mark.parametrize("cut", [None, 1, 2])
+def test_a_look_takes_the_old_icon_fill_off(setup, monkeypatch, cut):
+    """A store sent by the old tools: the icon slots with no icon of their own point at the A2 Lite's old picture (its
+    map entry). One look (without nam.slots) sets them to 0xffff and the NAM ids' icon map entries too, on the eMMC (one
+    write) and in the chain icons' RAM copy (the table first, then the map); the slots' own icons stay. Cut off before
+    its first or second RAM write into the icon copy, the next look finishes it."""
+    floor, inp, path, art, own, _ = setup
+    old_tools(monkeypatch)
+    fl.send(inp({"21": {"ident": "small_blackface_combo"}, "5": {"picture": str(own), "icon": str(own)}}), path, False)
+    opened(floor)
+    itab = table(floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR), 1920)
+    assert itab.count(OLD_FILL) == 126 and itab[20] == 3 and itab[4] == 5, "the old fill and two icons of their own"
+    if cut:
+        _cut_nth(monkeypatch, fl.ICON_RAM, fl.ICON_RAM + 0x2000, cut)
+        with pytest.raises(OSError):
+            fl.look(inp(None), path)
+        if cut == 2:
+            assert table(floor.mem, fl.ICON_RAM - LO + 1920).count(OLD_FILL) == 0, "the table went first"
+            assert nam_entries(floor.mem, fl.ICON_RAM - LO + 144) == [OLD_FILL] * 6, "the map not yet"
+    fl.look(inp(None), path)
+    want = [0xFFFF] * 128
+    want[20], want[4] = 3, 5
+    ihdr = floor.sectors(fl.fea.ICON_STORE, fl.fea.ICON_HDR)
+    assert table(ihdr, 1920) == want and nam_entries(ihdr, 144) == [0xFFFE] * 6
+    assert table(floor.mem, fl.ICON_RAM - LO + 1920) == want, "and in the chain icons' RAM copy"
+    assert nam_entries(floor.mem, fl.ICON_RAM - LO + 144) == [0xFFFE] * 6
 
 
 def test_the_manifest_after_a_look_cut_off_in_its_ram_writes(setup, monkeypatch):

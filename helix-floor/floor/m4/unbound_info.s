@@ -24,6 +24,9 @@
 .equ UI_MORE, 0
 .endif
 
+.equ LIMITS_AT, 0x2814ea2c         @ the settings module's trampoline (settings.py): ldr.w pc, [pc], fs_limits | 1
+.equ LDR_PC, 0xf000f85f
+.equ SETS, 0x53544553               @ its descriptor's first word, 12 bytes before fs_limits
 .equ CMD, 0x4f                   @ not 0x53: that is a stock command, registered after ours at boot
 .equ SERVICE, 6
 .equ REGISTER, 0x280ee19d           @ (command, {handler, check, 0}): the editor's command table
@@ -91,10 +94,18 @@ ui_register:
     pop {r4, pc}
 
 ui_cmd:                             @ r0 the editor's stream, r1 the request -> r0 the stream's result
-    push {r4-r7, r10, lr}           @ reply {0x66: seq, 0x67: 0, 0x68: <the table's map>}, as the mirror's fm_input
+.ifdef UI_SET                       @ (a build with the settings module: the reply ends with its table, "set")
+    push {r4-r10, lr}               @ reply {0x66: seq, 0x67: 0, 0x68: <the table's map>}, as the mirror's fm_input
     sub sp, #16
+.else
+    push {r4-r7, r10, lr}
+    sub sp, #16
+.endif
     mov r10, r0
     ldrh r4, [r1, #0xc]
+.ifdef UI_SET
+    bl ui_find                      @ r8 / r9 the settings' blob ("set" and its value) and its length (uses r0..r3)
+.endif
     ldr r0, =MFBUF                  @ the manifest's sectors, before the reply begins
     ldr r1, =MFSEC
     movs r2, #(MFSIZE / 512)
@@ -131,7 +142,10 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     ldr r1, ui_len
     add r0, r1
     add.w r0, r0, #MFSIZE
-    str r0, [sp, #12]               @ the message's length: the prefix (the map's head), the table and the manifest
+.ifdef UI_SET
+    add r0, r9
+.endif
+    str r0, [sp, #12]               @ the message's length: the prefix (the map's head), the table, the manifest, "set"
     add r1, sp, #8
     movs r2, #8
     bl ui_write
@@ -148,6 +162,11 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     ldr r1, =MFBUF
     mov.w r2, #MFSIZE
     bl ui_write
+.ifdef UI_SET
+    mov r1, r8
+    mov r2, r9
+    bl ui_write
+.endif
     mov r0, r10
     movs r1, #0
     ldr r3, [r10]
@@ -159,7 +178,35 @@ ui_cmd:                             @ r0 the editor's stream, r1 the request -> 
     blx r3
     mov r0, r4
     add sp, #16
+.ifdef UI_SET
+    pop {r4-r10, pc}
+
+ui_find:                            @ -> r8 the settings module's blob for the editor, r9 its length (nil without one)
+    ldr r3, =LIMITS_AT
+    ldr r2, [r3]
+    ldr r1, =LDR_PC
+    cmp r2, r1
+    bne 1f
+    ldr r3, [r3, #4]                @ fs_limits | 1, right after the module's descriptor
+    bic r3, r3, #1
+    subs r3, #12
+    ldr r2, [r3]
+    ldr r1, =SETS
+    cmp r2, r1
+    bne 1f
+    ldr r8, [r3, #4]
+    add r8, r3
+    ldr r9, [r3, #8]
+    bx lr
+1:  adr r8, ui_nil
+    mov r9, #5
+    bx lr
+ui_nil:
+    .byte 0xa3, 0x73, 0x65, 0x74, 0xc0  @ "set": nil
+    .balign 2
+.else
     pop {r4-r7, r10, pc}
+.endif
 
 ui_write:                           @ r1 bytes, r2 how many: to the stream r10
     mov r0, r10

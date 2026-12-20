@@ -512,7 +512,8 @@ def module_checks():
                            capture_output=True, text=True, timeout=900)
         assert r.returncode == 0, f"{m} --check:\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}"
     return {n: md5(os.path.join(HERE, "m4", n))[:8] for n in ("nam_store_cmd.bin", "nam_store_emmc.bin", "nam_afb.bin",
-                                                              "unbound_info.bin", "unbound_info_fn6c.bin")}
+                                                              "unbound_info.bin", "unbound_info_fn6c.bin",
+                                                              "unbound_info_set.bin", "unbound_info_fn6c_set.bin")}
 
 
 # ================================================================== geometry, reserve, room, verify

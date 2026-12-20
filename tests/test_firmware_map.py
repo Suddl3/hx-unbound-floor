@@ -69,11 +69,12 @@ def test_no_setting_id_has_two_owners_on_main(m):
 
 
 def test_open_pull_requests_setting_clashes_are_the_listed_ones(m):
-    """PR #38's pool and PR #39's switch take IDs Look A already uses. Known, and listed: when a pull request changes
-    its IDs (or another one clashes), this fails until the map says so."""
+    """A pull request that takes an ID with an owner is listed in known_clashes: until the map says so, this fails."""
     _, proposed = fm.setting_clashes(m["settings"])
     assert proposed == m["settings"]["known_clashes"]
-    assert {c["id"] for c in proposed} >= {118, 119}
+    bad = copy.deepcopy(m["settings"])
+    bad["ids"].append({"id": 118, "owner": "new-pr", "status": "open-pr", "evidence": "CODE"})
+    assert {"id": 118, "owners": ["new-pr", "settings"]} in fm.setting_clashes(bad)[1]
 
 
 def test_no_editor_command_has_two_owners(m):
@@ -156,12 +157,13 @@ def test_check_catches_an_unlisted_flag(m):
 
 
 def test_check_catches_a_new_setting_in_code(m):
-    """What PR #39 does: a settings framework names 118 in a new file, the map untouched. And an ID nobody owns."""
+    """A new file names an ID that has an owner (57, the settings module's marker), the map untouched. And an ID nobody
+    owns."""
     found = {k: set(v) for k, v in fm.settings_in_code().items()}
-    found[118].add("helix-floor/floor/settings.py")
+    found[57].add("helix-floor/floor/ir_filter.py")
     found[200] = {"helix-floor/floor/settings.py"}
     bad = fm.setting_code_problems(m, found)
-    assert any(line.startswith("setting 118") for line in bad) and any(line.startswith("setting 200") for line in bad)
+    assert any(line.startswith("setting 57") for line in bad) and any(line.startswith("setting 200") for line in bad)
 
 
 def test_check_catches_a_new_command_on_a_stock_number(m):

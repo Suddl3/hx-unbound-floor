@@ -28,7 +28,8 @@
                                                         out is done as without it; --scenes / --assign / --theme / SIZE on the
                                                         command line win over the file.
 
-Both stores carry the NAM blocks' own pictures (NAM_TYPE_ART: nam_type_icons/, or the file's nam.type_pictures).
+Both stores hold no picture under the NAM blocks' preset ids (NAM_PIDS: map[] 0xffff there): a NAM block shows the
+picture of its capture (the NAM table by capture number), else the stock frame.
 
 Store at 0x400000: sector 0 = "HXPC" + 12 bytes, then the header emmc_art.s reads ({u16 S, u16 preset ids, u32 first
 picture sector, u16 map[preset id]}); pictures from 0x400000 + HDR_SECTORS, each on its own sectors. The card has
@@ -52,54 +53,41 @@ import store_input  # noqa: E402
 
 STORE_INPUT = None              # the editor's file, loaded by main (--input), else None
 
-# The NAM blocks' own pictures, by preset id (both stores: Focus View's picture and the chain icon). HX Edit's catalog has
-# none for them, and three of these ids carry its I/O sprites there, so without this a NAM block shows the stock amp
-# frame or I/O arrows. The pictures are original art drawn by nam_type_art.py (nam_type_icons/<name>.png). The engine
-# (517) shares A2 Full's picture (it is shown on path 2's block). The A2 Lite's one (380, or the editor
-# file's nam.preset_ids) shows only for a capture slot with no picture of its own. The editor's file can name other
-# pictures, or none (null: the stock frame icon), by id: nam.type_pictures (store_input.py).
-TYPE_ART = os.path.join(FLOOR, "nam_type_icons")
-NAM_TYPE_ART = {383: "full", 380: "lite", 516: "lite16", 517: "full", 572: "lite14", 768: "pedal"}
+# The NAM blocks' preset ids: A2 Lite, A2 Full, Light 16, A2 Full's engine (path 2's block), Lighter 14, Pedal. Every one
+# shows the picture of its Model number from the one shared capture table (picture header 1792, icon header 1920) and,
+# with none there, its map[] entry; so map[] holds no picture at these ids in both stores and both sets (HX Edit's
+# catalog gives three of them its I/O sprites): 0xffff in the picture store's maps, ICON_NAM_NONE in the icon store's.
+# build() and icons_build() write it so; floor_look.py's look and live clear it on a store sent before (clear_nam_map).
+NAM_PIDS = (380, 383, 516, 517, 572, 768)
+# The icon map's entry at the NAM ids: no picture (past every picture count: fe_hook draws nothing from it), but not
+# 0xffff, which Look A (m4/look_header.c pictured()) reads as a block the picture module does not draw; a NAM block
+# gets its capture's icon from the slot table.
+ICON_NAM_NONE = 0xFFFE
 
 STORE = 0x400000
 HDR_SECTORS = 12                # header sectors (m4/focus_emmc.s HDR_SECS, bg_store.HDR_SECTORS): pictures start after them
 MAGIC = b"HXPC"
 
 
-def type_pictures():
-    """{preset id: png, or None for no picture}: the NAM types' own pictures (NAM_TYPE_ART), then what the editor's file
-    says (nam.type_pictures) over them."""
-    out = {pid: os.path.join(TYPE_ART, name + ".png") for pid, name in NAM_TYPE_ART.items()
-           if os.path.isfile(os.path.join(TYPE_ART, name + ".png"))}
-    out.update((STORE_INPUT or {}).get("type_pictures") or {})
-    return out
+def art_without_nam(m):
+    """art_map.build()'s map without the NAM blocks' preset ids (NAM_PIDS): their map[] entries are 0xffff."""
+    return dict(m, ids={pid: k for pid, k in m["ids"].items() if pid not in NAM_PIDS})
 
 
-def art_with_types(m):
-    """art_map.build()'s map with type_pictures() over it: each png once, after HX Edit's pictures (as an absolute path,
-    which open_art tells from HX Edit's res-relative ones), and its preset ids pointed at it; None takes an id's picture
-    off (the stock frame icon shows)."""
-    pics, ids = list(m["pictures"]), dict(m["ids"])
-    for pid, png in sorted(type_pictures().items()):
-        if pid >= len(m["symbols"]):
-            print(f"type picture for preset id {pid} skipped: this firmware's catalog has {len(m['symbols'])} ids")
-            continue
-        if png is None:
-            ids.pop(pid, None)
-            continue
-        png = os.path.abspath(png)
-        if png not in pics:
-            pics.append(png)
-        ids[pid] = pics.index(png)
-    return dict(m, pictures=pics, ids=ids)
+def clear_nam_map(blob, at, n, value=0xFFFF):
+    """blob (a store header, or the start of one) with the u16 map[preset id] at byte `at` (n ids) set to value (0xffff;
+    ICON_NAM_NONE for the icon map) at the NAM blocks' preset ids (NAM_PIDS below n), as build() and icons_build() write
+    it. The same bytes when they hold that."""
+    out = bytearray(blob)
+    for pid in NAM_PIDS:
+        if pid < n and at + 2 * pid + 2 <= len(out):
+            struct.pack_into("<H", out, at + 2 * pid, value)
+    return bytes(out)
 
 
 def open_art(rel):
-    """A picture of art_with_types()'s list: HX Edit's (res-relative, art_map.open_picture) or a type picture (absolute)."""
+    """A picture of art_map.build()'s list (res-relative, art_map.open_picture)."""
     import art_map
-    if os.path.isabs(rel):
-        from PIL import Image
-        return Image.open(rel)
     return art_map.open_picture(rel)
 
 
@@ -109,12 +97,11 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
     (0 = A) picks the set (bg-mode switches it without rewriting anything else). cutout: the gear is stored alone, with bit 15
     set on its see-through pixels (bg_store.cutout), so one picture serves every background and the per-preset scenes.
     nam: (pngs, {capture slot: index in pngs}): the NAM capture pictures to store, in this order after the models' (all of
-    them, used by a slot or not: floor_look.py's capture set), else each slot's picture from nam_images(). The models'
-    pictures include the NAM types' own (art_with_types); Focus View shows the NAM block's own for a capture slot with no
-    picture (its slot table entry 0xFFFF)."""
+    them, used by a slot or not: floor_look.py's capture set), else each slot's picture from nam_images(). The NAM blocks'
+    preset ids (NAM_PIDS) get no picture in either map: a NAM block shows its capture's picture, else the stock frame."""
     import art_map
     from stage_art import rgb555
-    m = art_with_types(art_map.build())
+    m = art_without_nam(art_map.build())
     n = len(m["symbols"])
     base = [m["ids"].get(pid, 0xFFFF) for pid in range(n)]
     pics, bgs, slots_a, map_b, slots_b = [], [], [None] * n, None, None
@@ -325,17 +312,30 @@ ICON_MAX_SIZE = 44              # the frame's inside (m4/focus_emmc.s: the firmw
 ICON_MAX_SECTORS = 10230        # picture sectors that fit the RAM set aside, 0x29a00000 + header up to the live code at 0x29f00000
 
 
-def icons_build(size=ICON_SIZE, nam=None):
+ICON_KINDS = 2176               # icon store header: u8 kind[128] by capture slot (0 not known, 1 amp, 2 amp + cab, 3 pedal,
+                                # 4 other): the Floor's NAM list makes its tabs from it (m4/amp_list.s al_kinds)
+
+
+def kinds_bytes(kinds):
+    """{slot: kind} -> the 128 kind bytes (a slot left out: 0)."""
+    out = bytearray(128)
+    for slot, k in (kinds or {}).items():
+        out[int(slot) - 1] = k
+    return bytes(out)
+
+
+def icons_build(size=ICON_SIZE, nam=None, kinds=None):
     """(header, picture data, sectors a picture) of the chain icon store. nam: as build()'s (the icons in this order after the
-    models', and the slot table), else each slot's icon from nam_images()."""
+    models', and the slot table), else each slot's icon from nam_images(). kinds: {capture slot: kind 0..4} (else the
+    editor's file's nam.kinds; neither: 0s)."""
     if not 1 <= size <= ICON_MAX_SIZE:
         raise SystemExit(f"icon size {size}: must be 1..{ICON_MAX_SIZE} (it is drawn inside the 48 x 48 block frame)")
     import art_map
     from PIL import Image
     from stage_art import rgb555
-    m = art_with_types(art_map.build())
+    m = art_without_nam(art_map.build())
     n = len(m["symbols"])
-    mp = [m["ids"].get(pid, 0xFFFF) for pid in range(n)]
+    mp = [ICON_NAM_NONE if pid in NAM_PIDS else m["ids"].get(pid, 0xFFFF) for pid in range(n)]
     spp = (size * size * 2 + 511) // 512
     first = ICON_STORE + ICON_HDR
     pics = []
@@ -352,15 +352,15 @@ def icons_build(size=ICON_SIZE, nam=None):
         pics.append(rgb555(Image.open(png), size))
     for slot, k in tab_of.items():
         nam_table[slot - 1] = len(m["pictures"]) + k
-    # a capture slot with no icon of its own shows the NAM block's own (its type picture), not the stock frame: fe_hook
-    # takes the slot table's entry for that id and never its map entry (floor_look.py's look keeps the same rule)
-    own = mp[nam_preset_id()] if nam_preset_id() < n else 0xFFFF
-    nam_table = [own if v == 0xFFFF else v for v in nam_table]
     bitmap, cols = stock_blocks()
     hdr = struct.pack("<4sHHIHH", b"HXPI", size, n, first, len(pics), spp) + bitmap
     hdr += struct.pack(f"<{n}H", *mp)
     assert len(hdr) <= 1912
+    if kinds is None:
+        kinds = (STORE_INPUT or {}).get("nam_kinds")
     hdr += bytes(1912 - len(hdr)) + struct.pack("<H", nam_preset_id()) + bytes(6) + struct.pack("<128H", *nam_table)
+    assert len(hdr) == ICON_KINDS
+    hdr += kinds_bytes(kinds)
     hdr += bytes(2304 - len(hdr)) + struct.pack("<1024H", *cols)
     assert len(hdr) <= ICON_HDR * 512
     hdr += bytes(ICON_HDR * 512 - len(hdr))

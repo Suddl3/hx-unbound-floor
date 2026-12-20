@@ -20,7 +20,8 @@ The parts are compiled ahead of time (--prebuild, listed in m4/look_a.json) so t
 browser builder has none. The boot code carries the DSP meter's address (dm_cfg) and the places of the build's own
 modules it changes (look_layout.py), so it is compiled once per layout the builder's mixes have (two: with and without
 NAM Pedal / Lite), and each build's layout is found again and checked against it. LOOK_COMPILE=1 compiles everything
-fresh instead (needs zig and the font, as --prebuild)."""
+fresh instead (needs zig and the font, as --prebuild). With browsing settings (BROWSE=1, browse.py) the screen module is
+the one that draws their waiting card (browse_prebuilt.looks()); every other part is the same."""
 import hashlib
 import json
 import os
@@ -37,9 +38,25 @@ import floor_hxf  # noqa: E402
 import hxf  # noqa: E402,F401
 import stage_main  # noqa: E402
 import look_layout  # noqa: E402
+import settings  # noqa: E402
+import browse_settings  # noqa: E402
 
 M4 = os.path.join(HERE, "m4")
 MANIFEST = os.path.join(M4, "look_a.json")
+# NAM_AMP_LIST=1 builds take the screen module's two parts from here instead (python look_panel.py --nam: NAM as a row of the
+# grid's category rail); every other part, the boot code included, is look_a.json's (the parts' first words, which the
+# boot code checks, are the same: nam_parts() asserts it)
+NAM_MANIFEST = os.path.join(M4, "look_a_nam.json")
+# the same for NAM_FULL_NOTE=1 (python look_panel.py --note: "Used by NAM Full" on path 2's row), and for both
+
+
+def variant_tag():
+    """Which of Look A's variants this build takes (look_panel.py's VARIANTS), or None for the plain parts."""
+    nam, note = os.environ.get("NAM_AMP_LIST") == "1", os.environ.get("NAM_FULL_NOTE") == "1"
+    if os.environ.get("NAM_VIOLET") == "1":     # NAM in violet: only with both
+        assert nam and note, "NAM_VIOLET=1 needs NAM_AMP_LIST=1 and NAM_FULL_NOTE=1"
+        return "nam_note_violet"
+    return "nam_note" if nam and note else "nam" if nam else "note" if note else None
 # Segments 0 and 1 are the builds' own (NAM Pedal / Lite and the options change their sizes); Look A starts above
 # segment 1's end. Segments 2 and 3 must be these, since Look A's parts follow them at fixed addresses.
 SEG01_BASES = (0x10000000, 0x10088A30)
@@ -52,7 +69,7 @@ M0_STOP_LITERAL, M0_STOP_STOCK = 0x200009B8, 0x200045C9         # the I2S stop p
 M0_END_AT, M0_END_STOCK = 0x200009A6, bytes.fromhex("012003b0")  # movs r0, #1; add sp, #12
 # What the parts are made from: m4/look_a.json records their MD5s, and test_look_prebuilt.py says when they are stale
 SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_reset.s", "m4/m0_idle.s",
-           "look_header.py", "look_panel.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
+           "look_header.py", "look_panel.py", "look_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
            "auto/look_panel_live.py", "auto/io_meter_live.py")
 PART_FILES = {"header": "look_header.bin", "font": "look_font.bin", "panel": "look_panel.bin", "far": "look_panel_far.bin",
               "meter": "io_meter.bin"}
@@ -146,11 +163,44 @@ def prebuilt(dm_cfg, layout):
             "magic": h(man["magic"]), "m0_at": h(man["m0"]["at"]), "m0_end": h(man["m0"]["end"])}
 
 
+def nam_parts(p, tag="nam"):
+    """p (prebuilt()'s) with look_a_<tag>.json's panel and far parts, for NAM_AMP_LIST=1 / NAM_FULL_NOTE=1 builds."""
+    path = os.path.join(M4, f"look_a_{tag}.json")
+    with open(path) as fh:
+        man = json.load(fh)
+    built = dict(p["built"])
+    for name, e in man["parts"].items():
+        data = open(os.path.join(M4, e["file"]), "rb").read()
+        assert md5(data) == e["md5"], f"m4/{e['file']} is not the one {os.path.basename(path)} lists"
+        at, plain = built[name]
+        assert int(e["at"], 16) == at and data[:4] == plain[:4], f"{name}: not where, or not begun as, the boot code checks"
+        built[name] = (at, data)
+    return dict(p, built=built)
+
+
+def with_browsing(p):
+    """prebuilt()'s parts with the screen module that draws browsing settings' waiting card."""
+    import browse_prebuilt
+    built = dict(p["built"])
+    for name, (at, data) in browse_prebuilt.looks().items():
+        assert built[name][0] == at and built[name][1][:4] == data[:4], \
+            f"the {name} part's first word changed: the boot code checks it and would leave the screens stock"
+        built[name] = (at, data)
+    return dict(p, built=built)
+
+
 def add(e0, live, p=None):
     """Entry 0 with Look A -> (the new bytes, what went where). live: the build's live.json (meter, dm_cfg)."""
     dm_cfg = int(live["dm_cfg"], 16)
     layout = look_layout.find(e0, int(live["meter"], 16), dm_cfg)
     p = p or (compiled(dm_cfg, layout) if os.environ.get("LOOK_COMPILE") == "1" else prebuilt(dm_cfg, layout))
+    tag = variant_tag()
+    if tag and browse_settings.wanted():        # NAM's parts and browsing's waiting card: one variant with both
+        p = nam_parts(p, tag + "_browse")
+    elif tag:
+        p = nam_parts(p, tag)
+    elif browse_settings.wanted():
+        p = with_browsing(p)
     built = p["built"]
     segs = stage_main.segments(e0)
     layout = tuple((d, n) for _, _, n, d, _ in segs)
@@ -209,6 +259,13 @@ def add(e0, live, p=None):
     swap(M0_START_CALL, bl(M0_START_CALL, M0_START_STOCK), bl(M0_START_CALL, m0_syms["pre"]))
     swap(M0_STOP_LITERAL, struct.pack("<I", M0_STOP_STOCK), struct.pack("<I", m0_syms["idle"] | 1))
     swap(M0_END_AT, M0_END_STOCK, bl(M0_END_AT, m0_syms["boot"]))
+    # the two switches: the settings framework's vids (settings.py), which the boot code puts on Preferences; their table
+    # entries say so (shown), for HX Edit Unbound
+    assert "fs_tab" in live, "Look A's switches need the settings module (a build with the DSP meter has it)"
+    for addr, b in settings.mark_shown(int(live["fs_tab"], 16), [p.key for p in settings.REGISTRY if p.group == "look_a"],
+                                       lambda a, n: bytes(at(a, n)[0][at(a, n)[1]:at(a, n)[1] + n])).items():
+        seg, o = at(addr, 1)
+        seg[o:o + 1] = b
     out = bytearray(e0[:0x34])
     for k, base in enumerate(bases):
         out += struct.pack("<3I", len(data[k]), base, len(out) + 12 + len(data[k])) + data[k]

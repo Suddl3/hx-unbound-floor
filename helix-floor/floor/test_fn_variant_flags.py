@@ -234,7 +234,7 @@ def test_image_l_child():
     for case in ("same", "child_default"):
         d = run_child(IMAGE_L_CHILD, case, env=pair)
         assert d["keys"] == sorted(("tables_end", "slots", "tables", "syms", "lite_layout", "kernel_flags",
-                                    "lite_pool")), d["keys"]
+                                    "lite_pool", "fn_meter")), d["keys"]
         for k in d["here"]:
             if case == "same":
                 assert d["child"][k] == d["here"][k], f"{case}: the child's image L {k} != this graph's"

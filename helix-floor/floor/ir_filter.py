@@ -52,7 +52,7 @@ SYMS = os.path.join(HERE, "m4", "ir_filter.json")
 BIN_LITE, SYMS_LITE = BIN[:-4] + "_lite.bin", SYMS[:-5] + "_lite.json"       # the NAM_STORE_LITE variant (LITE 1; build(ktab=...))
 ENABLED = os.environ.get("NAM_IR_FILTER") == "1"
 # Global Settings > Unbound: the filter can be switched Off on the unit (settings.py wires it in)
-SETTINGS = (settings.Setting(61, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS = (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
 SETTINGS_TITLE = "IR/NAM Filter"     # its page in Global Settings > Unbound
 
 VENEER, VENEER_WORD = 0x281567B0, 0x281567B4
@@ -114,7 +114,7 @@ def assemble(*, check=False, update_symbols=False, source=None, lite=False):
                 nm, val, *_ = struct.unpack_from("<IIIBBH", b, s[4] + 16 * i)
                 name = b[st[4] + nm:].split(b"\0")[0].decode()
                 if name in ("if_send", "if_step", "if_assign", "if_assign1", "if_core", "if_core7", "if_pids", "if_pedal",
-                            "if_cls", "if_on", "if_full", "if_sb", "if_ktab"):
+                            "if_cls", "if_on", "if_fld", "if_full", "if_sb", "if_ktab"):
                     syms[name] = val
     syms = dict(sorted(syms.items()))
     if text is not None:
@@ -168,6 +168,27 @@ def check_store_constants():
     return got
 
 
+
+# The room NAM Full and the capture store keep for the filter at the tables' hole's end, whether or not the build has
+# it: the filter's size (base, lite). A build without the settings module has no filter and keeps these rooms, the
+# filter's size before its switch moved into a pack word, so such builds are byte for byte what they were.
+ROOM_WITHOUT_SETTINGS = (728, 752)
+
+
+def room(lite):
+    """The filter's room, word aligned: its size in a build with the settings module, else ROOM_WITHOUT_SETTINGS."""
+    import settings
+    if not settings.has_module():
+        return ROOM_WITHOUT_SETTINGS[bool(lite)]
+    return (len(load(lite)[0]) + 3) & ~3
+
+
+def switch_words(c, syms):
+    """The switch's words in the module: its pack word's value address and its field (settings.py), read lock-free."""
+    s, p = SETTINGS[0], settings.registry(SETTINGS[0].key)
+    struct.pack_into("<I", c, syms["if_on"], settings.RECORDS + settings.RECORD * p.word + settings.VALUE)
+    struct.pack_into("<6B", c, syms["if_fld"], p.lsb, (1 << p.width) - 1, s.default - s.min, s.min, s.max, s.default)
+
 def build(nam_pids, pedal_pid=0, full_pid=0, sb=0, *, ktab=None):
     """The module's bytes with its preset ids written: nam_pids the NAM capture blocks (NAM A2 Lite and the NAM Lite n
     blocks), pedal_pid the NAM Pedal block (0 when the build has none); full_pid and sb (both or neither) the NAM Full
@@ -188,7 +209,7 @@ def build(nam_pids, pedal_pid=0, full_pid=0, sb=0, *, ktab=None):
     assert syms["if_full"] == syms["if_pedal"] + 2 and syms["if_sb"] % 4 == 0
     c = bytearray(code)
     struct.pack_into("<H", c, syms["if_pedal"], pedal_pid)
-    struct.pack_into("<I", c, syms["if_on"], settings.value_addr(SETTINGS[0].id))
+    switch_words(c, syms)
     struct.pack_into("<%dH" % (MAX_PIDS + 1), c, syms["if_pids"], *(list(nam_pids) + [0] * (MAX_PIDS + 1 - len(nam_pids))))
     if sb:
         check_store_constants()
@@ -211,7 +232,7 @@ def _build_lite(ktab, sb):
     assert "if_pedal" not in syms and "if_full" not in syms and "if_pids" not in syms
     check_store_constants()
     c = bytearray(code)
-    struct.pack_into("<I", c, syms["if_on"], settings.value_addr(SETTINGS[0].id))
+    switch_words(c, syms)
     for i, (p, (kind, mask)) in enumerate(kt.items()):
         struct.pack_into("<HBB", c, syms["if_ktab"] + 4 * i, p, kind, mask)
     struct.pack_into("<I", c, syms["if_sb"], sb)

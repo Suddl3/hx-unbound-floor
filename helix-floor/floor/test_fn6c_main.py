@@ -93,7 +93,7 @@ assert IMAGE_MODELS is None or (IMAGE_MODELS == 6) == F.fn_all_blocks() == (len(
     f"the release image has {IMAGE_MODELS} FN models, this process builds {1 + len(sm.EXTRAS)}"
 
 # 0x4f's blocks [preset id, DSP cost]: the three FN models; with every NAM block the Pedal and the Lite n blocks too
-BLOCKS = [[380, 3600], [383, 100], [517, 7500]] + ([[768, 750], [516, 2800], [572, 2575]] if IMAGE_MODELS == 6 else [])
+BLOCKS = [[380, 3250 if IMAGE_MODELS == 6 else 3600], [383, 100], [517, 7500]] + ([[768, 750], [516, 2800], [572, 2575]] if IMAGE_MODELS == 6 else [])
 assert IMAGE_MODELS is None or BLOCKS == [list(b) for b in sf.fn6a_blocks()], sf.fn6a_blocks()
 LOCK_SIZE = 0x684                                         # the plain lock module (no HOLD)
 MF_READ = (0x29904000, 0x45FFF0, 8)                       # the identify reply's one card read: MFBUF, sector, count
@@ -774,7 +774,7 @@ def test_0x4f_reply_store_table():
     tab = reply(new, info["info_module"] + usyms["ui_cmd"])
     assert tab.hex() == info["table"] and len(tab) <= unbound_info.MAX_TABLE
     t = msgpack.unpackb(tab + MF)
-    assert t["mf"] == MF and t["ver"] == unbound_info.FN6C_VERSION == 2      # the format-2 store needs ver 2
+    assert t["mf"] == MF and t["ver"] == unbound_info.VERSION == 1          # the store is the `store` map, not ver
     assert t["fmt"] == 1 and t["blocks"] == BLOCKS
     assert t["feat"] == ["mirror", "afb", "store", "store_emmc"]
     assert t["store"] == nam_store.store_table() == {"fmt": 2, "n": 128, "lo": 1, "hi": 128, "layout": "558f6eb3",
@@ -792,11 +792,12 @@ def test_0x4f_reply_store_table():
         f"{floor_firmware.STORE_FMT}: set UNBOUND_CLIENT_SRC to a format-{nam_store.STORE_FMT} client"
     for raw in (tab, reply(new_d, info_d["info_module"] + usyms["ui_cmd"])):
         fw = floor_firmware.from_identity(msgpack.unpackb(raw + MF))
-        assert fw is not None and fw.store is not None and fw.store_update is None and fw.ver == 2, fw
+        assert fw is not None and fw.store is not None and fw.store_update is None, fw
         assert fw.store.layout == nam_store.LAYOUT and fw.store.vmap == nam_store.VMAP and fw.store.fmt == 2 \
             and (fw.store.lo, fw.store.hi, fw.store.n, fw.store.put_max) == (1, 128, 128, 960), fw.store
         assert fw.full and fw.engine, fw
-    old = dict(msgpack.unpackb(tab + MF), ver=1)            # a format-2 table under ver 1: "update the Floor"
+    old = msgpack.unpackb(tab + MF)                         # an older store format (the table's fmt): "update the Floor"
+    old["store"] = dict(old["store"], fmt=1)
     fw = floor_firmware.from_identity(old)
     assert fw is not None and fw.store is None and fw.store_update == "floor", fw
     base = reply(built({}, lite=rel_lite())[0], info_base() + unbound_info.load()[1]["ui_cmd"])

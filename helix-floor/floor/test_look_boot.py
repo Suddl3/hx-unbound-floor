@@ -40,6 +40,20 @@ look_layout.apply_from(base_path)          # the build's own modules' places
 DM_CFG = int(json.load(open(base_path + ".live.json"))["dm_cfg"], 16)
 BASE, BUILT = list(t.segments(base_path)), list(t.segments(built_path))
 PARTS = lb.parts()
+LIVE = json.load(open(base_path + ".live.json"))
+import settings  # noqa: E402
+
+
+def rd_of(segs):
+    def rd(a, n):
+        for d, b in segs:
+            if d <= a and a + n <= d + len(b):
+                return bytes(b[a - d:a - d + n])
+        raise KeyError(hex(a))
+    return rd
+
+
+base_rd, built_rd = rd_of(BASE), rd_of(BUILT)
 BOOT, SYMS = lb.boot(DM_CFG, PARTS)
 M0, M0_SYMS = lb.audio()
 STOCK_DELAY = ml.DELAY_STOCK & ~1
@@ -51,10 +65,16 @@ def image():
     for k, ((d, old), (_, new)) in enumerate(zip(BASE, BUILT)):
         assert len(new) >= len(old)
         changed[k] = sorted({d + i & ~3 for i in range(len(old)) if old[i] != new[i]})
+    # Look A's two switches: their entries in the settings module's table say "shown" (settings.mark_shown)
+    shown = {a & ~3 for a in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd)}
+    assert len(shown) == 2, shown
+    changed = {k: [a for a in v if a not in shown] for k, v in changed.items()}
     assert changed[0] == [stage_look.RESET_CALL[0]], [hex(a) for a in changed[0]]
     # (a build with a module in the reserve left zeros where Look A's parts go: only those may change)
     assert all(lh.VA <= a < stage_look.RESERVE and not any(BASE[1][1][a - BASE[1][0]:a - BASE[1][0] + 4])
                for a in changed[1]), "segment 1's old bytes changed"
+    for a in shown:
+        assert base_rd(a, 4) != built_rd(a, 4), f"{a:#x}: the shown flag is not set"
     assert changed[2] == [stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
     assert set(changed[3]) <= {0x200034B4, 0x200009B8, 0x200009A4, 0x200009A8}, [hex(a) for a in changed[3]]
     at = lambda k, a, n: bytes(BUILT[k][1][a - BUILT[k][0]:a - BUILT[k][0] + n])
@@ -64,7 +84,12 @@ def image():
     assert at(1, lb.RESET_VA, len(lb.reset())) == lb.reset()
     assert at(3, lb.M0_AT, len(M0)) == M0
     assert PARTS["panel"][0] + len(PARTS["panel"][1]) <= stage_look.RESERVE and BUILT[3][0] + len(BUILT[3][1]) <= lb.M0_END
-    assert BUILT[1][1][stage_look.RESERVE - BUILT[1][0]:] == BASE[1][1][stage_look.RESERVE - BASE[1][0]:]   # the reserve
+    reserve = lambda segs: bytearray(segs[1][1][stage_look.RESERVE - segs[1][0]:])
+    want = reserve(BASE)                                # the reserve: as the base build left it, but the shown flags
+    for a, b in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd).items():
+        if a >= stage_look.RESERVE:
+            want[a - stage_look.RESERVE:a - stage_look.RESERVE + 1] = b
+    assert reserve(BUILT) == want, "the reserve changed"
     print("image: only the reset call, the delay word and the audio core's three places changed; parts in place")
 
 
@@ -172,7 +197,7 @@ class Boot:
         for a in t.STUBS:
             mu.mem_write(a, bytes.fromhex("00207047"))
         mu.mem_write(t.OLD, bytes.fromhex("77207047"))
-        mu.mem_write(0x284E80AC + 40 * lp.GRID_ID + 0xC, bytes(4))
+        mu.mem_write(lp.PACK_AT, struct.pack("<I", lp.word(grid=0)))     # the view switch: List, as test_look_panel
         state(f)
         self.created = []
         mu.hook_add(UC_HOOK_CODE, self.create, begin=0x28156770, end=0x28156771)
@@ -234,7 +259,9 @@ NOT_COMPARED = ((0x10000118, 0x1000011C), (0x10000200, 0x100011E0),     # the re
                 (0x29F00000, 0x29F10000),                               # the live tools' stubs
                 (lb.VA, lb.VA + 0x8000),                                # the boot code and its data
                 (0x28156770, 0x28156774),
-                (0x28156AC8, 0x28156ACC))      # this test's stand-ins
+                (0x28156AC8, 0x28156ACC)) + tuple(      # this test's stand-ins; and the settings table's shown flags of
+    (a, a + 1) for a in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd))  # Look A's
+#                                                 switches, which the build sets (the live loaders leave them)
 
 
 def boot():

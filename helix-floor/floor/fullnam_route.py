@@ -218,8 +218,10 @@ def image_fn_hole(im, lite=None):
     """fn_hole of a built Entry 0 (NAM_TABLES_SDRAM=1), with its settings module's room when it has one there. lite: as
     fn_hole's (None: the environment's NAM_STORE_LITE). The hole's end and the info module's room are the image's own
     (image_hole_end, image_every), whatever this process's switch: .at("info") / .at("filter") are the image's places."""
-    end = image_hole_end(im)
-    return fn_hole(end, settings_room(im, end, lite), lite, image_every(im))
+    import settings
+    with settings.assume(settings.image_has_module(im)):     # (the filter's and the info module's rooms: the image's)
+        end = image_hole_end(im)
+        return fn_hole(end, settings_room(im, end, lite), lite, image_every(im))
 
 
 def fn6a_place(syms, full_pid, engine_pid, tail=(), hole=None):
@@ -255,7 +257,7 @@ def filter_room(lite=None):
     FN's modules never depend on that switch. lite (NAM_STORE_LITE; None: the environment's): the lite variant's size
     (ir_filter_lite.bin, 24 B more: the info room and everything below it moves down by that)."""
     import ir_filter
-    return (len(ir_filter.load(lite_filter(lite))[0]) + 3) & ~3
+    return ir_filter.room(lite_filter(lite))
 
 
 def filter_place(hole_end, lite=None):

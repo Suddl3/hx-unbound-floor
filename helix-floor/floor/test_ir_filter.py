@@ -29,7 +29,8 @@ CORE_REST, CORE7_REST = f.CORE + 8, f.CORE7 + 8
 CTX, BLOCK, DESC = 0x20005000, 0x0A, 0x20006000
 STACK, MSG, BUF, QUERY, META = 0x20008000, 0x20001000, 0x20002000, 0x20003000, 0x20004000
 CALLER_LR = 0x28050001
-SWITCH = settings.value_addr(61)                                                 # the switch's value word
+SWITCH = 0x284E89C8                                  # the switch's pack word: the main store's value of ID 58
+SWITCH_FIELD = (3, 1, 1, 0, 1, 1)                    # if_fld: lsb 3, mask, default - min, min, max, default (On)
 NAM_HEAD = [0x3F000000, 0xBF000000, 0x40400000, 0x3E800000, 0x3FE9E000]          # 0.5, -0.5, 3.0, 2^-2, 1871/1024
 PEDAL_HEAD = NAM_HEAD[:4] + [0x3F1CC000]                                          # word 4 = 627/1024
 IR_HEAD = [0x3C23D70A, 0x3B800000, 0xBB000000, 0, 0]
@@ -112,7 +113,11 @@ class Machine:
         return u.reg_read(UC_ARM_REG_R0), self.calls
 
     def set_switch(self, value):
-        self.u.mem_write(SWITCH, struct.pack("<i", value))
+        """Word 58 with the switch at value (0 Off, 1 On): its bit holds value ^ default."""
+        self.set_word(settings.PACK_WORD | (value ^ 1) << 3)
+
+    def set_word(self, word):
+        self.u.mem_write(SWITCH, struct.pack("<I", word))
 
     def classes(self):
         return list(self.u.mem_read(BASE + self.syms["if_cls"], 128))
@@ -350,11 +355,35 @@ class TestSwitch(unittest.TestCase):
         self.assertTrue(self.m.load(2, NAM_HEAD))
         self.assertEqual(self.m.classes()[2], 2)
 
-    def test_value_out_of_range_is_on(self):
-        self.m.set_switch(7)
-        self.assertEqual(self.m.step(15, 0, old=1, new=2), 5)
+    def assert_on(self, why):
+        self.assertEqual(self.m.step(15, 0, old=1, new=2), 5, why)
         r0, calls = self.m.assign(ret=0)
-        self.assertEqual([c[0] for c in calls], ["body", "adjust"])
+        self.assertEqual([c[0] for c in calls], ["body", "adjust"], why)
+
+    def assert_off(self, why):
+        self.assertEqual(self.m.step(15, 0, old=1, new=2), 2, why)
+        r0, calls = self.m.assign(ret=0)
+        self.assertEqual([c[0] for c in calls], ["body"], why)
+
+    def test_word_without_the_magic_is_on(self):
+        for word in (0, 1 << 3, 0x12345678, 0xD0000008, 0x58000008):
+            self.m.set_word(word)
+            self.assert_on(hex(word))
+
+    def test_only_its_own_bit_counts(self):
+        others = 0x07FFFFFF & ~(1 << 3)                                       # every other field's bits
+        self.m.set_word(settings.PACK_WORD | others)
+        self.assert_on("the other settings' bits")
+        self.m.set_word(settings.PACK_WORD | others | 1 << 3)
+        self.assert_off("the other settings' bits")
+
+    def test_value_out_of_range_is_on(self):
+        """The decode's range rule (the filter's own field is one bit, so: with a two-bit field, max 1)."""
+        self.m.u.mem_write(BASE + self.m.syms["if_fld"] + 1, b"\x03")
+        self.m.set_word(settings.PACK_WORD | 3 << 3)                          # (3 ^ 1 = 2, past max)
+        self.assert_on("past max")
+        self.m.set_word(settings.PACK_WORD | 1 << 3)
+        self.assert_off("in range")
 
 
 class FullMachine(Machine):
@@ -806,10 +835,11 @@ class TestLiteStore(unittest.TestCase):
         rows = [struct.unpack_from("<HBB", code, syms["if_ktab"] + 4 * i) for i in range(8)]
         self.assertEqual(rows, [(383, 1, 1), (380, 2, 7), (516, 2, 6), (572, 2, 4), (768, 3, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
         self.assertEqual(struct.unpack_from("<I", code, syms["if_sb"])[0], NS.SB)
-        self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], settings.value_addr(61))
+        self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], SWITCH)
+        self.assertEqual(struct.unpack_from("<6B", code, syms["if_fld"]), SWITCH_FIELD)
         self.assertEqual(code[syms["if_cls"]:], bytes(128))
         self.assertTrue(set(syms) == {"if_send", "if_step", "if_assign", "if_assign1", "if_core", "if_core7", "if_ktab",
-                                      "if_cls", "if_on", "if_sb"})
+                                      "if_cls", "if_on", "if_fld", "if_sb"})
         one = f.build([], 0, sb=NS.SB, ktab={380: (2, 7)})[0]
         self.assertEqual(struct.unpack_from("<HBB", one, syms["if_ktab"] + 4), (0, 0, 0))
         for bad in ({}, {380: (4, 7)}, {380: (2, 0)}, {380: (2, 8)}, {0: (2, 1)}, {p: (2, 1) for p in range(1, 9)}):
@@ -839,9 +869,13 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<HH", code, syms["if_pids"]), (NAM_PID, 0))
         self.assertEqual(struct.unpack_from("<H", code, syms["if_pedal"])[0], 0)
         self.assertEqual(code[syms["if_cls"]:], bytes(128))
-        self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], settings.value_addr(61))
-        self.assertEqual(f.SETTINGS, (settings.Setting(61, "ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"),
+        self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], SWITCH)
+        self.assertEqual(struct.unpack_from("<6B", code, syms["if_fld"]), SWITCH_FIELD)
+        self.assertEqual(f.SETTINGS, (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"),
                                                        default=1),))
+        p58 = settings.registry("ir_filter.enabled")                          # the words the build writes are its line's
+        self.assertEqual((p58.word, p58.lsb, p58.width), (58, 3, 1))
+        self.assertEqual(SWITCH, settings.RECORDS + settings.RECORD * p58.word + settings.VALUE)
         p = f.site_patches(BASE, syms)
         self.assertEqual(p[f.VENEER], bytes.fromhex("5ff800f0") + struct.pack("<I", (BASE + syms["if_send"]) | 1))
         self.assertEqual(p[f.WINDOW], bytes.fromhex("dff800f0") + struct.pack("<I", (BASE + syms["if_step"]) | 1))
@@ -883,9 +917,9 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
      "    ldr r1, [sp, #SAVED + F_DELTA]  @ no change: only a step of 0 (the settle) goes on\n    cmp r1, #0\n    nop\n    subs r2, r6, #1",
      "a turn that changed nothing settles"),
     ("    cmp r2, #NCAP\n    bhs 1f", "    cmp r2, #(NCAP + 1)\n    bhs 1f", "the settle reads past the last number"),
-    ((("    ldr r12, if_on                  @ the switch Off: the step stays stock\n    ldr r12, [r12]\n    cmp r12, #0\n"
+    ((("    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n"
        "    beq if_back\n    push {r0, r4-r7}\n", "    push {r0, r4-r7}\n"),
-      ("1:  ldrh r5, [r2]\n", "1:  ldr r12, if_on\n    ldr r12, [r12]\n    cmp r12, #0\n    beq if_keep\n    ldrh r5, [r2]\n")),
+      ("1:  ldrh r5, [r2]\n", "1:  bl if_value\n    cmp r12, #0\n    beq if_keep\n    ldrh r5, [r2]\n")),
      None, "the switch tested after the Full's branch"),
 ]
 

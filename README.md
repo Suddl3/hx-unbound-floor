@@ -39,7 +39,9 @@ This repository exists to take the Floor further than NAM, the way [HXtra](https
 |---|---|
 | Keep NAM A2 Lite on the Floor working and in step with the Floor port | Inherited, builds from `main` |
 | A feature engine for the Floor's main program (small, self-checking patches, one module per feature), modelled on HXtra's | Not started. HXtra's tooling is on the [`integration/hxtra-tooling`](../../tree/integration/hxtra-tooling) branch to port from |
-| A metronome | Not started. HXtra has one for the HX Stomp |
+| A metronome | In every build of the web builder and of `build_floor2.py --mix`; Off until it is switched on at the Floor (Global Settings > Unbound: Metronome) |
+| Browsing settings: presets, models and chain blocks load after a chosen delay or on a press, not on every move | In every build of the web builder and of `build_floor2.py --mix`; each is at Default until it is changed at the Floor (Global Settings > Unbound: Browsing). Tested on a Floor with Look A; with the original screens in the emulator only |
+| Powercab volume: an expression pedal sets the master volume of Powercab cabs on L6 Link | In every build of the web builder and of `build_floor2.py --mix`; Off until a cab's Vol Source is set at the Floor (Global Settings > Unbound: Powercab). An earlier build ran on a Floor with two Powercab 112 Plus cabs; the current one in the emulator only |
 | More menu options on the NAM blocks, for amp and pedal captures | Not started, scope to be written down |
 | A maintained Floor editor, NAM library and TONE3000 workflow | [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound) and its [setup guide](https://github.com/Suddl3/hx-edit-unbound/blob/main/docs/FLOOR-SETUP.md): NAM library, TONE3000 browsing, capture artwork, DSP meter and Level presets (a test build, exercised on one Floor) |
 
@@ -66,15 +68,15 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 stock file, with toggles for the boot screen, the NAM Pedal and NAM Lite 16 / 14 blocks, DSP meter and Focus View, and
 real-gear names. Its source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow.
 
-**Every build has the NAM store.** Every build from the builder (and `build_floor2.py --mix`) has the Floor's NAM store,
-and its NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks play the capture at their Model number in the store, not in a
-User IR slot. The builder has no IR-slot option. A build that plays captures from User IR slots is made on a PC: the
-plain command under [Build](helix-floor/README.md#build), without `NAM_STORE_CMD`. Captures go on the Floor with [HX
+**The NAM store (preview).** The builder's **NAM store** option (off by default; `C` in `build_floor2.py --mix`; NAM Full
+has the store too, so ticking NAM Full ticks it) is planned to become the default on January 1. With it, the NAM A2 Lite,
+NAM Pedal and NAM Lite 16 / 14 blocks play the capture at their Model number in the Floor's NAM store, not in a User IR
+slot; without it they play captures from User IR slots. Store captures go on the Floor with [HX
 Edit Unbound](EDITOR.md)'s NAM store support (Put on Floor); stock HX Edit cannot do it (see [EDITOR.md](EDITOR.md#nam-store-builds-and-stock-hx-edit)). On a Floor coming from an IR-slot build, its Lite
 migration, when you run it, moves the Lite captures from the User IR slots into the store (each to the number of its
-slot where it can, and it tells you which Model to set where it cannot): get it before you install, and run the
-migration before you play those presets. The builder's converter still makes User IR `.wav` files, for IR-slot builds
-only.
+slot where it can, and it tells you which Model to set where it cannot): get it before you install a store build, and run
+the migration before you play those presets. The builder's converter makes User IR `.wav` files, for builds without the
+store.
 
 **On a PC:** you need Python 3.10+, `capstone`, and your own Line 6 stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf` (MD5 `805caa03e8a30fd6ff7892f32ed5a9f4`):
 

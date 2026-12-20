@@ -8,9 +8,11 @@ snaps back to it once the knob has rested (set the cab Off to use its knob).
 
 The build (stage_main) places the module right behind the settings module, in that module's room in the tables' hole
 (the captures store's builds and NAM Full's); a build without the hole has it in the seg0 cave, or after segment 1 when
-the cave is full. It writes the setting IDs into the module (build) and points the literal the boot hands the link
+the cave is full. It writes the settings' fields into the module (build: each one's pack word and bit, from
+settings.REGISTRY) and points the literal the boot hands the link
 driver as its app callback (CB_LITERAL, stock STOCK_CB) at pv_cb (site_patches / apply, which checks STOCK first). The
-web builder and build_floor2.py --mix have NAM_PC_VOLUME=1 in every mix.
+web builder and build_floor2.py --mix have NAM_PC_VOLUME=1 in every mix (NAM_PC_VOLUME=0 with --mix leaves it out, to
+compare with).
 
 m4/powercab_vol.s (position independent; its data lives inside it) wraps the L6 Link app callback (slot CB_SLOT, stock
 STOCK_CB): the stock callback always runs first. On a unit message (event 1) the wrapper reads the current rx message
@@ -83,18 +85,19 @@ SYMBOLS = ("pv_cb", "pv_send", "pv_exp", "pv_tick", "pv_init", "pv_fini", "pv_id
            "pv_quiet")
 INTERNAL = ("pv_report", "pv_topo", "pv_move", "pv_pedal", "pv_learn", "pv_gated", "pv_scan", "pv_used",
             "pv_forget", "pv_know", "pv_cab", "pv_src", "pv_round", "pv_scale", "pv_max", "pv_level", "pv_msg",
-            "pv_answer", "pv_unit", "pv_lock", "pv_unlock")
+            "pv_answer", "pv_unit", "pv_lock", "pv_unlock", "pv_field")
 
 # Global Settings > Unbound > Powercab: a cab's source by chain position (the choice index is the source code the module
 # reads: 0 Off, 1..3 EXP 1..3; anything else is Off)
 SOURCES = ("Off", "EXP 1", "EXP 2", "EXP 3")
-MAX_ID = 60                             # Powercab / Max Volume: choice index i = (i + 1) x 10 %
-SETTINGS = (settings.Setting(58, "powercab_vol.cab1", ("Powercab 1", "Vol Source"), SOURCES, default=0),
-            settings.Setting(59, "powercab_vol.cab2", ("Powercab 2", "Vol Source"), SOURCES, default=0),
-            settings.Setting(MAX_ID, "powercab_vol.max", ("Powercab", "Max Volume"),
+SETTINGS = (settings.Setting("powercab_vol.cab1", ("Powercab 1", "Vol Source"), SOURCES, default=0),
+            settings.Setting("powercab_vol.cab2", ("Powercab 2", "Vol Source"), SOURCES, default=0),
+            settings.Setting("powercab_vol.max", ("Powercab", "Max Volume"),  # choice index i = (i + 1) x 10 %
                              tuple(f"{10 * (i + 1)}%" for i in range(10)), default=9))
 SETTINGS_TITLE = "Powercab"
-SETTING_IDS = tuple(s.id for s in SETTINGS if s.id != MAX_ID)  # chain positions 1, 2 (3 and 4 have none: Off)
+CAB_KEYS = tuple(s.key for s in SETTINGS[:2])       # chain positions 1, 2 (3 and 4 have no setting: Off)
+MAX_KEY = SETTINGS[2].key
+SRC_WIDTH, MAX_WIDTH = 2, 4             # the fields' widths m4/powercab_vol.s decodes (SRC_MASK, MAX_MASK)
 
 CB_LITERAL = 0x280C61F0                 # the app callback the boot's link init hands the driver (ldr r0 at 0x280c61e8)
 # Every firmware address the image patch and m4/powercab_vol.s rely on, with its stock first bytes (firmware 3.80.0)
@@ -181,28 +184,38 @@ def load():
     return open(BIN, "rb").read(), json.load(open(SYMS))
 
 
-def build(ids, cal_span=CAL_SPAN, hold_ticks=None, max_id=MAX_ID, quiet_ticks=None):
-    """The module's bytes with its settings written: ids the Vol Source setting ID per chain position from 1 (0 = no
-    setting: that position is Off), cal_span the EXP calibration span (one for all three pedals, or one per pedal
-    EXP 1..3), hold_ticks the scan ticks an EXP 2 / 3 value is held (default HOLD_TICKS), max_id the Max Volume
-    setting ID (0 = none: 100 %), quiet_ticks the scan ticks a cab must be quiet before its answer (default
+def field(key, width):
+    """A setting's field as the module reads it (pv_ids, pv_maxid): its pack word's ID | its lsb << 8. The module holds
+    the rest as constants: the width, and the default (stored XOR default: 0 for a source, MAX_STEPS - 1 for Max
+    Volume), so a declaration they no longer match fails here."""
+    s, p = next(s for s in SETTINGS if s.key == key), settings.registry(key)
+    want = 0 if width == SRC_WIDTH else 9
+    assert p.width == width and s.min == 0 and s.default == want and (s.max == 9 or s.max == (1 << width) - 1), key
+    return p.word | p.lsb << 8
+
+
+def build(cabs=CAB_KEYS, cal_span=CAL_SPAN, hold_ticks=None, max_key=MAX_KEY, quiet_ticks=None):
+    """The module's bytes with its settings written: cabs the Vol Source setting's key per chain position from 1 (None =
+    no setting: that position is Off), cal_span the EXP calibration span (one for all three pedals, or one per pedal
+    EXP 1..3), hold_ticks the scan ticks an EXP 2 / 3 value is held (default HOLD_TICKS), max_key the Max
+    Volume setting's key (None = no setting: 100 %), quiet_ticks the scan ticks a cab must be quiet before its answer (default
     QUIET_TICKS, 1..127). Returns (code, syms)."""
     code, syms = load()
-    ids = tuple(ids)
+    cabs = tuple(cabs)
     hold_ticks = HOLD_TICKS if hold_ticks is None else hold_ticks
     quiet_ticks = QUIET_TICKS if quiet_ticks is None else quiet_ticks
-    assert 1 <= len(ids) <= POSITIONS and all(i == 0 or i in settings.POOL for i in ids), ids
+    assert 1 <= len(cabs) <= POSITIONS, cabs
+    ids = tuple(field(k, SRC_WIDTH) if k else 0 for k in cabs)
     spans = tuple(cal_span) if isinstance(cal_span, (tuple, list)) else (cal_span,) * 3
     assert len(spans) == 3 and all(isinstance(s, int) and 0 < s < 0x10000 for s in spans), cal_span
     assert 1 <= hold_ticks <= 255, hold_ticks
     assert 1 <= quiet_ticks <= 127, quiet_ticks
-    assert max_id == 0 or (max_id in settings.POOL and max_id not in ids), max_id
     c = bytearray(code)
     struct.pack_into("<%dH" % POSITIONS, c, syms["pv_ids"], *(ids + (0,) * (POSITIONS - len(ids))))
     struct.pack_into("<3H", c, syms["pv_cal"], *spans)
     c[syms["pv_holdn"]] = hold_ticks
     c[syms["pv_quiet"]] = quiet_ticks
-    struct.pack_into("<H", c, syms["pv_maxid"], max_id)
+    struct.pack_into("<H", c, syms["pv_maxid"], field(max_key, MAX_WIDTH) if max_key else 0)
     return bytes(c), syms
 
 
@@ -221,8 +234,8 @@ def apply(im, base, syms):
         im.wr(va, b)
     return (f"Powercab volume: {len(load()[0])} B at {base:#x} (counters {base + syms['pv_cnt']:#x}); app callback "
             f"literal {CB_LITERAL:#x} -> {(base + syms['pv_cb']) | 1:#x} (then the stock {STOCK_CB:#x}); "
-            f"Vol Source IDs {list(SETTING_IDS)}, Max Volume ID {MAX_ID} on Global Settings > Unbound > "
-            f"{SETTINGS_TITLE}")
+            f"Vol Source vids {[hex(settings.vid(k)) for k in CAB_KEYS]}, Max Volume vid {settings.vid(MAX_KEY):#x} on "
+            f"Global Settings > Unbound > {SETTINGS_TITLE}")
 
 
 if __name__ == "__main__":

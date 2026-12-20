@@ -13,17 +13,18 @@ FOCUS = open(os.path.join(HERE, "m4", "focus_emmc.bin"), "rb").read()
 BASE, FB, STORE = focus_emmc.VA, 0x285a3f50, 0x400000
 CAVE_AT = 0x1001fc00                      # the module in the seg0 cave (stage_main puts it wherever there is room)
 STUBS = {0x281043e8: "sel", 0x28155f34: "memset", 0x28114a1c: "obj", 0x28148ccc: "desc", 0x1000504c: "read", 0x2813aab8: "param"}
-S, N = 20, 10
+S, N = 20, 800                            # N past the NAM preset ids (768 the highest)
 SPP = (S * S * 2 + 511) // 512
 FIRST = STORE + 12
 BGFIRST, Y0, ROWS, BGN = 0x460000, 52, 8, 4
 BGSPB = (ROWS * 1600 + 511) // 512
 STORED_SEC, STORED_WORD = 0x45fffe, 0x281ee64c
-NAM_PID = 9
+NAM_IDS = (380, 383, 516, 517, 572, 768)  # A2 Lite, A2 Full, Light 16, the Full's engine, Lighter 14, Pedal
+NAM_PID = 380                             # the NAM marker the store's header names (FNAM_PID)
 
 
 def bg_section():
-    slots = {5: 1, 9: 0, 7: 0xFF}
+    slots = {5: 1, 9: 0, 7: 0xFF, **{pid: 0 for pid in NAM_IDS}}
     sec = b"HXBG" + struct.pack("<HHIHHHH", BGN, BGSPB, BGFIRST, Y0, ROWS, 0, 0) + bytes(4)
     return sec + bytes(slots.get(i, 0xFF) for i in range(N))
 
@@ -53,11 +54,13 @@ def machine(patched=True, blocks=None, stored=None, nam=True, image=None):
     emmc = {}
     mp = [0xffff] * N
     mp[5], mp[9], mp[7] = 2, 0, 1
+    for pid in NAM_IDS:
+        mp[pid] = 0
     # (+4 u16 1, +6 u16 the picture count, as auto/floor_emmc_art.py build writes them: fe_pick takes no index past it)
     hdr = b"HXPC" + struct.pack("<HH", 1, 4) + bytes(8) + struct.pack("<HHI", S, N, FIRST) + struct.pack(f"<{N}H", *mp)
     hdr += bytes(12 * 512 - len(hdr))
     hdr = hdr[:2048] + bg_section() + hdr[2048 + len(bg_section()):]
-    if nam:                                       # pid 9 is the NAM block: capture slot 3 -> picture 1
+    if nam:                                       # the NAM marker set: Model 3 -> picture 1
         tab = [0xFFFF] * 128
         tab[2] = 1
         hdr = hdr[:1784] + struct.pack("<H", NAM_PID + 1) + bytes(6) + struct.pack("<128H", *tab) + hdr[1784 + 8 + 256:]
@@ -162,12 +165,12 @@ def main():
     diff = [i for i in range(len(FOCUS)) if patched[i] != FOCUS[i]]
     assert diff and all(block_look.FE_STORED_CALL[0] <= i < block_look.FE_STORED_CALL[0] + 4 or
                         block_look.FE_PICK_SITE[0] <= i < block_look.FE_PICK_SITE[0] + 4 for i in diff), [hex(i) for i in diff]
-    assert focus_emmc.decode_bl(BASE + block_look.FE_STORED_CALL[0], patched[0x6EA:0x6EE]) == CAVE_AT + block_look.load()[1]["fe_choose"]
-    assert focus_emmc.decode_bl(BASE + block_look.FE_PICK_SITE[0], patched[0x62C:0x630]) == CAVE_AT + block_look.load()[1]["fe_pick"]
+    assert focus_emmc.decode_bl(BASE + block_look.FE_STORED_CALL[0], patched[block_look.FE_STORED_CALL[0]:block_look.FE_STORED_CALL[0] + 4]) == CAVE_AT + block_look.load()[1]["fe_choose"]
+    assert focus_emmc.decode_bl(BASE + block_look.FE_PICK_SITE[0], patched[block_look.FE_PICK_SITE[0]:block_look.FE_PICK_SITE[0] + 4]) == CAVE_AT + block_look.load()[1]["fe_pick"]
     print("block_look: the Focus module changes in its two call sites only: OK")
 
     # no table on the card: every paint is exactly as the unchanged module's (frames and reads), the table read once
-    SCENES = [(5, 0, 3), (5, 0, 4), (9, 3, 3), (9, 4, 0), (7, 0, 3), (3, 0, 0), (10, 0, 0), (-1, 0, 0), (5, 0, 129), (9, 3, 640)]
+    SCENES = [(5, 0, 3), (5, 0, 4), (NAM_PID, 3, 3), (NAM_PID, 4, 0), (7, 0, 3), (3, 0, 0), (10, 0, 0), (-1, 0, 0), (5, 0, 129), (NAM_PID, 3, 640)]
     for stored in (None, stored_table({3: 2, 129: 3, 4: 0xFF})):
         for blocks in (None, bytes(3072), b"HXSX" + bytes(3068), b"\xff" * 3072):
             old, sto = machine(patched=False, stored=stored)
@@ -193,22 +196,27 @@ def main():
     assert bg_of(run(7, preset=3)) is None and pic_of(run(7, preset=3)) == 1     # 0xfe: the model's own slot (none) over the preset's 2
     assert bg_of(run(5, preset=5)) == 1 and pic_of(run(5, preset=5)) == 3       # 0xfe and a picture of its own
     assert bg_of(run(5, preset=6)) == 1 and pic_of(run(5, preset=6)) == 3       # no say on the background, a picture
-    assert bg_of(run(10, preset=3)) is None and pic_of(run(10, preset=3)) is None
+    assert bg_of(run(N, preset=3)) is None and pic_of(run(N, preset=3)) is None   # past the store's preset ids
     assert pic_of(run(5, preset=7)) == 2 and pic_of(run(5, preset=8)) == 2     # past the store's 4 pictures: the model's own
     assert len(st["blreads"]) == 1
     print("block_look: block over preset over model, 0xfe, another preset's / model's entry ignored, pictures (only the store's): OK")
 
-    # the NAM block (the store's FNAM_PID): its capture slot's entry first, then its model's; slot out of range: the model's
-    blocks = block_look.table({key(3, 0x8000 | 3): value(2, 3), key(3, 9): value(1), key(4, 0x8000 | 4): value(3)})
+    # every NAM block (each NAM id; the store's NAM marker set): its Model number's entry first, then its model's; a Model
+    # out of range: the model's
+    for pid in NAM_IDS:
+        blocks = block_look.table({key(3, 0x8000 | 3): value(2, 3), key(3, pid): value(1), key(4, 0x8000 | 4): value(3)})
+        run, st = machine(blocks=blocks, stored=stored)
+        assert bg_of(run(pid, slot=3, preset=3)) == 2 and pic_of(run(pid, slot=3, preset=3)) == 3, pid   # Model 3's own
+        assert bg_of(run(pid, slot=4, preset=3)) == 1 and pic_of(run(pid, slot=4, preset=3)) == 0, pid   # no Model 4 entry: the model's
+        assert bg_of(run(pid, slot=4, preset=4)) == 3, pid                                               # Model 4 in preset 4
+        assert bg_of(run(pid, slot=0, preset=3)) == 1 and bg_of(run(pid, slot=129, preset=3)) == 1, pid
+        assert bg_of(run(pid, slot=3, preset=0)) == 0, pid                                               # no entry: the model's slot (0)
+        run, st = machine(blocks=blocks, stored=stored, nam=False)                                       # no NAM marker:
+        assert bg_of(run(pid, slot=3, preset=3)) == 1 and st["asked"] == 0, pid                          # by model only, no query
+    blocks = block_look.table({key(3, 0x8000 | 3): value(2, 3), key(3, 9): value(1)})
     run, st = machine(blocks=blocks, stored=stored)
-    assert bg_of(run(9, slot=3, preset=3)) == 2 and pic_of(run(9, slot=3, preset=3)) == 3   # slot 3's own
-    assert bg_of(run(9, slot=4, preset=3)) == 1 and pic_of(run(9, slot=4, preset=3)) == 0   # no slot 4 entry here: the model's entry
-    assert bg_of(run(9, slot=4, preset=4)) == 3                                             # slot 4 in preset 4
-    assert bg_of(run(9, slot=0, preset=3)) == 1 and bg_of(run(9, slot=129, preset=3)) == 1
-    assert bg_of(run(9, slot=3, preset=0)) == 0                                             # no entry: the model's slot (0)
-    run, st = machine(blocks=blocks, stored=stored, nam=False)                              # a store without NAM pictures:
-    assert bg_of(run(9, slot=3, preset=3)) == 1 and st["asked"] == 0                        # by model only, no query
-    print("block_look: NAM capture slot keys, then the model's, no query without the store's NAM block: OK")
+    assert bg_of(run(9, slot=3, preset=3)) == 1 and st["asked"] == 0                                     # not a NAM block: no query
+    print("block_look: every NAM block by its Model number, then the model's; no query without the NAM marker or for other models: OK")
 
     # bounds: count 384, another format, a stored preset past 1016: no entries; a failed read: an empty table, never re-read
     over = bytearray(block_look.table({key(3, 5): value(3)}))

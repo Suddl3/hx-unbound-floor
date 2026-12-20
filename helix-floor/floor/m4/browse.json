@@ -1,0 +1,115 @@
+{
+ "parts": {
+  "module": {
+   "file": "browse.bin",
+   "at": "0x28050000",
+   "md5": "acfa8cb41cb5337a2a26577ed28c0437"
+  },
+  "panel": {
+   "file": "look_panel_browse.bin",
+   "at": "0x1008e540",
+   "md5": "2b2af7b19ab3652fa8b378cd599e969b"
+  },
+  "far": {
+   "file": "look_panel_far_browse.bin",
+   "at": "0x29f90000",
+   "md5": "694c73bd3622b96b97c33b2803d3b4e8"
+  }
+ },
+ "zig": "0.17.1",
+ "symbols": {
+  "br_at_edit_load": "0x28050c80",
+  "br_at_load": "0x28050c68",
+  "br_chain_after": "0x2805289a",
+  "br_chain_at": "0x28052e56",
+  "br_chain_before": "0x280527aa",
+  "br_chain_key": "0x28052f3c",
+  "br_chain_press": "0x2805320e",
+  "br_chain_to": "0x28052f42",
+  "br_draw_picker": "0x280507ea",
+  "br_draw_presets": "0x280506b0",
+  "br_head": "0x28050000",
+  "br_hold_assign": "0x28051510",
+  "br_hold_favorite": "0x28051548",
+  "br_hold_input": "0x28051564",
+  "br_hold_models": "0x2805152c",
+  "br_hold_output": "0x28051580",
+  "br_hold_split": "0x2805159c",
+  "br_home_move": "0x28050948",
+  "br_home_pending": "0x280509b8",
+  "br_home_press": "0x280509ce",
+  "br_list_count": "0x28050ad2",
+  "br_list_enter": "0x28050ae8",
+  "br_list_knob": "0x28050a88",
+  "br_list_marks": "0x280509ec",
+  "br_list_move": "0x28050a5a",
+  "br_list_press": "0x28050b90",
+  "br_marks": "0x28050010",
+  "br_move_preset": "0x28050c2c",
+  "br_pick_enter": "0x28051764",
+  "br_pick_favorite": "0x28051654",
+  "br_pick_input": "0x2805169a",
+  "br_pick_model": "0x28051610",
+  "br_pick_notice": "0x28051c88",
+  "br_pick_output": "0x2805173e",
+  "br_pick_own": "0x28051bf8",
+  "br_pick_panel_key": "0x28051ce4",
+  "br_pick_panel_knob": "0x28051d72",
+  "br_pick_press": "0x28051c66",
+  "br_pick_show": "0x280519ac",
+  "br_rename_preset": "0x28050c4c",
+  "br_wheel": "0x280521a0",
+  "br_wheel_assign": "0x28052120",
+  "br_wheel_byte_in": "0x28051e2e",
+  "br_wheel_byte_out": "0x28051e4c",
+  "br_wheel_clear": "0x28052100",
+  "br_wheel_desc_of": "0x28051ecc",
+  "br_wheel_element_of": "0x28051f0c",
+  "br_wheel_favorite_of": "0x28051eac",
+  "br_wheel_full": "0x28051e8c",
+  "br_wheel_ids_of": "0x28051eec",
+  "br_wheel_key": "0x2805244a",
+  "br_wheel_mark": "0x280520c0",
+  "br_wheel_place": "0x28052080",
+  "br_wheel_place_looper": "0x280520a0",
+  "br_wheel_press": "0x28052450",
+  "br_wheel_select": "0x280520e0",
+  "br_wheel_set_input": "0x28052000",
+  "br_wheel_set_output": "0x28052020",
+  "br_wheel_set_split": "0x28052040",
+  "br_wheel_split_of": "0x28051e6c",
+  "br_wheel_split_on": "0x28052060",
+  "br_wheel_title": "0x280524c0",
+  "br_wheel_unassign": "0x28052160",
+  "br_wheel_unassign_bypass": "0x28052180",
+  "br_wheel_unassign_switch": "0x28052140"
+ },
+ "inputs": {
+  "module": {
+   "sources": {
+    "m4/browse.c": "888fa701b22cc3bd02e90435be51137f",
+    "m4/browse.h": "3a549c87461a7fe92e563e7c8c37ae2e",
+    "m4/browse_chain.c": "6f93a318d75e8abdc402ce3713512cd0",
+    "m4/browse_core.c": "a862df6ad248294018ec52bb77c04860",
+    "m4/browse_draw.c": "db02f6c8564c4b9754260283b885c736",
+    "m4/browse_draw_chain.c": "75111681eca1f9007b0c2e51fc8da05f",
+    "m4/browse_meter.c": "b1d9c84c90ed55caade61fa90f7e894d",
+    "m4/browse_picker.c": "377be0a245bf00c2707107c8c912b5fb",
+    "m4/browse_presets.c": "1b6e050ea69800769cd3affa21a78220",
+    "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
+    "m4/browse_wheel.c": "56acaae07fa419c85ece29dec326b60d"
+   },
+   "command": "08c59c295d0ae39e56821b2771daf1e8"
+  },
+  "looks": {
+   "sources": {
+    "look_panel.py": "95fa228d2926848f1aaac0a1a17e8617",
+    "m4/look_panel_far.bin": "98a0c26a83f7c3b6736c16443c9910b7",
+    "m4/browse.h": "3a549c87461a7fe92e563e7c8c37ae2e",
+    "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
+    "m4/look_panel.c": "399508b29a3c6aa1485891c216f8faf9"
+   },
+   "command": "b7de40e9eb6bb3bd307c1d50b8710145"
+  }
+ }
+}

@@ -491,7 +491,8 @@ print("IMAGEL " + json.dumps(dict(tables_end=li["tables_end"], slots=list(li["sl
                                   tables=sorted(li["tables"].items()),
                                   syms={k: v for k, v in li["syms"].items() if isinstance(v, int)},
                                   lite_layout=FI6.lite_layout(li), kernel_flags=FI6.kernel_flags(li),
-                                  lite_pool=FI6.n5.nf.LITE_POOL)))
+                                  lite_pool=FI6.n5.nf.LITE_POOL,
+                                  fn_meter=getattr(li["lay"], "fn_meter", None))))
 """
 
 
@@ -617,6 +618,8 @@ def build(e2, e5, sw=None, diff=None, l_flags=None):
                kernel_flags={"L_insured": li["kernel_flags"],       # their switches (build_floor2.flags_arrived)
                              **{f"F0L{x}": FI6.kernel_flags(vs[(x, x)][0]) for x in B.VARIANTS}},
                lite_kernels=lite_kernel_facts(li, vs),
+               fn_meter={"L_insured": li.get("fn_meter"),           # the cycles meter (build_floor2.meter_arrived)
+                         **{f"F0L{x}": vs[(x, x)][0].get("fn_meter") for x in B.VARIANTS}},
                src_md5={m: hashlib.md5(open(os.path.join(HERE, m + ".py"), "rb").read()).hexdigest()[:8]
                         for m in ("fn6c_images", "fn6b_images", "fn6b_f0l", "fn6b_island", "fn6a_images",
                                   "fn6a_island", "fn6c_tone")})

@@ -99,7 +99,7 @@ def test_users_were_found():
 def test_checker_sees_an_overlap():
     """clashes() bites: a range over Look A's boot module, or over the graphic-EQ state's last byte, is a clash."""
     src = users_from_sources()
-    assert clashes((0x29F63000, 0x29F64000), src) == ["Look A boot 0x29f60000..0x29f63450"]
+    assert clashes((0x29F63000, 0x29F64000), src) == ["Look A boot 0x29f60000..0x29f63370"]
     assert any("graphic EQ" in c for c in clashes((0x29FA17DF, 0x29FA1800), src))
     assert clashes((0x29FA17E0, 0x29FA1800), src) == []
     assert clashes((0x29F63000, 0x29F64000), users_from_map())

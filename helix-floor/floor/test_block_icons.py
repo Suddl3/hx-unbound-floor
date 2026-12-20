@@ -12,7 +12,7 @@ CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
 BASE, FB, VIEW, TBL, STORE = focus_emmc.VA, 0x285A3F50, 0x20004000, 0x29A00000, 0x440000
 CFG = 0x1001FE00
 STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill"}
-S, NIDS, NPIC = 6, 400, 4                 # 6 x 6 pictures (the real ones are 36 x 36), 4 pictures
+S, NIDS, NPIC = 6, 800, 4                 # 6 x 6 pictures (the real ones are 36 x 36), 4 pictures; ids past 768 (the Pedal)
 SPP = (S * S * 2 + 511) // 512
 HDR_SEC = 10
 FIRST = STORE + HDR_SEC
@@ -183,7 +183,16 @@ assert sorted(st["params"]) == [1, 2, 11, 21]
 drawn(fb, 103, 126, 0x40)                  # slot 1 -> picture 3
 drawn(fb, 188, 126, 0x20)                  # slot 5 -> picture 1 (a bypassed frame)
 assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6])           # slot 77: no picture
-assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2 + 0:][:0]) or True
+# every NAM preset id (A2 Full, Light 16, the Full's engine, Lighter 14, Pedal) the same way: the icon of its Model's capture
+for pid in (383, 516, 517, 572, 768):
+    st["ids"], st["knob"], st["params"], st["frames"] = {1: pid, 2: pid, 11: pid}, {1: 1, 2: 5, 11: 77}, [], []
+    fb = run()
+    assert sorted(st["params"]) == [1, 2, 11], pid
+    drawn(fb, 103, 126, 0x40)              # Model 1 -> picture 3
+    drawn(fb, 188, 126, 0x20)              # Model 5 -> picture 1 (a bypassed frame)
+    assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6]), pid      # Model 77: no picture
+st["ids"], st["knob"], st["params"], st["frames"] = {1: 380, 2: 380, 11: 380, 21: 380}, {1: 1, 2: 5, 11: 77, 21: 129}, [], []
+fb = run()
 # a look (floor_look.py) rewrites the slot table in the icon store's RAM copy (0x29A00000 + 1920): the next paint uses it,
 # nothing is read again; an index past the stored pictures draws nothing
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 0))                          # slot 1 -> picture 0
@@ -307,9 +316,9 @@ assert px(fb, 103 - 26, 126 - 8) == (0, 0, 0) and px(fb, 103, 126 - 8 - 26) == (
 print("block icons: block ids, 48 x 48 frames only, the lifted block's move frame, map, bypassed frames halved, blanked ring, cache, focus view, no store, bounds: OK")
 
 
-# The NAM types' own pictures (floor_emmc_art.icons_build, NAM_TYPE_ART): the icon store as a send writes it, on the code
-# above. HX Edit's catalog stands in small: picture 0 an I/O sprite (which it gives 383, 516 and 517), picture 1 an amp
-# (preset 3); 380, 572 and 768 have none. The pictures are the committed nam_type_icons/ ones.
+# The NAM blocks' preset ids (floor_emmc_art.icons_build, NAM_PIDS): the icon store as a send writes it, on the code above.
+# HX Edit's catalog stands in small: picture 0 an I/O sprite (which it gives 383, 516 and 517), picture 1 an amp (preset 3).
+# No NAM id gets a picture in the map (no I/O arrows); a capture slot with no icon holds 0xffff.
 import shutil                                                        # noqa: E402
 import sys                                                           # noqa: E402
 import tempfile                                                      # noqa: E402
@@ -323,9 +332,8 @@ COLOURS = {"icons_io.png": (40, 200, 240), "icons_amp.png": (200, 120, 40)}
 art_map.build = lambda res=None: {"symbols": ["x"] * 833, "pictures": list(COLOURS), "ids": {383: 0, 516: 0, 517: 0, 3: 1},
                                   "missing": [], "kinds": {}}
 art_map.open_picture = lambda rel, res=None: Image.new("RGB", (64, 64), COLOURS[rel])
-for name, rgb in (("capture.png", (250, 250, 250)), ("mine.png", (10, 250, 10))):
-    Image.new("RGB", (64, 64), rgb).save(os.path.join(TMP, name))
-CAPTURE, MINE = os.path.join(TMP, "capture.png"), os.path.join(TMP, "mine.png")
+CAPTURE = os.path.join(TMP, "capture.png")
+Image.new("RGB", (64, 64), (250, 250, 250)).save(CAPTURE)
 BLOCKS = {1: 383, 2: 516, 3: 572, 4: 768, 5: 380, 6: 380, 7: 3, 8: 517}     # block id (path 0 slot id - 1) -> preset id
 KNOB = {5: 1, 6: 2}                                                  # the A2 Lite blocks' capture slots: 1 has its own icon
 
@@ -349,32 +357,15 @@ def type_icons(note):
     return hdr, pics, shown
 
 
-# before: no type pictures (a store sent by the tools before them): Full, Light 16 and the engine show the I/O arrows, the
-# rest nothing
-keep = fea.NAM_TYPE_ART
-fea.NAM_TYPE_ART = {}
-_, _, shown = type_icons("before")
-assert shown == {1: 0, 2: 0, 3: None, 4: None, 5: 2, 6: None, 7: 1, 8: 0}, shown
-fea.NAM_TYPE_ART = keep
-# with them: each NAM type its own picture, all different; the A2 Lite's capture slot 1 its capture icon, slot 2 (none of
-# its own) the A2 Lite picture; the engine (517) A2 Full's; the amp as before
-hdr, pics, shown = type_icons("types")
+# the A2 Lite's capture slot 1 its capture icon; every other NAM block (and slot 2, which has none) no picture: the stock
+# frame, never the I/O arrows; the amp as before
+hdr, pics, shown = type_icons("nam ids")
 mp = struct.unpack_from("<833H", hdr, 144)
-assert [mp[pid] for pid in sorted(fea.NAM_TYPE_ART)] == [2, 3, 4, 3, 5, 6], "after HX Edit's 2, by preset id, full.png once"
-assert mp[517] == mp[383] and mp[3] == 1
-assert len({pics[2 + k] for k in range(5)}) == 5, "five different pictures"
-lite, cap = mp[380], 7
-assert shown == {1: mp[383], 2: mp[516], 3: mp[572], 4: mp[768], 5: cap, 6: lite, 7: 1, 8: mp[383]}, shown
+assert [mp[pid] for pid in fea.NAM_PIDS] == [0xFFFE] * 6 and mp[3] == 1, "no picture at the NAM ids (0xfffe: past the count)"
+cap = len(pics) - 1
+assert shown == {1: None, 2: None, 3: None, 4: None, 5: cap, 6: None, 7: 1, 8: None}, shown
 tab = struct.unpack_from("<128H", hdr, 1920)
-assert struct.unpack_from("<H", hdr, 1912)[0] == 380 and tab[0] == cap and set(tab[1:]) == {lite}
-# the editor's file (nam.type_pictures): its own picture for 383, none for 768 (the stock frame shows)
-fea.STORE_INPUT = {"type_pictures": {383: MINE, 768: None}}
-hdr, pics, shown = type_icons("file")
-mp = struct.unpack_from("<833H", hdr, 144)
-assert mp[768] == 0xFFFF and shown[4] is None and shown[1] == mp[383] and shown[2] == mp[516] and shown[6] == mp[380]
-assert shown[8] == mp[517] != mp[383], "the engine keeps the tools' full.png"
-assert pics[mp[383]] == pics[mp[383]][:2] * (S * S), "a solid picture: the file's own"
-fea.STORE_INPUT = None
+assert struct.unpack_from("<H", hdr, 1912)[0] == 380 and tab[0] == cap and set(tab[1:]) == {0xFFFF}
 shutil.rmtree(TMP)
-print("block icons: the NAM types' own pictures (Full and its engine, Light 16, Lighter 14, Pedal; A2 Lite for a capture slot with none), "
-      "no I/O arrows, the editor file's choice: OK")
+print("block icons: no picture at the NAM blocks' preset ids (no I/O arrows), the capture slot's icon, 0xffff for a slot "
+      "with none: OK")

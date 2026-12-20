@@ -12,6 +12,12 @@ The event travels in the request's seq: bit 15 set, class bits 14..12, code bits
 Key codes 64..255 (the encoder and joystick presses) go as class 0, 3 or 4 (fm_input adds 64, 128 or 192); tap/hold take them as plain numbers.
 The firmware posts {class, code, 0, 0, value} to the UI as its own producers do and replies 0. Key values: 1 press,
 2 release, 3 release before a hold, 5 hold. Knob values: the turn, -32..31 counts an event (longer turns are split).
+
+Key codes seen on a Floor (3.80.0): 0 Save (opens the Save Preset screen: a second Save there writes the preset, so
+never tap 0 or scan across it with unsaved work that must stay unsaved), 1 Menu, 2 Home, 3 Amp, 4 Bypass, 5 Action,
+6 Page <, 7 Page >, 8..11 joystick up, down, left, right, 12..17 a press of knobs 1..6 (in Menu, 17 is Global
+Settings), 19 the joystick's press. A choice knob on a settings page can need more than 4 counts for its first step.
+MIDI CC 49..58 are not footswitch presses in the Floor's footswitch mode (CC 50 loaded a preset).
 """
 import argparse
 import os
@@ -55,7 +61,7 @@ class Input:
 
     def hold(self, code):
         self.event(KEY, code, PRESS)
-        time.sleep(1.0)
+        self.sleep(1.0)
         self.event(KEY, code, HOLD)
         self.event(KEY, code, RELEASE)
 
@@ -65,6 +71,12 @@ class Input:
             self.event(KNOB, knob, n)
             counts -= n
             time.sleep(0.02)
+
+    def sleep(self, seconds):
+        """Wait with the link kept alive. The Floor drops a session after 4 s without a heartbeat, and heartbeats go
+        out only while the link is polled: a plain time.sleep of 4 s or more loses every later event of the session
+        (its request times out; found 2026-12-19 with two version turns in one `do`)."""
+        self.ctl.ed.st.sleep(seconds)
 
     def close(self):
         self.ctl.close()
@@ -115,7 +127,7 @@ def main():
                 kind, *v = st.split(":")
                 v = [int(x, 0) if kind != "wait" else float(x) for x in v]
                 {"tap": lambda: inp.tap(v[0]), "hold": lambda: inp.hold(v[0]),
-                 "turn": lambda: inp.turn(v[0], v[1]), "wait": lambda: time.sleep(v[0])}[kind]()
+                 "turn": lambda: inp.turn(v[0], v[1]), "wait": lambda: inp.sleep(v[0])}[kind]()
                 time.sleep(0.15)
             if args.shot:
                 time.sleep(0.4)

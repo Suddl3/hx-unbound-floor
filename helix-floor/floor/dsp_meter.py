@@ -37,8 +37,8 @@ POST = 0x2808b668                           # the UI event post: Home flips Focu
 PAINT_LIT, PAINT = 0x2809372c, 0x280d6be9    # the home view's paint, as the boot registers it (ldr r0 at 0x28093590)
 # Global Settings > Unbound > DSP Meter (settings.py): the values floor_dsp_meter.s reads with GET_VALUE, as before:
 # Blocks 0 = On, 1 = Off (default Off); Paths 0 Off, 1 Meters (default), 2 Numbers
-SETTINGS = (settings.Setting(74, "dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
-            settings.Setting(122, "dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
+SETTINGS = (settings.Setting("dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
+            settings.Setting("dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
 SETTINGS_TITLE = "DSP Meter"
 TEXT_FN = 0x280941c0                         # the value-text function: dm_text (in the module) is no longer used
 

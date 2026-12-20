@@ -46,7 +46,7 @@ typedef unsigned int u32;
 #define FB0 0x285a3f50u
 #define DSP_MODEL 0x284e5758u
 #define NODES 0x5060u
-#define ID_PATHS 122                    /* "DSP Meter / Paths": 0 Off */
+#define ID_PATHS 0xcd                   /* the vid of "DSP Meter / Paths" (settings.py): 0 Off */
 
 #define DSP_LOCK ((void (*)(int))0x2813e63d)
 #define DSP_UNLOCK ((void (*)(int))0x2813e655)
@@ -72,7 +72,7 @@ typedef unsigned int u32;
 #define BLOCK_DESC ((int (*)(u32, u32, void *))0x28148ccd)
 #define ICONS 0x29a00000u               /* the block picture store in RAM: "HXPI", +4 u16 size, +6 u16 preset ids, +16 the */
 #define ICONS_MAGIC 0x49505848u         /* bypassed frames' bitmap by image index, +144 u16 picture[preset id], */
-#define ICONS_OFF (ICONS + 16)          /* +1912 the NAM block's preset id, +2304 u16 category colour by frame image */
+#define ICONS_OFF (ICONS + 16)          /* +1912 the NAM marker (a NAM preset id), +2304 u16 category colour by frame image */
 #define ICONS_COLOUR (ICONS + 2304)
 
 #define C555(r, g, b) ((u16)(((r) >> 3) << 10 | ((g) >> 3) << 5 | (b) >> 3))
@@ -393,7 +393,7 @@ static int number(char *out, int v)     /* v 0..999 in decimal -> its length */
     return n;
 }
 
-/* each path's blocks' declared costs in per cent of what blocks may use (75% of its DSP), as the meter module sums them */
+/* each path's blocks' declared costs in per cent of what blocks may use (75% of its DSP) */
 static int dsp(int used[2])
 {
     u32 m = R32(DSP_MODEL);
@@ -407,10 +407,12 @@ static int dsp(int used[2])
             u32 node = R32(R32(m + NODES) + h * 4 + 0x24);
             if (!node || R8(node + 5) != 1) continue;
             u32 cost = R32(node + 0x44);
-            if ((int)cost >= 0) sum += (cost + 50) / 100;
+            if ((int)cost >= 0) sum += cost;
         }
-        if (sum > 749) sum = 749;
-        used[p] = (int)((sum * 100 + 37) / 75);
+        /* rounded once, from the whole sum, as the stock check adds the costs: rounding each block first read 101%
+           for a path at exactly its 7500 (Lite 16 2800 + A2 Lite 3250 + Dynamic Hall 1450 = 28 + 33 + 15) */
+        if (sum > 74900) sum = 74900;
+        used[p] = (int)((sum + 37) / 75);
     }
     DSP_UNLOCK(0);
     return 1;

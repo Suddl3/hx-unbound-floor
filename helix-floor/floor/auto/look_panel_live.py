@@ -99,15 +99,15 @@ TITLES = (0x2819737C, 0x28188778, 0x2818A3DC, 0x2818C21C + 0x1720, 0x2818C21C + 
 # categories, types, category pictures
 MODEL_WIDGETS = ((0x28189FF4, 0x30, "text", 483), (0x281897CC, 0x30, "text", 50), (0x28189C14, 0x30, "text", 265),
                  (0x28189164, 0x24, "image", 25))
-# Global Settings > Preferences, page 2: the model list's Grid switch in a slot the stock (and the DSP meter's two
-# entries) leave empty: the spare setting lp.GRID_ID's long and short labels (27 bytes an id) and the slot (382: none)
-LABEL_TABLES, LABEL = (0x28097C58, 0x28098ACC), 27
-GRID_LABEL = b"Model List\nView".ljust(LABEL, b"\0")
-KB_LABEL = b"Name Entry\nKeyboard".ljust(LABEL, b"\0")     # the keyboard's switch, the slot after
+# Global Settings > Preferences, page 2: the model list's Grid switch and the keyboard's, the settings framework's vids
+# (settings.py: look_a.*), in two slots the stock (and the DSP meter's entries) leave empty (382: none). The framework
+# labels them, gives their values and steps them; a build without its vid hooks (GET_VALUE starts with a jump to it)
+# cannot show them.
 # the value-text routine starts with a jump (the DSP meter's hook, `ldr.w pc`): its target is the word at TEXT_LITERAL
 TEXT_FN, TEXT_LITERAL = 0x280941C0, 0x280941C4
+VALUE_FN = 0x28150828                                   # GET_VALUE: the framework's jump to its vid hook
 SLOT_AT, NO_SETTING = 0x280C3EA0, struct.pack("<H", 382)
-ENTRIES = ((lp.GRID_ID, GRID_LABEL, SLOT_AT), (lp.KB_ID, KB_LABEL, SLOT_AT + 2))
+ENTRIES = ((lp.GRID_ID, SLOT_AT), (lp.KB_ID, SLOT_AT + 2))
 KEPT = 24                                               # the module's words from here change while it runs (+24..+39)
 SEEN = 96 + 64 * 4 + 72                                 # and its tables (drawn dials, known widgets) and two words
 
@@ -239,12 +239,10 @@ def text_check(p, pk):
 
 
 def setting_check(p, pk):
-    for sid, text, at in ENTRIES:
+    assert pk.read(VALUE_FN, 4) == LDR_PC, "the build has no settings vid hooks (settings.py): the switches need them"
+    for sid, at in ENTRIES:
         slot = pk.read(at, 2)
         assert slot in (NO_SETTING, struct.pack("<H", sid)), f"Preferences page 2's slot is taken: {slot.hex()}"
-        for table in LABEL_TABLES:
-            label = pk.read(table + LABEL * sid, LABEL)
-            assert label in (bytes(LABEL), text), f"setting {sid} has a label already: {label!r}"
 
 
 def setting_entry(p, pk, on):
@@ -253,11 +251,9 @@ def setting_entry(p, pk, on):
     setting_check(p, pk)
     if not p.bulk:
         p.enable_bulk()
-    writes = [(table + LABEL * sid, text if on else bytes(LABEL)) for sid, text, _ in ENTRIES for table in LABEL_TABLES]
-    writes += [(at, struct.pack("<H", sid) if on else NO_SETTING) for sid, _, at in ENTRIES]
-    for at, data in writes if on else writes[::-1]:     # the slots last on, first off: never shown without a name
+    for sid, at in ENTRIES:
         pk.screen()
-        p.write_bulk(at, data)
+        p.write_bulk(at, struct.pack("<H", sid) if on else NO_SETTING)
 
 
 def restore_titles(p, pk):

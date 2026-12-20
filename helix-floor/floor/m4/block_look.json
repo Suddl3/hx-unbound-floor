@@ -1,6 +1,7 @@
 {
- "bl_state": 4,
+ "bl_namslot": 4,
+ "bl_state": 8,
  "bl_stored": 0,
- "fe_choose": 8,
- "fe_pick": 50
+ "fe_choose": 12,
+ "fe_pick": 54
 }

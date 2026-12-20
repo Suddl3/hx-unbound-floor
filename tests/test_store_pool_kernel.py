@@ -137,12 +137,13 @@ def first_stage_env(monkeypatch, tmp_path, args, shell=(), out="o.hxf"):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", ["none", "P"])
+@pytest.mark.parametrize("mix", ["C", "PC", "none", "P"])
 def test_builder_mix_without_full_builds_the_pool_kernel(monkeypatch, tmp_path, mix):
+    """A builder mix with the store (C) builds the Lite kernels on the pool; one without it the IR-slot kernels."""
     env = first_stage_env(monkeypatch, tmp_path, ["--mix", mix])
-    assert env.get("NAM_LITE_POOL") == "1", mix
+    assert env.get("NAM_LITE_POOL") == ("1" if "C" in mix else None), mix
     assert env.get("NAM_KERNEL") == "nam_floor5" and env.get("NAM_PAIR") == "1"
-    assert (env.get("NAM_PEDAL"), env.get("NAM_LAYERS")) == (("1", "1") if mix == "P" else (None, None))
+    assert (env.get("NAM_PEDAL"), env.get("NAM_LAYERS")) == (("1", "1") if "P" in mix else (None, None))
 
 
 @pytest.mark.firmware

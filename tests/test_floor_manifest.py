@@ -506,7 +506,6 @@ def test_tools_that_rewrite_pictures_clear_the_manifest(floor):
     for fn in ("def write(", "def bg_test(", "def bg_off(", "def erase("):
         body = art.split(fn)[1].split("\ndef ")[0]
         assert "floor_manifest.invalidate(p, floor_emmc)" in body, fn
-    assert "floor_manifest.invalidate(p, floor_emmc)" in (AUTO / "pedal_picture.py").read_text(encoding="utf-8")
 
 
 def test_read_many(floor):

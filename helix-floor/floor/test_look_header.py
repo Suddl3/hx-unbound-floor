@@ -111,7 +111,7 @@ class Ref:
             self.text(3, 655, 0, "DSP", DOT)
             self.rect(690, 11, 2, 38, EDGE)
             for p, dy in enumerate((-12, 13)):
-                u = (sum((c + 50) // 100 for c in s["costs"][p]) * 100 + 37) // 75
+                u = (min(sum(s["costs"][p]), 74900) + 37) // 75     # the declared costs summed whole, then rounded once
                 self.text(4, 697, dy, f"P{p + 1}", DIM)
                 self.rect(718, 25 + dy, 36, 10, TRACK, 4)
                 if u:
@@ -560,6 +560,10 @@ def main():
         "meters off": dict(snap=1, meters=0),
         "a little too wide": dict(number="32D", name="WMWMWMWM wide", snapname="WIDE NAMEW", meters=1),
         "meters numbers": dict(meters=2),
+        # at the budget's edge (a Floor, 2026-12-19): NAM Lite 16 2800 + NAM A2 Lite 3250 + Dynamic Hall 1450 is the stock
+        # check's limit 7500 exactly (it let the Version knob's step through): 100%, not the 101% of per-block rounding
+        # (33 + 15 + 28 = 76); path 2 the same with Lite 14 (2575): 97%, not 99%
+        "budget edge": dict(costs=([2800, 3250, 1450], [2575, 3250, 1450])),
     }
     for tag, change in cases.items():
         f.set(**change)

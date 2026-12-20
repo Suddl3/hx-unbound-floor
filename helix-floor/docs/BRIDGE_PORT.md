@@ -188,7 +188,11 @@ Edit. Those need a Floor: the state word's `+12` should rise with every reply.
 1. **One command queue.** Editor commands from both ports run one at a time. A bridge request in front of HX Edit's
    delays HX Edit's reply by that command's run time. The bridge's planned allowlist (`0x17`, `0x4f`, `0x50`: reads)
    keeps those short; a slow command from the bridge would be felt in HX Edit. The captures store's `0x13` writes (a
-   capture's sectors on the card) are such commands; the two ports sending store commands at once is not tested.
+   capture's sectors on the card, a COMMIT up to about 3.5 s) are such commands. The store's write gate, staging and
+   request token are shared by both ports and each reply goes to its own port; a request validated on one port and
+   overtaken by the other port's validation before it runs gets no reply and does nothing, and the operations
+   never overlap (each holds IR mutex A) [emulator: `test_store_cmd.py` `test_two_ports`]; the PC's allowlist does not send `0x13` on the bridge. Both ports sending store commands on a
+   Floor is not tested.
 2. **One request pool.** Requests are allocated from one pool (`0x281c5674`, "Requests", size not read yet). HX Edit
    keeps at most one in flight; with the bridge there can be two. What happens when the pool is empty is not known.
 3. **Commands that remember a port.** Any service-6 command is accepted on `0x03F1`. If a command stores its port for

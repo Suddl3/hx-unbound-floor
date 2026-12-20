@@ -1,22 +1,44 @@
 @ settings.s: on-unit settings for features (settings.py declares them; docs/SETTINGS.md is the how-to).
 @
-@ Three trampolines (8 bytes each, ldr.w pc,[pc]) enter here:
-@ - fs_limits over the limits function 0x2814ea2c (r0 = a 40-byte Global Settings record, ID at +4). The firmware calls
-@   it for every record at boot and on "Restore Global Settings". For our IDs it writes the record as the stock code
-@   writes an int setting - {type 2, u32} pairs at +8 value, +0x10 min, +0x18 max, +0x20 default, value = default - and
-@   returns 0; on the boot after a firmware install it puts the value fs_keep carried over in instead (and notes it in
-@   fs_flag). Other IDs go on to the stock code (its first two instructions replayed).
-@ - fs_saved over 0x281514a4, the end of the settings' boot init, where it clears the main store's state (dirty bytes
-@   included): after that clear, when a carried value went in, it marks the store for saving (the dirty bytes, as the
-@   stock setter does), so the file has the value again before the next power-off or install.
-@ - fs_keep over the Globals reset 0x280fa758, which an install's boot (boot state 0x100) runs to delete the Globals
-@   files before the settings are loaded. It first reads Globals file 1 (the main store) with the stock reader into the
-@   records (they are set up again right after), and keeps the value of each of our IDs when the file came from a build
-@   that declared that ID too (the marker ID holds MAGIC << 20 and one bit per spare ID the build declared) and the value
-@   is within our range. Then the reset runs as before. The footswitch "reset globals" boot also has state 0x100.
-@ - fs_text over the value-text function 0x280941c0 (r0 ID, r1 -> {type, -, -, -, u32 value}, r2 out, r3 size): for our
-@   IDs the choice's string or the number, clamped to the range, at most size - 1 characters and a NUL; returns 0.
-@   Other IDs go to fs_next (the DSP meter's dm_text when the build has it) or to the stock code.
+@ Storage. Every setting is a field of a pack word: the main-store values of the IDs in fs_ids but 57 and 60 (bit 31 0, bits 30..27 the
+@ magic 0xA, 27 data bits). A field holds (value - min) XOR (default - min), so a word of zeros under the magic is every
+@ setting at its default. A word without the magic, or a field whose value falls outside min..max, reads as the
+@ default. ID 60 is the second marker (bits 30..19 MAGIC2, bits 18..0 one per feature group: the groups whose fields
+@ some build has set up) and ID 57 the first one (MAGIC << 20; older builds put one bit per plain ID they declared
+@ below it). Each setting is shown and stepped as a virtual ID (vid, settings.py's REGISTRY): an ID no stock record has.
+@
+@ The table at fs_tab (settings.py writes it; docs/SETTINGS.md gives its format, which HX Edit Unbound reads too: the
+@ module's start, fs_desc, names it): a 16-byte head {u8 format, u8 entries, u8 entries the hooks look up (the first
+@ ones; the others only carry an old value at an install), u8 Unbound pages, u32 the groups this build declares, u32
+@ fs_tab's address, u16 the strings' offset, u16 the pages' offset}, then 16 bytes an entry {u16 vid, u8 word ID,
+@ u8 lsb, u8 width, u8 flags (bit 0 a number, bits 1..5 the old ID's bit in an older build's marker 57, bit 6 copy the
+@ old ID's value without that bit, bit 7 shown on a page), u16 offset of its strings (the label "Section\nName", then
+@ the choices, each NUL ended; 0xffff none), u16 min, u16 max, u16 default, u8 the ID it was stored at before the packs
+@ (0: none), u8 its group}, then the strings, then the Unbound pages (6 u16 vids a page, a title pointer a page, the
+@ titles).
+@
+@ Trampolines (8 bytes each, ldr.w pc, [pc]) enter here; each passes any other ID on to the stock code, replaying
+@ the instructions it covers:
+@ - fs_limits over the limits function 0x2814ea2c (r0 = a 40-byte record, ID at +4), which the boot and "Restore
+@   Global Settings" call for every record: the IDs of fs_ids become int records 0..0x7fffffff whose default is their word's
+@   default (fs_words); on the boot after a firmware install the word fs_keep carried over goes in instead (fs_flag).
+@ - fs_saved over 0x281514a4, the end of the settings' boot init, where it clears the main store's state: after that
+@   clear, when a carried word went in, it marks the store for saving (the dirty bytes, as the stock setter does).
+@ - fs_keep over the Globals reset 0x280fa758, which an install's boot (boot state 0x100; also the footswitch "reset
+@   globals" boot) runs to delete the Globals files: it first reads Globals file 1 into the records and carries the
+@   pack words over: a word with the magic as it is (the fields of features this build lacks included), else the
+@   defaults. A field whose group the old marker 2 lacks (or whose word was bad) takes the value of the ID it was
+@   stored at before the packs, when the old file's marker 57 says that build declared it and the value is in range.
+@   Marker 2 keeps the old groups and adds the build's own and those copied.
+@ - fs_text over the value-text function 0x280941c0 (r0 ID, r1 -> {type, -, -, -, u32 value}, r2 out, r3 size): for a
+@   vid the choice's string or the number, clamped to the range; other IDs go to fs_next (the DSP meter's dm_text when
+@   the build has it) or to the stock code.
+@ - for a vid, in place of the stock by-ID functions: fs_gv (GET_VALUE 0x28150828: {2, value}), fs_lg (limits_get
+@   0x28150be8: the 40-byte record a plain int setting has), fs_cls (setting_class 0x28150bac: class 0), fs_lab (long
+@   label 0x28094020), fs_step (0x28150cb0: the knob's step, the stock step routine 0x28122a48 on that record, then the
+@   new word through the stock setter on the word's ID) and fs_reset (0x28150930: the default, likewise). The setter
+@   posts the word's ID, and fs_repaint repaints every slot on the page showing a vid of that word.
+@ Feature code reads a setting with GET_VALUE on its vid (settings.vid).
 @
 @ The Unbound category (Global Settings' 7th icon, a page per feature; only patched in when a feature has Unbound
 @ settings). The stock grid code is patched in place for a 4 x 2 grid (settings.py); these hooks handle category 6:
@@ -30,9 +52,7 @@
 @ - fs_title sets the knob panel's title: "Unbound: <feature>" for each Unbound page, else the stock title.
 @ The 7-entry arrays the stock code reads through re-pointed literals (page counts, titles, icons) are here too.
 @
-@ Position independent. settings.py appends the table at fs_tab: u32 count, then per ID 24 bytes {u16 id, u8 pool bit,
-@ u8 kind (0 choices, 1 number, 2 the marker), u16 offset of its first string, u16 0, i32 min, i32 max, i32 default,
-@ u32 carried value (0xffffffff: none)}, then the strings (16 bytes per choice), then any page tables it moved.
+@ Position independent.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16                    @ (the replayed vpush {d8})
@@ -42,15 +62,34 @@
 .equ KEEP_REST, 0x280fa761          @ the Globals reset after its first four instructions
 .equ READ_FILE, 0x280fa8e9          @ the Globals file reader (n): file 1 is the main store
 .equ TEXT_REST, 0x280941c9          @ the value-text function after its first two instructions
+.equ GV_LO, 0x2815083d              @ GET_VALUE: its main-store path (the blo the trampoline covers)
+.equ GV_LIT, 0x281508f8             @ the literal its covered ldr r1, [pc, #0xc8] loads
+.equ GV_REST, 0x28150831
+.equ LG_LO, 0x28150c37              @ limits_get: its path for IDs <= 0xcb, and the rest
+.equ LG_REST, 0x28150bf1
+.equ CLS_LO, 0x28150bcd             @ setting_class: likewise
+.equ CLS_REST, 0x28150bb5
+.equ LAB_REST, 0x28094029           @ the long label after its first three instructions
+.equ STEP_REST, 0x28150cb9          @ the step after its first three instructions
+.equ RESET_REST, 0x28150939         @ the reset to default after its first four instructions
+.equ CTX, 0x28125f99                @ () -> the settings context
+.equ SET_STEP, 0x28122a49           @ (ctx, &record, &now, delta, &out, class, flag): the knob's step on a record
+.equ SETTER, 0x28150915             @ (ctx, ID, &{type, u32}, source): the stock setter (posts the ID when it changes)
+.equ MEMCPY, 0x281564a5             @ (out, in, n)
+.equ SLOT_ID, 0x280c2cd9            @ (knob panel, slot) -> the slot's setting ID (fs_slot for Unbound)
 .equ BOOT_STATE, 0x282c574c         @ the boot's reset mode: 0x100 after an install (and the footswitch globals reset)
 .equ INSTALL, 0x100
-.equ RECORDS, 0x284e80ac            @ the main store's records (0x28 bytes each)
-.equ MARKER_VALUE, 0x8f4            @ the marker ID 57's value: 57 * 0x28 + 0xc
-.equ MAGIC, 0x5e7
+.equ RECORDS, 0x284e80ac            @ the main store's records (0x28 bytes each, the value at +0xc)
+.equ MAGIC, 0x5e7                   @ marker 57's top 12 bits
+.equ MAGIC2, 0x5e8                  @ marker 2's (ID 60) top 12 bits
+.equ PACK, 0xa                      @ a pack word's bits 31..27
+.equ PACK_WORD, 0x50000000          @ a pack word with every field at its default
 .equ SAVED_REST, 0x281514ad         @ the settings' boot init after the store clear the trampoline covers
 .equ BOOT_LO, 0x28151320            @ the settings' boot init: its limits calls return inside it
 .equ BOOT_LEN, 0x41a
-.equ E_SIZE, 24
+.equ E_SIZE, 16
+.equ IDS, 15                       @ how many IDs fs_ids has (with its padding 16 bytes, then fs_words)
+.equ HEAD, 16                       @ the table's head
 .equ LOCK, 0x2808ee39               @ the GUI widget lock / unlock
 .equ UNLOCK, 0x2808ee45
 .equ SET_IMAGE, 0x2808e605          @ (image widget, picture index)
@@ -95,25 +134,28 @@
 
     .text
     .align 2
+fs_desc:                            @ the build: "SETS", then the editor's settings blob ("set" and its bin head, then
+    .word 0x53544553                @ fs_tab to the module's end): its offset in the module and its length. HX Edit
+    .word 0, 0                      @ Unbound's identify query (unbound_info.s) finds it by fs_limits' trampoline
 .thumb_func
 fs_limits:                          @ r0 the record; lr the caller
     push {r4, r5, lr}
     ldr r3, [r0, #4]
-    bl find
+    bl word_of                      @ {default, carried} of a marker or a pack word
     cbz r1, lim_stock
     movs r2, #2                     @ an int
     strb r2, [r0, #8]
     strb r2, [r0, #0x10]
     strb r2, [r0, #0x18]
     strb r2, [r0, #0x20]
-    ldr r2, [r1, #8]
+    movs r2, #0
     str r2, [r0, #0x14]
-    ldr r2, [r1, #12]
+    mvn r2, #0x80000000
     str r2, [r0, #0x1c]
-    ldr r2, [r1, #16]
+    ldr r2, [r1]
     str r2, [r0, #0x24]
     str r2, [r0, #0xc]
-    ldr r2, [r1, #20]               @ a value fs_keep carried over
+    ldr r2, [r1, #4]                @ a word fs_keep carried over
     adds r3, r2, #1
     beq lim_done
     ldr r3, [sp, #8]                @ only for the boot's own calls (not "Restore Global Settings")
@@ -124,7 +166,7 @@ fs_limits:                          @ r0 the record; lr the caller
     cmp r3, r4
     bhs lim_done
     str r2, [r0, #0xc]
-    adr r3, fs_flag                 @ fs_saved marks the store for saving once the boot has cleared its state
+    adr.w r3, fs_flag                 @ fs_saved marks the store for saving once the boot has cleared its state
     movs r4, #1
     strb r4, [r3]
 lim_done:
@@ -139,9 +181,26 @@ lim_stock:
 lim_err:
     ldr pc, =LIMITS_ERR
 
-find:                               @ r3 an ID -> r1 its entry, or 0; uses r2, r12
+word_of:                            @ r3 an ID -> r1 its {default, carried} in fs_words, or 0; uses r2, r12
+    adr.w r1, fs_ids
+    movs r2, #IDS - 1
+word_next:
+    ldrb.w r12, [r1, r2]
+    cmp r12, r3
+    beq word_found
+    subs r2, #1
+    bpl word_next
+    movs r1, #0
+    bx lr
+word_found:
+    add.w r1, r1, r2, lsl #3
+    adds r1, #16
+    bx lr
+
+find:                               @ r3 a vid -> r1 its entry, or 0; uses r2, r12
     adr.w r1, fs_tab
-    ldr r2, [r1], #4
+    ldrb r2, [r1, #2]
+    adds r1, #HEAD
 find_next:
     cbz r2, find_none
     ldrh r12, [r1]
@@ -155,9 +214,280 @@ find_none:
     movs r1, #0
     bx lr
 
+word_at:                            @ r1 an entry -> r12 the address of its pack word's value; uses r2
+    ldrb r12, [r1, #2]
+    movs r2, #0x28
+    mul r12, r12, r2
+    ldr r2, =RECORDS + 0xc
+    add r12, r2
+    bx lr
+
+fget:                               @ r1 an entry -> r0 its value (the default when the word or the field is bad); uses r2, r3, r12
+    push {lr}
+    bl word_at
+    ldr r0, [r12]
+    pop {lr}
+    ldrh r12, [r1, #12]             @ the default
+    lsrs r2, r0, #27
+    cmp r2, #PACK
+    bne fget_default
+    ldrb r2, [r1, #3]
+    lsrs r0, r2
+    ldrb r2, [r1, #4]
+    movs r3, #1
+    lsls r3, r2
+    subs r3, #1
+    ands r0, r3                     @ the field
+    ldrh r2, [r1, #8]
+    sub r3, r12, r2
+    eors r0, r3
+    add r0, r2                      @ (field ^ (default - min)) + min
+    ldrh r2, [r1, #10]
+    cmp r0, r2
+    it ls
+    bxls lr
+fget_default:
+    mov r0, r12
+    bx lr
+
+fput:                               @ r0 a value in range, r1 its entry, r12 a pack word -> r0 the word with it; uses r2, r3
+    ldrh r2, [r1, #8]
+    subs r0, r0, r2
+    ldrh r3, [r1, #12]
+    subs r3, r3, r2
+    eors r0, r3                     @ (value - min) ^ (default - min)
+    ldrb r2, [r1, #4]
+    movs r3, #1
+    lsls r3, r2
+    subs r3, #1
+    ands r0, r3
+    ldrb r2, [r1, #3]
+    lsls r0, r2
+    lsls r3, r2                     @ the field's bits
+    bic.w r12, r12, r3
+    orr.w r0, r0, r12
+    bx lr
+
+fnew:                               @ r0 a value in range, r1 its entry -> r0 its word as stored now with it (a word
+    push {r0, lr}                   @ without the magic starts again at the defaults); uses r2, r3, r12
+    bl word_at
+    ldr r12, [r12]
+    lsr.w r2, r12, #27
+    cmp r2, #PACK
+    it ne
+    movne r12, #PACK_WORD
+    pop {r0, lr}
+    b fput
+
+str_of:                             @ r1 an entry -> r0 its first string (the label); uses r2
+    adr.w r0, fs_tab
+    ldrh r2, [r0, #12]              @ the strings' offset
+    add r0, r2
+    ldrh r2, [r1, #6]
+    add r0, r2
+    bx lr
+
+.thumb_func
+fs_gv:                              @ 0x28150828 GET_VALUE: r0 ID, r1 out {type, u32}
+    push {r0, r1, r2, r3, lr}
+    mov r3, r0
+    bl find
+    cbz r1, gv_stock
+    bl fget
+    ldr r1, [sp, #4]
+    movs r2, #2
+    strb r2, [r1]
+    str r0, [r1, #4]
+    movs r0, #0
+    add sp, #8
+    pop {r2, r3, pc}
+gv_stock:
+    pop {r0, r1, r2, r3, lr}
+    cmp.w r0, #0x17e                @ the 8 bytes the trampoline covers: cmp.w ; blo ; ldr r1, [pc, #0xc8]
+    it lo
+    ldrlo pc, =GV_LO
+    ldr r1, =GV_LIT
+    ldr r1, [r1]
+    ldr pc, =GV_REST
+
+.thumb_func
+fs_lg:                              @ 0x28150be8 limits_get: r0 ID, r1 out (a 40-byte record)
+    push {r4, r5, r6, lr}
+    mov r4, r1
+    mov r3, r0
+    bl find
+    cbz r1, lg_stock
+    mov r5, r1
+    bl fget
+    movs r2, #0
+    str r2, [r4]
+    ldrh r2, [r5]
+    str r2, [r4, #4]                @ the vid
+    movs r2, #2
+    str r2, [r4, #8]                @ {2, value}, {2, min}, {2, max}, {2, default}
+    str r0, [r4, #12]
+    str r2, [r4, #16]
+    ldrh r3, [r5, #8]
+    str r3, [r4, #20]
+    str r2, [r4, #24]
+    ldrh r3, [r5, #10]
+    str r3, [r4, #28]
+    str r2, [r4, #32]
+    ldrh r3, [r5, #12]
+    str r3, [r4, #36]
+    movs r0, #0
+    pop {r4, r5, r6, pc}
+lg_stock:
+    mov r1, r4
+    pop {r4, r5, r6, lr}
+    push {r4, lr}                   @ the 8 bytes the trampoline covers, ending on their compare
+    mov r4, r1
+    cmp r0, #0xcb
+    it ls
+    ldrls pc, =LG_LO
+    ldr pc, =LG_REST
+
+.thumb_func
+fs_cls:                             @ 0x28150bac setting_class: r0 ID, r1 out (u8)
+    push {r1, r2, r3, lr}
+    mov r3, r0
+    bl find
+    cbz r1, cls_stock
+    ldr r1, [sp]
+    movs r0, #0
+    strb r0, [r1]
+    pop {r1, r2, r3, pc}
+cls_stock:
+    pop {r1, r2, r3, lr}
+    cmp r0, #0xcb                   @ the 8 bytes the trampoline covers, ending on their last compare
+    it ls
+    ldrls pc, =CLS_LO
+    subs r0, #0xfa
+    cmp r0, #0x83
+    ldr pc, =CLS_REST
+
+.thumb_func
+fs_lab:                             @ 0x28094020 long label: r0 ID, r1 out, r2 size
+    push {r1, r2, r3, lr}
+    mov r3, r0
+    bl find
+    cbz r1, lab_stock
+    bl str_of
+    mov r1, r0
+    ldr r0, [sp]
+    ldr r2, [sp, #4]
+    ldr r3, =MEMCPY                 @ as the stock code copies a label
+    blx r3
+    movs r0, #0
+    pop {r1, r2, r3, pc}
+lab_stock:
+    pop {r1, r2, r3, lr}
+    push {r4, r5, r6, lr}           @ the 8 bytes the trampoline covers
+    sub.w r3, r0, #0xbe
+    mov r5, r1
+    ldr pc, =LAB_REST
+
+.thumb_func
+fs_step:                            @ 0x28150cb0: r0 ID, r1 delta, r2 flag -> 1 when the value changed
+    push {r4, r5, r6, r7, lr}
+    sub sp, #0x4c                   @ [sp] the step's stack arguments, +0x10 the record, +0x38 now, +0x40 out
+    mov r4, r0
+    mov r5, r1
+    mov r6, r2
+    mov r3, r0
+    bl find
+    cbz r1, step_stock
+    mov r7, r1
+    mov r0, r4
+    add r1, sp, #0x10
+    bl fs_lg
+    movs r0, #2
+    str r0, [sp, #0x38]
+    ldr r0, [sp, #0x1c]             @ the record's value
+    str r0, [sp, #0x3c]
+    add r0, sp, #0x40
+    str r0, [sp]
+    movs r0, #0
+    str r0, [sp, #4]                @ class 0
+    str r6, [sp, #8]
+    str r0, [sp, #0x40]
+    str r0, [sp, #0x44]
+    ldr r3, =CTX
+    blx r3
+    add r1, sp, #0x10
+    add r2, sp, #0x38
+    mov r3, r5
+    ldr r12, =SET_STEP
+    blx r12
+    cmp r0, #0
+    blt step_same
+    ldrb r0, [sp, #0x40]
+    cmp r0, #2
+    bne step_same
+    ldr r0, [sp, #0x44]
+    ldr r1, [sp, #0x3c]
+    cmp r0, r1
+    beq step_same
+    mov r1, r7
+    bl fnew
+    str r0, [sp, #0x44]             @ out: {2, the new word}
+    ldr r3, =CTX
+    blx r3
+    ldrb r1, [r7, #2]
+    add r2, sp, #0x40
+    movs r3, #1
+    ldr r12, =SETTER
+    blx r12
+    movs r0, #1
+    b step_done
+step_same:
+    movs r0, #0
+step_done:
+    add sp, #0x4c
+    pop {r4, r5, r6, r7, pc}
+step_stock:
+    mov r0, r4
+    mov r1, r5
+    mov r2, r6
+    add sp, #0x4c
+    pop {r4, r5, r6, r7, lr}
+    push.w {r4, r5, r6, r7, r8, lr}   @ the 8 bytes the trampoline covers
+    sub sp, #0x58
+    mov r6, r1
+    ldr pc, =STEP_REST
+
+.thumb_func
+fs_reset:                           @ 0x28150930: r0 ctx, r1 ID, r2 flag (the setter's source): the default
+    push {r0, r1, r2, r4, r5, lr}
+    mov r3, r1
+    bl find
+    cbz r1, reset_stock
+    mov r4, r1
+    ldrh r0, [r1, #12]
+    bl fnew
+    sub sp, #8
+    movs r2, #2
+    str r2, [sp]
+    str r0, [sp, #4]
+    ldr r0, [sp, #8]                @ ctx
+    ldrb r1, [r4, #2]
+    ldr r3, [sp, #16]               @ the flag
+    mov r2, sp
+    ldr r12, =SETTER
+    blx r12
+    add sp, #20
+    pop {r4, r5, pc}
+reset_stock:
+    pop {r0, r1, r2, r4, r5, lr}
+    push {r4, lr}                   @ the 8 bytes the trampoline covers, ending on their compare
+    sub sp, #8
+    mov r3, r2
+    cmp r1, #0x88
+    ldr pc, =RESET_REST
+
 .thumb_func
 fs_keep:                            @ the Globals reset's start (no arguments)
-    push {r3, r4, r5, r6, r7, lr}   @ (an even count: sp stays 8-byte aligned at the call)
+    push {r3, r4, r5, r6, r7, r8, r9, lr}
     ldr r0, =BOOT_STATE
     ldr r0, [r0]
     cmp r0, #INSTALL
@@ -167,40 +497,91 @@ fs_keep:                            @ the Globals reset's start (no arguments)
     blx r3                          @ the main store's file into the records, as the boot would load it
     cmp r0, #0
     blt keep_go
-    ldr r4, =RECORDS                @ (a file the reader can't parse leaves the records zero from boot: no magic)
-    ldr.w r5, [r4, #MARKER_VALUE]
-    lsrs r6, r5, #20
-    movw r7, #MAGIC
-    cmp r6, r7
-    bne keep_go                     @ not written by a build with this framework: nothing carried
+    ldr r4, =RECORDS + 0xc          @ (a file the reader can't parse leaves the records zero from boot: no magic)
+    adr.w r5, fs_words + 12         @ 58's carried word, then the next ID's (8 bytes on; 60, marker 2, is set below)
+    adr.w r3, fs_ids
+    movs r6, #1
+keep_word:                          @ a word with the magic is carried as it is, else the defaults
+    ldrb r1, [r3, r6]
+    movs r0, #0x28
+    mla r0, r1, r0, r4
+    ldr r0, [r0]
+    lsrs r1, r0, #27
+    cmp r1, #PACK
+    it ne
+    movne r0, #PACK_WORD
+    str r0, [r5], #8
+    adds r6, #1
+    cmp r6, #IDS
+    bne keep_word
+    ldr r0, [r4, #60 * 0x28]        @ the old marker 2: its groups, or none
+    lsrs r1, r0, #19
+    movw r2, #MAGIC2
+    cmp r1, r2
+    ite eq
+    ubfxeq r9, r0, #0, #19
+    movne r9, #0
+    ldr r8, [r4, #57 * 0x28]        @ the old marker 57
     adr.w r1, fs_tab
-    ldr r2, [r1], #4
-keep_next:
-    cbz r2, keep_go
-    ldrb r3, [r1, #3]
-    cmp r3, #2
-    beq keep_skip                   @ (the marker itself)
-    ldrb r3, [r1, #2]
-    lsr.w r6, r5, r3
-    tst.w r6, #1
-    beq keep_skip                   @ the old build did not declare this ID
-    ldrh r3, [r1]
-    movs r6, #0x28
-    mla r6, r3, r6, r4
-    ldr r6, [r6, #0xc]
-    ldr r3, [r1, #8]
-    cmp r6, r3
+    ldrb r7, [r1, #1]
+    adds r1, #HEAD
+keep_next:                          @ r1 the entry, r7 how many left, r9 the groups
+    cbz r7, keep_marker
+    ldrb r6, [r1, #14]              @ the ID it was stored at before the packs
+    cbz r6, keep_skip
+    ldrb r0, [r1, #2]               @ copied only into a word the file had without the magic: one with it was written
+    movs r2, #0x28                  @ by a pack build (an install, the knob), so it is the value
+    mla r0, r0, r2, r4
+    ldr r0, [r0]
+    lsrs r0, r0, #27
+    cmp r0, #PACK
+    beq keep_skip
+    lsr.w r0, r8, #20
+    movw r2, #MAGIC
+    cmp r0, r2
+    bne keep_skip                   @ not a file of a framework build
+    ldrb r0, [r1, #5]
+    tst r0, #0x40
+    bne keep_any
+    ubfx r0, r0, #1, #5
+    lsr.w r0, r8, r0
+    lsls r0, r0, #31
+    beq keep_skip                   @ that build did not declare the old ID
+keep_any:
+    movs r0, #0x28
+    mla r0, r6, r0, r4
+    ldr r0, [r0]                    @ the old value
+    ldrh r2, [r1, #8]
+    cmp r0, r2
     blt keep_skip
-    ldr r3, [r1, #12]
-    cmp r6, r3
+    ldrh r2, [r1, #10]
+    cmp r0, r2
     bgt keep_skip
-    str r6, [r1, #20]
+    ldrb r2, [r1, #2]
+    subs r2, #57
+    adr.w r12, fs_words + 4
+    add.w r5, r12, r2, lsl #3       @ the word's carried value
+    ldr r12, [r5]
+    bl fput
+    str r0, [r5]
+    ldrb r3, [r1, #15]
+    movs r0, #1
+    lsls r0, r3
+    orr.w r9, r9, r0                @ its group is set up now
 keep_skip:
     adds r1, #E_SIZE
-    subs r2, #1
+    subs r7, #1
     b keep_next
+keep_marker:
+    adr.w r1, fs_tab
+    ldr r0, [r1, #4]                @ the build's groups
+    orr.w r0, r0, r9
+    movw r2, #MAGIC2
+    orr.w r0, r0, r2, lsl #19
+    adr.w r1, fs_words + 28
+    str r0, [r1]                    @ marker 2's carried value
 keep_go:
-    pop {r3, r4, r5, r6, r7, lr}
+    pop {r3, r4, r5, r6, r7, r8, r9, lr}
     push {r4, r5, r6, lr}           @ the four instructions the trampoline covers
     sub sp, #0x88
     movs r0, #0x14
@@ -213,11 +594,11 @@ fs_saved:                           @ 0x281514a4: r3 = the main store's state, r
     str r2, [r3, #4]
     str r2, [r3, #8]
     movs r4, #3
-    adr r12, fs_flag
+    adr.w r12, fs_flag
     ldrb.w r12, [r12]
     cmp.w r12, #0
     beq saved_go
-    movs r2, #1                     @ a carried value went in: the dirty bytes, as the stock setter sets them
+    movs r2, #1                     @ a carried word went in: the dirty bytes, as the stock setter sets them
     strb r2, [r3, #5]
     strb r2, [r3, #10]
     movs r2, #0
@@ -243,23 +624,26 @@ text_ours:                          @ the stack: 12 bytes of digits, r4-r6, then
     sub sp, #12
     ldr r0, [sp, #24]
     ldr r0, [r0, #4]                @ the value, clamped to min..max
-    ldr r2, [r1, #8]
+    ldrh r2, [r1, #8]
     cmp r0, r2
     it lt
     movlt r0, r2
-    ldr r2, [r1, #12]
+    ldrh r2, [r1, #10]
     cmp r0, r2
     it gt
     movgt r0, r2
-    ldrb r2, [r1, #3]
-    cbnz r2, text_number
-    adr.w r12, fs_tab               @ a choice: strings + first string + 16 * value
-    ldr r2, [r12], #4
-    movs r3, #E_SIZE
-    mla r12, r2, r3, r12
-    ldrh r2, [r1, #4]
-    add r12, r2
-    add.w r12, r12, r0, lsl #4
+    ldrb r2, [r1, #5]
+    lsls r2, r2, #31
+    bne text_number
+    mov r4, r0                      @ a choice: past the label and r4 choices
+    bl str_of
+    mov r12, r0
+text_skip:
+    ldrb r2, [r12], #1
+    cmp r2, #0
+    bne text_skip
+    subs r4, #1
+    bpl text_skip
     b text_copy
 text_number:                        @ decimal, written backwards from sp + 11
     add r12, sp, #11
@@ -293,6 +677,8 @@ text_done:
     add sp, #12
     pop {r4, r5, r6}
     pop {r1, r2, r3, pc}
+
+    .ltorg
 
 @ ---- the Unbound category ----------------------------------------------------------------------------------------
 
@@ -539,6 +925,12 @@ press_ub:
 
 .thumb_func
 fs_repaint:                         @ 0x280c3200, a setting changed: r3 the category, r4 the panel, r5 the ID
+    push {r0, r1, r2, r3, lr}
+    mov r3, r5
+    bl word_of
+    cmp r1, #0
+    pop.w {r0, r1, r2, r3, lr}
+    bne rep_pack                    @ (a marker: no slot shows a vid of it)
     cmp r3, #UB
     beq rep_ub
     bhi rep_none
@@ -546,6 +938,34 @@ fs_repaint:                         @ 0x280c3200, a setting changed: r3 the cate
     ldr.w pc, [r12, r3, lsl #2]
 rep_none:
     ldr pc, =REPAINT_NONE
+rep_pack:                           @ a pack word: every slot on the page showing one of its vids, in any category
+    push {r6, lr}
+    movs r6, #0
+rep_pack_slot:
+    mov r0, r4
+    mov r1, r6
+    ldr r3, =SLOT_ID
+    blx r3
+    mov r3, r0
+    bl find
+    cbz r1, rep_pack_next
+    ldrb r0, [r1, #2]
+    cmp r0, r5
+    bne rep_pack_next
+    ldr r3, =LOCK
+    blx r3
+    mov r0, r4
+    mov r1, r6
+    ldr r3, =SLOT_PAINT
+    blx r3
+    ldr r3, =UNLOCK
+    blx r3
+rep_pack_next:
+    adds r6, #1
+    cmp r6, #6
+    bne rep_pack_slot
+    pop {r6, lr}
+    ldr pc, =REPAINT_DONE
 rep_ub:
     push {r6, lr}
     movs r6, #0
@@ -625,4 +1045,11 @@ fs_flag:                            @ 1 once a value carried over an install wen
     .word 0
 fs_next:                            @ where other IDs' value text goes (| 1), or 0: the stock code
     .word 0
+fs_ids:                             @ marker 57, the first two pack words, marker 2, then the other pack words in the
+    .byte 57, 58, 59, 60, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132    @ storage order (settings.WORD_IDS)
+    .align 2
+fs_words:                           @ the build: by fs_ids, {default, carried over an install (0xffffffff: none)}
+    .space 8 * IDS
+fs_set:                             @ the build: (pad), "set" and the bin 16 head of the blob (msgpack), right before
+    .space 8                        @ the table
 fs_tab:                             @ the build appends the table here

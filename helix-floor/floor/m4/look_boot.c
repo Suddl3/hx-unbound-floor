@@ -54,28 +54,6 @@ static void patch(u32 at, const u32 *w, int n)
 
 static void patch1(u32 at, u32 w) { patch(at, &w, 1); }
 
-static void copy(u32 to, const u8 *from, int n)
-{
-    for (int i = 0; i < n; i++)
-        R8(to + i) = from[i];
-}
-
-static int same(u32 at, const u8 *want, int n)
-{
-    for (int i = 0; i < n; i++)
-        if (R8(at + i) != want[i])
-            return 0;
-    return 1;
-}
-
-static int zero(u32 at, int n)
-{
-    for (int i = 0; i < n; i++)
-        if (R8(at + i))
-            return 0;
-    return 1;
-}
-
 static int local_code(u32 v) { return v >= 0x10000000u && v < 0x10100000u && (v & 1); }
 
 /* a setter writes through the widget's surface pointer: none, or just behind the widget */
@@ -183,11 +161,8 @@ static int check(void)
     for (int e = 0; e < 2; e++) {
         u32 slot = R8(SLOT_AT + 2 * e) | R8(SLOT_AT + 2 * e + 1) << 8;
         if (slot != NO_SETTING && slot != SETTING_ID[e]) return 11;
-        for (int t = 0; t < 2; t++) {
-            u32 at = LABEL_TABLE[t] + LABEL * SETTING_ID[e];
-            if (!zero(at, LABEL) && !same(at, SETTING_LABEL[e], LABEL)) return 12;
-        }
     }
+    if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): the switches' labels and values */
     if (R32(TEXT_FN) != LDR_PC || !local_code(R32(TEXT_LITERAL))) return 13;
     if (R32(HOME_VIEW) != 1) return 14;
     if (R32(POST_LITERAL - 4) != LDR_PC || !local_code(R32(POST_LITERAL))) return 15;
@@ -261,10 +236,7 @@ static void switch_on(void)
         patch1(PAINT[n][0], (PANEL_VA + PAINT[n][3]) | 1);
     reposition();
     patch1(TEXT_LITERAL, (PANEL_VA + TEXT_AT) | 1);          /* before the switch shows */
-    for (int e = 0; e < 2; e++)
-        for (int t = 0; t < 2; t++)
-            copy(LABEL_TABLE[t] + LABEL * SETTING_ID[e], SETTING_LABEL[e], LABEL);
-    for (int e = 0; e < 2; e++) {                            /* the slots last: never shown without a name */
+    for (int e = 0; e < 2; e++) {                            /* the switches' vids (settings.py labels them) */
         R8(SLOT_AT + 2 * e) = (u8)SETTING_ID[e];
         R8(SLOT_AT + 2 * e + 1) = (u8)(SETTING_ID[e] >> 8);
     }
