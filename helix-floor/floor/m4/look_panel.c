@@ -1139,18 +1139,19 @@ FAR static void settings_cards(u16 *fb)
 #define MARKER 0x281b8930u              /* the knob panel's page marker, a rect widget: +4 x, +0xc width (800 / pages) */
 
 NEAR static void plain(u16 *p, int w, int h, u16 c);
+FAR static int pages_now(void);
 
 /* "Page n of m" in the font's small letters, ending at right, its middle on row mid, over a black box from left to
- * right + 2 and half rows each way; with one page nothing, or with `wipe` the box left black */
-FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int wipe)
+ * right + 2 and half rows each way; with one page nothing, or with `wipe` the box left black. 1 if it drew the text */
+FAR static int page_number(u16 *fb, int left, int right, int mid, int half, int wipe)
 {
     int x = (int)R32(MARKER + 4), w = (int)R32(MARKER + 0xc);
     if (R32(FONT) != 0x3546414c)
-        return;
+        return 0;
     if (w < 89 || w > 400 || x < 0 || x >= 800) {
         if (wipe)
             plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
-        return;
+        return 0;
     }
     char s[] = "Page 1 of 2";
     s[5] = (char)('1' + (x + w / 2) / w);
@@ -1173,6 +1174,23 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
             }
         at += R8(g);
     }
+    return 1;
+}
+
+static u32 numbered __attribute__((section(".data"))) = 0;      /* frames that may hold the settings' page number */
+
+/* Global Settings' page number, right of the knobs' title; on a category with one page the last one's is wiped, once in
+ * each frame, up to the stock's question in the title row (its second text: restore the defaults), drawn only once */
+FAR static void settings_page(u16 *fb, int n)
+{
+    u32 asked = TITLE_TEXTS + 0x30;         /* +8 x, +0x10 width, +0x2a shown */
+    int left = 660, end = (int)(R32(asked + 8) + R32(asked + 0x10));
+    if (pages_now() == 1 && R8(asked + 0x2a) == 1 && end > left)
+        left = end;
+    if (page_number(fb, left, 788, 319, 13, numbered >> n & 1))
+        numbered = 3;                       /* both: the stock copies parts of one frame to the other */
+    else
+        numbered &= ~(1u << n);
 }
 
 #define COMMAND_NODE 0x28175388u        /* the Command Center's, Global EQ's and Rename's layer nodes: +0 bit 0 shown */
@@ -4190,7 +4208,7 @@ __attribute__((used)) static void draw(u32 frame)
         bridge((u16 *)frame);
     int settings = R32(SETTINGS_NODE) & GS_ON;
     if (settings)
-        page_number((u16 *)frame, 660, 788, 319, 13, 0);
+        settings_page((u16 *)frame, n);
     /* Bypass and Controller Assign are the home view under another title, the knob panel raised: dials there too */
     if (R32(HOME_VIEW) == 1 && (R8(TITLES[3] + 0x2a) == 1 || R8(TITLES[4] + 0x2a) == 1))
         settings = 1;                   /* drawn as on the settings: no title picture, purple dials */

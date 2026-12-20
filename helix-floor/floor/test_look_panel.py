@@ -458,6 +458,61 @@ def settings_widgets(segs):
     print("settings widgets: placed while shown, stock after; the page number follows the marker")
 
 
+def settings_one_page(segs):
+    """From a category with more pages to one with one page, the frames not cleared between: no page number left in
+    either, and the stock's question (restore the defaults: one page, the title row's second text) whole."""
+    import look_header as lh
+    f = Floor(segs, True)
+    grid(f, False)
+    mu = f.mu
+    mu.mem_write(lh.FONT_VA, lh.font_blob())
+    mu.mem_write(0x281753B8, struct.pack("<I", 1))
+    mu.mem_write(lp.VA + lp.GS_ON_AT, struct.pack("<I", 1))
+    question, x0, y0, wide, rows = 0x281B8ACC + 0x30, 660, 306, 130, 26
+
+    def pages(n, at):
+        mu.ctl_flush_tb()
+        f.call(0x280CDF6C, n)                                   # the stock's: how many pages, and which
+        f.call(0x280CDFC4, at)
+
+    def box(fb):
+        return [bytes(mu.mem_read(fb + 2 * (y * 800 + x0), 2 * wide)) for y in range(y0, y0 + rows)]
+
+    def present(fb):
+        f.call(lp.VA + lp.PRESENT_AT, fb, count=20_000_000)
+        return any(any(r) for r in box(fb))
+
+    def ask(shown, end):
+        mu.mem_write(question + 8, struct.pack("<4i", 50, 303, end - 50, 32))
+        mu.mem_write(question + 0x2A, bytes([shown]))
+
+    ask(0, 800)                                                 # hidden: its place does not count
+    for fb in (FB0, FB1):
+        mu.mem_write(fb, bytes(768000))
+    for first in ((FB0, FB1), (FB1, FB0), (FB0,), (FB1,)):      # one frame alone: the stock copies what it shows
+        pages(4, 2)
+        assert all(present(fb) for fb in first), "no page number"
+        for fb in (FB0, FB1):
+            mu.mem_write(fb + 2 * 800 * y0, bytes(mu.mem_read(first[-1] + 2 * 800 * y0, 1600 * rows)))
+        pages(1, 0)
+        left = [hex(fb) for fb in (FB1, FB0) if present(fb)]
+        assert not left, f"one page: the last page number left in {left}"
+    for end in (640, 700, 788, 795):                            # the question, drawn by the stock before the present
+        for fb in (FB0, FB1):
+            pages(4, 2)
+            assert present(fb)
+            pages(1, 0)
+            ask(1, end)
+            text = max(0, min(wide, end - x0))
+            for y in range(y0, y0 + rows):
+                mu.mem_write(fb + 2 * (y * 800 + x0), b"\x11\x11" * text)
+            for turn in range(2):
+                present(fb)
+                assert all(r == b"\x11\x11" * text + bytes(2 * (wide - text)) for r in box(fb)), (end, hex(fb), turn)
+            ask(0, 800)
+    print("settings: no page number left on a category with one page, the stock's question whole")
+
+
 SEVEN_BOX, SEVEN_NAME = (57, 10), (91, 74)     # in a card of the 4 x 2 layout: the picture's box (68 x 56), the name
 
 
@@ -2343,6 +2398,7 @@ if __name__ == "__main__":
     preset_widgets(segs)
     settings_screen(segs)
     settings_widgets(segs)
+    settings_one_page(segs)
     settings_seven(segs, os.environ.get("GS_SHOT"))
     model_cards(segs)
     settings_knobs(segs)
