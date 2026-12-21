@@ -84,13 +84,37 @@ V7_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text
 V73_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 478,
             "vk_on": 3716, "vk_old": 3720, "vk_anc": 3724, "vk_fld": 3744, "vk_buf": 4200, "vk_emask": 3932,
             "vk_ret4": 3928}
+# v7.4, the padlock (vk_frame, its own section; the LOCK placeholder and its text buffer gone): "end" its size
+V74_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 416,
+            "vk_on": 4004, "vk_old": 4008, "vk_anc": 4012, "vk_fld": 4032, "vk_emask": 4220, "vk_ret4": 4216,
+            "vk_frame": 3508, "vk_pnext": 3768, "end": 4488}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
-              ("v7.3 (segment 2)", V73_SYMS))
+              ("v7.3 (segment 2)", V73_SYMS), ("v7.4 (the padlock)", V74_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
 # The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names)
 HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8"),
          ("value text (r7)", vk.TEXT7 + 4, "vk_text7"), ("name", vk.NAME + 4, "vk_name"),
          ("press (release table, code 12)", vk.KEY_WORD, "vk_key"), ("turn", vk.TURN + 4, "vk_turn"))
+# The padlock (v7.4): the build turns the paint task's call of the frame present (0x28089f56) into a bl vk_frame; that
+# halfword pair cannot be written atomically, so the trial takes the present trampoline's literal instead (one aligned
+# word, which Look A's boot set to its own present: the run-time value, not the image's), puts that value in the
+# trial module's vk_pnext first, and puts it back from there on `off`. Last on, first off.
+PRESENT_TRAMP, PRESENT_LIT = 0x28156870, 0x28156874
+PRESENT_LDR = bytes.fromhex("5ff800f0")         # ldr.w pc, [pc, #-0]
+
+
+def local_code(w):
+    return 0x10000000 <= w < 0x10100000 and w & 1 == 1
+
+
+def unpinned(plan, got):
+    """The module's bytes `got` with vk_pnext as built (`on` writes the literal it took there): -> bytes."""
+    if not plan.frame or len(got) < plan.syms["vk_pnext"] + 4:
+        return got
+    at = plan.syms["vk_pnext"]
+    return got[:at] + plan.module[at:at + 4] + got[at + 4:]
+
+
 # v4: the stock store's first word (its push.w {r4-r9, lr}) -> b.w vk_logset, which logs T 30 / T 31 and runs it. It
 # goes first on (a knob turned by hand logs from then on) and last off. Stock code in SDRAM (Entry 0): floor_poke
 # writes it as it writes the turn's word.
@@ -149,7 +173,7 @@ class Plan:
             " ".join(f"{a:#x}={w(a):#x}" for _, a, _ in HOOKS)
         self.image_module, isyms = found[0]
         self.isyms = isyms
-        old = im.rd(base, isyms["vk_buf"] + 32)
+        old = im.rd(base, isyms["end"] if "end" in isyms else isyms["vk_buf"] + 32)
         on_w, old_w = struct.unpack_from("<2I", old, isyms["vk_on"])
         anc = list(struct.unpack_from("<3I", old, isyms["vk_anc"]))
         # v7: the controllers kept as the image's module has them (a v7 image), else EXP 1 + EXP 2 (the v7 trials')
@@ -176,6 +200,10 @@ class Plan:
         self.v3 = ([("stock store (log only)", STORE, bw(STORE, TBASE + syms["vk_logset"]))] if log else []) + \
             [(what, a, struct.pack("<I", (TBASE + syms[sym]) | 1)) for what, a, sym in HOOKS]
         self.range = im.rd(TBASE, TEND - TBASE)
+        self.frame = "vk_frame" in syms                 # v7.4: the padlock's hook (the present's literal)
+        if self.frame:
+            assert im.rd(PRESENT_TRAMP, 4) == PRESENT_LDR, f"no present trampoline at {PRESENT_TRAMP:#x}"
+            self.frame_word = (TBASE + syms["vk_frame"]) | 1
         self.hxf = hxf
         self.cb = None                                  # cb_log_live's plan: its modules may be left at TBASE
 
@@ -211,7 +239,12 @@ class Plan:
         print(f"  {TBASE:#010x} module: {len(self.module)} B (bulk)")
         for what, a, b in self.v3:
             print(f"  {a:#010x} {what}: {b.hex()} (patch_atomic)")
+        if self.frame:
+            print(f"  {PRESENT_LIT:#010x} frame present literal (last): the value read (local SRAM code: Look A's "
+                  f"present or the stock's) into vk_pnext, then {self.frame_word:#x} (patch_atomic)")
         print("OFF: the words back, the other way round:")
+        if self.frame:
+            print(f"  {PRESENT_LIT:#010x} frame present literal (first): the trial's vk_pnext")
         for what, a, b in reversed(self.v2):
             print(f"  {a:#010x} {what}: {b.hex()}")
 
@@ -252,8 +285,13 @@ def state(plan, rd):
     for _, a, b2, b3 in words(plan):
         g = rd(a, 4)
         kind.append("image" if g == b2 else "trial" if g == b3 else "earlier" if earlier(a, g) else "other")
-    module = rd(TBASE, plan.fixed) == plan.module[:plan.fixed]
+    module = unpinned(plan, rd(TBASE, plan.fixed)) == plan.module[:plan.fixed]
     this = ["trial" if b3 is not None else "image" for _, _, _, b3 in words(plan)]
+    if plan.frame:                                      # the present's literal: Look A's / the stock's, or the trial's
+        g = struct.unpack("<I", rd(PRESENT_LIT, 4))[0]
+        kind.append("image" if local_code(g) else "trial" if g == plan.frame_word else
+                    "earlier" if g & 1 and TBASE <= g - 1 < TEND else "other")
+        this.append("trial")
     st = "other" if "other" in kind else "clean" if set(kind) == {"image"} else "this" if kind == this else "partial"
     lines = [f"hook words {kind}; this trial's module at {TBASE:#x}: {'yes' if module else 'no'}", f"state: {st}"]
     return st, lines
@@ -261,7 +299,8 @@ def state(plan, rd):
 def left_by(plan, got):
     """-> which trial left a module in `got` (the range's bytes): this one, an earlier one (LEFT), a cb_log module
     (cb_log_live's own recognition: its sets and its LEFT), or None."""
-    if got[:plan.fixed] == plan.module[:plan.fixed] and got[len(plan.module):] == plan.range[len(plan.module):]:
+    if unpinned(plan, got)[:plan.fixed] == plan.module[:plan.fixed] and \
+            got[len(plan.module):] == plan.range[len(plan.module):]:
         return "this trial's module"
     for what, fixed, size, sha in LEFT:
         if hashlib.sha256(got[:fixed]).hexdigest() == sha and got[size:] == plan.range[size:]:
@@ -313,9 +352,17 @@ def reads(plan, rd):
 def on(plan, rd, poke):
     """The writes, each read back; stops at the first that does not read back. -> lines."""
     out = []
-    poke.write_bulk(TBASE, plan.module)                         # (a module left: its state written fresh)
-    got = rd(TBASE, len(plan.module))
-    if got != plan.module:
+    module = plan.module
+    if plan.frame:                                              # where vk_frame goes on: the literal as it is now
+        cur = rd(PRESENT_LIT, 4)
+        if not local_code(struct.unpack("<I", cur)[0]):
+            return [f"STOP: the frame present literal holds {cur.hex()}, not local SRAM code; nothing written"]
+        m = bytearray(module)
+        m[plan.syms["vk_pnext"]:plan.syms["vk_pnext"] + 4] = cur
+        module = bytes(m)
+    poke.write_bulk(TBASE, module)                              # (a module left: its state written fresh)
+    got = rd(TBASE, len(module))
+    if got != module:
         return out + [f"STOP: the module at {TBASE:#x} does not read back; no hook moved"]
     out.append(f"module at {TBASE:#x} ({len(plan.module)} B), read back")
     for what, a, b in plan.v3:
@@ -323,6 +370,12 @@ def on(plan, rd, poke):
         if rd(a, 4) != b:
             return out + [f"STOP: {what} at {a:#x} reads {rd(a, 4).hex()}; the hooks above point at the trial: `off`"]
         out.append(f"hook {what} at {a:#x} -> {b.hex()}, read back")
+    if plan.frame:
+        b = struct.pack("<I", plan.frame_word)
+        poke.patch_atomic(PRESENT_LIT, b)
+        if rd(PRESENT_LIT, 4) != b:
+            return out + [f"STOP: the frame present literal reads {rd(PRESENT_LIT, 4).hex()}: `off`"]
+        out.append(f"hook frame present (the padlock) at {PRESENT_LIT:#x} -> {b.hex()}, read back")
     return out
 
 
@@ -333,6 +386,16 @@ def off(plan, rd, poke):
     if st == "clean":
         return lines + ["the image's words already: nothing written"]
     out = lines
+    if plan.frame:                                      # the padlock's literal first: back to what the trial took over
+        g = struct.unpack("<I", rd(PRESENT_LIT, 4))[0]
+        if g & 1 and TBASE <= g - 1 < TEND:
+            nxt = rd(TBASE + plan.syms["vk_pnext"], 4)
+            if not local_code(struct.unpack("<I", nxt)[0]):
+                return out + [f"STOP: the trial's vk_pnext holds {nxt.hex()}, not local SRAM code: restart the unit"]
+            poke.patch_atomic(PRESENT_LIT, nxt)
+            if rd(PRESENT_LIT, 4) != nxt:
+                return out + [f"STOP: the frame present literal reads {rd(PRESENT_LIT, 4).hex()}: restart the unit"]
+            out.append(f"back: frame present literal at {PRESENT_LIT:#x} -> {nxt.hex()}")
     ws = words(plan)                                    # the store's word first in the list: last back
     for w in reversed(ws):
         out += _back(rd, poke, *w)

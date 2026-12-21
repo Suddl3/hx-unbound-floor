@@ -6,7 +6,8 @@
 @           same amp (A2 Lite, Lite 16, Lite 14 in that order, stopping at the ends, only versions vk_versions offers),
 @           keeping the capture number and the knob values (vk_keep). The label reads "Version", the value text the
 @           version's name, the slider (Look A's dial) its place. Press-and-turn is refused; hold stays stock.
-@   Locked  a turn and a press-and-turn change nothing; the value text gets the mark (vk_mark) in front. Hold stock.
+@   Locked  a turn and a press-and-turn change nothing; a padlock shows right of the label (vk_frame), the value text
+@           stays the stock's. Hold stock.
 @ A short press cycles the state. Global Settings > Unbound "Model Knob / Lock" On (default): Locked -> Amp -> Version
 @ -> Locked (NAM A2 Full / NAM Pedal: Locked <-> Amp). Off: Amp <-> Version (Full / Pedal: the stock press). On the
 @ blocks it takes, the press no longer resets the Model. Every block selection (a preset load's too: the selection
@@ -70,7 +71,6 @@
 .equ P_TURNS, 0x88                  @ turns while pressed (+k)
 .equ P_HELD, 0x90                   @ another key held
 .equ DESC, 0x34
-.equ BUF, 32                        @ the value text's room (the setter takes 0x20)
 .equ S_AMP, 0
 .equ S_LOCKED, 1
 .equ S_VERSION, 2
@@ -240,32 +240,8 @@ vk_text:                            @ r1 the text, r4 the knob, r5 its block's d
     push {r1}
     bl vk_drawstate                 @ r0 0 stock, 1 locked, 2 version (r1 its place); keeps r4, r5
     pop {r12}
-    cmp r0, #0
-    beq text_set
     cmp r0, #2
-    beq text_ver
-    adr r0, vk_buf                  @ locked: the mark, then the stock text, cut to the setter's room
-    adr r1, vk_mark
-    movs r3, #BUF - 1
-1:  ldrb r2, [r1], #1
-    cmp r2, #0
-    beq 2f
-    strb r2, [r0], #1
-    subs r3, #1
-    b 1b
-2:  mov r1, r12
-3:  cmp r3, #0
-    beq 4f
-    ldrb r2, [r1], #1
-    cmp r2, #0
-    beq 4f
-    strb r2, [r0], #1
-    subs r3, #1
-    b 3b
-4:  movs r2, #0
-    strb r2, [r0]
-    adr r12, vk_buf
-    b text_set
+    bne text_set                    @ stock or Locked: the stock text (the padlock marks a lock: vk_frame)
 text_ver:                           @ version: its name, and the slider at its place (0, 0.5, 1)
     adr r12, vk_vnames
     add r12, r12, r1, lsl #3
@@ -1640,6 +1616,140 @@ vk_lockon:                          @ -> r0 the lock setting (0 / 1): its field 
 2:  mov r0, r12
     pop {r1, r12, pc}
 
+@ ---- the padlock (drawing only) ---------------------------------------------------------------------------------------
+@ The Locked state's mark. The paint task's one call of the frame present (bl 0x28156870 at 0x28089f56) comes to
+@ vk_frame first: r0 the finished frame, lr the paint task's. When knob 1 on the first page of a NAM block's parameters
+@ is Locked (vk_now, as the knob draw reads it) and the frame shows the knob's "Model" label, a padlock goes right of the
+@ label; otherwise a padlock still in the frame (found by its pixels: the stock may have painted over it) is wiped. Then
+@ the present as before (vk_pnext: its trampoline, whose literal Look A's dials and meters take at boot). Neither covers
+@ the padlock's spot, and the label is in the same place with Look A on and with the stock screens (x 33..96, y 444..465).
+@ A frame is checked for the label itself because the panel's text is painted in frames the knob draw does not run in.
+.equ PRESENT, 0x28156871            @ the frame present's trampoline (ldr.w pc, [pc]), Thumb
+.equ PAD_X, 101                     @ the padlock: 9 x 10 cells of 2 x 2 pixels, right of the "Model" label
+.equ PAD_Y, 448
+.equ PAD_COLOUR, 0x7fff
+.equ ROW, 1600                      @ bytes a frame row (800 pixels, RGB565)
+
+vk_frame:                           @ r0 the frame the paint task is about to show
+    push {r0, r4-r7, lr}
+    mov r4, r0
+    ldr r1, =PANEL
+    ldrb r0, [r1, #P_SHOWN]
+    cbz r0, 1f
+    ldrb r0, [r1, #P_KIND]
+    cbnz r0, 1f
+    ldrb r0, [r1, #P_PAGE]
+    cbnz r0, 1f
+    bl pl_label
+    cbz r0, 1f
+    bl vk_selkind                   @ a NAM block, its first model
+    cbz r0, 1f
+    bl vk_now
+    cmp r0, #S_LOCKED
+    bne 1f
+    movs r2, #1
+    bl pl_blit
+    b 2f
+1:  bl pl_hide
+2:  pop {r0, r4-r7, lr}
+    ldr pc, vk_pnext
+
+@ pl_hide: r4 the frame: wipes the padlock if the frame holds a whole one, exactly as drawn (r0-r3, r12)
+pl_hide:
+    push {r5, r6, r7, lr}
+    ldr r7, =((PAD_Y * 800 + PAD_X) * 2)
+    add r7, r4
+    movs r5, #0                     @ row
+1:  adr r0, pl_pad
+    ldrh r6, [r0, r5, lsl #1]
+    movs r3, #0                     @ column
+2:  rsb r1, r3, #8
+    lsr r1, r6, r1
+    ands r1, r1, #1
+    it ne
+    movwne r1, #PAD_COLOUR
+    ldrh.w r0, [r7, r3, lsl #2]
+    cmp r0, r1
+    bne 3f
+    adds r3, #1
+    cmp r3, #9
+    bne 2b
+    add.w r7, r7, #(2 * ROW)
+    adds r5, #1
+    cmp r5, #10
+    bne 1b
+    movs r2, #0
+    bl pl_blit
+3:  pop {r5, r6, r7, pc}
+
+@ pl_label: r4 the frame -> r0 1 when knob 1's "Model" label is drawn in it: 8 of its pixels bright, 4 around them
+@ dark (r1-r3)
+pl_label:
+    adr r1, pl_sig
+    movs r2, #0
+1:  ldr r3, [r1, r2, lsl #2]
+    ldrh r3, [r4, r3]
+    ubfx r3, r3, #5, #5             @ the green field
+    cmp r2, #8
+    bhs 2f
+    cmp r3, #10
+    blo 4f
+    b 3f
+2:  cmp r3, #4
+    bhs 4f
+3:  adds r2, #1
+    cmp r2, #12
+    bne 1b
+    movs r0, #1
+    bx lr
+4:  movs r0, #0
+    bx lr
+
+@ pl_blit: r4 the frame, r2 1 to draw the padlock, 0 to wipe its rectangle (black) (r0-r3, r12)
+pl_blit:
+    push {r5, r6, r7, lr}
+    adr r7, pl_pad
+    movs r5, #0                     @ row
+1:  ldrh r6, [r7, r5, lsl #1]
+    movs r3, #0                     @ column
+2:  movs r0, #0
+    cbz r2, 3f
+    rsb r1, r3, #8
+    lsr r1, r6, r1
+    ands r1, r1, #1
+    beq 3f
+    movw r0, #PAD_COLOUR
+3:  lsls r1, r5, #1
+    add.w r1, r1, #PAD_Y
+    movw r12, #800
+    mul r1, r1, r12
+    lsls r12, r3, #1
+    add r1, r12
+    add r1, #PAD_X
+    lsls r1, r1, #1
+    add r1, r4
+    strh r0, [r1]
+    strh r0, [r1, #2]
+    strh r0, [r1, #ROW]
+    strh r0, [r1, #(ROW + 2)]
+    adds r3, #1
+    cmp r3, #9
+    bne 2b
+    adds r5, #1
+    cmp r5, #10
+    bne 1b
+    pop {r5, r6, r7, pc}
+
+    .align 2
+vk_pnext:   .word PRESENT           @ where vk_frame goes on (a RAM trial writes the literal it took over)
+pl_pad:     .hword 0x07c, 0x0c6, 0x082, 0x082, 0x1ff, 0x1ff, 0x1ef, 0x1ef, 0x1ff, 0x1ff    @ 9 bits a row, bit 8 left
+    .align 2
+pl_sig:                             @ byte offsets into a frame, (y * 800 + x) * 2: the label's pixels, then dark ones
+    .word (447 * 800 + 33) * 2, (463 * 800 + 34) * 2, (447 * 800 + 48) * 2, (463 * 800 + 49) * 2
+    .word (446 * 800 + 77) * 2, (455 * 800 + 78) * 2, (446 * 800 + 95) * 2, (462 * 800 + 96) * 2
+    .word (446 * 800 + 40) * 2, (447 * 800 + 65) * 2, (446 * 800 + 86) * 2, (468 * 800 + 50) * 2
+@ ---- end of the padlock -----------------------------------------------------------------------------------------------
+
     .ltorg
     .align 2
 vk_on:      .word 0                 @ the lock setting's pack word value address (the build writes it)
@@ -1653,7 +1763,6 @@ vk_selw:    .word 0
 vk_fld:     .byte 0, 0, 0, 0, 0, 0  @ the field: lsb, mask, default - min, min, max, default (the build writes them)
             .align 1
 vk_pids:    .hword 380, 516, 572, 383, 768, 0   @ A2 Lite, Lite 16, Lite 14 (the versions, in order), A2 Full, Pedal
-vk_mark:    .asciz "LOCK "
 vk_vlabel:  .asciz "Version"
             .align 3
 vk_vnames:  .asciz "A2 Lite"            @ 8 bytes each
@@ -1678,4 +1787,3 @@ vk_emask:   .word (1 << 1) | (1 << 2)   @ v7: the controllers kept (bit c: contr
 vk_ents:    .byte 0, 0, 0, 0            @ v7: state (0 none, 1 saved, 2 armed), draws waited, entries, pad; the block
             .word 0
             .space ENT_N * ENT_SIZE
-vk_buf:     .space BUF

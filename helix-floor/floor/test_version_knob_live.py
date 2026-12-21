@@ -102,10 +102,17 @@ class TestTrial(unittest.TestCase):
         ok, lines = live.reads(self.plan, u.read)
         self.assertTrue(ok, lines)
         self.assertTrue(all(k == "read" for k, *_ in u.log))
+        lit = u.read(live.PRESENT_LIT, 4)
+        frame = [live.PRESENT_LIT] * self.plan.frame             # v7.4: the padlock's hook, last on and first off
         out = live.on(self.plan, u.read, u)
-        self.assertEqual([k for k, *_ in u.log if k != "read"], ["write"] + ["patch"] * len(self.plan.v3), out)
-        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in self.plan.v3],
-                         "(the store's log,) selection store, draws, press, turn last")
+        self.assertEqual([k for k, *_ in u.log if k != "read"], ["write"] + ["patch"] * (len(self.plan.v3) + len(frame)),
+                         out)
+        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in self.plan.v3] + frame,
+                         "(the store's log,) selection store, draws, press, turn, (the frame present) last")
+        if frame:
+            self.assertEqual(u.read(live.TBASE + self.plan.syms["vk_pnext"], 4), lit, "vk_pnext: the literal it took")
+            self.assertEqual(u.read(live.PRESENT_LIT, 4), struct.pack("<I", self.plan.frame_word))
+            self.assertIn("this trial's module at 0x28064000: yes", live.state(self.plan, u.read)[1][0])
         self.assertEqual(live.state(self.plan, u.read)[0], "this")
         # a version step runs the trial's module: its trace ring fills, its state is the trial's
         self.version(f, live.TBASE, self.plan.syms)
@@ -117,12 +124,14 @@ class TestTrial(unittest.TestCase):
         # off: the image's words again, the other way round; the module's bytes stay
         u.log.clear()
         live.off(self.plan, u.read, u)
-        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in reversed(self.plan.v2)])
+        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], frame + [a for _, a, _ in reversed(self.plan.v2)])
+        self.assertEqual(u.read(live.PRESENT_LIT, 4), lit)
         self.assertEqual(live.state(self.plan, u.read)[0], "clean")
         for _, a, b in self.plan.v2:
             self.assertEqual(u.read(a, 4), b)
         ok, lines = live.reads(self.plan, u.read)
         self.assertTrue(ok, lines)                               # the module left, the ring's magic: on again is fine
+        self.assertTrue(any("this trial's module" in x for x in lines), lines)
         n = len(vk.decode_trace(u.read(vk.TRACE, vk.TRACE_SIZE)))
         f.select(5, 0, 516)
         self.version(f, self.plan.base, {"vk_bound": 2016})       # the image's own module (v2's vk_bound)

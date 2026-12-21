@@ -6,7 +6,8 @@ the first page where it is the Model, as Lock / Amp / Version (layout C of the d
   Lite 16 -> Lite 14, stopping at the ends), keeping the capture number and the other knob values (vk_keep: the stock
   type change of the joystick, 0x28148a8c, with the 8 parameters read before and written back after). The label reads
   "Version", the value text the version's name, Look A's dial the version's place. Press-and-turn is refused.
-- Locked: a turn and a press-and-turn change nothing; the value text has a mark in front ("LOCK ", a placeholder).
+- Locked: a turn and a press-and-turn change nothing; a padlock shows right of the "Model" label (vk_frame, drawn
+  into each frame before it is shown), the value text stays the stock's.
 A short press cycles the state: Global Settings > Unbound "Model Knob / Lock" On (default) Locked -> Amp -> Version ->
 Locked (NAM A2 Full / NAM Pedal: Locked <-> Amp); Off Amp <-> Version (Full / Pedal: the stock press). Hold stays stock.
 Every block selection (a preset load's too) starts again in Locked (On) or Amp (Off). The block-type cards NAM A2 Lite /
@@ -51,9 +52,9 @@ ENABLED = version_knob_settings.ENABLED
 LOCK = version_knob_settings.SETTINGS[0]     # Global Settings > Unbound "Model Knob / Lock" (declared apart)
 SYMBOLS = ("vk_key", "vk_turn", "vk_sel", "vk_text8", "vk_text7", "vk_name", "vk_assign", "vk_keep", "vk_step",
            "vk_versions", "vk_set", "vk_on", "vk_old", "vk_anc", "vk_bound", "vk_state", "vk_path", "vk_selw", "vk_fld",
-           "vk_pids", "vk_mark", "vk_vlabel", "vk_vnames", "vk_buf", "vk_drawn", "vk_mem", "vk_busy", "vk_shown",
+           "vk_pids", "vk_vlabel", "vk_vnames", "vk_drawn", "vk_mem", "vk_busy", "vk_shown",
            "vk_late", "vk_restore", "vk_tr", "vk_pend", "vk_tgt", "vk_idx", "vk_lockb", "vk_esave", "vk_earm",
-           "vk_erun", "vk_emask", "vk_ents", "vk_ret4")
+           "vk_erun", "vk_emask", "vk_ents", "vk_ret4", "vk_frame", "vk_pnext")
 # Where the module goes (v7.3): a fixed home in the NAM block of segment 2's unused DSP-program copy (amp_list.BLOCK,
 # 0x28040000..0x28050000, right below Browsing), above the amp list's ITEMS and NAMES. Segment 2 is part of Entry 0: the
 # boot loader copies it from the image into SDRAM as it does Browsing's module, the NAM tables (0x28001000) and the
@@ -65,7 +66,7 @@ HOME_MD5 = "89a0340eff6e240332c90165e5182811"           # 3.80.0's bytes at HOME
 PIDS = (380, 516, 572, 383, 768)        # A2 Lite, Lite 16, Lite 14 (the versions, in order), A2 Full, Pedal
 VERSIONS = PIDS[:3]
 VNAMES = (b"A2 Lite", b"Lite 16", b"Lite 14")
-MARK, VLABEL = b"LOCK ", b"Version"
+VLABEL = b"Version"
 NPARAM = 8
 
 KEY_TABLE, KEY_CODE = 0x280B0148, 12
@@ -76,6 +77,9 @@ TEXT8, TEXT7, TEXT_RET = 0x280AD368, 0x280AD4C4, 0x280AD370
 NAME, NAME_RET = 0x280AD3B4, 0x280AD37C
 SEL_WORD = 0x281F2030
 PANEL = 0x28185254
+# The padlock (version_knob.s, its own section): the paint task's one call of the frame present's trampoline
+# (0x28156870, whose literal Look A takes at boot) becomes a bl to vk_frame, which goes on to the trampoline.
+PRESENT_CALL, PRESENT = 0x28089F56, 0x28156870
 
 # The trace ring (version_knob.s vk_tr): sdram-top between trace_send's log (ends 0x29f03610) and floor_sharc's
 # control block (0x29f05000), which every v1 dump shows untouched (power-on noise, the same in each). Read it with the
@@ -128,6 +132,8 @@ STOCK = {
     0x280CDE30: bytes.fromhex("052800d97047"),
     0x280ADCA8: bytes.fromhex("2de9f04f0446a9b00029"),
     0x28148A8C: bytes.fromhex("0123"),                               # the joystick's stub: movs r3, #1 (or the filter's jump)
+    PRESENT_CALL: bytes.fromhex("ccf08bfc"),                         # bl 0x28156870 (the frame present)
+    PRESENT: bytes.fromhex("5ff800f0"),                              # its trampoline: ldr.w pc, [pc, #-0]
 }
 STOCK_OR_JUMP = {0x28148A8C}            # a stub another module may have turned into its jump (ldr.w pc, [pc])
 
@@ -189,11 +195,10 @@ def check_layout(code, syms):
     assert syms["vk_path"] == syms["vk_bound"] + 2 and syms["vk_selw"] == syms["vk_bound"] + 4
     assert syms["vk_fld"] == syms["vk_selw"] + 4
     assert struct.unpack_from("<6H", code, syms["vk_pids"]) == PIDS + (0,), "vk_pids is not PIDS"
-    assert code[syms["vk_mark"]:syms["vk_mark"] + len(MARK) + 1] == MARK + b"\0"
     assert code[syms["vk_vlabel"]:syms["vk_vlabel"] + len(VLABEL) + 1] == VLABEL + b"\0"
     for i, n in enumerate(VNAMES):
         assert code[syms["vk_vnames"] + 8 * i:syms["vk_vnames"] + 8 * i + 8] == n + b"\0"
-    assert syms["vk_buf"] + 32 == len(code), "the text buffer is the module's last 32 bytes"
+    assert struct.unpack_from("<I", code, syms["vk_pnext"])[0] == PRESENT | 1, "vk_pnext is not the present's trampoline"
 
 
 def switch_words(c, syms):
@@ -238,6 +243,16 @@ def tramp(target):
     return bytes.fromhex("dff800f0") + struct.pack("<I", target | 1)
 
 
+def bl(at, to):
+    """The Thumb-2 bl at `at` to `to` (Thumb), as its bytes."""
+    off = to - (at + 4)
+    assert off % 2 == 0 and -(1 << 24) <= off < (1 << 24)
+    s, i1, i2 = (off >> 24) & 1, (off >> 23) & 1, (off >> 22) & 1
+    j1, j2 = 1 - (i1 ^ s), 1 - (i2 ^ s)
+    return struct.pack("<HH", 0xF000 | (s << 10) | ((off >> 12) & 0x3FF), 0xD000 | (j1 << 13) | (j2 << 11) |
+                       ((off >> 1) & 0x7FF))
+
+
 def site_patches(base, syms):
     """{address: bytes} of the code patches (the al_data word is apart: amp_words), the module at `base`."""
     assert base % 4 == 0
@@ -251,7 +266,13 @@ def site_patches(base, syms):
     }
 
 
-WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (NAME, 8))
+def frame_patch(base, syms):
+    """{address: bytes} of the padlock's patch: the paint task's call of the frame present -> bl vk_frame. A bl reaches
+    +-16 MB: the module at its home (segment 2), not in local SRAM."""
+    return {PRESENT_CALL: bl(PRESENT_CALL, base + syms["vk_frame"])}
+
+
+WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (NAME, 8), (PRESENT_CALL, 4))
 
 
 def branch_targets(rd, lo=0x28000000, hi=0x28156D20):
@@ -346,13 +367,13 @@ def apply_e0(e0, e4=None):
     code, syms = load()
     base = place(im, len(code))
     mod, syms = build(anc[:3], old, code, syms, ret4=ret4)
-    patches = {base: mod, **site_patches(base, syms), old_word: struct.pack("<I", (base + syms["vk_assign"]) | 1)}
+    patches = {base: mod, **site_patches(base, syms), **frame_patch(base, syms), old_word: struct.pack("<I", (base + syms["vk_assign"]) | 1)}
     for va, b in patches.items():
         im.wr(va, b)
     log = [f"Version knob: module {len(code)} B at {base:#x} (segment 2's DSP-program copy, {HOME:#x}..{HOME_END:#x}; "
            f"Browsing's pick {ret4:#x}); release table "
            f"{KEY_WORD:#x} -> vk_key, turn {TURN:#x}, selection store {SEL_STORE:#x}, value text {TEXT8:#x} / {TEXT7:#x}, "
-           f"name {NAME:#x}; al_data old assign {old_word:#x}: {old:#x} -> vk_assign; lock setting "
+           f"name {NAME:#x}, frame present call {PRESENT_CALL:#x} (the padlock); al_data old assign {old_word:#x}: {old:#x} -> vk_assign; lock setting "
            f"{LOCK.key} (vid {settings.vid(LOCK.key):#x}); entries kept across a version step: controllers "
            f"{struct.unpack_from('<I', mod, syms['vk_emask'])[0]:#x} ({KEEP_ENV})"]
     if e4 is not None:

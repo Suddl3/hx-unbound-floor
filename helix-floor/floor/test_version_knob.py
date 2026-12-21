@@ -732,9 +732,9 @@ class TestVersionStep(unittest.TestCase):
         self.assertEqual(f.draw(0, 383), (b"12", 0x3E800000), "a Full: not a version")
         f.short_press()
         self.assertEqual(f.state(), "locked")
-        self.assertEqual(f.draw(0, 516), (b"LOCK 12", 0x3E800000))
+        self.assertEqual(f.draw(0, 516), (b"12", 0x3E800000), "the stock text (the padlock marks a lock)")
         self.assertEqual(f.name(0, 516), b"Model")
-        self.assertEqual(f.draw(0, 516, text=b"x" * 40)[0], b"LOCK " + b"x" * 26, "cut to the setter's room")
+        self.assertEqual(f.draw(0, 516, text=b"[9]")[0], b"[9]", "a per-snapshot number as the stock shows it")
 
     def test_windows_free_of_branch_targets(self):
         im, _ = segs()
