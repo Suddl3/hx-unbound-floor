@@ -154,25 +154,25 @@ lite store, the same in every family: `NAM_STORE_LITE`, `NAM_STORE_EMMC`, `NAM_S
 (`stage_store.rule`; the builder and `--mix` add the release profile, `NAM_RELEASE`), so the NAM A2 Lite, NAM Pedal and
 NAM Lite 16 / 14 blocks read their captures from the Lite pool the store feeds, not from the User IR slots [code]. It
 uses the same kind of allocator (`stage_store.new_hole`) over the same hole [code]. From the start up, back to back: the
-0x13 command module (the lite variant, 6,052 bytes; `nc_feat` = `FEAT_EMMC | FEAT_HOST`) at `0x100119a4..0x10013148`,
-the store core (3,356 bytes) at `0x10013148..0x10013e64`, the feed host (`nam_afb.s` assembled without the Full's parts,
-3,392 bytes: the boot hook's target and a class-3 listener whose tick caps both DSPs' pools at `POOL_CAP`, runs
-`store_idle` and feeds the Lite pool from the store, AFB's job in a NAM Full build) at `0x10013e64..0x10014ba4`, the
+0x13 command module (the lite variant, 8,136 bytes; `nc_feat` = `FEAT_EMMC | FEAT_HOST`) at `0x100119a4..0x1001396c`,
+the store core (3,916 bytes) at `0x1001396c..0x100148b8`, the feed host (`nam_afb.s` assembled without the Full's parts,
+4,196 bytes: the boot hook's target and a class-3 listener whose tick caps both DSPs' pools at `POOL_CAP`, runs
+`store_idle` and feeds the Lite pool from the store, AFB's job in a NAM Full build) at `0x100148b8..0x1001591c`, the
 0x4f table in its 256-byte slot (`stage_store.TABLE_SLOT`: the lite table's, with the kinds marker `[1, 2, 3]`) at
-`0x10014ba4..0x10014ca4` and the lite title module (364 bytes: `ir_title`'s caves are built with no preset id and their
-two exit words name it) at `0x10014ca4..0x10014e10`: 13,420 bytes in every such mix [emulator]. From the end down: the
+`0x1001591c..0x10015a1c` and the lite title module (416 bytes: `ir_title`'s caves are built with no preset id and their
+two exit words name it) at `0x10015a1c..0x10015bbc`: 16,920 bytes in every such mix [emulator]. From the end down: the
 IR filter's room (the lite filter's size, reserved with or without the filter: 848 bytes with the settings module, 752
 without), the editor info module's room (the largest module for the mix's NAM blocks: 392 bytes for NAM A2 Lite alone
 and 416 with NAM Pedal and the Lite blocks, 472 and 496 with the settings module; it holds the FN6c variant, whose
 `ui_more` registers 0x13 and whose `ui_tabp` names the table) and, in a mix whose features declare on-unit settings, the
 settings module's room [emulator]. So in these mixes no module goes after segment 1 but the Focus View reader, the
 clock-stop wrappers and, with NAM Pedal, the screen mirror, and nothing goes into the reserve at `0x10091000`. The hole
-keeps 37,772 to 41,324 bytes free (the "measured" table below) [emulator]. The boot hook at `0x28114368`
+keeps 34,084 to 37,824 bytes free (the "measured" table below) [emulator]. The boot hook at `0x28114368`
 (`nam_afb.BOOT_SITE`, the same site as NAM Full's boot stub) jumps to the feed host's `afb_boot`: `nc_init`, then
 `afb_init`, the listener [emulator]. On a Floor whose store was never written the first tick reads one sector and finds
 nothing; the feed caps and clears each DSP's pool and sends nothing else, and every NAM block's title shows the block's
 own name [emulator]. The debug twin (`build_floor2.py --mix` without F, with `NAM_FN_OVERLAY` set; never a builder page
-build) has the host's twin (3,404 bytes), so the table and the title lie 12 bytes higher [emulator]. The DSP meter keeps
+build) has the host's twin (4,208 bytes), so the table and the title lie 12 bytes higher [emulator]. The DSP meter keeps
 Look A's place (`stage_store.meter_pin`): `0x1001f484` with NAM Pedal, `0x1001f82c` without; the IR title's caves built
 with no preset id are shorter than Look A's layout assumes, so the meter's padding is 12 B without NAM Pedal (after the
 screen mirror) and 48 B with it (after the IR title) [emulator]; growth of the IR title or the screen mirror past that
