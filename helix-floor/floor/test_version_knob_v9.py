@@ -827,15 +827,17 @@ class TestRecordingG(unittest.TestCase):
         self.assertEqual(codes(f, 0x37, 0x39), [])
 
 
-def store(f, places, ready=1):
-    """The Lite store in the unit's RAM as vk_versions reads it, vk_sb written: `places` {n: the versions n has (bit 0
+def store(f, places):
+    """The Lite store in the unit's RAM as vk_needs reads it, vk_sb written: `places` {n: the versions n has (bit 0
     A2 Lite, 1 Lite 16, 2 Lite 14)}: the lowest as file n's class in the name cache, the rest as version places
-    in its entry's mask byte, as nc_names writes them; every other number EMPTY."""
+    in its entry's mask byte, as nc_names writes them; every other number EMPTY; all of them read (no dirty bit)."""
     import nam_store as NS
     u = f.u
     u.mem_write(f.base + f.syms["vk_sb"], struct.pack("<I", NS.SB))
     u.mem_write(NS.SB, struct.pack("<I", NS.FN6C_MAGIC))
-    u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", ready))
+    u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", 1))
+    u.mem_write(NS.SB + NS.SB_OFF["IDLE_ST"], struct.pack("<I", NS.IDLE["MOUNTED"]))
+    u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], bytes(16))
     for n in range(1, NS.NCAP + 1):
         m = places.get(n, 0)
         word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["EMPTY"]
@@ -850,23 +852,23 @@ def store(f, places, ready=1):
 @unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
 class TestVersionsOffered(unittest.TestCase):
     """Step 2, the lead's rule (2026-12-21): the Version knob offers only versions every snapshot's amp of the block has
-    (no per-snapshot Model: the amp now's), read from the store's RAM at knob time (vk_versions: the name cache's file n
+    (no per-snapshot Model: the amp now's), read from the store's RAM at knob time (vk_needs: the name cache's file n
     class and its entry's places mask); a version some amp lacks is skipped both ways; at the ends and with none left
     the turn does nothing; a browser card to such a version is refused (T 39 7)."""
-    def plain(self, places, pid=380, **kw):
+    def plain(self, places, pid=380):
         f = tvk.Floor()
         f.panel()
         f.select(5, 0, pid)
         f.draw(0, pid)
-        store(f, places, **kw)
+        store(f, places)
         return f
 
     def test_the_store_answers_for_the_number(self):
         f = self.plain({9: 0b101})
-        for n, m in ((9, 0b101), (10, 0)):
-            self.assertEqual(f.call(f.base + f.syms["vk_versions"], n), m, n)
+        for n, m in ((9, 0b101), (10, 7)):
+            self.assertEqual(f.call(f.base + f.syms["vk_needs"], n), m, n)
         store(f, {9: 0b110, 10: 0b111, 128: 0b010})
-        self.assertEqual([f.call(f.base + f.syms["vk_versions"], n) for n in (9, 10, 128, 0, 129)], [6, 7, 2, 0, 0])
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (9, 10, 128, 0, 129)], [6, 7, 2, 7, 7], "0 and 129: no number")
 
     def test_skips_a_version_the_amp_lacks_both_ways_stubbed_body(self):
         f = self.plain({9: 0b101})                          # 9: A2 Lite and Lite 14, no Lite 16
@@ -886,8 +888,9 @@ class TestVersionsOffered(unittest.TestCase):
         self.assertEqual(codes(f, 0x39), [], "no error")
 
     def test_the_store_words_checked(self):
-        """Review 4: vk_versions reads file n only when its word is a capture of kind 2 (not a Full or Pedal), named or
-        without a name, of class 0..2 (class 3: none); without the tag it is not known (every version); the store only once its magic and SB_TREADY say so."""
+        """Review 4: vk_needs reads file n only when its word is a capture of kind 2 (not a Full or Pedal), named or
+        without a name, of class 0..2 (class 3: none); without the tag, or before the store's
+        boot init, it is not read (none: refused)."""
         import nam_store as NS
         f = self.plain({})
         T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
@@ -896,10 +899,11 @@ class TestVersionsOffered(unittest.TestCase):
                  7: 0x4D << 24 | S["NAMED"] | 1 << 2, 8: T | 4 | 1 << 2 | 1 << 4}
         for n, w in words.items():
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", w))
-        got = [f.call(f.base + f.syms["vk_versions"], n) for n in sorted(words)]
-        self.assertEqual(got, [0b010, 0b100, 0, 0, 0, 0, 7, 0])
+        got = [f.call(f.base + f.syms["vk_needs"], n) for n in sorted(words)]
+        self.assertEqual(got, [0b010, 0b100, 0, 0, 0, 7, 0, 0])
         f.u.mem_write(NS.SB, struct.pack("<I", NS.FN6C_MAGIC ^ 1))
-        self.assertEqual(f.call(f.base + f.syms["vk_versions"], 3), 7, "no store yet: every version")
+        f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * 9, struct.pack("<I", T | S["EMPTY"]))
+        self.assertEqual(f.call(f.base + f.syms["vk_needs"], 10), 0, "no store yet: not read")
 
     def unit_bytes(self, f):
         """The unit's store as read on 2026-12-21 (nam_afb's VMASK there), as the name cache of a build with PR 107 holds
@@ -914,11 +918,11 @@ class TestVersionsOffered(unittest.TestCase):
 
     def test_the_units_bytes(self):
         """The coordinator's read of the unit: place 1 (mask bit 1) is A2 Lite and is read; 100 -> A2 Lite only, 101
-        and 102 -> all three, 99 and 103 -> none."""
+        and 102 -> all three, 99 and 103 hold nothing (they refuse nothing)."""
         f = self.plain({})
         self.unit_bytes(f)
-        got = [f.call(f.base + f.syms["vk_versions"], n) for n in (99, 100, 101, 102, 103)]
-        self.assertEqual(got, [0, 0b001, 0b111, 0b111, 0])
+        got = [f.call(f.base + f.syms["vk_needs"], n) for n in (99, 100, 101, 102, 103)]
+        self.assertEqual(got, [7, 0b001, 0b111, 0b111, 7])
 
     def test_the_units_bytes_100_and_102_offer_nothing_stubbed_body(self):
         """Snapshot 1 on 100 (A2 Lite only), snapshot 2 on 102 (all three): the knob offers nothing; with both on 101
@@ -942,10 +946,16 @@ class TestVersionsOffered(unittest.TestCase):
         f.step(1)
         self.assertEqual(f.blocks[5], 516)
 
-    def test_store_not_ready_every_version_stubbed_body(self):
-        f = self.plain({9: 0b001}, ready=0)
+    def test_a_mount_going_on_stubbed_body(self):
+        """Review 10: the dirty bits say who is read, not SB_TREADY (all numbers read)."""
+        import nam_store as NS
+        f = self.plain({9: 0b011})
+        f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], bytes(4))
+        f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], b"\xff" * 16)
+        self.assertNotIn("change", kinds(f.step(1)), "9 not read again yet")
+        f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"] + 1, b"\xfe")  # 9's bit
         f.step(1)
-        self.assertEqual(f.blocks[5], 516)
+        self.assertEqual(f.blocks[5], 516, "9 read, the others not yet")
 
     def test_every_snapshots_amp_is_considered_stubbed_body(self):
         models = [9, 10, 11, 9, 9, 9, 9, 12]

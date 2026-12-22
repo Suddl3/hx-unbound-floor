@@ -40,6 +40,7 @@ FRAME = os.environ.get("HX_VK_NOTICE_FRAME",
                        r"E:\Dev\HelixNam\firmware-tests\two-knobs-20261221\floor6\n4-try-up-again.png")
 LITE16 = {9: 0b111, 10: 0b111, 11: 0b101, 12: 0b011}     # 11 lacks Lite 16, 12 lacks Lite 14
 EXP1, EXP2, FS = 0x100, 0x200, 0x400
+UNREAD = "Amps not read yet"
 SNAP_EDITS = settings.RECORDS + settings.RECORD * 73 + settings.VALUE     # Snapshot Edits: 0 Recall, 1 Discard
 
 
@@ -328,17 +329,17 @@ class TestText(unittest.TestCase):
 
     def test_what_counts_as_empty(self):
         """The name cache's entry (nam_store_cmd's nc_names): the word EMPTY and no version in places 1..4 of its mask
-        byte. A number not read (no tag; the cache not complete) is not known: it refuses nothing. A tagged entry is
-        judged by what it says, whatever nam_afb's own tables hold."""
+        byte. A number not read (no tag, its dirty bit) lets nothing through (review 10). A tagged entry is judged by
+        what it says, whatever nam_afb's own tables hold."""
         import nam_afb as NA
         import nam_store as NS
         T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
         f = ctlfloor([], {9: 0b111, 11: 0b001})
 
-        def needs(n, word=T | S["EMPTY"], places=0, ready=1):
+        def needs(n, word=T | S["EMPTY"], places=0, dirty=0):
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([places]))
-            f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", ready))
+            f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], (dirty << n - 1).to_bytes(16, "little"))
             return f.call(f.base + f.syms["vk_needs"], n)
         LITE = T | S["NAMED"] | 1 << NS.TITLE_KIND_SHIFT
         for n in (1, 32, 33, 128):
@@ -353,9 +354,10 @@ class TestText(unittest.TestCase):
             self.assertEqual(needs(n, T | S["NAMED"], 1 << 1), 0b001, "a Full in file n, an A2 Lite version")
             self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2), 0, "a Pedal in file n")
             self.assertEqual(needs(n, T | S["NONAME"] | 3 << 4 | 1 << 2), 0, "a Lite of no known class")
-            self.assertEqual(needs(n, 0), 7, "not read yet: not known")
-            self.assertEqual(needs(n, S["EMPTY"]), 7, "no tag: not known")
-            self.assertEqual(needs(n, LITE, ready=0), 7, "the cache not complete: every version")
+            self.assertEqual(needs(n, 0), 0, "not read yet")
+            self.assertEqual(needs(n, S["EMPTY"]), 0, "no tag: not read")
+            self.assertEqual(needs(n, LITE, dirty=1), 0, "changed, not read again yet")
+            self.assertEqual(needs(n, LITE, dirty=(1 << 128) - 1 >> n - 1 ^ 1), 0b001, "later numbers' bits only")
             f.u.mem_write(NA.VT, bytes([0xFF]) * 0x200)     # nam_afb's VMASK and VSCAN: not read
             self.assertEqual(needs(n), 7)
             self.assertEqual(needs(n, LITE), 0b001)
@@ -364,12 +366,12 @@ class TestText(unittest.TestCase):
 
     def test_an_entry_rewritten_while_read(self):
         """The word changes between its two reads (nc_names writes the word cleared, the entry, the new word): read
-        again; changing every time: not known after four reads, never a loop."""
+        again; changing every time: not read after four tries, never a loop."""
         import nam_store as NS
         T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
         lite = T | S["NAMED"] | 1 << NS.TITLE_KIND_SHIFT
         e = NS.TITLE + NS.TITLE_ENTRY * (9 - 1)
-        for changes, want in ((0, 0b001), (1, 0b100), (3, 0b100), (99, 7)):
+        for changes, want in ((0, 0b001), (1, 0b100), (3, 0b100), (99, 0)):
             f = ctlfloor([], {})
             f.u.mem_write(e, struct.pack("<I", lite))
             f.u.mem_write(e + NS.TITLE_MASK, b"\0")
@@ -381,14 +383,14 @@ class TestText(unittest.TestCase):
                     u.mem_write(e, struct.pack("<I", T | n[0] << 8 | S["EMPTY"]))
                     u.mem_write(e + NS.TITLE_MASK, bytes([1 << 3]))
             h = f.u.hook_add(UC_HOOK_MEM_READ, rewrite, begin=e + NS.TITLE_MASK, end=e + NS.TITLE_MASK)
-            self.assertEqual(f.call(f.base + f.syms["vk_versions"], 9), want, changes)
+            self.assertEqual(f.call(f.base + f.syms["vk_needs"], 9), want, changes)
             f.u.hook_del(h)
             self.assertEqual(n[0], min(changes + 1, 4))
 
     def test_version_only_and_dirty_numbers(self):
         """PR 107's numbers in the rule: the playing amp and the snapshots' hold versions only (file n empty): the
-        version they hold is offered, one they lack refused with its notice; a rewritten number is judged by its old
-        entry until the store has read it again, and by the new one from then on."""
+        version they hold is offered, one they lack refused with its notice; a rewritten number is not read until the
+        store has read it again (its old entry does not count), then judged by the new one."""
         import nam_store as NS
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {})
         T, S, L = NS.TITLE_TAG << 24, NS.TITLE_STATE, 1 << NS.TITLE_KIND_SHIFT
@@ -404,11 +406,84 @@ class TestText(unittest.TestCase):
         self.assertEqual((f.blocks[5], up(f)), (380, "Snapshot 3 has no Lite 16"))
         f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], struct.pack("<I", 1 << 10))   # 11 written: its bit, not read yet
         f.card(1, change=False)
-        self.assertEqual(len(refused(f) or v9.codes(f, 0x39)), 2, "judged by the old entry")
+        self.assertEqual((f.blocks[5], up(f)), (380, UNREAD))
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (380, UNREAD))
         entry(11, 0b1110, gen=2)
         f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], bytes(4))
         f.step(1)
         self.assertEqual(f.blocks[5], 516)
+
+    def unread(self, f, how, n):
+        """Number n not read, one of the store's ways -> what puts it back."""
+        import nam_store as NS
+        u, off = f.u, NS.SB_OFF
+        at, new = {"boot": (NS.SB, bytes(4)),                               # the store's init not run
+                   "mount": (NS.SB + off["DIRTY"], b"\xff" * 16),
+                   "dirty": (NS.SB + off["DIRTY"], (1 << n - 1).to_bytes(16, "little")),
+                   "tag": (NS.TITLE + NS.TITLE_ENTRY * (n - 1), bytes((0, 1, 0, 0)))}[how]
+        old = bytes(u.mem_read(at, len(new)))
+        u.mem_write(at, new)
+        return lambda: u.mem_write(at, old)
+
+    def test_amps_not_read_yet(self):
+        """Review 10, fail closed: a snapshot's, the playing amp's or a controller end's number not read: no turn and no
+        card steps the block, each says so; read, the next turn steps and the notice is gone."""
+        import nam_store as NS
+        every = {n: 0b111 for n in (9, 11)}
+        blocks = {"snapshot 3": (lambda: snapfloor([9, 9, 11, 9, 9, 9, 9, 9], every), 11),
+                  "playing, snapshots": (lambda: snapfloor([11] + [9] * 7, every), 11),
+                  "playing, no control": (lambda: ctlfloor([], every), 9),
+                  "EXP 1 end": (lambda: ctlfloor([ctl(1, 9, 11)], every), 11),
+                  "EXP 2 end": (lambda: ctlfloor([ctl(2, 11, 9)], every), 11),
+                  "footswitch end": (lambda: ctlfloor([ctl(6, 9, 11)], every), 11)}
+        for who, (make, n) in blocks.items():
+            for how in ("boot", "mount", "dirty", "tag"):
+                f = make()
+                read = self.unread(f, how, n)
+                f.step(1)
+                self.assertEqual((f.blocks[5], up(f), refused(f)), (380, UNREAD, [(0x4000, 1)]), (who, how))
+                f.call(END)
+                f.card(2, change=False)
+                self.assertEqual((f.blocks[5], up(f)), (380, UNREAD), (who, how))
+                self.assertEqual([x[2] for x in v9.codes(f, 0x39)], [7])
+                read()
+                f.step(1)
+                self.assertEqual((f.blocks[5], up(f)), (516, None), (who, how))
+
+    def test_other_numbers_not_read_do_not_matter(self):
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b111})
+        import nam_store as NS
+        f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], ((1 << 128) - 1 & ~(1 << 8 | 1 << 10)).to_bytes(16, "little"))
+        f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], bytes(4))
+        f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * 9, bytes(4))
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (516, None))
+
+    def test_an_empty_block(self):
+        """Numbers read and EMPTY refuse nothing; the end of the versions says nothing, read or not."""
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {})
+        for want in (516, 572):
+            f.step(1)
+            self.assertEqual((f.blocks[5], up(f)), (want, None))
+            v9.settle(f, want)
+        f = ctlfloor([], {})
+        self.unread(f, "tag", 9)
+        f.step(-1)
+        self.assertEqual((f.blocks[5], up(f)), (380, None), "the first version already")
+
+    def test_the_store_absent_for_good(self):
+        """A region never written (IDLE BLANK: no store on this unit) holds no amp: every step goes on. A card or a
+        region the store cannot read (FOREIGN, GIVEN_UP) or has not tried (PENDING): refused, and said."""
+        import nam_store as NS
+        for st in ("BLANK", "FOREIGN", "GIVEN_UP", "PENDING"):
+            for tries in (0, 6):
+                f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {})
+                f.u.mem_write(NS.TITLE, bytes(NS.TITLE_LEN))        # nothing was ever read
+                f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], bytes(4))
+                f.u.mem_write(NS.SB + NS.SB_OFF["IDLE_ST"], struct.pack("<I", tries << 8 | NS.IDLE[st]))
+                f.step(1)
+                self.assertEqual((f.blocks[5], up(f)), (516, None) if st == "BLANK" else (380, UNREAD), st)
 
     def test_snapshots_before_controllers(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b001 | 2, 11: 0b001}, rows=[(1, 0x55, 5, 0, 11, 11)])

@@ -1,6 +1,6 @@
 """The built references (builder_references' output folder, HX_FLOOR_REFS): every image with the version knob carries
 vk_sb = the Lite store's state block exactly when its build had NAM_STORE_LITE (its .build.log names it), so the
-Version knob's rule (only versions every snapshot's amp has, vk_versions) is live in every store build (review 4,
+Version knob's rule (only versions every snapshot's amp has, vk_needs) is live in every store build (review 4,
 finding 1: build_floor2 dropped NAM_STORE_LITE before this stage and every image carried 0); and the paint
 task's call of the frame present goes to its vk_frame, with the present's trampoline and literal left as the stock's.
 

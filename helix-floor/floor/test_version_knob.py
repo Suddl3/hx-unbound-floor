@@ -740,7 +740,7 @@ class TestVersionStep(unittest.TestCase):
         before = list(f.params[5])
         calls = f.step(1)
         k = kinds(calls)
-        self.assertEqual(k[:9], ["get"] * 9, "the number (for vk_versions), then the 8 parameters read first")
+        self.assertEqual(k[:9], ["get"] * 9, "the number (for vk_needs), then the 8 parameters read first")
         self.assertEqual(k[9], "change")
         self.assertEqual(calls[9][2], bytes([0, 0x9D, 0x10, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]), "the joystick's key, Lite 16")
         self.assertEqual(calls[9][3], 1, "the joystick's r3")
@@ -965,10 +965,10 @@ class TestVersionStep(unittest.TestCase):
             self.assertNotIn("change", kinds(f.vturn(1)))
 
     def test_versions_without_the_store_every_version(self):
-        """vk_sb 0 (a build without the Lite store: store_sb()): vk_versions offers every version, nothing read."""
+        """vk_sb 0 (a build without the Lite store: store_sb()): vk_needs offers every version, nothing read."""
         f = Floor()
         f.u.mem_write(f.base + f.syms["vk_sb"], bytes(4))
-        self.assertEqual([f.call(f.base + f.syms["vk_versions"], n) for n in (1, 9, 128)], [7, 7, 7])
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (1, 9, 128)], [7, 7, 7])
         im, _ = segs()
         self.assertEqual(vk.store_sb_of(im.rd), 0, "the stock image: no lite filter")
 

@@ -11,7 +11,7 @@
 @   Version (step 2) knob 3 on the second page of a NAM A2 Lite / Lite 16 / Lite 14 block, a slot the stock leaves
 @           empty (hidden): vk_slot draws it ("Version", the version's name, the slider at 0 / 0.5 / 1). A turn steps
 @           the block to the next version that way (vk_step) that every Model number of the block has (each
-@           snapshot's with snapshot control; vk_svers, from the store's RAM: vk_versions), stopping at the ends; none:
+@           snapshot's with snapshot control; vk_svers, from the store's RAM: vk_needs), stopping at the ends; none:
 @           nothing happens. A browser card to a version some of them lack is refused (T 39 7). A short press toggles its own lock (default: locked,
 @           Global Settings > Unbound "Version Knob / Lock"); press-and-turn does nothing; locked, a turn does nothing
 @           and a closed padlock is drawn right of its label. RAM only, from the setting at every selection.
@@ -71,7 +71,9 @@
 .equ FOLDER_PTR, 0x281342e8         @ the NAM folder's list pointer (amp_list.s), its count at +0x130
 .equ CNT_OFF, 0x130
 .equ SB_MAGIC_V, 0x43364E46         @ the store's state block word 0 once its boot init ran (nam_store.FN6C_MAGIC)
-.equ SB_TREADY, 0x5C                @ 1 once the name cache holds every number (nam_store.SB_OFF)
+.equ SB_DIRTY, 0x60                 @ 128 bits, bit n - 1: number n changed, its entry not read again yet (nam_store.SB_OFF)
+.equ SB_IDLE_ST, 0x54               @ the store's mount: its low byte (nam_store.IDLE)
+.equ IDLE_BLANK, 2                  @ the region was never written: no store on this unit, so no amp in it
 .equ T_OFF, 0x36000                 @ the name cache (nam_store.TITLE_OFF), 64 B an entry
 .equ T_SHIFT, 6
 .equ T_TAG, 0x4E
@@ -267,7 +269,7 @@ vk_drawstate:                       @ r4 the knob, r5 the descriptor; knob 1 on 
 
 @ ---- the version step ------------------------------------------------------------------------------------------------
 @ The selected Lite-family block to the next version that way (A2 Lite, Lite 16, Lite 14, stopping at the ends, only
-@ versions vk_versions offers) through vk_keep, with the number memory, then selected again and redrawn. Step 1 has no
+@ versions vk_svers offers) through vk_keep, with the number memory, then selected again and redrawn. Step 1 has no
 @ knob for it (nothing calls it on the unit; the tests do): step 2's Version knob on page 2 turns it.
 @ frame: sp+0 the key (20 B), sp+20 get_param's out (12 B), sp+32 the query (12 B), sp+44 the path byte (4 B), sp+48
 @ the descriptor (52 B), sp+100 the model (u16)
@@ -491,7 +493,7 @@ vk_present:                         @ -> r0 the versions with a folder item (vk_
 @ step (vk_busy) the number is the number memory's (vk_mem: the block's number from before its first step, while it
 @ stays selected and nobody changed the number). A number written back is then settled as a new block's is (a step of
 @ 0 through the knob's own path): with the IR/NAM slot filter On a version that cannot play it takes the first number
-@ it can, and stepping back brings the remembered number again. (Once vk_versions asks the store, a version without a
+@ it can, and stepping back brings the remembered number again. (Once vk_needs asks the store, a version without a
 @ capture for the number is not offered at all.)
 @ v7: the block's controller entries (EXP 1 / EXP 2 by default: vk_emask) are saved before the type change
 @ (vk_esave) and re-created after the late restore (vk_earm, vk_erun): see "v7" below. NOT kept: snapshot control
@@ -1825,7 +1827,7 @@ vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 
             .hword 0, 0                 @ the steps from page 2, the resets seen under a mark (T 42; since the start)
 vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions with a folder item; the notice's version + 1 (0 none)
 vk_nlk:     .hword 0, 0, 0, 0           @ vk_svers: per version, whose Model number lacks it (bits 0..7 snapshots 1..8,
-                                        @ L_EXP1, L_EXP2, L_FS)
+                                        @ L_EXP1, L_EXP2, L_FS); then L_UNREAD: a number not read yet
     .align 2
 vk_ret4:    .word 0                     @ a fourth caller of al_assign (Browsing's held pick; the build writes it), 0 none
 vk_emask:   .word (1 << 1) | (1 << 2)   @ v7: the controllers kept (bit c: controller c; 1 EXP 1, 2 EXP 2); 0 off
@@ -2277,49 +2279,46 @@ vk_smodel:
 8:  movs r0, #0
     pop {r4-r7, pc}
 
-@ ---- vk_versions: the versions a number has ----------------------------------------------------------------------------
-@ r0 a capture number -> r0 the versions it has (bit 0 A2 Lite, 1 Lite 16, 2 Lite 14), read lock-free from the store's
-@ name cache (the build writes vk_sb, the state block; 0: a build without the Lite store, every version): the entry's
-@ word (its capture's kind and class) and its places mask (byte 63, bits 1..3), the same entry ir_filter's if_okn and
-@ nam_title read (2026-12-22, over PR 107; before: nam_afb's VMASK). Not known: every version (a turn is not refused for
-@ a number nobody has read): until the store's boot init ran, while the cache is not complete (SB_TREADY 0: the boot, a
-@ mount), and for an entry without its tag (the store not readable, a card error: the store reads it again). A number
-@ whose dirty bit is set keeps its last entry until the store has read it again: judged by that. A number outside
-@ 1..NCAP: none. Keeps r1-r12.
-vk_versions:
-    push {r1, lr}
-    bl vk_vread
-    pop {r1, pc}
-
-@ r0 a capture number -> r0 the versions it lets through (r1): vk_versions', and every version when the number holds no
-@ capture at all (review 8: only a number with a capture that lacks the version refuses it): a number outside 1..NCAP,
-@ or its entry EMPTY with no version in places 1..4 (place 5, the Full's, plays nothing yet).
-vk_needs:
-    push {r2, lr}
-    bl vk_vread
-    cbz r1, 1f
-    movs r0, #7
-1:  pop {r2, pc}
-
-@ r0 a capture number -> r0 its versions, r1 1 when it holds no capture. The word, the mask byte, the word again: a word
-@ that changed between is read again, four times at most, then not known. Keeps r2-r12.
+@ ---- vk_needs: the versions a number lets through --------------------------------------------------------------------
+@ r0 a capture number -> r0 the versions it lets through (bit 0 A2 Lite, 1 Lite 16, 2 Lite 14), read lock-free from the
+@ store's name cache (vk_sb, the state block, written by the build): the entry's word (its capture's kind and class) and
+@ its places mask (byte 63, bits 1..3), the same entry ir_filter's if_okn and nam_title read.
+@ - every version: a number outside 1..NCAP; an entry read and EMPTY, with no version in places 1..4 (place 5, the
+@   Full's, plays nothing yet; review 8: only a number with a capture that lacks the version refuses it); a unit whose
+@   store region was never written (IDLE_BLANK: no amp anywhere); a build without the Lite store (vk_sb 0);
+@ - none, and L_UNREAD in vk_nlk's fourth halfword (review 10: refused, "Amps not read yet"): the number is not read:
+@   the store's boot init not run, its dirty bit set (a store mount or unmount sets all, a change its number's), its
+@   entry without the tag (boot, a card error, the store not readable), or rewritten at each of four reads. Per number:
+@   a block whose own numbers are read is judged while others are not. A card that cannot be read (IDLE FOREIGN, GIVEN_UP)
+@   stays here: what it holds is not known.
+@ The dirty bit first, then the word, the mask byte and the word again: nc_names clears the bit after the new entry is
+@ in, so a bit clear here means this entry or a newer one. (r1; keeps r2-r12)
+.equ L_UNREAD, 0x4000               @ (vk_nlk) a number of the block not read by the store yet
 .equ T_EMPTY, 2                     @ nam_store.TITLE_STATE (bits 0..1 of the word)
-vk_vread:
+vk_needs:
     push {r2-r5, lr}
     adr r5, vk_sb
     ldr r5, [r5]
     cmp r5, #0
     beq 7f
+    subs r0, #1
+    cmp r0, #NCAP
+    bhs 7f
     ldr r2, [r5]
     ldr r3, =SB_MAGIC_V
     cmp r2, r3
-    bne 7f
-    ldr r2, [r5, #SB_TREADY]
-    cmp r2, #0
+    bne 8f
+    ldrb r2, [r5, #SB_IDLE_ST]
+    cmp r2, #IDLE_BLANK
     beq 7f
-    subs r0, #1
-    cmp r0, #NCAP
-    bhs 8f
+    lsrs r2, r0, #5
+    add.w r2, r5, r2, lsl #2
+    ldr r2, [r2, #SB_DIRTY]
+    and r3, r0, #31
+    lsrs r2, r3
+    lsls r2, r2, #31
+    bmi 8f
+    dmb sy
     add.w r5, r5, #T_OFF
     add.w r5, r5, r0, lsl #T_SHIFT
     movs r4, #4
@@ -2332,45 +2331,44 @@ vk_vread:
     beq 2f
     subs r4, #1
     bne 1b
-    b 7f
+    b 8f
 2:  lsrs r1, r2, #24
     cmp r1, #T_TAG
-    bne 7f
+    bne 8f
     ubfx r0, r3, #1, #3             @ places 1..3: A2 Lite, Lite 16, Lite 14
     lsls r1, r2, #31                @ state bit 0: a capture, named or without a name
     bpl 3f
     ubfx r1, r2, #2, #2
     cmp r1, #1                      @ kind 2 (a Lite)
-    bne 3f
+    bne 9f
     ubfx r1, r2, #4, #2
     cmp r1, #3
-    beq 3f
+    beq 9f
     movs r4, #1
     lsls r4, r1
     orrs r0, r4
-3:  movs r1, #0
-    and r2, r2, #3
+    b 9f
+3:  and r2, r2, #3
     cmp r2, #T_EMPTY
     bne 9f
     tst r3, #0x1e                   @ a version in places 1..4
     bne 9f
-    movs r1, #1
-    b 9f
 7:  movs r0, #7
-    movs r1, #0
     b 9f
-8:  movs r0, #0
-    movs r1, #1
+8:  adr r1, vk_nlk
+    movw r0, #L_UNREAD
+    strh r0, [r1, #6]
+    movs r0, #0
 9:  pop {r2-r5, pc}
 
 @ r0 the block's number now, r5 the block -> r0 the versions every Model number of the block has (2026-12-21, the
 @ lead: a version some snapshot's amp lacks is not offered): the number now's, with snapshot control of the Model each
 @ record's entry for that row, and (review 7) with the Model on EXP 1 / 2 or a footswitch the row's min and max
-@ (vk_needs of each: an empty number refuses nothing). The snapshot playing counts with the number now; with the global
+@ (vk_needs of each: an empty number refuses nothing, one not read yet everything). The snapshot playing counts with the number now; with the global
 @ Snapshot Edits = Discard with its record too (reviews 8 and 9: leaving it drops the edit, a recall plays the record;
 @ with Recall the edit is kept). An EXP pedal's or footswitch's row: its min and max only, not the numbers swept
 @ between them; EXP 3 (controller 3) and MIDI are not looked at.
-@ vk_nlk: who lacks each version, for the notice (vk_slack). (r0-r3, r12)
+@ vk_nlk: who lacks each version, for the notice (vk_slack), then L_UNREAD when a number is not read. (r0-r3, r12)
 .equ L_EXP1, 0x100
 .equ L_EXP2, 0x200
 .equ L_FS, 0x400
@@ -2382,12 +2380,12 @@ vk_vread:
 .equ V_INT, 2                       @ a row's min / max of an int parameter (the Model's: {2, 1} and {2, 128})
 vk_svers:
     push {r4-r11, lr}
+    movs r2, #0
+    adr r1, vk_nlk
+    str r2, [r1]
+    str r2, [r1, #4]
     bl vk_needs
     mov r4, r0
-    movs r0, #0
-    adr r1, vk_nlk
-    str r0, [r1]
-    str r0, [r1, #4]
     adr r0, vk_sb                   @ (no store in the build: every version, no table read)
     ldr r0, [r0]
     cmp r0, #0
@@ -2490,10 +2488,14 @@ vk_slk:                             @ r0 a number's versions, r1 a bit: set in v
     bne 1b
     bx lr
 
-vk_slack:                           @ r0 a version -> r0 whose Model number lacks it, as vk_svers just found (r1)
+vk_slack:                           @ r0 a version -> r0 whose Model number lacks it, as vk_svers just found; L_UNREAD
+    push {r2, lr}                   @ alone when a number of the block is not read yet (r1)
     adr r1, vk_nlk
+    ldrh r2, [r1, #6]
     ldrh r0, [r1, r0, lsl #1]
-    bx lr
+    cbz r2, 1f
+    mov r0, r2
+1:  pop {r2, pc}
 
 @ r4 ctx, r5 the block -> r0 7 (r1 0, the Model's slot) when the type change's target (vk_tgt) is a version not among
 @ vk_svers' for the block's number now; else 0. The browser's cards meet it in vk_keep (the Version knob never steps
@@ -3225,14 +3227,15 @@ vk_sig2:    .word (445 * 800 + 292) * 2, (464 * 800 + 299) * 2, (457 * 800 + 314
 @ A Version turn refused shows why: "Snapshot 3 has no Lite 16" / "Snapshots 3-8 have no Lite 16" / "Snapshots 1, 3,
 @ 5-8 have ..." (the knob: the nearest version that way some snapshot's amp lacks, the playing one's too, and none to step to; a
 @ browser card: vk_vok's T 39 7), else "EXP 1 amp has no Lite 16" / "EXP 2 amp ..." / "Footswitch amp ..." (the min or
-@ max amp of the Model's controller), or "Not enough DSP for A2 Lite" (the stock refused the type change: DSP_FULL).
+@ max amp of the Model's controller), or "Amps not read yet" (review 10: one of the block's numbers is not read by the
+@ store yet, or cannot be: vk_needs), or "Not enough DSP for A2 Lite" (the stock refused the type change: DSP_FULL).
 @ It is the stock's own message in the knob panel's title row (MSG_SHOW, as its "DSP Full!" and "Too many controller
 @ assignments!" there): the stock hides the title's texts and icons, shows the message, and at its end (its ticker, or
 @ MSG_END) shows them again as they are then, so nothing is drawn over a text and nothing is left. Here it stays 10 s, or
 @ until the type changes (vk_keep), another block or preset is selected (vk_nsel), or knob 1 is drawn for another
 @ block, preset or type (vk_ndraw). While it is up the stock's title setters skip show and hide, and its end shows the
 @ badges as they were when it came, so vk_redraw ends it before a redraw for something else sets the title. Only a message that is still ours is ended (vk_nmine: its text). T 43: who lacks
-@ it (vk_nlk's bits; L_DSP), the version.
+@ it (vk_nlk's bits; L_UNREAD; L_DSP), the version.
 .equ MSG_SHOW, 0x280cd195           @ (text, ms): the title row's message; saves two icons' state, so none may be up
 .equ MSG_END, 0x280cd241            @ (): ends the one that is up, if any
 .equ MSG_TICKS, 0x281b97dc          @ what is left of it, in 10 ms; 0 none (its ticker 0x280cc74c ends it at 1)
@@ -3260,7 +3263,12 @@ vk_notice:                          @ r0 the version, r5 the block: who lacks it
     ldr r3, =MSG_END                @ one that is up ends first (MSG_SHOW would save its hidden icons)
     blx r3
     adr r7, vk_nt
-    adr r1, vk_nfull
+    adr r1, vk_nunr
+    tst r6, #L_UNREAD
+    beq 71f
+    bl vk_ncat
+    b 73f
+71: adr r1, vk_nfull
     tst r6, #L_DSP
     bne 72f
     ands r0, r6, #0xff
@@ -3331,7 +3339,7 @@ vk_notice:                          @ r0 the version, r5 the block: who lacks it
     adr r1, vk_vnames
     add r1, r1, r8, lsl #3
     bl vk_ncat
-    movs r0, #0
+73: movs r0, #0
     strb r0, [r7]
     adr r4, vk_nst                  @ what it is for: the block (the caller's r5), its type, the preset
     str r5, [r4, #4]
@@ -3472,6 +3480,7 @@ vk_nhas:    .asciz " has no "
 vk_nhave:   .asciz " have no "
 vk_nexp:    .asciz "EXP 1 amp"
 vk_nfs:     .asciz "Footswitch amp"
+vk_nunr:    .asciz "Amps not read yet"
 vk_nfull:   .asciz "Not enough DSP for "
 vk_nt:      .space 64                   @ the text (at most "Snapshots 1, 2, 4, 5, 7, 8 have no Lite 16", 42;
                                         @ the stock copies 64 B)
