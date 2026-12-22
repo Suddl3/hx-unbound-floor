@@ -44,6 +44,8 @@ class ImageFloor(t7.FloorE):
         for _, at, n, d, _ in p.im.segs:
             self.u.mem_write(d, bytes(p.im.b[at:at + n]))
         self.u.mem_write(tvk.LOCK_WORD, struct.pack("<I", tvk.lock_word(1)))
+        for a in (tvk.MSG_TICKS, tvk.MSG_TEXT):             # .bss, which the reset code clears: no message up
+            self.u.mem_write(a, bytes(4))
         for i, pid in enumerate((380, 516, 572)):           # the folder's three items, as the rig's stubs read them
             it = bytearray(48)
             struct.pack_into("<IIi", it, 0, 0, tvk.SYM[pid], -1)
