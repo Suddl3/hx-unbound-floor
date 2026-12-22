@@ -2,7 +2,7 @@
 machine holding the image the trial is for (test_version_knob.Floor's stubs, the image's Entry 0 over the stock's: the
 unit as it runs that image), floor_peek / floor_poke replaced by the machine's memory (reads only in floor_peek's
 SDRAM range; writes only in RAM; patch_atomic word aligned, at most 16 bytes). With the trial on (two knobs, step 2:
-nine hook words (the page reset's two), the image's name word stays), knob 1's press toggles the trial's lock and its version step (vk_step,
+ten hook words (the redraw, the page reset's two), the image's name word stays), knob 1's press toggles the trial's lock and its version step (vk_step,
 called directly) fills its trace ring; the frame present literal it put there goes back at `off`; after `off`, the
 image's module again. Nothing touches USB.
 
@@ -111,7 +111,7 @@ class TestTrial(unittest.TestCase):
     def test_the_image_found(self):
         self.assertEqual(self.plan.base, 0x1001A700)
         self.assertEqual([b.hex()[:4] for _, _, b in self.plan.v2],
-                         ["1da8", "51a8", "55a8", "1ff0", "a301", "01a7", "b9f4", "b9f4", "a9a7"])
+                         ["1da8", "51a8", "55a8", "1ff0", "2de9", "a301", "01a7", "b9f4", "b9f4", "a9a7"])
 
     def test_reads_on_step_off(self):
         f, u = self.unit()
@@ -147,15 +147,16 @@ class TestTrial(unittest.TestCase):
         self.assertEqual(len(vk.decode_trace(u.read(vk.TRACE, vk.TRACE_SIZE))), n, "the trial's no longer runs")
 
     def test_bw(self):
-        """The store log's b.w (a trial module with vk_logset, v4 / v5; the build's has none: nine hooks)."""
+        """The store log's b.w (a trial module with vk_logset, v4 / v5; the build's has none: ten hooks)."""
         import capstone
         md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB)
         a = live.STORE
         self.assertNotIn("vk_logset", self.plan.syms)
-        self.assertEqual(len(self.plan.v3), 9)
+        self.assertEqual(len(self.plan.v3), 10)
         for to in (a + 0x100000, a - 0x100000, a + 2):
-            i = next(md.disasm(live.bw(a, to), a))
-            self.assertEqual(int(i.op_str.lstrip("#"), 16), to)
+            for word in (live.bw(a, to), vk.bw(a, to)):
+                i = next(md.disasm(word, a))
+                self.assertEqual((i.mnemonic, int(i.op_str.lstrip("#"), 16)), ("b.w", to))
 
     def test_v3_module_left_is_accepted(self):
         f, u = self.unit()
@@ -179,6 +180,8 @@ class TestTrial(unittest.TestCase):
         u.patch_atomic(live.STORE, live.bw(live.STORE, live.TBASE + live.OLD_LOGS["v5"]))
         for k, (_, a, _) in enumerate(self.plan.v2):
             u.patch_atomic(a, struct.pack("<I", (live.TBASE + 0x40 * k) | 1))
+        u.patch_atomic(vk.SLOT_BL, vk.bl(vk.SLOT_BL, live.TBASE + 0x400))
+        u.patch_atomic(vk.REDRAW, vk.bw(vk.REDRAW, live.TBASE + 0x500))
         self.assertEqual(live.state(self.plan, u.read)[0], "partial")
         self.assertFalse(live.reads(self.plan, u.read)[0])
         u.log.clear()
@@ -257,7 +260,7 @@ class TestTrialOverV6(TestTrial):
     def test_the_image_found(self):
         self.assertEqual((self.plan.base, self.plan.image_module), (0x1001A320, "v6 (commit 8db891d)"))
         self.assertEqual([b.hex()[:4] for _, _, b in self.plan.v2],
-                         ["3da4", "83a4", "87a4", "1ff0", "a301", "21a3", "b9f4", "b9f4", "c9a3"])
+                         ["3da4", "83a4", "87a4", "1ff0", "2de9", "a301", "21a3", "b9f4", "b9f4", "c9a3"])
 
     def test_reads_on_step_off(self):
         f, u = self.unit()
@@ -298,7 +301,7 @@ NEEDK = unittest.skipUnless(T.HAVE and os.path.isfile(KEEP), "HX_FLOOR_HXF and t
 
 @NEEDK
 class TestTrialOverKeep(unittest.TestCase):
-    """Two knobs, step 2 over the image installed on the Floor (SMNLFIV, its module v9, md5 9fda59e2...): nine hook
+    """Two knobs, step 2 over the image installed on the Floor (SMNLFIV, its module v9, md5 9fda59e2...): ten hook
     words (step 2's two from the stock words the image has), the name word the image's; the padlock's step goes in front of Look A's present once its boot is done and
     comes out at `off`."""
     @classmethod
@@ -312,7 +315,7 @@ class TestTrialOverKeep(unittest.TestCase):
         p = self.plan
         self.assertEqual(p.hxf_md5[:8], "9fda59e2")
         self.assertTrue(p.image_module.startswith("v9"), p.image_module)
-        self.assertEqual(len(p.v3), 9)
+        self.assertEqual(len(p.v3), 10)
         self.assertNotIn(vk.NAME + 4, [a for _, a, _ in p.v3], "the image's name word stays")
         self.assertTrue(p.version_knob)
         w = dict((a, b) for _, a, b in p.v2)
@@ -391,6 +394,7 @@ class TestTrialOverKeep(unittest.TestCase):
         t = live.TBASE + 0x41
         for a, word in ((vk.TURN + 4, struct.pack("<I", t)), (vk.KEY_WORD3, struct.pack("<I", t)),
                         (live.REL_TABLE[0] + 4 * 15, struct.pack("<I", t)), (vk.SLOT_BL, vk.bl(vk.SLOT_BL, t - 1)),
+                        (vk.REDRAW, vk.bw(vk.REDRAW, t - 1)),
                         (live.STORE, live.bw(live.STORE, t - 1)), (vk.PRESENT_LITERAL, struct.pack("<I", t))):
             old = u.read(a, 4)
             u.patch_atomic(a, word)

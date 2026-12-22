@@ -47,6 +47,7 @@
 .equ RESELECT, 0x281043ed           @ (block, path): the joystick's selection after its type change
 .equ BLOCK_DESC, 0x28148ccd         @ (ctx, block, out 52 B) -> < 0 none; preset id at +1
 .equ REDRAW, 0x280adca9             @ the knob panel's redraw (panel, 1)
+.equ REDRAW_REST, 0x280adcad        @ it after its first instruction (vk_redraw)
 .equ VALUE_TEXT, 0x280cde31         @ a knob's value text (knob, text)
 .equ GET_PARAM, 0x2813aab9          @ (ctx, block, query, out): out byte 0 the type, bytes 1..4 the value
 .equ DSP_FULL, 306                  @ ASSIGN1's result when the path's DSP has no room, negated (0x2813ed1a, dsp-edge 12-20)
@@ -1819,6 +1820,7 @@ vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 
             .word 0, 0                  @ the block, the preset (PRESET_IDX)
             .byte 0, 0, 0, 0            @ the resets owed: code 0x0a, code 0x0f, pad
             .word 0                     @ the last step's time (TIMER)
+            .word 0                     @ the one before it (a refused step puts it back)
             .hword 0, 0                 @ the steps from page 2, the resets seen under a mark (T 42; since the start)
 vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions the amp now has; the notice's version + 1 (0 none)
 vk_nlk:     .hword 0, 0, 0, 0           @ vk_svers: per version, whose Model number lacks it (bits 0..7 snapshots 1..8,
@@ -2323,10 +2325,53 @@ vk_versions:
 8:  movs r0, #0
     pop {r1-r3, pc}
 
+@ r0 a capture number -> r0 the versions it lets through (r1-r3): vk_versions', and every version when the number
+@ holds no capture at all (review 8: only a number with a capture that lacks the version refuses it). Empty: its name
+@ cache word says EMPTY (no file n of any kind) and its VMASK byte is 0 (no version place of any kind) with its VSCAN
+@ bit clear (the feed's scan has read its places since the boot); also a number outside 1..NCAP. While the cache is not
+@ ready (SB_TREADY 0) vk_versions offers every version; a number whose scan is still due counts as holding a capture.
+.equ T_EMPTY, 2                     @ nam_store.TITLE_STATE (bits 0..1 of the word)
+.equ V_SCAN, 0x180                  @ VSCAN from VMASK: bit i the number i + 1 (nam_afb.s)
+vk_needs:
+    push {r4, lr}
+    mov r4, r0
+    bl vk_versions
+    cmp r0, #0
+    bne 9f
+    subs r4, #1
+    cmp r4, #NCAP
+    bhs 7f
+    adr r1, vk_sb                   @ (set and ready: vk_versions said none)
+    ldr r1, [r1]
+    add.w r2, r1, #T_OFF
+    lsls r3, r4, #T_SHIFT
+    ldr r2, [r2, r3]
+    lsrs r3, r2, #24
+    cmp r3, #T_TAG
+    bne 9f
+    and r2, r2, #3
+    cmp r2, #T_EMPTY
+    bne 9f
+    add.w r1, r1, #VT_OFF
+    ldrb r2, [r1, r4]
+    cmp r2, #0
+    bne 9f
+    lsrs r2, r4, #5
+    add r1, #V_SCAN
+    ldr r2, [r1, r2, lsl #2]
+    and r3, r4, #31
+    lsrs r2, r3
+    lsls r2, r2, #31
+    bmi 9f
+7:  movs r0, #7
+9:  pop {r4, pc}
+
 @ r0 the block's number now, r5 the block -> r0 the versions every Model number of the block has (2026-12-21, the
 @ lead: a version some snapshot's amp lacks is not offered): the number now's, with snapshot control of the Model each
 @ record's entry for that row, and (review 7) with the Model on EXP 1 / 2 or a footswitch the row's min and max
-@ (vk_versions of each). The snapshot playing counts with the number now, not its record (an edit not saved yet).
+@ (vk_needs of each: an empty number refuses nothing). The snapshot playing counts twice: the number now and its record
+@ (review 8: with Snapshot Edits = Discard a recall plays the record). An EXP pedal's or footswitch's row: its min and
+@ max only, not the numbers swept between them; EXP 3 (controller 3) and MIDI are not looked at.
 @ vk_nlk: who lacks each version, for the notice (vk_slack). (r0-r3, r12)
 .equ L_EXP1, 0x100
 .equ L_EXP2, 0x200
@@ -2335,7 +2380,7 @@ vk_versions:
 .equ V_INT, 2                       @ a row's min / max of an int parameter (the Model's: {2, 1} and {2, 128})
 vk_svers:
     push {r4-r11, lr}
-    bl vk_versions
+    bl vk_needs
     mov r4, r0
     adr r1, vk_nall                 @ the amp now's (vk_step's notice)
     strb r0, [r1]
@@ -2375,20 +2420,22 @@ vk_svers:
     add r8, r6, #0x20
     bl vk_smm
     b 5f
-2:  movs r7, #0
-3:  movw r1, #SNAP_NOW              @ the one playing: the number now
-    ldrb r1, [r11, r1]
+2:  movw r1, #SNAP_NOW              @ the one playing: the number now, and below its record too
+    ldrb r2, [r11, r1]
+    movs r1, #1
+    lsls r1, r2
+    uxtb r1, r1
     mov r0, r4
-    cmp r1, r7
-    beq 7f
-    mov r1, r7
+    bl vk_slk
+    movs r7, #0
+3:  mov r1, r7
     bl ent_find
     cmp r0, #0
     beq 4f
     bl rd_val
     mov r0, r2
-    bl vk_versions
-7:  movs r1, #1
+    bl vk_needs
+    movs r1, #1
     lsls r1, r7
     bl vk_slk
 4:  adds r7, #1
@@ -2419,7 +2466,7 @@ vk_smm:                             @ r8 a row's min or max {type, u32}, r7 its 
     bx lr
 1:  push {r4, lr}
     ldr r0, [r8, #4]
-    bl vk_versions
+    bl vk_needs
     mov r1, r7
     pop {r4, lr}
 vk_slk:                             @ r0 a number's versions, r1 a bit: set in vk_nlk for each version it lacks (r0-r3)
@@ -2545,8 +2592,9 @@ vk_after:
 .equ PG_PRESET, 8
 .equ PG_OWED, 12
 .equ PG_TIME, 16
-.equ PG_STEPS, 20
-.equ PG_SEEN, 22
+.equ PG_OLDT, 20
+.equ PG_STEPS, 24
+.equ PG_SEEN, 26
 vk_pgmark:                          @ r0 the block (its first model: vk_selkind's), before its type change: the mark,
     push {r4-r6, lr}                @ when the panel shows a block's parameters off its first page; an earlier step's
     adr r4, vk_pg                   @ still good keeps its owed resets (r0-r3, r12)
@@ -2578,8 +2626,8 @@ vk_pgmark:                          @ r0 the block (its first model: vk_selkind'
     ldrh r0, [r4, #PG_STEPS]
     adds r0, #1
     strh r0, [r4, #PG_STEPS]
-    ldrb r0, [r4, #PG_WAS]
-    cbnz r0, 9f
+    ldr r0, [r4, #PG_TIME]          @ the time from now on, before the type change (its reset may come inside it)
+    str r0, [r4, #PG_OLDT]
     ldr r3, =TIMER
     blx r3
     str r0, [r4, #PG_TIME]
@@ -2637,7 +2685,9 @@ vk_pgback:                          @ the step was refused (no reset comes): wha
     cbz r0, 2f
     subs r0, #1
     strb r0, [r1, #(PG_OWED + 1)]
-2:  ldrb r0, [r1, #PG_WAS]
+2:  ldr r0, [r1, #PG_OLDT]
+    str r0, [r1, #PG_TIME]
+    ldrb r0, [r1, #PG_WAS]
     cbnz r0, 3f
     strb r0, [r1]
 3:  bx lr
@@ -3200,7 +3250,8 @@ vk_sig2:    .word (445 * 800 + 292) * 2, (464 * 800 + 299) * 2, (457 * 800 + 314
 @ assignments!" there): the stock hides the title's texts and icons, shows the message, and at its end (its ticker, or
 @ MSG_END) shows them again as they are then, so nothing is drawn over a text and nothing is left. Here it stays 10 s, or
 @ until the type changes (vk_keep), another block or preset is selected (vk_nsel), or knob 1 is drawn for another
-@ block, preset or type (vk_ndraw). Only a message that is still ours is ended (vk_nmine: its text). T 43: who lacks
+@ block, preset or type (vk_ndraw). While it is up the stock's title setters skip show and hide, and its end shows the
+@ badges as they were when it came, so vk_redraw ends it before a redraw for something else sets the title. Only a message that is still ours is ended (vk_nmine: its text). T 43: who lacks
 @ it (vk_nlk's bits; L_DSP), the version.
 .equ MSG_SHOW, 0x280cd195           @ (text, ms): the title row's message; saves two icons' state, so none may be up
 .equ MSG_END, 0x280cd241            @ (): ends the one that is up, if any
@@ -3370,6 +3421,35 @@ vk_ncut:
     str r1, [r0]
 9:  pop {r4, pc}
 
+vk_redraw:                          @ the panel's redraw (panel, full), its first instruction a b.w here: a notice of
+    push {r0, r1, r4, lr}           @ another block, preset or type ends before the title's setters run
+    bl vk_nmine
+    cbz r0, 1f
+    adr r4, vk_nst
+    ldr r0, =SEL_WORD
+    ldr r0, [r0]
+    ldr r1, [r4, #4]
+    cmp r0, r1
+    bne 0f
+    ldr r1, =PRESET_IDX
+    ldr r1, [r1]
+    ldr r2, [r4, #8]
+    cmp r1, r2
+    bne 0f
+    ldr r1, =PANEL
+    ldrb r1, [r1, #P_KIND]
+    cbnz r1, 1f
+    bl vk_blockkind
+    orr r0, r1, r0, lsl #4
+    ldrb r1, [r4]
+    cmp r0, r1
+    beq 1f
+0:  ldr r3, =MSG_END
+    blx r3
+1:  pop {r0, r1, r4, lr}
+    push.w {r4-r11, lr}             @ (the instruction the b.w is on)
+    ldr pc, =REDRAW_REST
+
 vk_ndraw:                           @ r5 knob 1's descriptor, from its draw: another block selected, another preset, or
     push {r4, lr}                   @ on a block's panel another type (a NAM block no longer, another version) ends it
     bl vk_nmine                     @ (r0-r3, r12)
@@ -3413,5 +3493,6 @@ vk_nhave:   .asciz " have no "
 vk_nexp:    .asciz "EXP 1 amp"
 vk_nfs:     .asciz "Footswitch amp"
 vk_nfull:   .asciz "Not enough DSP for "
-vk_nt:      .space 48                   @ the text (at most "Snapshots 1, 2, 4, 5, 7, 8 have no Lite 16", 42)
+vk_nt:      .space 64                   @ the text (at most "Snapshots 1, 2, 4, 5, 7, 8 have no Lite 16", 42;
+                                        @ the stock copies 64 B)
     .align 2

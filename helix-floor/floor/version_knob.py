@@ -50,6 +50,8 @@ m4/version_knob.s (position independent; bytes and symbols checked in) holds the
 - the word 0x280b0170 of the knob panel key listener's release table (code 12, knob 1; stock 0x280b01a3) -> vk_key;
   its word 0x280b0178 (code 14, knob 3) -> vk_key3;
 - the bl 0x280cde7c at 0x280ae0f4 (the page draw hides an empty slot) -> bl vk_slot;
+- the first instruction of the panel's redraw 0x280adca8 (4 bytes) -> b.w vk_redraw (it ends a notice of another block,
+  preset or type before the title is set, and replays it);
 - the first 8 bytes of the knob turn step 0x280ab060 -> vk_turn (it replays them);
 - the first 8 bytes of the selection store 0x28105694 -> vk_sel (it replays them and the bl they cut);
 - the 8-byte windows 0x280ad368 / 0x280ad4c4 (value text) -> vk_text8 / vk_text7 (the name window 0x280ad3b4 is stock
@@ -92,7 +94,8 @@ SYMBOLS = ("vk_key", "vk_turn", "vk_sel", "vk_text8", "vk_text7", "vk_assign", "
            "vk_frame", "vk_padhook", "vk_padnow", "vk_padblit", "vk_padhide", "vk_label", "vk_opres", "vk_lbs", "vk_pad",
            "vk_sig", "vk_slot", "vk_vturn", "vk_key3", "vk_vb", "vk_on2", "vk_fld2", "vk_vnames", "vk_vlabel",
            "vk_sig2", "vk_rst", "vk_pg", "vk_pgmark", "vk_after",
-           "vk_notice", "vk_ndsp", "vk_nst", "vk_nt", "vk_nclear", "vk_nsel", "vk_slack", "vk_nall", "vk_nlk")
+           "vk_notice", "vk_ndsp", "vk_nst", "vk_nt", "vk_nclear", "vk_nsel", "vk_slack", "vk_nall", "vk_nlk",
+           "vk_needs", "vk_redraw")
 # Where the module goes (v7.3): a fixed home in the NAM block of segment 2's unused DSP-program copy (amp_list.BLOCK,
 # 0x28040000..0x28050000, right below Browsing), above the amp list's ITEMS and NAMES. Segment 2 is part of Entry 0: the
 # boot loader copies it from the image into SDRAM as it does Browsing's module, the NAM tables (0x28001000) and the
@@ -143,6 +146,7 @@ KEY_TABLE, KEY_CODE = 0x280B0148, 12
 KEY_WORD = KEY_TABLE + 4 * (KEY_CODE - 2)               # 0x280b0170
 KEY_WORD3 = KEY_TABLE + 4 * (14 - 2)                    # 0x280b0178: code 14, knob 3 (step 2's Version knob)
 KEY_STOCK, KEY_DONE = 0x280B01A3, 0x280B0021
+REDRAW, REDRAW_STOCK = 0x280ADCA8, bytes.fromhex("2de9f04f")    # the panel's redraw: its push.w {r4-r11, lr}
 SLOT_BL, VISIBLE = 0x280AE0F4, 0x280CDE7C               # the page draw's bl VISIBLE(slot, 0) of an empty slot
 TURN, SEL_STORE = 0x280AB060, 0x28105694
 TEXT8, TEXT7, TEXT_RET = 0x280AD368, 0x280AD4C4, 0x280AD370
@@ -466,6 +470,12 @@ def bl(at, target):
     return struct.pack("<HH", h1, h2)
 
 
+def bw(at, target):
+    """The Thumb-2 b.w at `at` to `target`: the bl's, its link bit clear and bit 12 as a b.w has it."""
+    h1, h2 = struct.unpack("<HH", bl(at, target))
+    return struct.pack("<HH", h1, h2 & ~0x4000)
+
+
 def site_patches(base, syms):
     """{address: bytes} of the code patches (the al_data word is apart: amp_words), the module at `base`."""
     assert base % 4 == 0
@@ -473,6 +483,7 @@ def site_patches(base, syms):
         KEY_WORD: struct.pack("<I", (base + syms["vk_key"]) | 1),
         KEY_WORD3: struct.pack("<I", (base + syms["vk_key3"]) | 1),
         SLOT_BL: bl(SLOT_BL, base + syms["vk_slot"]),
+        REDRAW: bw(REDRAW, base + syms["vk_redraw"]),
         TURN: tramp(base + syms["vk_turn"]),
         SEL_STORE: tramp(base + syms["vk_sel"]),
         TEXT8: tramp(base + syms["vk_text8"]),
@@ -481,7 +492,7 @@ def site_patches(base, syms):
     }
 
 
-WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (SLOT_BL, 4))
+WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (SLOT_BL, 4), (REDRAW, 4))
 
 
 def branch_targets(rd, lo=0x28000000, hi=0x28156D20):
@@ -583,7 +594,7 @@ def apply_e0(e0, e4=None, sb=None):
     log = [f"Version knob: module {len(code)} B at {base:#x} (segment 2's DSP-program copy, {HOME:#x}..{HOME_END:#x}; "
            f"Browsing's pick {ret4:#x}); release table "
            f"{KEY_WORD:#x} -> vk_key, {KEY_WORD3:#x} -> vk_key3, turn {TURN:#x}, selection store {SEL_STORE:#x}, value "
-           f"text {TEXT8:#x} / {TEXT7:#x}, the page draw's empty slot {SLOT_BL:#x} -> bl vk_slot"
+           f"text {TEXT8:#x} / {TEXT7:#x}, the page draw's empty slot {SLOT_BL:#x} -> bl vk_slot, the redraw {REDRAW:#x} -> b.w vk_redraw"
            f"; al_data old assign {old_word:#x}: {old:#x} -> vk_assign; lock settings "
            f"{LOCK.key} (vid {settings.vid(LOCK.key):#x}), {VLOCK.key} (vid {settings.vid(VLOCK.key):#x}); entries kept "
            f"across a version step: controllers "

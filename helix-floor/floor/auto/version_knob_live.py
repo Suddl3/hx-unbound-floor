@@ -56,7 +56,8 @@ when it still points at the trial. A padlock drawn at that moment stays on the s
 Two knobs, step 2 (a module with vk_key3 / vk_slot): two more hook words, both aligned words the image has stock (a
 step 1 or v9 image): the release table word for code 14 (0x280b0178, knob 3's release; stock 0x280b01a3) -> the
 trial's vk_key3, and the page draw's bl 0x280cde7c at 0x280ae0f4 (an empty slot hidden) -> a bl to the trial's
-vk_slot (the trial's range is in a bl's reach). On: after the value text words, before the presses; off: the other way
+vk_slot (the trial's range is in a bl's reach); review 8: the panel redraw's first instruction (0x280adca8, 4
+bytes, aligned) -> a b.w to the trial's vk_redraw. On: after the value text words, before the presses; off: the other way
 round. The Version lock reads pack word 62 bit 0 (this build's registry; an image without the setting has the word
 without the field: the default, On: locked). The Version knob's padlock comes from the same vk_frame step.
 
@@ -122,7 +123,7 @@ DELAY_SLOT = 0x28156AF4                 # Look A's boot code's delay word in the
 V10_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 194, "vk_text8": 260, "vk_text7": 264, "vk_on": 3576, "vk_old": 3580, "vk_anc": 3584, "vk_fld": 3604, "vk_emask": 3748, "vk_ret4": 3744,
             "size": 5352}
 # two knobs, step 2: the Version knob (knob 3 on page 2: vk_key3 on the release table, vk_slot on the page draw's bl)
-V11_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 200, "vk_text8": 298, "vk_text7": 302, "vk_on": 4032, "vk_old": 4036, "vk_anc": 4040, "vk_fld": 4060, "vk_emask": 4248, "vk_ret4": 4244, "vk_key3": 7514, "vk_slot": 7264, "vk_rst": 6204, "size": 8488}
+V11_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 200, "vk_text8": 298, "vk_text7": 302, "vk_on": 4032, "vk_old": 4036, "vk_anc": 4040, "vk_fld": 4060, "vk_emask": 4252, "vk_ret4": 4248, "vk_key3": 7610, "vk_slot": 7360, "vk_rst": 6300, "vk_redraw": 8352, "size": 8672}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
               ("v7.3 (segment 2)", V73_SYMS), ("v8 (the snapshot guard)", V8_SYMS), ("v9 (the snapshot keep)", V9_SYMS),
               ("v9.1 (the keep in the step's draw)", V91_SYMS), ("v9.2 (entries found by row)", V92_SYMS),
@@ -131,22 +132,24 @@ IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS)
               ("two knobs, step 1 (the Model lock)", V10_SYMS), ("two knobs, step 2 (the Version knob)", V11_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
 # The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names, its form:
-# "tramp" the literal of an `ldr.w pc, [pc]` the image put there, "word" a table word, "bl" a bl at that address)
+# "tramp" the literal of an `ldr.w pc, [pc]` the image put there, "word" a table word, "bl" a bl, "bw" a b.w at that address)
 HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel", "tramp"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8", "tramp"),
          ("value text (r7)", vk.TEXT7 + 4, "vk_text7", "tramp"), ("name", vk.NAME + 4, "vk_name", "tramp"),
          ("empty slot (page draw)", vk.SLOT_BL, "vk_slot", "bl"),
+         ("panel redraw", vk.REDRAW, "vk_redraw", "bw"),
          ("press (release table, code 14)", vk.KEY_WORD3, "vk_key3", "word"),
          ("press (release table, code 12)", vk.KEY_WORD, "vk_key", "word"),
          ("page reset (class 5 code 0x0a)", vk.RST_WORDS[0], "vk_rst", "word"),
          ("page reset (class 5 code 0x0f)", vk.RST_WORDS[1], "vk_rst", "word"), ("turn", vk.TURN + 4, "vk_turn", "tramp"))
 # a hook's word as the stock has it, for the hooks an older image's module has not (step 2's)
 STOCK_WORDS = {vk.KEY_WORD3: struct.pack("<I", vk.KEY_STOCK), vk.SLOT_BL: vk.bl(vk.SLOT_BL, vk.VISIBLE),
+               vk.REDRAW: vk.REDRAW_STOCK,
                **{w: struct.pack("<I", vk.RST_CASE | 1) for w in vk.RST_WORDS}}
 
 
 def hook_word(form, a, target):
     """The word a hook of that form at `a` holds when it goes to `target`."""
-    return vk.bl(a, target) if form == "bl" else struct.pack("<I", target | 1)
+    return vk.bl(a, target) if form == "bl" else vk.bw(a, target) if form == "bw" else struct.pack("<I", target | 1)
 # v4: the stock store's first word (its push.w {r4-r9, lr}) -> b.w vk_logset, which logs T 30 / T 31 and runs it. It
 # goes first on (a knob turned by hand logs from then on) and last off. Stock code in SDRAM (Entry 0): floor_poke
 # writes it as it writes the turn's word.
@@ -333,6 +336,8 @@ def earlier(a, word):
     if a == STORE:
         t = b_target(a, word)
         return t is not None and TBASE <= t < TEND
+    if a in (vk.SLOT_BL, vk.REDRAW):                # a bl / b.w there
+        return into(word, a)
     w = struct.unpack("<I", word)[0]
     return w & 1 == 1 and TBASE <= w - 1 < TEND
 

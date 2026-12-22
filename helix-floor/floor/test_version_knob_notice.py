@@ -90,6 +90,15 @@ def tick(f, n):
         f.call(TICK)
 
 
+def live_target(f):
+    """Where the redraw's first instruction goes (its b.w)."""
+    h1, h2 = struct.unpack("<HH", f.u.mem_read(vk.REDRAW, 4))
+    assert h1 & 0xF800 == 0xF000 and h2 & 0xD000 == 0x9000, (hex(h1), hex(h2))
+    s, j1, j2 = h1 >> 10 & 1, h2 >> 13 & 1, h2 >> 11 & 1
+    off = s << 24 | (1 ^ j1 ^ s) << 23 | (1 ^ j2 ^ s) << 22 | (h1 & 0x3FF) << 12 | (h2 & 0x7FF) << 1
+    return vk.REDRAW + 4 + off - (s << 25)
+
+
 def snapfloor(models, places, now=0, rows=None, **kw):
     f = v9.floor([v9.SNAP_MODEL] + list(rows or []), {0: list(models)}, now=now, **kw)
     v9.store(f, places)
@@ -182,11 +191,12 @@ class TestText(unittest.TestCase):
         self.assertEqual((f.blocks[5], refused(f)), (516, []))
 
     def test_the_snapshot_playing_counts_with_its_live_number(self):
-        """Review 7 LOW b: the playing snapshot's record against the number now (an edit not saved)."""
-        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b101}, now=2)
-        f.params[5][0] = (2, 9)                             # snapshot 3 plays 9 now; its record still says 11
-        f.step(1)
-        self.assertEqual((f.blocks[5], refused(f)), (516, []))
+        """Reviews 7 and 8: the playing snapshot counts with the number now (an edit not saved) and with its record."""
+        for do in (lambda f: f.step(1), lambda f: f.card(1, change=False)):
+            f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001}, now=2)
+            f.params[5][0] = (2, 9)                         # snapshot 3 plays 9 now, its record says 11: with Snapshot
+            do(f)                                           # Edits = Discard a recall plays 11 (review 8: both count)
+            self.assertEqual((f.blocks[5], refused(f)[0][0], up(f)), (380, 0b100, "Snapshot 3 has no Lite 16"))
         f = snapfloor([9, 9, 9, 9, 9, 9, 11, 9], {9: 0b111, 11: 0b101}, now=2)
         f.params[5][0] = (2, 11)                            # it plays 11 now; its record has Lite 16
         f.card(1, change=False)
@@ -217,6 +227,54 @@ class TestText(unittest.TestCase):
         f = ctlfloor([ctl(2, 9, 11), ctl(8, 11, 11)], P)
         f.step(1)
         self.assertEqual(up(f), "EXP 2 amp has no Lite 16")
+
+    def test_an_empty_number_refuses_nothing(self):
+        """Review 8: a number with no capture at all is not a lack: in a snapshot, as a controller's min or max (a fresh
+        assignment spans 1..128, 128 empty as a rule), or playing."""
+        for rows in ([ctl(1, 1, 128)], [ctl(2, 128, 1)], [ctl(8, 1, 128)], [ctl(1, 0, 129)]):
+            f = ctlfloor(rows, {9: 0b111})
+            f.step(1)
+            self.assertEqual((f.blocks[5], refused(f)), (516, []), rows)
+        f = ctlfloor([ctl(1, 1, 128)], {9: 0b111, 1: 0b001})
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (380, "EXP 1 amp has no Lite 16"), "1 holds one without it")
+        f = snapfloor([9, 50, 11, 60, 9, 9, 9, 9], {9: 0b111, 11: 0b111})
+        f.step(1)
+        self.assertEqual((f.blocks[5], refused(f)), (516, []))
+        f = snapfloor([50, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001})    # playing an empty one
+        f.step(1)
+        self.assertEqual(up(f), "Snapshot 3 has no Lite 16")
+        f = snapfloor([50, 9, 9, 9, 9, 9, 9, 9], {9: 0b111})
+        f.step(1)
+        self.assertEqual(f.blocks[5], 516)
+
+    def test_what_counts_as_empty(self):
+        """The name cache's word EMPTY, no version place of any kind, and its places read (VSCAN clear)."""
+        import nam_afb as NA
+        import nam_store as NS
+        T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
+        vscan = NA.VT + 0x180
+        f = ctlfloor([], {9: 0b111, 11: 0b001})
+
+        def needs(n, word=T | S["EMPTY"], places=0, due=0, ready=1):
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
+            f.u.mem_write(NA.VT + n - 1, bytes([places]))
+            f.u.mem_write(vscan, due.to_bytes(16, "little"))
+            f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", ready))
+            return f.call(f.base + f.syms["vk_needs"], n)
+        for n in (1, 32, 33, 128):
+            self.assertEqual(needs(n), 7, "empty")
+            self.assertEqual(needs(n, due=1 << (n - 1)), 0, "its version places not read yet")
+            self.assertEqual(needs(n, due=~(1 << (n - 1)) & (1 << 128) - 1), 7, "the others' only")
+            self.assertEqual(needs(n, places=1 << 4), 0, "a Pedal place")
+            self.assertEqual(needs(n, places=1 << 2), 0b010, "a Lite 16 place")
+            self.assertEqual(needs(n, T | S["NAMED"]), 0, "a Full in file n")
+            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2), 0, "a Pedal in file n")
+            self.assertEqual(needs(n, T | S["NONAME"] | 3 << 4 | 1 << 2), 0, "a Lite of no known class")
+            self.assertEqual(needs(n, 0), 0, "not read yet")
+            self.assertEqual(needs(n, S["EMPTY"]), 0, "no tag")
+            self.assertEqual(needs(n, T | S["NAMED"], ready=0), 7, "the cache not ready: every version")
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (0, 129)], [7, 7])
 
     def test_snapshots_before_controllers(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b001 | 2, 11: 0b001}, rows=[(1, 0x55, 5, 0, 11, 11)])
@@ -330,6 +388,64 @@ class TestTitleRow(unittest.TestCase):
         self.assertEqual(ticks(lambda f: None, pid=tvk.AMP, kind=1), 1001, "another panel kind: no block's type there")
         self.assertEqual(ticks(lambda f: f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))), 1, "another block")
         self.assertEqual(ticks(lambda f: f.u.mem_write(PRESET_IDX, struct.pack("<I", 77))), 1, "another preset")
+
+    def redraw(self, f, kind=0):
+        """The panel's redraw up to its second instruction, by the image's own first one -> (saved words, r0, r1)."""
+        got = []
+        u = f.u
+        f.u.mem_write(PANEL + 0x60, bytes([kind]))
+
+        def rest(*_):
+            sp = u.reg_read(UC_ARM_REG_SP)
+            got.append((struct.unpack("<9I", u.mem_read(sp, 36)), u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_R1)))
+            for k, reg in enumerate(tvk.KEPT):
+                assert u.reg_read(reg) == 0x1111 * (k + 1)
+            u.reg_write(UC_ARM_REG_SP, sp + 36)
+            u.reg_write(UC_ARM_REG_PC, got[0][0][8])
+        h = u.hook_add(UC_HOOK_CODE, rest, begin=vk.REDRAW + 4, end=vk.REDRAW + 4)
+        self.assertEqual(live_target(f), f.base + f.syms["vk_redraw"])
+        f.call(f.base + f.syms["vk_redraw"], PANEL, 1)
+        u.hook_del(h)
+        self.assertEqual(got, [(tuple(0x1111 * (k + 1) for k in range(8)) + (tvk.RET | 1,), PANEL, 1)])
+
+    def test_the_redraw_ends_it_before_the_title(self):
+        """Review 8 LOW 2: the title's setters skip show / hide under a message and its end shows the old badges."""
+        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+        f.call(BADGE_ON, 1)                                 # the old block has a badge
+        f.step(1)
+        self.redraw(f)
+        self.assertEqual(f.word(MSG_TICKS), 1001, "the same block's redraw keeps it")
+        f.blocks[6] = tvk.AMP
+        f.store(6, 0)
+        self.redraw(f)                                      # before the ticker's next run
+        self.assertEqual(up(f), None)
+        f.call(BADGE_ON, 0)                                 # the redraw's own: the new block has none
+        tick(f, 3)
+        self.assertEqual(f.byte(BADGE + 0x1D), 0, "none on the new block")
+        self.assertEqual(painted(f), ["Amp", LONG])
+
+    def test_what_the_redraw_ends(self):
+        def left(change, kind=0):
+            f = self.shown()
+            change(f)
+            self.redraw(f, kind)
+            return up(f) is not None
+        self.assertTrue(left(lambda f: None))
+        self.assertFalse(left(lambda f: f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))), "another block")
+        self.assertFalse(left(lambda f: f.u.mem_write(PRESET_IDX, struct.pack("<I", 77))), "another preset")
+        self.assertFalse(left(lambda f: f.blocks.update({5: 516})), "another version")
+        self.assertFalse(left(lambda f: f.blocks.update({5: tvk.AMP})), "no NAM block")
+        self.assertTrue(left(lambda f: f.blocks.update({5: tvk.AMP}), kind=1), "another panel kind: no block's title")
+
+        def stock(f):
+            f.u.mem_write(0x20005800, b"DSP Full!\0")
+            f.call(SHOW, 0x20005800, 2000)
+            f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))
+        self.assertTrue(left(stock), "a message of the stock's")
+
+    def test_the_text_buffer_holds_the_stocks_copy(self):
+        code, syms = vk.load()
+        self.assertLessEqual(syms["vk_nt"] + 64, len(code), "MSG_SHOW copies 64 B")
 
     def test_a_message_of_the_stocks_is_left(self):
         f = self.shown()

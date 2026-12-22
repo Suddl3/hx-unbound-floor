@@ -589,6 +589,33 @@ class TestThePageReset(unittest.TestCase):
                 self.assertEqual(f.page(), want, (start, late))
                 self.assertEqual(f.mark(), 0)
 
+    def test_a_late_second_step_with_a_synchronous_reset(self):
+        """Review 8: 2.99 s after the first step, the second one's reset inside its type change: its time is now."""
+        for code in (0x0A, 0x0F):
+            f = stepper()
+            f.turn(2, 1)
+            f.now += PG_MAX - 1000
+            f.sync = code
+            late = f.now
+            real = f._msg
+
+            def msg(*a, **k):                               # the type change itself takes a while
+                f.now = late + 5000
+                real(*a, **k)
+            f._msg = msg
+            f.turn(2, 1)
+            self.assertEqual((f.blocks[5], f.page()), (572, 1), hex(code))
+
+    def test_a_refused_step_leaves_the_time(self):
+        f = stepper()
+        f.turn(2, 1)
+        f.refuse = True
+        f.now += PG_MAX - 1
+        f.turn(2, 1)                                        # refused: the first step's time stays
+        f.now += 1
+        f.msg(0x0A)
+        self.assertEqual(f.page(), 0)
+
     def test_the_time_counts_from_the_last_step(self):
         f = stepper()
         f.turn(2, 1)
