@@ -458,7 +458,7 @@ class TestTitleRow(unittest.TestCase):
             self.redraw(f, kind)
             return up(f) is not None
         self.assertTrue(left(lambda f: None))
-        self.assertFalse(left(lambda f: f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))), "another block")
+        self.assertFalse(left(lambda f: (f.blocks.update({6: 380}), f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6)))), "another block")
         self.assertFalse(left(lambda f: f.u.mem_write(PRESET_IDX, struct.pack("<I", 77))), "another preset")
         self.assertFalse(left(lambda f: f.blocks.update({5: 516})), "another version")
         self.assertFalse(left(lambda f: f.blocks.update({5: tvk.AMP})), "no NAM block")

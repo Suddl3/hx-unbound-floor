@@ -362,7 +362,7 @@ class FloorP(Floor3):
     calls the case makes are stand-ins. `keep_in_draw`: the step's own redraw is where the keep re-made the rows
     (vk_tr's mark, as T 35 / 3D in knob 1's draw inside it). The reselect goes on to the selection store."""
     def __init__(self, **kw):
-        self.keep_in_draw, self.nocount_seen, self.sync = False, [], None
+        self.keep_in_draw, self.nocount_seen, self.sync, self.takes = False, [], None, 0
         super().__init__(**kw)
         self.real_reselect = True
         for a in GUI:
@@ -373,6 +373,8 @@ class FloorP(Floor3):
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
     def _stub(self, u, addr, size, _):
+        if addr == 0x28148A8C:
+            self.now += self.takes                                  # how long the type change takes (10 us)
         if addr == 0x28148A8C and self.sync and not self.refuse:    # the reset handled inside the type change: its
             super()._stub(u, addr, size, _)                         # end goes through the panel's handler (r0 0, as the
             self._msg(self.sync, 5)                                 # stock's success)
@@ -559,6 +561,14 @@ class TestThePageReset(unittest.TestCase):
         f.msg(0x0A)
         self.assertEqual(f.page(), 0, "PG_HOLD after the step: the stock's")
         f = stepper()                                       # both codes done, one of them again
+        f.turn(2, 1)
+        for c in (0x0A, 0x0F, 0x0A):
+            f.msg(c)
+            self.assertEqual(f.page(), 1)
+
+    def test_the_hold_counts_from_the_type_changes_end(self):
+        f = stepper()
+        f.takes = PG_HOLD
         f.turn(2, 1)
         for c in (0x0A, 0x0F, 0x0A):
             f.msg(c)
