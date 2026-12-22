@@ -451,6 +451,16 @@ class TestText(unittest.TestCase):
                 f.step(1)
                 self.assertEqual((f.blocks[5], up(f)), (516, None), (who, how))
 
+    def test_read_again_and_lacking_one(self):
+        """The notice after a not-read one names who lacks the version (the mark is each check's own)."""
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001})
+        read = self.unread(f, "dirty", 11)
+        f.step(1)
+        self.assertEqual(up(f), UNREAD)
+        read()
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (380, "Snapshot 3 has no Lite 16"))
+
     def test_other_numbers_not_read_do_not_matter(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b111})
         import nam_store as NS

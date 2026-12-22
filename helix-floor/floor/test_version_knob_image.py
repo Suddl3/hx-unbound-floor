@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(HERE, "auto"))
 import version_knob as vk  # noqa: E402
 import test_version_knob as tvk  # noqa: E402
 import test_version_knob_v7 as t7  # noqa: E402
+import test_version_knob_v9 as v9  # noqa: E402
 import version_knob_live as live  # noqa: E402
 
 IMAGE = os.environ.get("HX_VK_IMAGE", "")
@@ -73,8 +74,11 @@ class ImageFloor(t7.FloorE):
         return {0: "unlocked", 1: "locked"}[self.byte(b + 1)]
 
 
-def version(rows):
+def version(rows, read=True):
+    """read: the Lite store's name cache in the unit's RAM, number 9 with every version (else as at the boot: zeros)."""
     f = ImageFloor(rows)
+    if read:
+        v9.store(f, {9: 0b111})
     f.panel()
     f.draw(0, 380)
     return f
@@ -126,6 +130,12 @@ class TestImage(unittest.TestCase):
         f.vturn(1)
         self.assertEqual(f.blocks[5], 380)
         self.assertEqual([(x[2],) + x[3:6] for x in f.trace() if x[1] == 0x39], [(3, 5, 1, 516)])
+
+    def test_an_amp_not_read_refuses(self):
+        """Review 10: the image's own vk_sb, the store's RAM as at the boot: refused, T 43's L_UNREAD."""
+        f = version([], read=False)
+        f.vturn(1)
+        self.assertEqual((f.blocks[5], [x[3:5] for x in f.trace() if x[1] == 0x43]), (380, [(0x4000, 1)]))
 
     def test_version_step_momentary_footswitch(self):
         """FS5 (controller 10) Momentary: back after the step with its type (the image's mask has the footswitches)."""
