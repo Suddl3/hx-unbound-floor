@@ -113,6 +113,7 @@ REGISTRY = (
     Place("browse.blocks", "browse", 59, 16, 4, 0xDE, 1),
     Place("browse.chain", "browse", 59, 20, 4, 0xDF, 2),
     Place("browse.back", "browse", 59, 24, 3, 0xE0, 3),
+    Place("version_knob.version_lock", "version_knob", 62, 0, 1, 0xE1, 1),     # two knobs, step 2: the Version knob's
 )
 KEPT_VIDS = (0xDC,)                 # promised to a line that is not here yet: next_place passes over them
 

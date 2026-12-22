@@ -12,6 +12,8 @@ default: without --go it opens no connection and prints the reads it would make 
                                                 with the footswitches; 0 the v7 part off)
   version_knob_live.py off   IMAGE.hxf --go     the hook words as the image has them (the module's bytes stay)
   version_knob_live.py trace IMAGE.hxf --go     read the trace ring (0x29f04000, 1 KB) and decode it
+  (any command) --sb SB                         vk_sb for the trial (nam_store.SB or 0) instead of the image's (the
+                                                plan prints both)
 
 IMAGE.hxf is the image on the unit (its .live.json beside it, or HX_LIVE_JSON). Its module is found from its own hook
 words (the release table word is its vk_key | 1) and checked against V2_SYMS (the symbol map that image was built
@@ -43,6 +45,22 @@ cannot reach), so a block-type card from the browser still goes through the imag
 differs between the v2 image and a later one (Entry 0: the module, that word and the six words; the single bytes at
 0x280e9990 / 0x280ebc74 that differ between dumps are run-time data: every image has 0x3c / 0x3c there).
 
+Two knobs, step 1 (a module without vk_name): the name word stays the image's (its module's late restore for the
+cards runs there; with its press hook moved it never shows "Version"), so five hook words move, not six. The trial's
+lock reads the image's lock word with this build's default (Off: unlocked), as a new image would. The padlock: the
+trial module puts its own vk_frame in front of the frame present (the literal 0x28156874) itself, from knob 1's draw
+or the press, once the image's Look A boot code is done (lb_status 2 or more; the image's must be at the address this
+build has, checked from its delay word); `off` puts the literal back to what the trial found (its vk_opres) first,
+when it still points at the trial. A padlock drawn at that moment stays on the screen until the panel is drawn again.
+
+Two knobs, step 2 (a module with vk_key3 / vk_slot): two more hook words, both aligned words the image has stock (a
+step 1 or v9 image): the release table word for code 14 (0x280b0178, knob 3's release; stock 0x280b01a3) -> the
+trial's vk_key3, and the page draw's bl 0x280cde7c at 0x280ae0f4 (an empty slot hidden) -> a bl to the trial's
+vk_slot (the trial's range is in a bl's reach); review 8: the panel redraw's first instruction (0x280adca8, 4
+bytes, aligned) -> a b.w to the trial's vk_redraw. On: after the value text words, before the presses; off: the other way
+round. The Version lock reads pack word 62 bit 0 (this build's registry; an image without the setting has the word
+without the field: the default, On: locked). The Version knob's padlock comes from the same vk_frame step.
+
 Untestable this way: a block-type card from the browser with the new keep (above); the module at the build's place
 (local SRAM) and the build's own checks there (the image's read-back covers them); a version step during the boot or
 across a restart (the trial is gone then); the settings row (unchanged since v2: the trial reads the same lock word).
@@ -68,8 +86,9 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import version_knob as vk  # noqa: E402
 
-TBASE, TEND = 0x28064000, 0x28066000            # the trial's module (e2-copy; amp_list_live uses 0x28060000..0x28063800;
-#                                                 v7.3: 8 KB, the module is 4232 B)
+TBASE, TEND = 0x28064000, 0x28067000            # the trial's module (e2-copy; amp_list_live uses 0x28060000..0x28063800;
+#                                                 v7.3: 8 KB, the module is 4232 B; v9 5316 B; 2026-12-21 12 KB: the notice
+#                                                 makes it 10,040 B; the copy is unclaimed to 0x28078000)
 HOME_VIEW = 0x2818C21C
 V2_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 336, "vk_text7": 340, "vk_name": 460,
            "vk_on": 1996, "vk_old": 2000, "vk_anc": 2004, "vk_fld": 2024, "vk_buf": 2116}
@@ -84,13 +103,53 @@ V7_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text
 V73_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 478,
             "vk_on": 3716, "vk_old": 3720, "vk_anc": 3724, "vk_fld": 3744, "vk_buf": 4200, "vk_emask": 3932,
             "vk_ret4": 3928}
+# v8: the guard (a version turn refused on a block with a snapshot entry, "SNAP " in the value text)
+V8_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 486,
+           "vk_on": 3832, "vk_old": 3836, "vk_anc": 3840, "vk_fld": 3860, "vk_buf": 4328, "vk_emask": 4060,
+           "vk_ret4": 4056}
+# v9: the snapshot keep (each snapshot's values written back into the UI's snapshot records after the re-create)
+V9_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 3940,
+           "vk_old": 3944, "vk_anc": 3948, "vk_fld": 3968, "vk_buf": 5292, "vk_emask": 4164, "vk_ret4": 4160}
+V91_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 4088,
+            "vk_old": 4092, "vk_anc": 4096, "vk_fld": 4116, "vk_buf": 5484, "vk_emask": 4320, "vk_ret4": 4316}
+V92_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 4184,
+            "vk_old": 4188, "vk_anc": 4192, "vk_fld": 4212, "vk_buf": 5724, "vk_emask": 4416, "vk_ret4": 4412}
+V93_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 4200,
+            "vk_old": 4204, "vk_anc": 4208, "vk_fld": 4228, "vk_buf": 5952, "vk_emask": 4432, "vk_ret4": 4428}
+V94_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 4192,
+            "vk_old": 4196, "vk_anc": 4200, "vk_fld": 4220, "vk_buf": 5920, "vk_emask": 4424, "vk_ret4": 4420}
+DELAY_SLOT = 0x28156AF4                 # Look A's boot code's delay word in the image (stage_look.DELAY_SLOT): lb_delay | 1
+# two knobs, step 1: the Model lock and the padlock (no name hook, no text buffer: "size" is the module's length)
+V10_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 194, "vk_text8": 260, "vk_text7": 264, "vk_on": 3576, "vk_old": 3580, "vk_anc": 3584, "vk_fld": 3604, "vk_emask": 3748, "vk_ret4": 3744,
+            "size": 5352}
+# two knobs, step 2: the Version knob (knob 3 on page 2: vk_key3 on the release table, vk_slot on the page draw's bl)
+V11_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 200, "vk_text8": 298, "vk_text7": 302, "vk_on": 4040, "vk_old": 4044, "vk_anc": 4048, "vk_fld": 4068, "vk_emask": 4260, "vk_ret4": 4256, "vk_key3": 7634, "vk_slot": 7384, "vk_rst": 6318, "vk_redraw": 8376, "size": 8696}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
-              ("v7.3 (segment 2)", V73_SYMS))
+              ("v7.3 (segment 2)", V73_SYMS), ("v8 (the snapshot guard)", V8_SYMS), ("v9 (the snapshot keep)", V9_SYMS),
+              ("v9.1 (the keep in the step's draw)", V91_SYMS), ("v9.2 (entries found by row)", V92_SYMS),
+              ("v9.3 (review 3)", V93_SYMS),
+              ("v9.4 (review 4)", V94_SYMS),
+              ("two knobs, step 1 (the Model lock)", V10_SYMS), ("two knobs, step 2 (the Version knob)", V11_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
-# The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names)
-HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8"),
-         ("value text (r7)", vk.TEXT7 + 4, "vk_text7"), ("name", vk.NAME + 4, "vk_name"),
-         ("press (release table, code 12)", vk.KEY_WORD, "vk_key"), ("turn", vk.TURN + 4, "vk_turn"))
+# The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names, its form:
+# "tramp" the literal of an `ldr.w pc, [pc]` the image put there, "word" a table word, "bl" a bl, "bw" a b.w at that address)
+HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel", "tramp"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8", "tramp"),
+         ("value text (r7)", vk.TEXT7 + 4, "vk_text7", "tramp"), ("name", vk.NAME + 4, "vk_name", "tramp"),
+         ("empty slot (page draw)", vk.SLOT_BL, "vk_slot", "bl"),
+         ("panel redraw", vk.REDRAW, "vk_redraw", "bw"),
+         ("press (release table, code 14)", vk.KEY_WORD3, "vk_key3", "word"),
+         ("press (release table, code 12)", vk.KEY_WORD, "vk_key", "word"),
+         ("page reset (class 5 code 0x0a)", vk.RST_WORDS[0], "vk_rst", "word"),
+         ("page reset (class 5 code 0x0f)", vk.RST_WORDS[1], "vk_rst", "word"), ("turn", vk.TURN + 4, "vk_turn", "tramp"))
+# a hook's word as the stock has it, for the hooks an older image's module has not (step 2's)
+STOCK_WORDS = {vk.KEY_WORD3: struct.pack("<I", vk.KEY_STOCK), vk.SLOT_BL: vk.bl(vk.SLOT_BL, vk.VISIBLE),
+               vk.REDRAW: vk.REDRAW_STOCK,
+               **{w: struct.pack("<I", vk.RST_CASE | 1) for w in vk.RST_WORDS}}
+
+
+def hook_word(form, a, target):
+    """The word a hook of that form at `a` holds when it goes to `target`."""
+    return vk.bl(a, target) if form == "bl" else vk.bw(a, target) if form == "bw" else struct.pack("<I", target | 1)
 # v4: the stock store's first word (its push.w {r4-r9, lr}) -> b.w vk_logset, which logs T 30 / T 31 and runs it. It
 # goes first on (a knob turned by hand logs from then on) and last off. Stock code in SDRAM (Entry 0): floor_poke
 # writes it as it writes the turn's word.
@@ -126,7 +185,7 @@ def never_written(b):
 
 class Plan:
     """What the trial reads and writes for an image, worked out offline."""
-    def __init__(self, hxf):
+    def __init__(self, hxf, sb=None):
         import stage_main as sm
         data, _ = sm.pa.load_l6ia_from_any(hxf)
         self.hxf_md5 = hashlib.md5(open(hxf, "rb").read()).hexdigest()
@@ -136,45 +195,72 @@ class Plan:
         assert base % 4 == 0 and (0x10000000 <= base < 0x10020000 or vk.HOME <= base < vk.HOME_END), \
             f"no version knob module in this image ({base:#x})"
         assert not TBASE <= base < TEND, "the image's module is in the trial's range"
-        for what, a, _ in HOOKS:
-            if a != vk.KEY_WORD:
-                assert im.rd(a - 4, 4) == bytes.fromhex("dff800f0"), f"{what}: no ldr.w pc, [pc] at {a - 4:#x}"
         import settings
         records = (settings.RECORDS, settings.RECORDS + settings.RECORD * 137)
         # the hook words (v6 and v7 share them) and the lock's pack word address at the map's vk_on
         found = [(n, m) for n, m in IMAGE_SYMS if m["vk_key"] == 0 and
-                 all(w(a) == (base + m[sym]) | 1 for _, a, sym in HOOKS) and
+                 all(im.rd(a, 4) == hook_word(f, a, base + m[sym]) for _, a, sym, f in HOOKS if sym in m) and
                  records[0] <= w(base + m["vk_on"]) < records[1]]
         assert len(found) == 1, "the image's hook words are none of IMAGE_SYMS' modules: " + \
-            " ".join(f"{a:#x}={w(a):#x}" for _, a, _ in HOOKS)
+            " ".join(f"{a:#x}={w(a):#x}" for _, a, _, _ in HOOKS)
         self.image_module, isyms = found[0]
         self.isyms = isyms
-        old = im.rd(base, isyms["vk_buf"] + 32)
+        for what, a, sym, form in HOOKS:
+            if form == "tramp" and sym in isyms:
+                assert im.rd(a - 4, 4) == bytes.fromhex("dff800f0"), f"{what}: no ldr.w pc, [pc] at {a - 4:#x}"
+            if sym not in isyms and a in STOCK_WORDS:
+                assert im.rd(a, 4) == STOCK_WORDS[a], f"{what}: {im.rd(a, 4).hex()} at {a:#x} is not stock"
+        old = im.rd(base, isyms["size"] if "size" in isyms else isyms["vk_buf"] + 32)
         on_w, old_w = struct.unpack_from("<2I", old, isyms["vk_on"])
         anc = list(struct.unpack_from("<3I", old, isyms["vk_anc"]))
         # v7: the controllers kept as the image's module has them (a v7 image), else EXP 1 + EXP 2 (the v7 trials')
         mask = struct.unpack_from("<I", old, isyms["vk_emask"])[0] if "vk_emask" in isyms else 0x6
         # v7.3: Browsing's pick as the image's module has it (else 0: an image without one has no Browsing picker)
         ret4 = struct.unpack_from("<I", old, isyms["vk_ret4"])[0] if "vk_ret4" in isyms else 0
-        code, syms = vk.build(anc, old_w, mask=mask, ret4=ret4)
+        # vk_sb: the image's own module's when it is this commit's (the build wrote it), else the Lite store's state
+        # block when the image carries the lite IR / NAM filter, this commit's or an earlier one (vk.store_sb_of: the
+        # installed SMNLFIV-keep 9fda59e2's 804 B filter too), else 0; --sb SB overrides it (nam_store.SB or 0 only)
+        import nam_store as NS
+        mb = vk.module_base(im.rd)
+        found_sb = struct.unpack("<I", im.rd(mb + vk.load()[1]["vk_sb"], 4))[0] if mb is not None else vk.store_sb_of(im.rd)
+        assert sb in (None, 0, NS.SB), f"--sb {sb:#x}: only the Lite store's state block {NS.SB:#x} or 0"
+        self.sb, self.sb_found = (found_sb if sb is None else sb), found_sb
+        sb = self.sb
+        code, syms = vk.build(anc, old_w, mask=mask, ret4=ret4, sb=sb)
         # the lock setting where the image's settings code keeps it: the v6 image's registry had it at pack word 58
-        # bit 6 (vid 0xd1); the v7 registry moved it to word 59 bit 11 (vid 0xdc). The trial reads the image's.
-        fld = old[isyms["vk_fld"]:isyms["vk_fld"] + 6]
+        # bit 6 (vid 0xd1); the v7 registry moved it to word 59 bit 11 (vid 0xdc). The trial reads the image's word and
+        # field, with this build's default (two knobs: Off), so the stored field reads as a new image would read it.
+        fld = bytearray(old[isyms["vk_fld"]:isyms["vk_fld"] + 6])
+        new = code[syms["vk_fld"]:syms["vk_fld"] + 6]
         self.lock_moved = struct.unpack_from("<I", code, syms["vk_on"])[0] != on_w or \
-            code[syms["vk_fld"]:syms["vk_fld"] + 6] != fld
+            (fld[0], fld[1], fld[3], fld[4]) != (new[0], new[1], new[3], new[4])
+        self.default_moved = (fld[2], fld[5]) != (new[2], new[5])
+        fld[2], fld[5] = new[2], new[5]
         c = bytearray(code)
         struct.pack_into("<I", c, syms["vk_on"], on_w)
         c[syms["vk_fld"]:syms["vk_fld"] + 6] = fld
         code = bytes(c)
+        self.version_knob = "vk_slot" in syms           # step 2: the Version lock reads this build's word (pack word 62)
+        # the padlock's step waits for the image's Look A boot code at the address this build has (vk_lbs)
+        self.padlock = "vk_frame" in syms
+        if self.padlock:
+            import json as _json
+            man = _json.load(open(os.path.join(os.path.dirname(HERE), "m4", "look_a.json")))
+            delays = {int(b["symbols"]["lb_delay"], 16) | 1 for b in man["boot"].values()}
+            assert w(DELAY_SLOT) in delays, f"the image's Look A boot code ({w(DELAY_SLOT):#x}) is not this build's: " \
+                "its lb_status may be elsewhere"
+            assert im.rd(vk.PRESENT_LITERAL - 4, 8) == bytes.fromhex("5ff800f0") + struct.pack("<I", 0x100032F9), \
+                "the frame present trampoline is not the stock one in this image"
         assert TBASE + len(code) <= TEND
         self.module, self.syms, self.anc, self.old = code, syms, anc, old_w
         self.fixed = syms["vk_bound"]                   # code and the build's words; from vk_bound on: its run-time state
         assert im.rd(STORE, 4) == STORE_WORD, f"the store at {STORE:#x}: {im.rd(STORE, 4).hex()}, not its push.w"
         log = "vk_logset" in syms                       # v4 / v5 had the store log; the build's module (v6 on) has not
+        hooks = [h for h in HOOKS if h[2] in syms]      # two knobs: no vk_name, the image's name word stays
         self.v2 = [("stock store (log only)", STORE, STORE_WORD)] * log + \
-            [(what, a, struct.pack("<I", w(a))) for what, a, _ in HOOKS]
+            [(what, a, im.rd(a, 4)) for what, a, _, _ in hooks]
         self.v3 = ([("stock store (log only)", STORE, bw(STORE, TBASE + syms["vk_logset"]))] if log else []) + \
-            [(what, a, struct.pack("<I", (TBASE + syms[sym]) | 1)) for what, a, sym in HOOKS]
+            [(what, a, hook_word(form, a, TBASE + syms[sym])) for what, a, sym, form in hooks]
         self.range = im.rd(TBASE, TEND - TBASE)
         self.hxf = hxf
         self.cb = None                                  # cb_log_live's plan: its modules may be left at TBASE
@@ -200,10 +286,22 @@ class Plan:
             print(f"  {a:#010x}  {what}: {b.hex()} (image) or {n.hex()} (trial)")
         print(f"  {TBASE:#010x} {TEND - TBASE} B  the trial's range: the image's bytes, this trial's module left, "
               f"or a cb_log module left (its words all off: cb_log_live's state clean)")
+        print(f"  step 2: vk_sb {self.sb:#x} ("
+              + ("the Version rule ON: versions from the Lite store's RAM" if self.sb else
+                 "0: every version offered, the Version rule OFF") + f"; the image says {self.sb_found:#x})")
         print(f"  v7: vk_emask {struct.unpack_from('<I', self.module, self.syms['vk_emask'])[0]:#x} "
               f"(bit c: controller c kept across a version step)")
         if self.lock_moved:
             print("  the lock setting: the image's words (its registry's place, not this build's: v6 word 58 bit 6)")
+        if self.default_moved:
+            print("  the lock setting's default: this build's (Off: unlocked), not the image's (On)")
+        if self.version_knob:
+            p2 = struct.unpack_from("<I", self.module, self.syms["vk_on2"])[0]
+            print(f"  the Version lock setting: this build's word {p2:#x} (pack word 62 bit 0; an image without it: the "
+                  "default, On: locked)")
+        if self.padlock:
+            print(f"  {vk.PRESENT_LITERAL:#010x} the frame present literal: stock 0x100032f9 or Look A's, or the "
+                  "trial's vk_frame (the trial puts itself there once Look A's boot is done)")
         print(f"  {vk.TRACE:#010x} {vk.TRACE_SIZE} B  the trace ring: never written, or its magic")
         print(f"  {HOME_VIEW:#x} = 1 (home view), {vk.PANEL + 0x80:#x}..+8 = 0 (no knob pressed), "
               f"{vk.PANEL + 0x90:#x} = 0 (no key held)")
@@ -211,7 +309,13 @@ class Plan:
         print(f"  {TBASE:#010x} module: {len(self.module)} B (bulk)")
         for what, a, b in self.v3:
             print(f"  {a:#010x} {what}: {b.hex()} (patch_atomic)")
+        if self.padlock:
+            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal -> {TBASE + self.syms['vk_frame'] | 1:#x}: written by "
+                  "the trial module itself (vk_padhook), not by this tool")
         print("OFF: the words back, the other way round:")
+        if self.padlock:
+            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal: back to the trial's vk_opres, first, if it "
+                  "points at the trial")
         for what, a, b in reversed(self.v2):
             print(f"  {a:#010x} {what}: {b.hex()}")
 
@@ -232,6 +336,8 @@ def earlier(a, word):
     if a == STORE:
         t = b_target(a, word)
         return t is not None and TBASE <= t < TEND
+    if a in (vk.SLOT_BL, vk.REDRAW):                # a bl / b.w there
+        return into(word, a)
     w = struct.unpack("<I", word)[0]
     return w & 1 == 1 and TBASE <= w - 1 < TEND
 
@@ -273,6 +379,57 @@ def left_by(plan, got):
     return None
 
 
+REL_TABLE = (0x280b0148, 16)            # the knob panel key listener's release table (ldr pc, [pc, r3, lsl #2]): 16 words
+
+
+def into(word, at=None):
+    """Whether a word (bytes as in memory) points into the trial's range: a code pointer (any bit 0), or, at `at`, a
+    bl / b.w there."""
+    w = struct.unpack("<I", word)[0]
+    if TBASE <= w & ~1 < TEND:
+        return True
+    if at is not None:
+        t = b_target(at, word)
+        if t is None:                               # a bl (hw2 bit 12 set too): b_target's form with the link bit
+            hw1, hw2 = struct.unpack("<HH", word)
+            t = b_target(at, struct.pack("<HH", hw1, hw2 & ~0x4000)) if hw2 & 0xD000 == 0xD000 else None
+        return t is not None and TBASE <= t < TEND
+    return False
+
+
+def unhooked(plan, rd):
+    """-> (ok, lines): nothing on the unit can run code in the trial's range, so any bytes there may be written over.
+    The set checked: every hook site any version_knob trial moves (HOOKS: selection store, value text r8 / r7, name,
+    empty slot bl, release table codes 14 and 12, turn; and the stock store's first word) reads the image's word; no
+    word of the release table (REL_TABLE) and no hook site points into the range (as a word, or as a bl / b.w); the
+    frame present literal does not point into it; and cb_log's words are clean (its callback words and store sites:
+    cb_log_live.state)."""
+    lines, ok = [], True
+    sites = [(what, a) for what, a, _, _ in HOOKS] + [("stock store", STORE)]
+    moved = [f"{what} {a:#x}" for what, a in sites if rd(a, 4) != plan.im.rd(a, 4)]
+    ok &= not moved
+    lines.append(f"{'ok ' if not moved else 'BAD'} hook sites: " + ("the image's words" if not moved else
+                                                                     "moved: " + ", ".join(moved)))
+    t0, n = REL_TABLE
+    words_ = [(a, rd(a, 4)) for a in range(t0, t0 + 4 * n, 4)] + [(a, rd(a, 4)) for _, a in sites]
+    bad = [f"{a:#x}" for a, g in words_ if into(g, a)]
+    ok &= not bad
+    lines.append(f"{'ok ' if not bad else 'BAD'} release table {t0:#x} ({n} words) and hook sites: " +
+                 ("none points into the range" if not bad else "into the range: " + " ".join(bad)))
+    pres = rd(vk.PRESENT_LITERAL, 4)
+    good = not into(pres)
+    ok &= good
+    lines.append(f"{'ok ' if good else 'BAD'} frame present literal {struct.unpack('<I', pres)[0]:#x}" +
+                 ("" if good else ": into the range"))
+    try:
+        good, line = cb_clean(plan, rd)
+    except Exception as e:                          # no cb_log plan for this image: its words unknown, refuse
+        good, line = False, f"BAD cb_log words: unknown ({e})"
+    ok &= good
+    lines.append(line)
+    return ok, lines
+
+
 def cb_clean(plan, rd):
     """-> (ok, line): no cb_log word points into the range (its ten callback words and every set's store sites as the
     image has them), so writing over a cb_log module there is safe."""
@@ -291,8 +448,13 @@ def reads(plan, rd):
     got = rd(TBASE, TEND - TBASE)
     left = left_by(plan, got)
     good = got == plan.range or left is not None
+    unk = []
+    if not good:                                # bytes no tool here knows: fine to write over when nothing runs there
+        good, unk = unhooked(plan, rd)
+        left = "bytes not known here, nothing pointing in" if good else None
     ok &= good
     lines.append(f"{'ok ' if good else 'BAD'} trial range {TBASE:#x}..{TEND:#x}" + (f" ({left}, left)" if left else ""))
+    lines += ["  " + x for x in unk]
     if left and left.startswith("cb_log"):
         good, line = cb_clean(plan, rd)
         ok &= good
@@ -307,6 +469,12 @@ def reads(plan, rd):
     good = home == 1 and not any(armed) and not held
     ok &= good
     lines.append(f"{'ok ' if good else 'BAD'} home view {home}, knobs pressed {armed.hex()}, key held {held}")
+    if plan.padlock:
+        pres = struct.unpack("<I", rd(vk.PRESENT_LITERAL, 4))[0]
+        good = pres & 1 and 0x10000000 <= pres < 0x10100000
+        ok &= bool(good)
+        lines.append(f"{'ok ' if good else 'BAD'} frame present literal {pres:#x} (local code: stock or Look A's)" +
+                     ("" if good else ": `off` first, or a restart"))
     return ok, lines
 
 
@@ -330,15 +498,33 @@ def off(plan, rd, poke):
     """The words back as the image has them: this trial's and any an earlier trial left (they point into the trial's
     range), the store's first word last; a word that is none of these is left. -> lines."""
     st, lines = state(plan, rd)
+    out = lines + unhook_present(plan, rd, poke)
     if st == "clean":
-        return lines + ["the image's words already: nothing written"]
-    out = lines
+        return out + ["the image's words already: nothing written"]
     ws = words(plan)                                    # the store's word first in the list: last back
     for w in reversed(ws):
         out += _back(rd, poke, *w)
         if out and out[-1].startswith("STOP"):
             return out
     return out
+
+
+def unhook_present(plan, rd, poke):
+    """The frame present literal back to what the trial found (its vk_opres) when it points into the trial's range."""
+    g = struct.unpack("<I", rd(vk.PRESENT_LITERAL, 4))[0]
+    if not (g & 1 and TBASE <= g - 1 < TEND):
+        return []
+    if not plan.padlock or g != (TBASE + plan.syms["vk_frame"]) | 1:
+        return [f"left: the frame present literal {g:#x} points into the trial's range but not at this module's "
+                "vk_frame: restart the unit"]
+    old = rd(TBASE + plan.syms["vk_opres"], 4)
+    o = struct.unpack("<I", old)[0]
+    if not (o & 1 and 0x10000000 <= o < 0x10100000):
+        return [f"left: the trial's vk_opres {o:#x} is not local code: restart the unit"]
+    poke.patch_atomic(vk.PRESENT_LITERAL, old)
+    if rd(vk.PRESENT_LITERAL, 4) != old:
+        return ["STOP: the frame present literal does not read back: restart the unit"]
+    return [f"back: the frame present literal -> {o:#x}"]
 
 
 def _back(rd, poke, what, a, b2, b3):
@@ -369,12 +555,17 @@ def main():
         emask = int(a[i + 1], 0)
         assert 0 <= emask < 1 << 32 and not emask & (1 << 0x13), "snapshot (0x13) is never kept"
         del a[i:i + 2]
+    sb = None
+    if "--sb" in a:
+        i = a.index("--sb")
+        sb = int(a[i + 1], 0)
+        del a[i:i + 2]
     if len(a) == 1:
         a = ["plan"] + a
     if len(a) != 2 or a[0] not in ("plan", "state", "on", "off", "trace"):
         sys.exit(__doc__)
     cmd, hxf = a
-    plan = Plan(hxf)
+    plan = Plan(hxf, sb=sb)
     if emask is not None:
         plan.with_emask(emask)
     plan.print()

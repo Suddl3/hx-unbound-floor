@@ -60,7 +60,8 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.blocks` | 0xDE | 59 | 16 | 4 | Unbound: Browsing, slot 2 | - |
 | `browse.chain` | 0xDF | 59 | 20 | 4 | Unbound: Browsing, slot 3 | - |
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
-| `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: Model Knob, slot 1 | - |
+| `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
+| `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives

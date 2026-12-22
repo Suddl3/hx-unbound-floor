@@ -1419,7 +1419,7 @@
    "kind": "fixed",
    "when": "NAM_VERSION_KNOB=1, at every version step / block-type card",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/version_knob.s:79",
+   "source": "helix-floor/floor/m4/version_knob.s:85",
    "evidence": "CODE",
    "within": "sdram-top"
   },
@@ -3869,7 +3869,7 @@
    "start": "0x28040000",
    "end": "0x28050000",
    "within": "tables-sdram-zone",
-   "what": "The NAM block: 64 KB of the unused DSP-program copy right below Browsing. NAM amp list ITEMS (128 x 48 B) at 0x28040000 and NAMES (128 x 26 B) at 0x28041800, zeroed by the build and filled by al_fill (to 0x28042500; reserved to 0x28043000); the version knob module (4,232 B in v7.3: code, build words, then its run-time state, in the image bytes as nothing zeroes this place) at 0x28043000, its home reserved to 0x28048000; 0x28048000..0x28050000 unclaimed. The amp list build checks the whole 64 KB still hold the stock copy (amp_list.BLOCK_MD5), the version knob its own home (version_knob.HOME_MD5). Look A takes a list in 0x28000000..0x29000000 (look_panel.c list checks). The amp list module itself stays in the tables hole.",
+   "what": "The NAM block: 64 KB of the unused DSP-program copy right below Browsing. NAM amp list ITEMS (128 x 48 B) at 0x28040000 and NAMES (128 x 26 B) at 0x28041800, zeroed by the build and filled by al_fill (to 0x28042500; reserved to 0x28043000); the version knob module (8,580 B with two knobs, step 2; 5,952 B for v9.4 alone; code, build words, then its run-time state, in the image bytes as nothing zeroes this place) at 0x28043000, its home reserved to 0x28048000; 0x28048000..0x28050000 unclaimed. The amp list build checks the whole 64 KB still hold the stock copy (amp_list.BLOCK_MD5), the version knob its own home (version_knob.HOME_MD5). Look A takes a list in 0x28000000..0x29000000 (look_panel.c list checks). The amp list module itself stays in the tables hole.",
    "when": "NAM_AMP_LIST=1 (the lists), NAM_VERSION_KNOB=1 (the module)",
    "persist": "image",
    "source": "helix-floor/floor/amp_list.py; helix-floor/floor/version_knob.py",
@@ -4629,7 +4629,7 @@
    "addr": "0x28156874",
    "len": 4,
    "stock": "literal of the frame present trampoline at 0x28156870 (stock ldr.w pc,[pc], literal 0x100032F9); check 8 only requires the preceding ldr.w pc,[pc] and a local thumb target",
-   "becomes": "lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old",
+   "becomes": "lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old; with NAM_VERSION_KNOB, once Look A's boot code is done (lb_status >= 2), the version knob's vk_frame (the padlock), its vk_opres = the literal it found (Look A's lp_present)",
    "owner": "look-a",
    "when": "Look A",
    "installed": "runtime",
@@ -14874,7 +14874,7 @@
     "source": "helix-floor/floor/settings.py",
     "evidence": "CODE",
     "name": "pack word 62",
-    "values": "as pack word 59; no setting in it yet (the next ones in settings.PACK_WORDS' order). Carried over an install as it is"
+    "values": "as pack word 59; bit 0: version_knob.version_lock (vid 0xE1, Unbound \"NAM Knobs\" slot 2 \"Version Knob / Lock\", default On), the rest free (the next ones in settings.PACK_WORDS' order). Carried over an install as it is"
    },
    {
     "id": 62,
@@ -19368,7 +19368,51 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/test_version_knob_live.py:25",
+   "read_at": "helix-floor/floor/test_version_knob_live.py:27",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_VK_KEEP",
+   "default": "the installed v9 image under firmware-tests (snapshot-keep-20261220\\install\\SMNLFIV-keep.hxf)",
+   "what": "The image the two-knob RAM trial runs over (test_version_knob_live.py TestTrialOverKeep)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_version_knob_live.py:297",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_VK_STEP1_MODULE",
+   "default": "the step-1 trial module's bytes under firmware-tests (two-knobs-20261221\\step1-module-938af1f.bin)",
+   "what": "The step-1 trial module (938af1f, 5352 B) the reads must write over when nothing points into the trial range (test_version_knob_live.py TestTrialOverKeep)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_version_knob_live.py:408",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_VK_NOTICE_FRAME",
+   "default": "the unit's frame under firmware-tests (two-knobs-20261221\\floor6\\n4-try-up-again.png)",
+   "what": "The Floor frame the notice's emulator pictures start from (test_version_knob_notice.py test_pictures)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_version_knob_notice.py:37",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_VK_NOTICE_PNG",
+   "default": "",
+   "what": "Where test_version_knob_notice.py test_pictures writes the emulator's three pictures of the Version notice: before, shown, after (unset: skipped)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_version_knob_notice.py:589",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -19380,6 +19424,39 @@
    "excludes": [],
    "group": "tool",
    "read_at": "helix-floor/floor/test_version_knob_image.py:27",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_SNAP_DUMPS",
+   "default": "",
+   "what": "Recording F's Floor reads (rec-N.bin, tab-N.bin) that test_snapshot_store and test_version_knob_v9 replay the snapshot store's stand-ins against",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_snapshot_store.py:86",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_SNAP_DUMPS_G",
+   "default": "",
+   "what": "Recording G's Floor dumps (G0..G6.bin: the controller table .. SNAP_NOW) that test_snapshot_store replays snapshot_store's compact-list model against",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_snapshot_store.py:194",
+   "offline_evidence": "",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_FLOOR_REFS",
+   "default": "",
+   "what": "builder_references' output folder: test_version_knob_refs reads vk_sb (the Lite store's state block exactly when the build had NAM_STORE_LITE) and vk_lbs (Look A's lb_status exactly with Look A) back from every built reference that carries the version knob",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/test_version_knob_refs.py:19",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20162,12 +20239,12 @@
   {
    "name": "NAM_VERSION_KNOB",
    "default": "on in every builder mix with NAM Full and Look A (F and L: build_floor2.py nam_features, floor-worker.js namFeatures); off in every other mix, which refuses it =1; =0 with --mix builds without it",
-   "what": "Knob 1 of a NAM block as Lock / Amp / Version (version_knob.py, m4/version_knob.s): Amp is the stock Model knob; Version (NAM A2 Lite / Lite 16 / Lite 14) changes the block's type to the next version with a turn, keeping the capture number and the knob values (the joystick's type change, 0x28148a8c, with the 8 parameters read before and written back); Locked refuses turns. A short press cycles Locked -> Amp -> Version with Global Settings > Unbound \"Model Knob / Lock\" On (version_knob.lock, pack word 58 bit 6, vid 0xD1), Amp <-> Version with it Off. Hooks the knob panel's release table word 0x280b0170, the turn step 0x280ab060, the selection store 0x28105694, the knob draw's value text (0x280ad368 / 0x280ad4c4) and name (0x280ad3b4) windows, and the amp list's old-assign word. Placed last, below the amp list's NAMES in the tables' hole. Controller assignments and snapshot values of the block are NOT kept by a version change. Needs NAM_AMP_LIST=1.",
+   "what": "Two knobs (version_knob.py, m4/version_knob.s). Model (step 1): knob 1 of a NAM block (NAM A2 Lite / Lite 16 / Lite 14, A2 Full, Pedal) on the first page is the stock Model knob (turn; press-and-turn, the stock per-snapshot assign) with a press lock: a short press (no turn since the press) toggles the Model lock in place of the stock reset; locked, a turn and a press-and-turn change nothing and a closed padlock (savedadodo's drawing, model_lock.s 9585c39) is drawn right of the \"Model\" label at x 103, y 446 (its bottom on the label's baseline, y 465; a 6 px gap after the label), from a step put in front of the frame present (the literal 0x28156874, at run time once Look A's boot is done). That lock is RAM only, starting again at every block selection from Global Settings > Unbound \"NAM Knobs\" \"Model Knob / Lock\" (version_knob.lock, pack word 59 bit 11, vid 0xDC; default Off: unlocked). Version (step 2): knob 3 on the second page of a NAM A2 Lite / Lite 16 / Lite 14 block (path 0), a slot the stock page draw hides (8 parameters: page 2 holds Ch Vol and Polarity), is drawn by vk_slot (the page draw's bl 0x280cde7c at 0x280ae0f4 -> bl vk_slot): \"Version\" with \"A2 Lite\" / \"Lite 16\" / \"Lite 14\" and the slider at 0 / 0.5 / 1; the stock turn handler and key listener pass that empty slot's turns and presses as any knob's (emulator), so vk_turn sends knob 3 to vk_vturn (a turn steps the block one version that way through vk_step and vk_keep; nothing while locked or while knob 3 is pressed or turned since its press) and the release table word 0x280b0178 (code 14) is vk_key3 (a short press toggles the Version lock and redraws). Its own lock is RAM only, kept across the step's own reselect, starting again at every other selection from \"Version Knob / Lock\" (version_knob.version_lock, pack word 62 bit 0, vid 0xE1; default On: locked); locked, the same padlock right of its label at x 380, y 446. Nothing is drawn on A2 Full or Pedal blocks (the slot stays hidden). The browser's NAM A2 Lite / Lite 16 / Lite 14 block-type cards go through vk_keep too. Hooks the knob panel's release table words 0x280b0170 and 0x280b0178, the turn step 0x280ab060, the selection store 0x28105694, the knob draw's value text windows (0x280ad368 / 0x280ad4c4), the page draw's bl at 0x280ae0f4, the panel redraw's first instruction 0x280adca8 (b.w vk_redraw: a notice of another block, preset or type ends before the title is set) and the amp list's old-assign word; the name window is stock. The Version knob and the block-type cards offer only versions that every capture number of the block's Model has: the number now, every snapshot's record (the playing one's only with Snapshot Edits = Discard: global setting 73, value word 0x284e8c20, 0 = Recall), and the min and max of a Model on EXP 1, EXP 2 or a footswitch (min and max only, not the numbers an EXP pedal sweeps between them; EXP 3 and MIDI are not covered); a number with no capture at all refuses nothing. A refused turn says why in the title row (the stock's message there, 10 s). EXP and footswitch entries of the block are kept (v7); so is each snapshot's value of every snapshot-controlled parameter (v9; v9.1: all of it in the draw that ends the late restore, the step's own, the snapshot playing at the save left as made, and nothing written past a load of another preset (PRESET_IDX 0x281ee64c) or a change of the block; v9.2: each record is the stock's compact list (count 0x2818f2b1; 0x280d9c34 appends at the count in all eight, 0x280da8d4 shifts down on a removal), every entry found by its row byte and only the keep's own re-made rows' entries written, an entry not there yet waited for 4 draws, then completed by the stock's own 0x280d9c34, then 2 draws of a re-check that only reads; v9.3: a snapshot-controlled Model goes back to the playing snapshot's own number, never the number memory's, and any block's step waits while a keep is pending); where that cannot be done the step is refused (v8's guard, T 39). Needs NAM_AMP_LIST=1.",
    "needs": [],
    "excludes": [],
    "group": "experimental",
    "read_at": "helix-floor/floor/build_floor2.py:1194",
-   "offline_evidence": "test_version_knob.py",
+   "offline_evidence": "test_version_knob.py, test_version_knob_knob3.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
   },
