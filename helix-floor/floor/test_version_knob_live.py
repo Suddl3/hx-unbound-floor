@@ -15,6 +15,7 @@ import os
 import struct
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -326,6 +327,18 @@ class TestTrialOverKeep(unittest.TestCase):
         import settings
         self.assertEqual(struct.unpack_from("<I", p.module, p.syms["vk_on2"])[0],
                          settings.RECORDS + settings.RECORD * 62 + settings.VALUE, "the Version lock: pack word 62")
+
+    def test_a_hook_word_not_stock(self):
+        """Review 9: each hook word the image's own module does not write must be the stock's in the image, the panel
+        redraw's first instruction too: a trial would put a word back that it did not know."""
+        import stage_main as sm
+        mine = [a for _, a, sym, _ in live.HOOKS if sym not in self.plan.isyms]
+        self.assertIn(vk.REDRAW, mine)
+        rd = sm.Image.rd
+        for at in mine:
+            with mock.patch.object(sm.Image, "rd", lambda im, a, n, at=at: b"\xfe\xde\xfe\xde" if a == at else rd(im, a, n)):
+                with self.assertRaisesRegex(AssertionError, "is not stock", msg=hex(at)):
+                    live.Plan(KEEP)
 
     def test_knob_3_on_page_2_runs_the_trial(self):
         p = self.plan

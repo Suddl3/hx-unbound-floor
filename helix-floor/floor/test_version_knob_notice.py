@@ -17,6 +17,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import version_knob as vk  # noqa: E402
+import settings  # noqa: E402
+import snapshot_store as ss  # noqa: E402
 import test_version_knob as tvk  # noqa: E402
 import test_version_knob_v7 as v7  # noqa: E402
 import test_version_knob_v9 as v9  # noqa: E402
@@ -38,6 +40,7 @@ FRAME = os.environ.get("HX_VK_NOTICE_FRAME",
                        r"E:\Dev\HelixNam\firmware-tests\two-knobs-20261221\floor6\n4-try-up-again.png")
 LITE16 = {9: 0b111, 10: 0b111, 11: 0b101, 12: 0b011}     # 11 lacks Lite 16, 12 lacks Lite 14
 EXP1, EXP2, FS = 0x100, 0x200, 0x400
+SNAP_EDITS = settings.RECORDS + settings.RECORD * 73 + settings.VALUE     # Snapshot Edits: 0 Recall, 1 Discard
 
 
 def cstr(f, at):
@@ -218,16 +221,64 @@ class TestText(unittest.TestCase):
         self.assertEqual((f.blocks[5], refused(f)), (516, []))
 
     def test_the_snapshot_playing_counts_with_its_live_number(self):
-        """Reviews 7 and 8: the playing snapshot counts with the number now (an edit not saved) and with its record."""
-        for do in (lambda f: f.step(1), lambda f: f.card(1, change=False)):
-            f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001}, now=2)
-            f.params[5][0] = (2, 9)                         # snapshot 3 plays 9 now, its record says 11: with Snapshot
-            do(f)                                           # Edits = Discard a recall plays 11 (review 8: both count)
-            self.assertEqual((f.blocks[5], refused(f)[0][0], up(f)), (380, 0b100, "Snapshot 3 has no Lite 16"))
-        f = snapfloor([9, 9, 9, 9, 9, 9, 11, 9], {9: 0b111, 11: 0b101}, now=2)
-        f.params[5][0] = (2, 11)                            # it plays 11 now; its record has Lite 16
-        f.card(1, change=False)
-        self.assertEqual(up(f), "Snapshots 3, 7 have no Lite 16")
+        """Reviews 7 to 9: the playing snapshot counts with the number now (an edit not saved); with Snapshot Edits =
+        Discard with its record too (a recall plays it), with Recall not. The other snapshots' records always."""
+        for edits in (0, 1, 2, 0x100):                      # 0 Recall; the stock keeps an edit for 0 only
+            for do in (lambda f: f.step(1), lambda f: f.card(1)):
+                for now in (0, 2, 7):
+                    models = [9] * 8
+                    models[now] = 11                        # the playing one plays 9 now, its record says 11
+                    f = snapfloor(models, {9: 0b111, 11: 0b001}, now=now)
+                    f.params[5][0] = (2, 9)
+                    f.u.mem_write(SNAP_EDITS, struct.pack("<I", edits))
+                    do(f)
+                    if edits:
+                        self.assertEqual((f.blocks[5], refused(f)[0][0], up(f)),
+                                         (380, 1 << now, f"Snapshot {now + 1} has no Lite 16"), edits)
+                    else:
+                        self.assertEqual((f.blocks[5], refused(f), up(f)), (516, [], None), now)
+            f = snapfloor([9, 9, 9, 9, 9, 9, 11, 9], {9: 0b111, 11: 0b101}, now=2)
+            f.params[5][0] = (2, 11)                        # it plays 11 now; its record has Lite 16
+            f.u.mem_write(SNAP_EDITS, struct.pack("<I", edits))
+            f.card(1, change=False)
+            self.assertEqual(up(f), "Snapshots 3, 7 have no Lite 16", edits)
+            f = snapfloor([9, 9, 11, 9, 9, 9, 11, 9], {9: 0b111, 11: 0b101}, now=2)
+            f.params[5][0] = (2, 9)                         # the names follow: 3's record only with Discard
+            f.u.mem_write(SNAP_EDITS, struct.pack("<I", edits))
+            f.card(1, change=False)
+            self.assertEqual(up(f), "Snapshots 3, 7 have no Lite 16" if edits else "Snapshot 7 has no Lite 16", edits)
+
+    def test_snapshot_edits_in_the_stock(self):
+        """The setting the module reads, by the stock's own code: GET_VALUE(73) gives the word at SNAP_EDITS, and the
+        record writer 0x280d9c34 puts an edit into the playing snapshot's record for 0 (Recall) only."""
+        for edits in (0, 1, 2):
+            f = tvk.Floor(hooked=False)
+            for a in QUIET:
+                f.u.mem_write(a, bytes.fromhex("00207047"))
+            f.real.add(0x28150828)
+            f.u.mem_write(SNAP_EDITS - 4, struct.pack("<2I", 2, edits))      # the type, the value
+            f.call(0x28150828, 73, 0x20005800)
+            self.assertEqual(bytes(f.u.mem_read(0x20005800, 1)) + bytes(f.u.mem_read(0x20005804, 4)),
+                             struct.pack("<BI", 2, edits))
+            store, now = ss.COUNT - 0x16D5, 2
+            f.u.mem_write(ss.SNAP_NOW, bytes([now]))
+            f.u.mem_write(ss.COUNT, b"\x01")
+            for k in range(8):
+                f.u.mem_write(ss.entry_addr(k, 0), struct.pack("<BBIB", 4, 2, 11, 0))
+            ends = []
+
+            def stop(u, a, *_):                             # the write done / passed over: what follows is not run
+                ends.append(a)
+                u.emu_stop()
+            f.u.hook_add(UC_HOOK_CODE, stop, begin=0x280D9CB2, end=0x280D9CB2)
+            f.u.hook_add(UC_HOOK_CODE, stop, begin=0x280D9F90, end=0x280D9F90)
+            for reg, v in ((UC_ARM_REG_R0, store), (UC_ARM_REG_R1, 4), (UC_ARM_REG_R2, 2 | 9 << 8), (UC_ARM_REG_R3, 0),
+                           (UC_ARM_REG_SP, tvk.STACK)):
+                f.u.reg_write(reg, v)
+            f.u.emu_start(0x280D9C34 | 1, tvk.RET, count=100_000)
+            self.assertEqual(ends, [0x280D9F90 if edits else 0x280D9CB2])
+            got = [struct.unpack("<I", f.u.mem_read(ss.value_addr(k, 0), 4))[0] for k in range(8)]
+            self.assertEqual(got, [11] * 8 if edits else [11, 11, 9, 11, 11, 11, 11, 11], edits)
 
     def test_the_controllers_amps(self):
         """Review 7 G1: the min and max amps of the Model on EXP 1 / 2 or a footswitch."""
@@ -450,6 +501,46 @@ class TestTitleRow(unittest.TestCase):
         tick(f, 3)
         self.assertEqual(f.byte(BADGE + 0x1D), 0, "none on the new block")
         self.assertEqual(painted(f), ["Amp", LONG])
+
+    def test_the_patched_entry_as_stock(self):
+        """Review 9: 0x280adca8 itself runs (no stand-in) with full = 0 and 1, no message, one kept and one ended: at
+        either side of its test of r1 the registers and the stack are the stock's. (r2, r3 and r12 the stock sets
+        before it reads them.)"""
+        regs = (UC_ARM_REG_R0, UC_ARM_REG_R1, *tvk.KEPT, UC_ARM_REG_SP)
+
+        def run(f, full, stock):
+            f.real.add(vk.REDRAW)
+            if stock:
+                f.u.mem_write(vk.REDRAW, vk.REDRAW_STOCK)
+            f.u.ctl_remove_cache(vk.REDRAW, vk.REDRAW + 4)
+            ends = []
+
+            def stop(u, a, *_):
+                ends.append(a)
+                u.emu_stop()
+            hooks = [f.u.hook_add(UC_HOOK_CODE, stop, begin=a, end=a) for a in (0x280ADCB6, 0x280ADE84)]
+            f.u.mem_write(tvk.STACK - 0x200, bytes(0x200))
+            for k, r in enumerate(tvk.KEPT):
+                f.u.reg_write(r, 0x1111 * (k + 1))
+            for r, v in ((UC_ARM_REG_R0, PANEL), (UC_ARM_REG_R1, full), (UC_ARM_REG_SP, tvk.STACK), (UC_ARM_REG_LR, tvk.RET | 1)):
+                f.u.reg_write(r, v)
+            f.u.emu_start(vk.REDRAW | 1, tvk.RET, count=1_000_000)
+            for h in hooks:
+                f.u.hook_del(h)
+            sp = f.u.reg_read(UC_ARM_REG_SP)
+            return ends, [f.u.reg_read(r) for r in regs], bytes(f.u.mem_read(sp + 0xA4, tvk.STACK - sp - 0xA4))
+        for full in (0, 1):
+            for what in ("none", "kept", "ended"):
+                f = snapfloor([9, 9, 9, 9, 9, 9, 9, 9], LITE16) if what == "none" else self.shown()
+                self.assertEqual(live_target(f), f.base + f.syms["vk_redraw"])
+                if what == "ended":
+                    f.blocks[6] = 380
+                    f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))
+                mine = run(f, full, False)
+                self.assertEqual(up(f) is not None, what == "kept")
+                self.assertEqual(mine[0], [0x280ADE84 if full else 0x280ADCB6])
+                self.assertEqual(mine[1][:2] + [len(mine[2])], [PANEL, full, 36])
+                self.assertEqual(mine, run(f, full, True), (full, what))
 
     def test_what_the_redraw_ends(self):
         def left(change, kind=0):

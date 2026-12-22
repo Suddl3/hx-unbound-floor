@@ -2372,14 +2372,19 @@ vk_needs:
 @ r0 the block's number now, r5 the block -> r0 the versions every Model number of the block has (2026-12-21, the
 @ lead: a version some snapshot's amp lacks is not offered): the number now's, with snapshot control of the Model each
 @ record's entry for that row, and (review 7) with the Model on EXP 1 / 2 or a footswitch the row's min and max
-@ (vk_needs of each: an empty number refuses nothing). The snapshot playing counts twice: the number now and its record
-@ (review 8: with Snapshot Edits = Discard a recall plays the record). An EXP pedal's or footswitch's row: its min and
-@ max only, not the numbers swept between them; EXP 3 (controller 3) and MIDI are not looked at.
+@ (vk_needs of each: an empty number refuses nothing). The snapshot playing counts with the number now; with the global
+@ Snapshot Edits = Discard with its record too (reviews 8 and 9: leaving it drops the edit, a recall plays the record;
+@ with Recall the edit is kept). An EXP pedal's or footswitch's row: its min and max only, not the numbers swept
+@ between them; EXP 3 (controller 3) and MIDI are not looked at.
 @ vk_nlk: who lacks each version, for the notice (vk_slack). (r0-r3, r12)
 .equ L_EXP1, 0x100
 .equ L_EXP2, 0x200
 .equ L_FS, 0x400
 .equ L_DSP, 0x8000                  @ (the notice only: no DSP room)
+@ Global setting 73, Snapshot Edits: 0 Recall, else Discard. The stock's GET_VALUE 0x28150828 reads id n <= 0x88 at
+@ 0x284e80ac + 40 n + 0xc (0x2815088c); its record writer 0x280d9c34 asks for 0x49 and leaves the playing snapshot's
+@ record alone unless the value is 0 (0x280d9c8c). One aligned word: read without its mutex.
+.equ SNAP_EDITS, 0x284e8c20
 .equ V_INT, 2                       @ a row's min / max of an int parameter (the Model's: {2, 1} and {2, 128})
 vk_svers:
     push {r4-r11, lr}
@@ -2421,15 +2426,23 @@ vk_svers:
     add r8, r6, #0x20
     bl vk_smm
     b 5f
-2:  movw r1, #SNAP_NOW              @ the one playing: the number now, and below its record too
+2:  movw r1, #SNAP_NOW              @ the one playing: the number now, and below with Discard its record too
     ldrb r2, [r11, r1]
+    mov r8, r2                      @ r8: the record to pass over (Recall: the playing one's; Discard: none)
+    ldr r1, =SNAP_EDITS
+    ldr r1, [r1]
+    cbz r1, 7f
+    mov r8, #NSNAP
+7:
     movs r1, #1
     lsls r1, r2
     uxtb r1, r1
     mov r0, r4
     bl vk_slk
     movs r7, #0
-3:  mov r1, r7
+3:  cmp r7, r8
+    beq 4f
+    mov r1, r7
     bl ent_find
     cmp r0, #0
     beq 4f

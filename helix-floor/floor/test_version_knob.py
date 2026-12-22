@@ -119,6 +119,7 @@ class Floor:
         self.later, self.queued = False, None              # later: the type change lands after the call returns
         self.filter, self.a2only = False, (9,)              # the filter's stand-in: number 9 holds an A2 Lite capture only
         self.stuck = 0                                      # Model stores that do not take (a write lost)
+        self.real = set()                                   # stubbed addresses whose stock code runs all the same
         self.real_reselect = False                          # the reselect goes on to the selection store (as the stock's
         self.select(5, 0, 380)
         for a in STUBS:
@@ -132,6 +133,8 @@ class Floor:
                              (3, 0x3F666666), (3, 0x3F333333), (1, 1)]
 
     def _stub(self, u, addr, size, _):
+        if addr in self.real:
+            return
         r = [u.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
         kind, ret = STUBS[addr], 0
         if kind in ("msgshow", "msgend"):
