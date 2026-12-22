@@ -47,11 +47,18 @@ differs between the v2 image and a later one (Entry 0: the module, that word and
 
 Two knobs, step 1 (a module without vk_name): the name word stays the image's (its module's late restore for the
 cards runs there; with its press hook moved it never shows "Version"), so five hook words move, not six. The trial's
-lock reads the image's lock word with this build's default (Off: unlocked), as a new image would. The padlock: the
-trial module puts its own vk_frame in front of the frame present (the literal 0x28156874) itself, from knob 1's draw
-or the press, once the image's Look A boot code is done (lb_status 2 or more; the image's must be at the address this
-build has, checked from its delay word); `off` puts the literal back to what the trial found (its vk_opres) first,
-when it still points at the trial. A padlock drawn at that moment stays on the screen until the panel is drawn again.
+lock reads the image's lock word with this build's default (Off: unlocked), as a new image would. The padlock
+(2026-12-22, savedadodo's way in his PR 106): the build turns the paint task's call of the frame present (0x28089f56)
+into a bl vk_frame; that halfword pair is not one aligned word, so the trial takes the present trampoline's literal
+0x28156874 instead (the run-time value, Look A's present as a rule), puts what it found into the trial module's
+vk_pnext before the module goes in, and moves the literal last; `off` puts it back first. Look A's boot code must be
+done with that literal (its check 8 wants local code there): the reads want its lb_status at 2 or more. A padlock drawn
+at `off` stays on the screen until the panel is drawn again. Over an image that has the static hook both steps run, the
+image's first: the trial's has the last word in every frame.
+
+The Version rule (2026-12-22, over PR 107) reads the name cache's places mask. An image with an earlier store has no
+mask, so over it (the installed SMNLFIV-keep) the trial runs with vk_sb 0: every version offered, no notice of a
+missing version. The rule itself needs the new image; the emulator runs it.
 
 Two knobs, step 2 (a module with vk_key3 / vk_slot): two more hook words, both aligned words the image has stock (a
 step 1 or v9 image): the release table word for code 14 (0x280b0178, knob 3's release; stock 0x280b01a3) -> the
@@ -119,11 +126,30 @@ V93_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_tex
 V94_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 494, "vk_on": 4192,
             "vk_old": 4196, "vk_anc": 4200, "vk_fld": 4220, "vk_buf": 5920, "vk_emask": 4424, "vk_ret4": 4420}
 DELAY_SLOT = 0x28156AF4                 # Look A's boot code's delay word in the image (stage_look.DELAY_SLOT): lb_delay | 1
+DELAY_STOCK = 0x1008971D                # stage_look.DELAY_STOCK: an image without Look A
+PRESENT_STOCK = 0x100032F9              # the present trampoline's literal in every image (Look A changes it at run time)
+
+
+def local_code(w):
+    """A Thumb code pointer into local SRAM: the stock's frame present or Look A's."""
+    return w & 1 == 1 and 0x10000000 <= w < 0x10100000
+
+
+def look_status(word):
+    """Look A's boot code's lb_status for an image whose delay word is `word` (m4/look_a.json's lb_delay | 1), or None:
+    no Look A boot code this build knows."""
+    man = json.load(open(os.path.join(os.path.dirname(HERE), "m4", "look_a.json")))
+    for b in man["boot"].values():
+        if word == int(b["symbols"]["lb_delay"], 16) | 1:
+            return int(b["symbols"]["lb_status"], 16)
+    return None
+
+
 # two knobs, step 1: the Model lock and the padlock (no name hook, no text buffer: "size" is the module's length)
 V10_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 194, "vk_text8": 260, "vk_text7": 264, "vk_on": 3576, "vk_old": 3580, "vk_anc": 3584, "vk_fld": 3604, "vk_emask": 3748, "vk_ret4": 3744,
             "size": 5352}
 # two knobs, step 2: the Version knob (knob 3 on page 2: vk_key3 on the release table, vk_slot on the page draw's bl)
-V11_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 200, "vk_text8": 298, "vk_text7": 302, "vk_on": 4040, "vk_old": 4044, "vk_anc": 4048, "vk_fld": 4068, "vk_emask": 4260, "vk_ret4": 4256, "vk_key3": 7634, "vk_slot": 7384, "vk_rst": 6318, "vk_redraw": 8376, "size": 8696}
+V11_SYMS = {"vk_key": 0, "vk_turn": 128, "vk_sel": 196, "vk_text8": 294, "vk_text7": 298, "vk_on": 4032, "vk_old": 4036, "vk_anc": 4040, "vk_fld": 4060, "vk_emask": 4252, "vk_ret4": 4248, "vk_key3": 7522, "vk_slot": 7276, "vk_rst": 6278, "vk_redraw": 8260, "size": 8580}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
               ("v7.3 (segment 2)", V73_SYMS), ("v8 (the snapshot guard)", V8_SYMS), ("v9 (the snapshot keep)", V9_SYMS),
               ("v9.1 (the keep in the step's draw)", V91_SYMS), ("v9.2 (entries found by row)", V92_SYMS),
@@ -218,12 +244,13 @@ class Plan:
         # v7.3: Browsing's pick as the image's module has it (else 0: an image without one has no Browsing picker)
         ret4 = struct.unpack_from("<I", old, isyms["vk_ret4"])[0] if "vk_ret4" in isyms else 0
         # vk_sb: the image's own module's when it is this commit's (the build wrote it), else the Lite store's state
-        # block when the image carries the lite IR / NAM filter, this commit's or an earlier one (vk.store_sb_of: the
-        # installed SMNLFIV-keep 9fda59e2's 804 B filter too), else 0; --sb SB overrides it (nam_store.SB or 0 only)
+        # block when the image carries this commit's filter and so this store, whose name cache has the places mask the
+        # rule reads (vk.store_sb_of), else 0 (the installed 9fda59e2: the rule off); --sb 0 turns it off
         import nam_store as NS
         mb = vk.module_base(im.rd)
         found_sb = struct.unpack("<I", im.rd(mb + vk.load()[1]["vk_sb"], 4))[0] if mb is not None else vk.store_sb_of(im.rd)
-        assert sb in (None, 0, NS.SB), f"--sb {sb:#x}: only the Lite store's state block {NS.SB:#x} or 0"
+        assert sb in (None, 0, found_sb), f"--sb {sb:#x}: only 0, or what the image says ({found_sb:#x}): the rule needs " \
+            f"its store's places mask ({NS.SB:#x} in an image that has it)"
         self.sb, self.sb_found = (found_sb if sb is None else sb), found_sb
         sb = self.sb
         code, syms = vk.build(anc, old_w, mask=mask, ret4=ret4, sb=sb)
@@ -241,16 +268,15 @@ class Plan:
         c[syms["vk_fld"]:syms["vk_fld"] + 6] = fld
         code = bytes(c)
         self.version_knob = "vk_slot" in syms           # step 2: the Version lock reads this build's word (pack word 62)
-        # the padlock's step waits for the image's Look A boot code at the address this build has (vk_lbs)
+        # the padlock: the present trampoline's literal, once the image's Look A boot code is done with it
         self.padlock = "vk_frame" in syms
+        self.look = look_status(w(DELAY_SLOT))
         if self.padlock:
-            import json as _json
-            man = _json.load(open(os.path.join(os.path.dirname(HERE), "m4", "look_a.json")))
-            delays = {int(b["symbols"]["lb_delay"], 16) | 1 for b in man["boot"].values()}
-            assert w(DELAY_SLOT) in delays, f"the image's Look A boot code ({w(DELAY_SLOT):#x}) is not this build's: " \
-                "its lb_status may be elsewhere"
-            assert im.rd(vk.PRESENT_LITERAL - 4, 8) == bytes.fromhex("5ff800f0") + struct.pack("<I", 0x100032F9), \
+            assert self.look is not None or w(DELAY_SLOT) == DELAY_STOCK, \
+                f"the image's Look A boot code ({w(DELAY_SLOT):#x}) is not this build's: its lb_status may be elsewhere"
+            assert im.rd(vk.PRESENT, 8) == vk.STOCK[vk.PRESENT] + struct.pack("<I", PRESENT_STOCK), \
                 "the frame present trampoline is not the stock one in this image"
+            self.frame_word = (TBASE + syms["vk_frame"]) | 1
         assert TBASE + len(code) <= TEND
         self.module, self.syms, self.anc, self.old = code, syms, anc, old_w
         self.fixed = syms["vk_bound"]                   # code and the build's words; from vk_bound on: its run-time state
@@ -300,8 +326,8 @@ class Plan:
             print(f"  the Version lock setting: this build's word {p2:#x} (pack word 62 bit 0; an image without it: the "
                   "default, On: locked)")
         if self.padlock:
-            print(f"  {vk.PRESENT_LITERAL:#010x} the frame present literal: stock 0x100032f9 or Look A's, or the "
-                  "trial's vk_frame (the trial puts itself there once Look A's boot is done)")
+            print(f"  {vk.PRESENT_LITERAL:#010x} the frame present literal: local code (stock {PRESENT_STOCK:#x} or Look "
+                  "A's)" + (f"; Look A's boot done: {self.look:#x} = 2 or more" if self.look else "; no Look A"))
         print(f"  {vk.TRACE:#010x} {vk.TRACE_SIZE} B  the trace ring: never written, or its magic")
         print(f"  {HOME_VIEW:#x} = 1 (home view), {vk.PANEL + 0x80:#x}..+8 = 0 (no knob pressed), "
               f"{vk.PANEL + 0x90:#x} = 0 (no key held)")
@@ -310,11 +336,11 @@ class Plan:
         for what, a, b in self.v3:
             print(f"  {a:#010x} {what}: {b.hex()} (patch_atomic)")
         if self.padlock:
-            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal -> {TBASE + self.syms['vk_frame'] | 1:#x}: written by "
-                  "the trial module itself (vk_padhook), not by this tool")
+            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal (last): what it holds into the trial's vk_pnext (in "
+                  f"the module written), then {self.frame_word:#x} (patch_atomic)")
         print("OFF: the words back, the other way round:")
         if self.padlock:
-            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal: back to the trial's vk_opres, first, if it "
+            print(f"  {vk.PRESENT_LITERAL:#010x} frame present literal: back to the trial's vk_pnext, first, if it "
                   "points at the trial")
         for what, a, b in reversed(self.v2):
             print(f"  {a:#010x} {what}: {b.hex()}")
@@ -471,19 +497,31 @@ def reads(plan, rd):
     lines.append(f"{'ok ' if good else 'BAD'} home view {home}, knobs pressed {armed.hex()}, key held {held}")
     if plan.padlock:
         pres = struct.unpack("<I", rd(vk.PRESENT_LITERAL, 4))[0]
-        good = pres & 1 and 0x10000000 <= pres < 0x10100000
-        ok &= bool(good)
+        good = local_code(pres)
+        ok &= good
         lines.append(f"{'ok ' if good else 'BAD'} frame present literal {pres:#x} (local code: stock or Look A's)" +
                      ("" if good else ": `off` first, or a restart"))
+        if plan.look:
+            st = struct.unpack("<I", rd(plan.look, 4))[0]
+            good = st >= 2
+            ok &= good
+            lines.append(f"{'ok ' if good else 'BAD'} Look A's boot status {st:#x}" +
+                         ("" if good else ": still reading that literal, wait"))
     return ok, lines
 
 
 def on(plan, rd, poke):
     """The writes, each read back; stops at the first that does not read back. -> lines."""
     out = []
-    poke.write_bulk(TBASE, plan.module)                         # (a module left: its state written fresh)
-    got = rd(TBASE, len(plan.module))
-    if got != plan.module:
+    module = bytearray(plan.module)
+    if plan.padlock:                                            # where vk_frame goes on: the literal as it is now
+        cur = rd(vk.PRESENT_LITERAL, 4)
+        if not local_code(struct.unpack("<I", cur)[0]):
+            return [f"STOP: the frame present literal holds {cur.hex()}, not local code; nothing written"]
+        module[plan.syms["vk_pnext"]:plan.syms["vk_pnext"] + 4] = cur
+    poke.write_bulk(TBASE, bytes(module))                       # (a module left: its state written fresh)
+    got = rd(TBASE, len(module))
+    if got != module:
         return out + [f"STOP: the module at {TBASE:#x} does not read back; no hook moved"]
     out.append(f"module at {TBASE:#x} ({len(plan.module)} B), read back")
     for what, a, b in plan.v3:
@@ -491,6 +529,12 @@ def on(plan, rd, poke):
         if rd(a, 4) != b:
             return out + [f"STOP: {what} at {a:#x} reads {rd(a, 4).hex()}; the hooks above point at the trial: `off`"]
         out.append(f"hook {what} at {a:#x} -> {b.hex()}, read back")
+    if plan.padlock:
+        b = struct.pack("<I", plan.frame_word)
+        poke.patch_atomic(vk.PRESENT_LITERAL, b)
+        if rd(vk.PRESENT_LITERAL, 4) != b:
+            return out + [f"STOP: the frame present literal reads {rd(vk.PRESENT_LITERAL, 4).hex()}: `off`"]
+        out.append(f"hook frame present literal (the padlock) at {vk.PRESENT_LITERAL:#x} -> {b.hex()}, read back")
     return out
 
 
@@ -510,17 +554,17 @@ def off(plan, rd, poke):
 
 
 def unhook_present(plan, rd, poke):
-    """The frame present literal back to what the trial found (its vk_opres) when it points into the trial's range."""
+    """The frame present literal back to what the trial found (its vk_pnext) when it points into the trial's range."""
     g = struct.unpack("<I", rd(vk.PRESENT_LITERAL, 4))[0]
     if not (g & 1 and TBASE <= g - 1 < TEND):
         return []
-    if not plan.padlock or g != (TBASE + plan.syms["vk_frame"]) | 1:
+    if not plan.padlock or g != plan.frame_word:
         return [f"left: the frame present literal {g:#x} points into the trial's range but not at this module's "
                 "vk_frame: restart the unit"]
-    old = rd(TBASE + plan.syms["vk_opres"], 4)
+    old = rd(TBASE + plan.syms["vk_pnext"], 4)
     o = struct.unpack("<I", old)[0]
-    if not (o & 1 and 0x10000000 <= o < 0x10100000):
-        return [f"left: the trial's vk_opres {o:#x} is not local code: restart the unit"]
+    if not local_code(o):
+        return [f"left: the trial's vk_pnext {o:#x} is not local code: restart the unit"]
     poke.patch_atomic(vk.PRESENT_LITERAL, old)
     if rd(vk.PRESENT_LITERAL, 4) != old:
         return ["STOP: the frame present literal does not read back: restart the unit"]

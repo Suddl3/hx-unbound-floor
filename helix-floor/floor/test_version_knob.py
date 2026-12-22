@@ -583,8 +583,8 @@ def pad_rows(on=True):
 
 @unittest.skipUnless(HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
 class TestPadlock(unittest.TestCase):
-    """The lock's mark: savedadodo's padlock right of knob 1's "Model" label (vk_frame in front of the frame present,
-    put there by vk_padhook; vk_padon set by knob 1's draw and the press, cleared by a selection)."""
+    """The lock's mark: savedadodo's padlock right of knob 1's "Model" label (vk_frame in front of the frame present;
+    the hook itself: TestFrameHook; vk_padon set by knob 1's draw and the press, cleared by a selection)."""
     def floor(self, lock=1, pid=380):
         f = Floor(lock=lock)
         f.panel()
@@ -593,7 +593,7 @@ class TestPadlock(unittest.TestCase):
         u.mem_write(SCREEN0, struct.pack("<I", 1))
         u.mem_write(STATE60, b"\0")
         u.mem_write(PRESENT_OLD, bytes.fromhex("77207047"))     # the old present: movs r0, #0x77; bx lr
-        u.mem_write(BASE + f.syms["vk_opres"], struct.pack("<I", PRESENT_OLD | 1))
+        u.mem_write(BASE + f.syms["vk_pnext"], struct.pack("<I", PRESENT_OLD | 1))
         return f
 
     def label(self, f, fb, on=True, lit=0x7FFF):
@@ -611,36 +611,6 @@ class TestPadlock(unittest.TestCase):
 
     def present(self, f, fb):
         return f.call(BASE + f.syms["vk_frame"], fb)
-
-    def test_hook_waits_for_look_a(self):
-        f = self.floor()
-        u = f.u
-        lit = vk.PRESENT_LITERAL
-        self.assertEqual(f.u.mem_read(lit - 4, 8), bytes.fromhex("5ff800f0") + struct.pack("<I", 0x100032F9),
-                         "the stock trampoline")
-        u.mem_write(BASE + f.syms["vk_opres"], bytes(4))
-        status = vk.lb_status()
-        mine = (BASE + f.syms["vk_frame"]) | 1
-        hook = BASE + f.syms["vk_padhook"]
-        for s in (0, 1):                                    # waiting, started: Look A still reads the literal
-            u.mem_write(status, struct.pack("<I", s))
-            f.call(hook)
-            self.assertEqual(f.word(lit), 0x100032F9, s)
-        u.mem_write(lit, struct.pack("<I", 0x1008E555))     # Look A on: lp_present there
-        u.mem_write(status, struct.pack("<I", 2))
-        f.call(hook)
-        self.assertEqual((f.word(lit), f.word(BASE + f.syms["vk_opres"])), (mine, 0x1008E555))
-        f.call(hook)
-        self.assertEqual((f.word(lit), f.word(BASE + f.syms["vk_opres"])), (mine, 0x1008E555), "once")
-        g = self.floor()
-        g.u.mem_write(status, struct.pack("<I", 0x108))     # Look A refused (check 8): the stock present behind
-        g.call(BASE + g.syms["vk_padhook"])
-        self.assertEqual(g.word(BASE + g.syms["vk_opres"]), 0x100032F9)
-        h = self.floor()
-        h.u.mem_write(status, struct.pack("<I", 2))
-        h.u.mem_write(lit - 4, bytes(4))                    # not the trampoline as known: left alone
-        h.call(BASE + h.syms["vk_padhook"])
-        self.assertEqual(h.word(lit), 0x100032F9)
 
     def test_knob_1_draw_and_selection_set_padon(self):
         for lock, pid, want in ((1, 380, 1), (1, 768, 1), (1, 383, 1), (0, 380, 0), (1, AMP, 0)):
@@ -1002,19 +972,6 @@ class TestVersionStep(unittest.TestCase):
         im, _ = segs()
         self.assertEqual(vk.store_sb_of(im.rd), 0, "the stock image: no lite filter")
 
-    def test_lbs_only_with_look_a(self):
-        """Review 4, finding 6: vk_lbs is Look A's lb_status only when the image's delay word is Look A's (lb_delay | 1),
-        else 0 (the padlock's step then waits for nothing)."""
-        import json
-        im, _ = segs()
-        self.assertEqual(vk.lbs_of(im.rd), 0, "the stock image")
-        man = json.load(open(os.path.join(os.path.dirname(os.path.abspath(vk.__file__)), "m4", "look_a.json")))
-        for b in man["boot"].values():
-            delay = int(b["symbols"]["lb_delay"], 16) | 1
-            rd = lambda va, n, d=delay: struct.pack("<I", d) if va == vk.DELAY_SLOT else im.rd(va, n)
-            self.assertEqual(vk.lbs_of(rd), int(b["symbols"]["lb_status"], 16))
-        self.assertEqual(vk.lbs_of(im.rd), 0)
-
     def test_windows_free_of_branch_targets(self):
         im, _ = segs()
         self.assertTrue(vk.check_windows(im.rd))
@@ -1085,13 +1042,89 @@ class TestHome(unittest.TestCase):
         self.assertTrue(sm.TABLES_HOME + 55912 <= 0x28011000 <= vk.HOME and vk.HOME_END <= sm.E2_COPY[1])
 
 
+@unittest.skipUnless(HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
+class TestFrameHook(unittest.TestCase):
+    """The static hook (savedadodo's, PR 106): the paint task's own call at 0x28089f56 runs, the module at its build's
+    place, through vk_frame to the frame present's trampoline, whose literal is the stock's or Look A's."""
+    def floor(self, literal=0x100032F9):
+        f = Floor(lock=1, hooked=False)
+        f.u.mem_write(vk.HOME, f.code)
+        for va, b in {**vk.site_patches(vk.HOME, f.syms), **vk.frame_patch(vk.HOME, f.syms)}.items():
+            f.u.mem_write(va, b)
+        f.base = vk.HOME
+        f.u.mem_write(vk.PRESENT_LITERAL, struct.pack("<I", literal))
+        f.panel()
+        f.select(5, 0, 380)
+        f.u.mem_write(SCREEN0, struct.pack("<I", 1))
+        f.u.mem_write(STATE60, b"\0")
+        return f
+
+    def present(self, f, fb):
+        """-> (r0, lr, sp) where the trampoline's literal points, from the call."""
+        u, at = f.u, struct.unpack("<I", f.u.mem_read(vk.PRESENT_LITERAL, 4))[0] & ~1
+        for k, reg in enumerate(KEPT):
+            u.reg_write(reg, 0x1111 * (k + 1))
+        for reg, v in ((UC_ARM_REG_R0, fb), (UC_ARM_REG_R1, 0x51), (UC_ARM_REG_R2, 0x52), (UC_ARM_REG_R3, 0x53),
+                       (UC_ARM_REG_SP, STACK), (UC_ARM_REG_LR, 0xDEAD0001)):
+            u.reg_write(reg, v)
+        u.emu_start(vk.PRESENT_CALL | 1, at, count=2_000_000)
+        self.assertEqual(u.reg_read(UC_ARM_REG_PC), at)
+        self.assertEqual([u.reg_read(r) for r in KEPT], [0x1111 * (k + 1) for k in range(8)])
+        self.assertEqual([u.reg_read(r) for r in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)], [0x51, 0x52, 0x53])
+        return u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_LR), u.reg_read(UC_ARM_REG_SP)
+
+    def test_the_stock_call(self):
+        im, _ = segs()
+        self.assertEqual(im.rd(vk.PRESENT_CALL, 4), vk.bl(vk.PRESENT_CALL, vk.PRESENT))
+        self.assertEqual(im.rd(vk.PRESENT, 8), bytes.fromhex("5ff800f0") + struct.pack("<I", 0x100032F9))
+
+    def test_the_patch(self):
+        """In a bl's reach of the home; the trampoline and its literal stay as they are, so Look A's check 8 (its
+        ldr.w pc, [pc] and a literal in local SRAM) reads what it reads without the version knob."""
+        _, syms = vk.load()
+        for base in (vk.HOME, vk.HOME_END - len(vk.load()[0]) & ~3):
+            p = vk.frame_patch(base, syms)
+            self.assertEqual(list(p), [vk.PRESENT_CALL])
+        with self.assertRaises(AssertionError):
+            vk.frame_patch(0x1001A700, syms)                # local SRAM: out of reach
+        for p in (vk.site_patches(vk.HOME, syms), vk.frame_patch(vk.HOME, syms)):
+            self.assertFalse([a for a, b in p.items() if a < vk.PRESENT + 8 and a + len(b) > vk.PRESENT])
+
+    def test_drawn_with_the_stock_and_with_look_a(self):
+        for literal in (0x100032F9, 0x1008E555):            # the stock's present, Look A's lp_present
+            for fb in (FB0, FB1):
+                f = self.floor(literal)
+                before = bytes(f.u.mem_read(vk.PRESENT, 8))
+                t = TestPadlock()
+                t.fill(f, fb, 0x4321)
+                self.assertEqual(self.present(f, fb), (fb, vk.PRESENT_CALL + 4 | 1, STACK))
+                self.assertEqual(t.region(f, fb), [struct.pack("<H", 0x4321) * 18] * 20, "no draw yet: nothing")
+                f.draw(0, 380)
+                self.present(f, fb)
+                self.assertEqual(t.region(f, fb), pad_rows(), (hex(literal), hex(fb)))
+                f.store(6, 0)
+                self.present(f, fb)
+                self.assertEqual(t.region(f, fb), pad_rows(False), "a selection: wiped")
+                self.assertEqual(bytes(f.u.mem_read(vk.PRESENT, 8)), before, "nothing of it written at run time")
+
+    def test_before_anything_ran(self):
+        """The hook runs from the first frame of the boot: the panel's words 0, nothing drawn, the frame untouched."""
+        f = self.floor()
+        f.u.mem_write(PANEL, bytes(0xA0))
+        f.u.mem_write(SCREEN0, bytes(4))
+        for v in (0, 0x7FFF, 0x4321):
+            f.u.mem_write(FB0, struct.pack("<H", v) * (800 * 480))
+            self.present(f, FB0)
+            self.assertEqual(bytes(f.u.mem_read(FB0, 768000)), struct.pack("<H", v) * (800 * 480))
+
+
 class TestModule(unittest.TestCase):
     def test_build(self):
         code, syms = vk.build([1, 2, 3], OLD)
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_on"])[0], LOCK_WORD)
         self.assertEqual(struct.unpack_from("<4I", code, syms["vk_old"]), (OLD, 1, 2, 3))
         self.assertEqual(code[syms["vk_fld"]:syms["vk_fld"] + 6], bytes([PLACE.lsb, 1, 0, 0, 1, 0]))
-        self.assertEqual(struct.unpack_from("<I", code, syms["vk_lbs"])[0], vk.lb_status())
+        self.assertEqual(struct.unpack_from("<I", code, syms["vk_pnext"])[0], vk.PRESENT | 1)
 
     def test_registry_line(self):
         self.assertEqual((PLACE.word, PLACE.lsb, PLACE.width, PLACE.vid), (59, 11, 1, 0xDC))

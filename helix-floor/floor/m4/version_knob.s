@@ -75,7 +75,7 @@
 .equ T_OFF, 0x36000                 @ the name cache (nam_store.TITLE_OFF), 64 B an entry
 .equ T_SHIFT, 6
 .equ T_TAG, 0x4E
-.equ VT_OFF, 0x19E00                @ nam_afb's version tables (VMASK first) from the state block
+.equ T_MASK, 63                     @ an entry's places mask byte: bit k, version place k OK (nam_store.TITLE_MASK)
 .equ NCAP, 128
 .equ AL_RET1, 0x280ca499            @ the browser's three calls of the assign stub (their return addresses)
 .equ AL_RET2, 0x280caab3
@@ -134,7 +134,6 @@ vk_key:                             @ the listener: r2 the code (12), r4 the eve
     movne r0, #0
     adr r1, vk_bound
     strb r0, [r1, #3]               @ vk_padon (the press is on a NAM block's knob 1, first page)
-    bl vk_padhook
     bl vk_padnow                    @ the padlock into (or out of) both frame buffers now: a toggle repaints nothing
     mov r0, r5
     movs r1, #1
@@ -246,8 +245,7 @@ vk_drawstate:                       @ r4 the knob, r5 the descriptor; knob 1 on 
     cbnz r0, 2f
     bl vk_late                     @ a pending restore, once the new type shows (any page: the Version knob's step
     bl vk_erun                      @ leaves the panel on page 2, where knob 1 is Ch Vol); v7: armed controller entries
-2:  bl vk_padhook                   @ re-created (v9.1: in the draw the late restore ended)
-    ldr r1, =PANEL
+2:  ldr r1, =PANEL                  @ re-created (v9.1: in the draw the late restore ended)
     ldrb r0, [r1, #P_PAGE]
     cmp r0, #0
     bne 1f                          @ the Model's padlock: first page only
@@ -2281,93 +2279,89 @@ vk_smodel:
 
 @ ---- vk_versions: the versions a number has ----------------------------------------------------------------------------
 @ r0 a capture number -> r0 the versions it has (bit 0 A2 Lite, 1 Lite 16, 2 Lite 14), read lock-free from the store's
-@ RAM (the build writes vk_sb, the state block; 0: a build without the Lite store, every version): its file n's class
-@ (the name cache's word, as ir_filter's if_okn reads it) and its stored version places (nam_afb's VMASK, bits 1..3;
-@ 0 until the feed's scan read the number). Until the store's boot init ran and the cache holds every number
-@ (SB_TREADY), every version (as the filter steps as stock then); a number outside 1..NCAP: none. Keeps r1-r12.
+@ name cache (the build writes vk_sb, the state block; 0: a build without the Lite store, every version): the entry's
+@ word (its capture's kind and class) and its places mask (byte 63, bits 1..3), the same entry ir_filter's if_okn and
+@ nam_title read (2026-12-22, over PR 107; before: nam_afb's VMASK). Not known: every version (a turn is not refused for
+@ a number nobody has read): until the store's boot init ran, while the cache is not complete (SB_TREADY 0: the boot, a
+@ mount), and for an entry without its tag (the store not readable, a card error: the store reads it again). A number
+@ whose dirty bit is set keeps its last entry until the store has read it again: judged by that. A number outside
+@ 1..NCAP: none. Keeps r1-r12.
 vk_versions:
-    push {r1-r3, lr}
-    adr r1, vk_sb
-    ldr r1, [r1]
-    cmp r1, #0
+    push {r1, lr}
+    bl vk_vread
+    pop {r1, pc}
+
+@ r0 a capture number -> r0 the versions it lets through (r1): vk_versions', and every version when the number holds no
+@ capture at all (review 8: only a number with a capture that lacks the version refuses it): a number outside 1..NCAP,
+@ or its entry EMPTY with no version in places 1..4 (place 5, the Full's, plays nothing yet).
+vk_needs:
+    push {r2, lr}
+    bl vk_vread
+    cbz r1, 1f
+    movs r0, #7
+1:  pop {r2, pc}
+
+@ r0 a capture number -> r0 its versions, r1 1 when it holds no capture. The word, the mask byte, the word again: a word
+@ that changed between is read again, four times at most, then not known. Keeps r2-r12.
+.equ T_EMPTY, 2                     @ nam_store.TITLE_STATE (bits 0..1 of the word)
+vk_vread:
+    push {r2-r5, lr}
+    adr r5, vk_sb
+    ldr r5, [r5]
+    cmp r5, #0
     beq 7f
-    ldr r2, [r1]
+    ldr r2, [r5]
     ldr r3, =SB_MAGIC_V
     cmp r2, r3
     bne 7f
-    ldr r2, [r1, #SB_TREADY]
+    ldr r2, [r5, #SB_TREADY]
     cmp r2, #0
     beq 7f
     subs r0, #1
     cmp r0, #NCAP
     bhs 8f
-    add.w r2, r1, #T_OFF
-    lsls r3, r0, #T_SHIFT
-    ldr r2, [r2, r3]
-    movs r3, #0
-    lsrs r12, r2, #24
-    cmp r12, #T_TAG
-    bne 2f
-    lsls r12, r2, #31               @ state bit 0: a named capture or one without a name
-    bpl 2f
-    ubfx r12, r2, #2, #2
-    cmp r12, #1                     @ kind 2 (a Lite)
-    bne 2f
-    ubfx r12, r2, #4, #2
-    cmp r12, #3
+    add.w r5, r5, #T_OFF
+    add.w r5, r5, r0, lsl #T_SHIFT
+    movs r4, #4
+1:  ldr r2, [r5]
+    dmb sy
+    ldrb r3, [r5, #T_MASK]
+    dmb sy
+    ldr r1, [r5]
+    cmp r1, r2
     beq 2f
-    movs r3, #1
-    lsl r3, r3, r12
-2:  add.w r1, r1, #VT_OFF
-    ldrb r0, [r1, r0]
-    ubfx r0, r0, #1, #3
-    orrs r0, r3
-    pop {r1-r3, pc}
-7:  movs r0, #7
-    pop {r1-r3, pc}
-8:  movs r0, #0
-    pop {r1-r3, pc}
-
-@ r0 a capture number -> r0 the versions it lets through (r1-r3): vk_versions', and every version when the number
-@ holds no capture at all (review 8: only a number with a capture that lacks the version refuses it). Empty: its name
-@ cache word says EMPTY (no file n of any kind) and its VMASK byte is 0 (no version place of any kind) with its VSCAN
-@ bit clear (the feed's scan has read its places since the boot); also a number outside 1..NCAP. While the cache is not
-@ ready (SB_TREADY 0) vk_versions offers every version; a number whose scan is still due counts as holding a capture.
-.equ T_EMPTY, 2                     @ nam_store.TITLE_STATE (bits 0..1 of the word)
-.equ V_SCAN, 0x180                  @ VSCAN from VMASK: bit i the number i + 1 (nam_afb.s)
-vk_needs:
-    push {r4, lr}
-    mov r4, r0
-    bl vk_versions
-    cmp r0, #0
-    bne 9f
     subs r4, #1
-    cmp r4, #NCAP
-    bhs 7f
-    adr r1, vk_sb                   @ (set and ready: vk_versions said none)
-    ldr r1, [r1]
-    add.w r2, r1, #T_OFF
-    lsls r3, r4, #T_SHIFT
-    ldr r2, [r2, r3]
-    lsrs r3, r2, #24
-    cmp r3, #T_TAG
-    bne 9f
+    bne 1b
+    b 7f
+2:  lsrs r1, r2, #24
+    cmp r1, #T_TAG
+    bne 7f
+    ubfx r0, r3, #1, #3             @ places 1..3: A2 Lite, Lite 16, Lite 14
+    lsls r1, r2, #31                @ state bit 0: a capture, named or without a name
+    bpl 3f
+    ubfx r1, r2, #2, #2
+    cmp r1, #1                      @ kind 2 (a Lite)
+    bne 3f
+    ubfx r1, r2, #4, #2
+    cmp r1, #3
+    beq 3f
+    movs r4, #1
+    lsls r4, r1
+    orrs r0, r4
+3:  movs r1, #0
     and r2, r2, #3
     cmp r2, #T_EMPTY
     bne 9f
-    add.w r1, r1, #VT_OFF
-    ldrb r2, [r1, r4]
-    cmp r2, #0
+    tst r3, #0x1e                   @ a version in places 1..4
     bne 9f
-    lsrs r2, r4, #5
-    add r1, #V_SCAN
-    ldr r2, [r1, r2, lsl #2]
-    and r3, r4, #31
-    lsrs r2, r3
-    lsls r2, r2, #31
-    bmi 9f
+    movs r1, #1
+    b 9f
 7:  movs r0, #7
-9:  pop {r4, pc}
+    movs r1, #0
+    b 9f
+8:  movs r0, #0
+    movs r1, #1
+9:  pop {r2-r5, pc}
 
 @ r0 the block's number now, r5 the block -> r0 the versions every Model number of the block has (2026-12-21, the
 @ lead: a version some snapshot's amp lacks is not offered): the number now's, with snapshot control of the Model each
@@ -2818,10 +2812,10 @@ vk_svals:   .space ENT_N * NSNAP * 4    @ v9: entry i's 8 values (the records' w
 @ nothing while it is not (no open padlock: there is none in the source, and one on every NAM block would be noise).
 @ The drawing (the glyph, its place, the label's signature, the wipe that finds it by its pixels) is savedadodo's, from
 @ model_lock.s (savedadodo/hx-unbound-floor, branch savedadodo/nam-padlock, 9585c39); the lock is ours (vk_key).
-@ vk_frame: a step in front of the frame present: the trampoline 0x28156870's literal 0x28156874 points here and the
-@ old target (Look A's lp_present, which chains to the meters and the stock) is vk_opres. vk_padhook puts it there, at
-@ run time from knob 1's draw and the press, once Look A's boot code is done with the literal (its lb_status, vk_lbs,
-@ at 2 or more; its check 8 wants the literal in local SRAM, so the step goes in after it, never before). Each finished
+@ vk_frame: the paint task's one call of the frame present, bl 0x28156870 at 0x28089f56, is a bl to it in the build
+@ (savedadodo's hook, his PR 106; before: the trampoline's literal, taken at run time after Look A's boot). It goes on
+@ to that trampoline (vk_pnext), whose literal Look A's dials and meters take at boot as ever. A RAM trial takes the
+@ literal instead (that bl is not one aligned word) and writes what it found there into vk_pnext. Each finished
 @ frame buffer gets each padlock when vk_padwant says so, else a padlock still in it is wiped. vk_padnow does the same
 @ to both buffers at a press. Two marks: 0 the Model's (knob 1, first page, PAD1, vk_sig, vk_padon) and 1 the Version
 @ knob's (step 2: knob 3, second page, PAD2, vk_sig2, vk_vb + 3); vk_padblit / vk_padhide take the place as an offset.
@@ -2831,8 +2825,7 @@ vk_svals:   .space ENT_N * NSNAP * 4    @ v9: entry i's 8 values (the records' w
 .equ FB_SIZE, 0xbb800
 .equ ROW, 1600                      @ bytes a frame row
 .equ PAD_COLOUR, 0x7fff
-.equ PRESENT_LIT, 0x28156874        @ the frame present trampoline's literal (after its ldr.w pc, [pc])
-.equ LDR_PC, 0xf000f85f
+.equ PRESENT, 0x28156871            @ the frame present's trampoline (ldr.w pc, [pc]), Thumb
 .equ PAD1, ((446 * 800 + 103) * 2)  @ the Model's padlock: x 103, y 446 (9 x 10 cells of 2 x 2 pixels, x 103..120,
                                     @ y 446..465): its bottom on the "Model" label's baseline (the label x 33..96, y 444..465),
                                     @ 6 px clear of its last letter (two knobs, step 2; it was x 101, y 448: 2 px low, 4 px)
@@ -2844,31 +2837,7 @@ vk_frame:                           @ r0 the finished frame the paint task is ab
     mov r4, r0
     bl vk_padone
     pop {r0-r6, lr}
-    ldr.w pc, vk_opres              @ the old present
-
-vk_padhook:                         @ the step in front of the frame present, once (r0-r3, r12)
-    ldr r0, =PRESENT_LIT
-    ldr r1, [r0]
-    adr r2, vk_frame
-    orr r2, r2, #1
-    cmp r1, r2
-    beq 1f                          @ in already
-    ldr r3, [r0, #-4]
-    ldr r12, =LDR_PC
-    cmp r3, r12
-    bne 1f                          @ not the trampoline as known: left alone
-    ldr r3, vk_lbs
-    cbz r3, 0f                      @ no Look A boot code named (the tests)
-    ldr r3, [r3]
-    cmp r3, #2
-    blo 1f                          @ Look A's boot not done yet: it still reads the literal
-0:  adr r3, vk_opres
-    str r1, [r3]
-    dsb
-    str r2, [r0]
-    dsb
-    isb
-1:  bx lr
+    ldr.w pc, vk_pnext              @ the frame present
 
 vk_padnow:                          @ both frame buffers, now (r0-r3, r12)
     push {r4-r6, lr}
@@ -3024,8 +2993,7 @@ vk_padblit:
 vk_code3:                           @ the pad code's end (check_adr)
     .ltorg
     .align 2
-vk_opres:   .word 0                     @ the frame present's old target (vk_padhook writes it: the literal it found)
-vk_lbs:     .word 0                     @ Look A's lb_status (the build writes it), 0 none
+vk_pnext:   .word PRESENT               @ where vk_frame goes on (a RAM trial writes the literal it took over)
 vk_pad:     .hword 0x07c, 0x0c6, 0x082, 0x082, 0x1ff, 0x1ff, 0x1ef, 0x1ef, 0x1ff, 0x1ff   @ the padlock: 9 bits a row
                                         @ (bit 8 the left column), 10 rows (savedadodo's ml_pad)
     .align 2
@@ -3126,7 +3094,6 @@ vk_slot:                            @ the page draw's hide of slot r0 (r1 0); r5
     ldr r3, =NAME_TEXT
     blx r3
     bl vk_vpadset
-    bl vk_padhook
     add sp, #48
     pop {r0-r7, pc}
 8:  add sp, #48
@@ -3187,7 +3154,6 @@ vk_key3:                            @ the listener's release of code 14 (knob 3)
     eor r0, r0, #(S_LOCKED ^ S_AMP)
     bl vk_vbind
     bl vk_vpadset
-    bl vk_padhook
     bl vk_padnow
     mov r0, r5
     movs r1, #1

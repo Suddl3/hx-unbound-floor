@@ -829,9 +829,8 @@ class TestRecordingG(unittest.TestCase):
 
 def store(f, places, ready=1):
     """The Lite store in the unit's RAM as vk_versions reads it, vk_sb written: `places` {n: the versions n has (bit 0
-    A2 Lite, 1 Lite 16, 2 Lite 14)}: the lowest as file n's class in the name cache, the rest as nam_afb's VMASK
-    places; every other number EMPTY."""
-    import nam_afb as NA
+    A2 Lite, 1 Lite 16, 2 Lite 14)}: the lowest as file n's class in the name cache, the rest as version places
+    in its entry's mask byte, as nc_names writes them; every other number EMPTY."""
     import nam_store as NS
     u = f.u
     u.mem_write(f.base + f.syms["vk_sb"], struct.pack("<I", NS.SB))
@@ -845,14 +844,14 @@ def store(f, places, ready=1):
             word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | 1 << NS.TITLE_KIND_SHIFT | c << NS.TITLE_CLASS_SHIFT
             m &= ~(1 << c)
         u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
-        u.mem_write(NA.VT + n - 1, bytes([m << 1]))
+        u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([m << 1]))
 
 
 @unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
 class TestVersionsOffered(unittest.TestCase):
     """Step 2, the lead's rule (2026-12-21): the Version knob offers only versions every snapshot's amp of the block has
     (no per-snapshot Model: the amp now's), read from the store's RAM at knob time (vk_versions: the name cache's file n
-    class and nam_afb's VMASK places); a version some amp lacks is skipped both ways; at the ends and with none left
+    class and its entry's places mask); a version some amp lacks is skipped both ways; at the ends and with none left
     the turn does nothing; a browser card to such a version is refused (T 39 7)."""
     def plain(self, places, pid=380, **kw):
         f = tvk.Floor()
@@ -888,7 +887,7 @@ class TestVersionsOffered(unittest.TestCase):
 
     def test_the_store_words_checked(self):
         """Review 4: vk_versions reads file n only when its word is a capture of kind 2 (not a Full or Pedal), named or
-        without a name, of class 0..2 (class 3: none), with the tag; the store only once its magic and SB_TREADY say so."""
+        without a name, of class 0..2 (class 3: none); without the tag it is not known (every version); the store only once its magic and SB_TREADY say so."""
         import nam_store as NS
         f = self.plain({})
         T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
@@ -898,21 +897,23 @@ class TestVersionsOffered(unittest.TestCase):
         for n, w in words.items():
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", w))
         got = [f.call(f.base + f.syms["vk_versions"], n) for n in sorted(words)]
-        self.assertEqual(got, [0b010, 0b100, 0, 0, 0, 0, 0, 0])
+        self.assertEqual(got, [0b010, 0b100, 0, 0, 0, 0, 7, 0])
         f.u.mem_write(NS.SB, struct.pack("<I", NS.FN6C_MAGIC ^ 1))
         self.assertEqual(f.call(f.base + f.syms["vk_versions"], 3), 7, "no store yet: every version")
 
     def unit_bytes(self, f):
-        """The unit's store as read on 2026-12-21 (installed 9fda59e2): nam_afb's 128 B at VT, 100 -> 0x02 (place 1,
-        A2 Lite), 101 and 102 -> 0x0e (places 1..3), all others 0; no file-n capture: every name-cache word EMPTY."""
-        import nam_afb as NA
+        """The unit's store as read on 2026-12-21 (nam_afb's VMASK there), as the name cache of a build with PR 107 holds
+        it: 100 -> 0x02 (place 1, A2 Lite), 101 and 102 -> 0x0e (places 1..3), named by their first version (TITLE_VER);
+        no file-n capture: every other word EMPTY, mask 0."""
+        import nam_store as NS
         store(f, {})
-        vt = bytearray(128)
-        vt[99], vt[100], vt[101] = 0x02, 0x0e, 0x0e
-        f.u.mem_write(NA.VT, bytes(vt))
+        word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | 1 << NS.TITLE_KIND_SHIFT | NS.TITLE_VER
+        for n, m in ((100, 0x02), (101, 0x0e), (102, 0x0e)):
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([m]))
 
     def test_the_units_bytes(self):
-        """The coordinator's read of the unit: place 1 (VMASK bit 1) is A2 Lite and is read; 100 -> A2 Lite only, 101
+        """The coordinator's read of the unit: place 1 (mask bit 1) is A2 Lite and is read; 100 -> A2 Lite only, 101
         and 102 -> all three, 99 and 103 -> none."""
         f = self.plain({})
         self.unit_bytes(f)

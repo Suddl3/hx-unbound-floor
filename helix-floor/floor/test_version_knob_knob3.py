@@ -284,7 +284,7 @@ class TestPadlock2(unittest.TestCase):
         u.mem_write(SCREEN0, struct.pack("<I", 1))
         u.mem_write(STATE60, b"\0")
         u.mem_write(PRESENT_OLD, bytes.fromhex("77207047"))
-        u.mem_write(BASE + f.syms["vk_opres"], struct.pack("<I", PRESENT_OLD | 1))
+        u.mem_write(BASE + f.syms["vk_pnext"], struct.pack("<I", PRESENT_OLD | 1))
         return f
 
     def label(self, f, fb, on=True):
@@ -299,19 +299,15 @@ class TestPadlock2(unittest.TestCase):
     def region(self, f, fb, x=vk.PAD2_X):
         return [bytes(f.u.mem_read(fb + ((vk.PAD_Y + y) * 800 + x) * 2, 36)) for y in range(20)]
 
-    def test_each_draw_and_press_puts_the_frame_step_in(self):
-        """Knob 1's draw, the Version row's, either knob's press: each alone puts vk_frame before the present."""
-        mine = {}
-        for what, page, do in (("knob 1 drawn", 1, lambda f: f.draw(0, 380, page=1)), ("Version drawn", 1, lambda f: f.slot()),
-                               ("Model pressed", 0, lambda f: f.short_press(0)),
-                               ("Version pressed", 1, lambda f: f.short_press(2))):
+    def test_nothing_takes_the_present_at_run_time(self):
+        """The hook is the build's: no draw and no press writes the trampoline's literal (Look A's to take)."""
+        for page, do in ((1, lambda f: f.draw(0, 380, page=1)), (1, lambda f: f.slot()), (0, lambda f: f.short_press(0)),
+                         (1, lambda f: f.short_press(2))):
             f = lite(page=page)
-            f.u.mem_write(vk.lb_status(), struct.pack("<I", 2))
             f.u.mem_write(vk.PRESENT_LITERAL, struct.pack("<I", 0x1008E555))
-            f.u.mem_write(BASE + f.syms["vk_opres"], bytes(4))
             do(f)
-            mine[what] = (f.word(vk.PRESENT_LITERAL), f.word(BASE + f.syms["vk_opres"]))
-        self.assertEqual(set(mine.values()), {((BASE + f.syms["vk_frame"]) | 1, 0x1008E555)}, mine)
+            self.assertEqual(f.word(vk.PRESENT_LITERAL), 0x1008E555)
+            self.assertEqual(f.word(BASE + f.syms["vk_pnext"]), vk.PRESENT | 1)
 
     def test_drawn_while_locked_on_page_2(self):
         f = self.floor()

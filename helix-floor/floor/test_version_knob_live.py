@@ -3,7 +3,7 @@ machine holding the image the trial is for (test_version_knob.Floor's stubs, the
 unit as it runs that image), floor_peek / floor_poke replaced by the machine's memory (reads only in floor_peek's
 SDRAM range; writes only in RAM; patch_atomic word aligned, at most 16 bytes). With the trial on (two knobs, step 2:
 ten hook words (the redraw, the page reset's two), the image's name word stays), knob 1's press toggles the trial's lock and its version step (vk_step,
-called directly) fills its trace ring; the frame present literal it put there goes back at `off`; after `off`, the
+called directly) fills its trace ring; the frame present literal goes back first at `off`; after `off`, the
 image's module again. Nothing touches USB.
 
 Needs HX_FLOOR_HXF (stock) and HX_VK_TRIAL (the image on the unit; default: the v2 test image under
@@ -75,6 +75,8 @@ class TestTrial(unittest.TestCase):
         free[::9] = b"\x57" * len(free[::9])
         f.u.mem_write(vk.TRACE, bytes(free))
         f.u.mem_write(live.HOME_VIEW, struct.pack("<I", 1))
+        if self.plan.look:                                      # Look A's boot code done, as on the unit
+            f.u.mem_write(self.plan.look, struct.pack("<I", 2))
         f.panel()
         return f, Unit(f)
 
@@ -120,9 +122,9 @@ class TestTrial(unittest.TestCase):
         self.assertTrue(ok, lines)
         self.assertTrue(all(k == "read" for k, *_ in u.log))
         out = live.on(self.plan, u.read, u)
-        self.assertEqual([k for k, *_ in u.log if k != "read"], ["write"] + ["patch"] * len(self.plan.v3), out)
-        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in self.plan.v3],
-                         "(the store's log,) selection store, draws, press, turn last")
+        self.assertEqual([k for k, *_ in u.log if k != "read"], ["write"] + ["patch"] * (len(self.plan.v3) + 1), out)
+        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in self.plan.v3] +
+                         [vk.PRESENT_LITERAL], "(the store's log,) selection store, draws, press, turn, the padlock last")
         self.assertEqual(live.state(self.plan, u.read)[0], "this")
         # a version step runs the trial's module: its trace ring fills, its state is the trial's
         self.trial_step(f)
@@ -133,8 +135,9 @@ class TestTrial(unittest.TestCase):
         # off: the image's words again, the other way round; the module's bytes stay
         u.log.clear()
         live.off(self.plan, u.read, u)
-        self.assertEqual([a for k, a, *_ in u.log if k == "patch"], [a for _, a, _ in reversed(self.plan.v2)])
-        self.assertEqual(u.read(vk.PRESENT_LITERAL, 4), struct.pack("<I", 0x100032F9), "the present untouched")
+        self.assertEqual([a for k, a, *_ in u.log if k == "patch"],
+                         [vk.PRESENT_LITERAL] + [a for _, a, _ in reversed(self.plan.v2)])
+        self.assertEqual(u.read(vk.PRESENT_LITERAL, 4), struct.pack("<I", 0x100032F9), "the present put back")
         self.assertEqual(live.state(self.plan, u.read)[0], "clean")
         for _, a, b in self.plan.v2:
             self.assertEqual(u.read(a, 4), b)
@@ -303,8 +306,8 @@ NEEDK = unittest.skipUnless(T.HAVE and os.path.isfile(KEEP), "HX_FLOOR_HXF and t
 @NEEDK
 class TestTrialOverKeep(unittest.TestCase):
     """Two knobs, step 2 over the image installed on the Floor (SMNLFIV, its module v9, md5 9fda59e2...): ten hook
-    words (step 2's two from the stock words the image has), the name word the image's; the padlock's step goes in front of Look A's present once its boot is done and
-    comes out at `off`."""
+    words (step 2's two from the stock words the image has), the name word the image's; the padlock's step
+    goes in front of Look A's present (last, its boot done) and comes out first at `off`."""
     @classmethod
     def setUpClass(cls):
         cls.plan = live.Plan(KEEP)
@@ -363,19 +366,21 @@ class TestTrialOverKeep(unittest.TestCase):
         f, u = self.unit()
         lp = 0x1008E555                                         # Look A's lp_present (VA + 20 | 1), as its boot leaves it
         u.patch_atomic(vk.PRESENT_LITERAL, struct.pack("<I", lp))
-        status = vk.lb_status()
+        self.assertIsNotNone(p.look, "the image has Look A")
+        for st in (0, 1):                                       # its boot code not done with the literal: refused
+            u.write_bulk(p.look, struct.pack("<I", st))
+            ok, lines = live.reads(p, u.read)
+            self.assertFalse(ok, lines)
+        u.write_bulk(p.look, struct.pack("<I", 2))
         ok, lines = live.reads(p, u.read)
         self.assertTrue(ok, lines)
-        live.on(p, u.read, u)
+        u.log.clear()
+        out = live.on(p, u.read, u)
+        self.assertEqual([a for k, a, *_ in u.log if k == "patch"][-1], vk.PRESENT_LITERAL, out)
         self.assertEqual(live.state(p, u.read)[0], "this")
         mine = (live.TBASE + p.syms["vk_frame"]) | 1
-        u.write_bulk(status, struct.pack("<I", 1))              # Look A's boot still running: the step waits
-        f.draw(0, 380)
-        self.assertEqual(u.read(vk.PRESENT_LITERAL, 4), struct.pack("<I", lp))
-        u.write_bulk(status, struct.pack("<I", 2))
-        f.draw(0, 380)
         self.assertEqual(u.read(vk.PRESENT_LITERAL, 4), struct.pack("<I", mine), "in front of Look A")
-        self.assertEqual(u.read(live.TBASE + p.syms["vk_opres"], 4), struct.pack("<I", lp))
+        self.assertEqual(u.read(live.TBASE + p.syms["vk_pnext"], 4), struct.pack("<I", lp))
         ok, lines = live.reads(p, u.read)
         self.assertFalse(ok, "on again with the present on the trial: refused")
         u.log.clear()
@@ -384,6 +389,44 @@ class TestTrialOverKeep(unittest.TestCase):
         self.assertEqual(u.read(vk.PRESENT_LITERAL, 4), struct.pack("<I", lp), "Look A's present back")
         self.assertEqual(live.state(p, u.read)[0], "clean")
         self.assertTrue(live.reads(p, u.read)[0])
+
+    def test_the_padlock_over_the_image(self):
+        """The paint task's own call in the installed image, through the trampoline, the trial's step and on to Look A's
+        present: the closed padlock in the frame, none after `off`."""
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_SP
+        p = self.plan
+        f, u = self.unit()
+        lp = 0x1008E555
+        u.patch_atomic(vk.PRESENT_LITERAL, struct.pack("<I", lp))
+        live.on(p, u.read, u)
+        f.base, f.syms = live.TBASE, p.syms
+        f.select(5, 0, 380)
+        f.u.mem_write(T.SCREEN0, struct.pack("<I", 1))
+        f.u.mem_write(T.STATE60, b"\0")
+        f.draw(0, 380)                                          # (the rig's setting: locked)
+        t = T.TestPadlock()
+
+        def present():
+            t.fill(f, T.FB0, 0x4321)
+            f.u.reg_write(UC_ARM_REG_R0, T.FB0)
+            f.u.reg_write(UC_ARM_REG_SP, T.STACK)
+            f.u.reg_write(UC_ARM_REG_LR, 0xDEAD0001)
+            f.u.emu_start(vk.PRESENT_CALL | 1, lp & ~1, count=2_000_000)
+            self.assertEqual((f.u.reg_read(UC_ARM_REG_PC), f.u.reg_read(UC_ARM_REG_R0)), (lp & ~1, T.FB0))
+            return t.region(f, T.FB0)
+        self.assertEqual(present(), T.pad_rows())
+        live.off(p, u.read, u)
+        self.assertEqual(present(), [struct.pack("<H", 0x4321) * 18] * 20)
+
+    def test_the_rule_is_off_over_an_earlier_store(self):
+        """The installed image's name cache has no places mask (PR 107): vk_sb 0, every version offered, and --sb cannot
+        turn the rule on over it."""
+        import nam_store as NS
+        p = self.plan
+        self.assertEqual(struct.unpack_from("<I", p.module, p.syms["vk_sb"])[0], 0)
+        self.assertEqual(vk.store_sb_of(p.im.rd), 0)
+        with self.assertRaises(AssertionError):
+            live.Plan(KEEP, sb=NS.SB)
 
     def left_foreign(self, module):
         """A unit with `module` left at TBASE by a tool this one does not know, its words all off, Look A's present."""
@@ -416,7 +459,9 @@ class TestTrialOverKeep(unittest.TestCase):
             u.patch_atomic(a, old)
         self.assertTrue(live.reads(p, u.read)[0])
         out = live.on(p, u.read, u)
-        self.assertEqual(u.read(live.TBASE, len(p.module)), p.module, out)
+        m = bytearray(p.module)                                 # what the literal held, in the module as written
+        m[p.syms["vk_pnext"]:p.syms["vk_pnext"] + 4] = struct.pack("<I", 0x1008E555)
+        self.assertEqual(u.read(live.TBASE, len(p.module)), bytes(m), out)
 
     STEP1 = os.environ.get("HX_VK_STEP1_MODULE") or \
         r"E:\Dev\HelixNam\firmware-tests\two-knobs-20261221\step1-module-938af1f.bin"

@@ -23,7 +23,7 @@ import test_version_knob as tvk  # noqa: E402
 import test_version_knob_v7 as v7  # noqa: E402
 import test_version_knob_v9 as v9  # noqa: E402
 from test_version_knob import kinds, FB0, PANEL, PRESET_IDX, MSG_TICKS, MSG_TEXT  # noqa: E402
-from unicorn import UC_HOOK_CODE  # noqa: E402
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ  # noqa: E402
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP,  # noqa: E402
                                UC_ARM_REG_PC, UC_ARM_REG_LR)
 
@@ -327,32 +327,88 @@ class TestText(unittest.TestCase):
         self.assertEqual(f.blocks[5], 516)
 
     def test_what_counts_as_empty(self):
-        """The name cache's word EMPTY, no version place of any kind, and its places read (VSCAN clear)."""
+        """The name cache's entry (nam_store_cmd's nc_names): the word EMPTY and no version in places 1..4 of its mask
+        byte. A number not read (no tag; the cache not complete) is not known: it refuses nothing. A tagged entry is
+        judged by what it says, whatever nam_afb's own tables hold."""
         import nam_afb as NA
         import nam_store as NS
         T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
-        vscan = NA.VT + 0x180
         f = ctlfloor([], {9: 0b111, 11: 0b001})
 
-        def needs(n, word=T | S["EMPTY"], places=0, due=0, ready=1):
+        def needs(n, word=T | S["EMPTY"], places=0, ready=1):
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
-            f.u.mem_write(NA.VT + n - 1, bytes([places]))
-            f.u.mem_write(vscan, due.to_bytes(16, "little"))
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([places]))
             f.u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", ready))
             return f.call(f.base + f.syms["vk_needs"], n)
+        LITE = T | S["NAMED"] | 1 << NS.TITLE_KIND_SHIFT
         for n in (1, 32, 33, 128):
             self.assertEqual(needs(n), 7, "empty")
-            self.assertEqual(needs(n, due=1 << (n - 1)), 0, "its version places not read yet")
-            self.assertEqual(needs(n, due=~(1 << (n - 1)) & (1 << 128) - 1), 7, "the others' only")
+            self.assertEqual(needs(n, places=1 << 5), 7, "a Full place alone: nothing plays it yet")
             self.assertEqual(needs(n, places=1 << 4), 0, "a Pedal place")
             self.assertEqual(needs(n, places=1 << 2), 0b010, "a Lite 16 place")
+            self.assertEqual(needs(n, LITE | NS.TITLE_VER | 1 << 4, 1 << 2), 0b010, "a version-only number: its Lite 16")
+            self.assertEqual(needs(n, LITE | NS.TITLE_VER | 1 << 4, 1 << 2 | 1 << 3), 0b110, "its Lite 16 and Lite 14")
+            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2 | NS.TITLE_VER, 1 << 4), 0, "a Pedal version only")
             self.assertEqual(needs(n, T | S["NAMED"]), 0, "a Full in file n")
+            self.assertEqual(needs(n, T | S["NAMED"], 1 << 1), 0b001, "a Full in file n, an A2 Lite version")
             self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2), 0, "a Pedal in file n")
             self.assertEqual(needs(n, T | S["NONAME"] | 3 << 4 | 1 << 2), 0, "a Lite of no known class")
-            self.assertEqual(needs(n, 0), 0, "not read yet")
-            self.assertEqual(needs(n, S["EMPTY"]), 0, "no tag")
-            self.assertEqual(needs(n, T | S["NAMED"], ready=0), 7, "the cache not ready: every version")
+            self.assertEqual(needs(n, 0), 7, "not read yet: not known")
+            self.assertEqual(needs(n, S["EMPTY"]), 7, "no tag: not known")
+            self.assertEqual(needs(n, LITE, ready=0), 7, "the cache not complete: every version")
+            f.u.mem_write(NA.VT, bytes([0xFF]) * 0x200)     # nam_afb's VMASK and VSCAN: not read
+            self.assertEqual(needs(n), 7)
+            self.assertEqual(needs(n, LITE), 0b001)
+            f.u.mem_write(NA.VT, bytes(0x200))
         self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (0, 129)], [7, 7])
+
+    def test_an_entry_rewritten_while_read(self):
+        """The word changes between its two reads (nc_names writes the word cleared, the entry, the new word): read
+        again; changing every time: not known after four reads, never a loop."""
+        import nam_store as NS
+        T, S = NS.TITLE_TAG << 24, NS.TITLE_STATE
+        lite = T | S["NAMED"] | 1 << NS.TITLE_KIND_SHIFT
+        e = NS.TITLE + NS.TITLE_ENTRY * (9 - 1)
+        for changes, want in ((0, 0b001), (1, 0b100), (3, 0b100), (99, 7)):
+            f = ctlfloor([], {})
+            f.u.mem_write(e, struct.pack("<I", lite))
+            f.u.mem_write(e + NS.TITLE_MASK, b"\0")
+            n = [0]
+
+            def rewrite(u, *_):                             # at the mask's read, before it
+                n[0] += 1
+                if n[0] <= changes:
+                    u.mem_write(e, struct.pack("<I", T | n[0] << 8 | S["EMPTY"]))
+                    u.mem_write(e + NS.TITLE_MASK, bytes([1 << 3]))
+            h = f.u.hook_add(UC_HOOK_MEM_READ, rewrite, begin=e + NS.TITLE_MASK, end=e + NS.TITLE_MASK)
+            self.assertEqual(f.call(f.base + f.syms["vk_versions"], 9), want, changes)
+            f.u.hook_del(h)
+            self.assertEqual(n[0], min(changes + 1, 4))
+
+    def test_version_only_and_dirty_numbers(self):
+        """PR 107's numbers in the rule: the playing amp and the snapshots' hold versions only (file n empty): the
+        version they hold is offered, one they lack refused with its notice; a rewritten number is judged by its old
+        entry until the store has read it again, and by the new one from then on."""
+        import nam_store as NS
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {})
+        T, S, L = NS.TITLE_TAG << 24, NS.TITLE_STATE, 1 << NS.TITLE_KIND_SHIFT
+
+        def entry(n, mask, gen=1):
+            c = [k for k in (1, 2, 3) if mask >> k & 1][0] - 1
+            at = NS.TITLE + NS.TITLE_ENTRY * (n - 1)
+            f.u.mem_write(at, struct.pack("<I", T | gen << 8 | S["NAMED"] | L | c << NS.TITLE_CLASS_SHIFT | NS.TITLE_VER))
+            f.u.mem_write(at + NS.TITLE_MASK, bytes([mask]))
+        entry(9, 0b1110)
+        entry(11, 0b1010)                                   # A2 Lite and Lite 14
+        f.card(1, change=False)
+        self.assertEqual((f.blocks[5], up(f)), (380, "Snapshot 3 has no Lite 16"))
+        f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], struct.pack("<I", 1 << 10))   # 11 written: its bit, not read yet
+        f.card(1, change=False)
+        self.assertEqual(len(refused(f) or v9.codes(f, 0x39)), 2, "judged by the old entry")
+        entry(11, 0b1110, gen=2)
+        f.u.mem_write(NS.SB + NS.SB_OFF["DIRTY"], bytes(4))
+        f.step(1)
+        self.assertEqual(f.blocks[5], 516)
 
     def test_snapshots_before_controllers(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b001 | 2, 11: 0b001}, rows=[(1, 0x55, 5, 0, 11, 11)])
@@ -410,7 +466,7 @@ class TestTitleRow(unittest.TestCase):
     def test_the_frame_step_draws_none_of_it(self):
         f = self.shown()
         f.u.mem_write(tvk.SCREEN0, struct.pack("<I", 1))
-        f.u.mem_write(f.base + f.syms["vk_opres"], struct.pack("<I", tvk.RET | 1))
+        f.u.mem_write(f.base + f.syms["vk_pnext"], struct.pack("<I", tvk.RET | 1))
         row = 304 * 1600
         was = bytes(range(251)) * 200
         f.u.mem_write(FB0 + row, was)
@@ -585,6 +641,50 @@ class TestTitleRow(unittest.TestCase):
         f.step(1)
         f.card(1, change=False)
         self.assertEqual((set(seen), up(f)), ({(SHOW, 0), (END, 0)}, "Snapshot 3 has no Lite 16"))
+
+    def test_the_name_of_a_version_only_number(self):
+        """PR 107's title: nam_title (the lite build's code, at the title builder's site) reads the same cache entries
+        as the rule. A number that holds versions only has its amp's name in the row, the notice takes its place, a
+        title built again under the notice (its Model turned to another such number) shows when the notice ends."""
+        import nam_store as NS
+        import test_nam_title as TT
+        self.addCleanup(TT.LITE.update, on=TT.LITE["on"])
+        TT.LITE["on"] = True
+        try:
+            g = TT.rig()
+        except TT.Skip as e:
+            self.skipTest(str(e))
+        lite = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | 1 << NS.TITLE_KIND_SHIFT | NS.TITLE_VER
+        f = v9.floor([v9.SNAP_MODEL], {0: [100, 101, 100, 101, 100, 100, 100, 100]}, now=0)
+        v9.store(f, {})
+        for n, mask, name in ((100, 0b0010, b"5150 LEAD"), (101, 0b1110, b"PLEXI 59")):     # A2 Lite only; all three
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", lite) + name.ljust(NS.TITLE_NAME - 1, b"\0"))
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([mask]))
+
+        def built(n, pid):
+            """What the title builder makes of the block on number n, over this machine's cache."""
+            g.uc.mem_write(NS.TITLE, bytes(f.u.mem_read(NS.TITLE, NS.TITLE_LEN)))
+            g.value = n
+            return g.run("A", pid), g.buf().decode()
+        self.assertEqual(built(100, 380), ("NAMED_JOIN", "5150 LEAD"))
+        self.assertEqual(built(101, 516), ("NAMED_JOIN", "PLEXI 59"))
+        self.assertNotEqual(built(100, 516)[0], "NAMED_JOIN", "no Lite 16 there")
+        title(f, built(100, 380)[1])
+        self.assertEqual(painted(f), ["Amp", "5150 LEAD"])
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (380, "Snapshots 1, 3, 5-8 have no Lite 16"))
+        self.assertEqual(painted(f), ["Snapshots 1, 3, 5-8 have no Lite 16"])
+        tick(f, 1001)
+        self.assertEqual((up(f), painted(f)), (None, ["Amp", "5150 LEAD"]), "the amp's name back")
+        f.step(1)
+        painted(f)
+        f.u.mem_write(0x20005800, built(101, 380)[1].encode() + b"\0")     # the title's setters under the notice
+        f.call(NAME, 0x20005800)
+        f.call(NAME_ON, 1)
+        f.call(PLACE)
+        self.assertEqual(painted(f), [], "nothing of it over the notice")
+        tick(f, 1001)
+        self.assertEqual((up(f), painted(f)), (None, ["Amp", "PLEXI 59"]))
 
     @unittest.skipUnless(os.environ.get("HX_VK_NOTICE_PNG"), "HX_VK_NOTICE_PNG: where to write the pictures")
     def test_pictures(self):

@@ -9,10 +9,10 @@ version keep.
   letter; the value keeps reading "9" / "[9]"); unlocked: nothing.
 - The padlock: savedadodo's drawing (model_lock.s, savedadodo/hx-unbound-floor 9585c39: the glyph, its place, the
   label's pixel check, the wipe), in its own part at the module's end (vk_padblit / vk_padhide take the place, for step
-  2's Version knob). vk_frame goes in front of the frame present (the trampoline 0x28156870's literal 0x28156874, Look
-  A's lp_present behind it) at run time, from knob 1's draw or the press, once Look A's boot code is done with that
-  literal (its lb_status, vk_lbs). Drawn only on the home screen (not the Action menu / move mode, not a menu, not the
-  tuner), on a NAM block's first page, where the "Model" label is in the frame.
+  2's Version knob). The hook is his too (PR 106): the paint task's one call of the frame present (bl 0x28156870 at
+  0x28089f56) is a bl to vk_frame, which goes on to that trampoline (vk_pnext); its literal stays Look A's to take at
+  boot. Drawn only on the home screen (not the Action menu / move mode, not a menu, not the tuner), on a NAM block's
+  first page, where the "Model" label is in the frame.
 - The lock is RAM only: every block selection (a preset load's too) starts again from Global Settings > Unbound "Model
   Knob / Lock" (Off, the default: unlocked; On: locked). No setting, no preset or snapshot holds the lock itself.
 - Version (step 2): knob 3 on the second page of a NAM A2 Lite / Lite 16 / Lite 14 block (after Ch Vol and Polarity),
@@ -57,7 +57,7 @@ m4/version_knob.s (position independent; bytes and symbols checked in) holds the
 - the 8-byte windows 0x280ad368 / 0x280ad4c4 (value text) -> vk_text8 / vk_text7 (the name window 0x280ad3b4 is stock
   again: step 1 never renames knob 1);
 - the amp list's al_data old-assign word -> vk_assign (which goes on to the old target for everything not its own);
-- at run time (vk_padhook), not in the image: the frame present literal 0x28156874 -> vk_frame.
+- the paint task's bl 0x28156870 at 0x28089f56 (the frame present) -> bl vk_frame.
 Each checked against its stock bytes; no branch lands inside a window. The code goes in last (apply_l6ia, after the amp
 list and the full note) at HOME in segment 2's unused DSP-program copy (v7.3; before: the tables' hole, below the amp
 list's NAMES). A build without NAM_VERSION_KNOB=1 is byte for byte as before.
@@ -91,7 +91,7 @@ SYMBOLS = ("vk_key", "vk_turn", "vk_sel", "vk_text8", "vk_text7", "vk_assign", "
            "vk_idx", "vk_lockb", "vk_esave", "vk_earm",
            "vk_erun", "vk_emask", "vk_ents", "vk_ret4", "vk_snapped", "vk_skeep", "vk_sact",
            "vk_svals", "vk_ssave", "vk_sfix", "vk_kid", "vk_same",
-           "vk_frame", "vk_padhook", "vk_padnow", "vk_padblit", "vk_padhide", "vk_label", "vk_opres", "vk_lbs", "vk_pad",
+           "vk_frame", "vk_padnow", "vk_padblit", "vk_padhide", "vk_label", "vk_pnext", "vk_pad",
            "vk_sig", "vk_slot", "vk_vturn", "vk_key3", "vk_vb", "vk_on2", "vk_fld2", "vk_vnames", "vk_vlabel",
            "vk_sig2", "vk_rst", "vk_pg", "vk_pgmark", "vk_after",
            "vk_notice", "vk_ndsp", "vk_nst", "vk_nt", "vk_nclear", "vk_nsel", "vk_slack", "vk_nall", "vk_nlk",
@@ -109,7 +109,10 @@ VERSIONS = PIDS[:3]
 PAD = (0x07C, 0x0C6, 0x082, 0x082, 0x1FF, 0x1FF, 0x1EF, 0x1EF, 0x1FF, 0x1FF)   # the padlock, 9 bits a row (savedadodo's)
 PAD_X, PAD_Y = 103, 446                 # its place: 9 x 10 cells of 2 x 2 pixels right of the "Model" label
 PAD2_X = 380                            # the Version knob's (knob 3): right of its "Version" label (x 292..373), y 446
-PRESENT_LITERAL = 0x28156874            # the frame present trampoline's literal (vk_padhook)
+# the padlock's hook (savedadodo, PR 106): the paint task's one call of the frame present's trampoline becomes a bl to
+# vk_frame; the trampoline's literal is Look A's (its boot code takes it), and a RAM trial's
+PRESENT_CALL, PRESENT = 0x28089F56, 0x28156870
+PRESENT_LITERAL = PRESENT + 4
 # the "Model" label's pixels ((x, y): 8 bright, then 4 dark), savedadodo's ml_sig
 SIG = ((33, 447), (34, 463), (48, 447), (49, 463), (77, 446), (78, 455), (95, 446), (96, 462),
        (40, 446), (65, 447), (86, 446), (50, 468))
@@ -117,29 +120,6 @@ SIG = ((33, 447), (34, 463), (48, 447), (49, 463), (77, 446), (78, 455), (95, 44
 # right (the knob pitch is 134); 8 bright, then 4 dark. In 1517 Floor frames it matched only "Version" labels.
 SIG2 = tuple((x + 268, y) for x, y in ((24, 445), (31, 464), (46, 457), (47, 464), (55, 455), (69, 458), (76, 444),
                                        (104, 458), (46, 454), (86, 457), (31, 447), (60, 468)))
-
-
-def lb_status():
-    """Look A's boot code's lb_status (m4/look_a.json, the same for every layout): vk_padhook waits for it to reach 2."""
-    man = json.load(open(os.path.join(HERE, "m4", "look_a.json")))
-    got = {int(b["symbols"]["lb_status"], 16) for b in man["boot"].values()}
-    assert len(got) == 1, f"lb_status differs between layouts: {sorted(map(hex, got))}"
-    return got.pop()
-
-
-DELAY_SLOT = 0x28156AF4                 # stage_look.DELAY_SLOT: Look A's boot code's delay word (lb_delay | 1) in an image
-
-
-def lbs_of(rd):
-    """vk_lbs for an image (rd(va, n) -> bytes): Look A's lb_status when the image carries Look A's boot code (its delay
-    word at DELAY_SLOT is one of look_a.json's lb_delay | 1), else 0: the padlock's step then waits for nothing (review
-    4: in a build without Look A, 0x29F60F58 is nobody's RAM)."""
-    man = json.load(open(os.path.join(HERE, "m4", "look_a.json")))
-    word = struct.unpack("<I", rd(DELAY_SLOT, 4))[0]
-    for b in man["boot"].values():
-        if word == int(b["symbols"]["lb_delay"], 16) | 1:
-            return int(b["symbols"]["lb_status"], 16)
-    return 0
 NPARAM = 8
 
 KEY_TABLE, KEY_CODE = 0x280B0148, 12
@@ -229,6 +209,8 @@ STOCK = {
     0x280AE0F0: bytes.fromhex("d0d050461ff0c2fee7e7"),             # ...; mov r0, sl; bl 0x280cde7c; b 0x280ae0ca
     0x280AE054: bytes.fromhex("94f8629009eb4909"),                 # the loop's start: ldrb.w sb, [r4, #0x62]; ...
     0x280CDE7C: bytes.fromhex("052800d97047"),
+    PRESENT_CALL: bytes.fromhex("ccf08bfc"),                       # bl 0x28156870 (the frame present)
+    PRESENT: bytes.fromhex("5ff800f0"),                            # its trampoline: ldr.w pc, [pc, #-0]
     0x280CDE30: bytes.fromhex("052800d97047"),
     0x280ADCA8: bytes.fromhex("2de9f04f0446a9b00029"),
     0x28148A8C: bytes.fromhex("0123"),
@@ -363,7 +345,7 @@ def check_layout(code, syms):
     assert syms["vk_padon"] == syms["vk_bound"] + 3
     assert struct.unpack_from("<10H", code, syms["vk_pad"]) == PAD, "vk_pad is not PAD"
     assert struct.unpack_from("<12I", code, syms["vk_sig"]) == tuple((y * 800 + x) * 2 for x, y in SIG), "vk_sig"
-    assert syms["vk_lbs"] == syms["vk_opres"] + 4 and syms["vk_opres"] % 4 == 0
+    assert syms["vk_pnext"] % 4 == 0 and struct.unpack_from("<I", code, syms["vk_pnext"])[0] == PRESENT | 1, "vk_pnext"
     assert syms["vk_on2"] % 4 == 0 and syms["vk_vb"] == syms["vk_on2"] + 4 and syms["vk_fld2"] == syms["vk_vb"] + 8
     assert struct.unpack_from("<12I", code, syms["vk_sig2"]) == tuple((y * 800 + x) * 2 for x, y in SIG2), "vk_sig2"
     assert [code[syms["vk_vnames"] + 8 * i:][:8].split(b"\0")[0] for i in range(3)] == [b"A2 Lite", b"Lite 16", b"Lite 14"]
@@ -391,11 +373,11 @@ def keep_mask(env=None):
     return mask
 
 
-def build(anc, old, code=None, syms=None, mask=None, ret4=0, sb=0, lbs=None):
+def build(anc, old, code=None, syms=None, mask=None, ret4=0, sb=0):
     """The module's bytes with its words written: anc the folder's NAM A2 Lite / Lite 16 / Lite 14 items (0: none), old
     the amp list's old assign target, mask vk_emask (None: keep_mask()), ret4 vk_ret4 (the amp list's D_RET4: Browsing's
     call of the assign stub, 0 none), sb vk_sb (store_sb_of(the image's rd): the Lite store's
-    state block; 0 none), lbs vk_lbs (None: Look A's lb_status; apply_e0 passes lbs_of(the image's rd)). -> (code, syms)."""
+    state block; 0 none). -> (code, syms)."""
     if code is None:
         code, syms = load()
     check_layout(code, syms)
@@ -406,7 +388,6 @@ def build(anc, old, code=None, syms=None, mask=None, ret4=0, sb=0, lbs=None):
     struct.pack_into("<I", c, syms["vk_ret4"], ret4)
     struct.pack_into("<I", c, syms["vk_old"], old)
     struct.pack_into("<3I", c, syms["vk_anc"], *anc)
-    struct.pack_into("<I", c, syms["vk_lbs"], lb_status() if lbs is None else lbs)
     struct.pack_into("<I", c, syms["vk_sb"], sb)
     return bytes(c), syms
 
@@ -424,34 +405,27 @@ def module_base(rd):
     return base if same else None
 
 
-# The lite IR / NAM filter's earlier builds an installed image may carry: (md5 of its code up to if_on, if_step, if_on,
-# if_sb). 389b74a (804 B, before the 2026-12-21 version rule; the Floor's installed SMNLFIV-keep 9fda59e2 has it).
-LITE_FILTERS_BEFORE = (("eeadc131852b84fd5b43410c91320271", 102, 628, 672),)
-
-
 def store_sb_of(rd):
-    """vk_sb for an image (rd(va, n) -> bytes): the Lite store's state block when the image carries ir_filter's lite
-    variant, this commit's or an earlier one (LITE_FILTERS_BEFORE): its step veneer 0x2814ae30 jumps to the module's
-    if_step, the module's code is the filter's, its if_sb nam_store.SB; else 0 (every version offered). Read from the
-    image itself, not from the environment: build_floor2 drops NAM_STORE_LITE before this stage runs, and the live
-    tool patches an image."""
-    import hashlib
+    """vk_sb for an image (rd(va, n) -> bytes): the Lite store's state block when the image carries this commit's
+    ir_filter, lite variant: its step veneer 0x2814ae30 jumps to the module's if_step, the module's code is the
+    filter's, its if_sb nam_store.SB; else 0 (every version offered). An image with an earlier filter has an earlier
+    store too, whose name cache has no places mask (nam_store.TITLE_MASK, PR 107): read by this rule its version-only
+    numbers would look empty and its file-n numbers without their other versions, so the rule stays off there (a RAM
+    trial over the installed SMNLFIV-keep 9fda59e2). Read from the image itself, not from the environment: build_floor2
+    drops NAM_STORE_LITE before this stage runs, and the live tool patches an image."""
     import ir_filter as IFL
     import nam_store as NS
     if rd(IFL.WINDOW, 4) != bytes.fromhex("dff800f0"):
         return 0
     target = struct.unpack("<I", rd(IFL.WINDOW + 4, 4))[0] & ~1
     code, syms = IFL.load(lite=True)
-    known = ((hashlib.md5(code[:syms["if_on"]]).hexdigest(), syms["if_step"], syms["if_on"], syms["if_sb"]),)
-    for md5, step, on, sb in known + LITE_FILTERS_BEFORE:
-        try:
-            if hashlib.md5(rd(target - step, on)).hexdigest() != md5:
-                continue
-        except Exception:
-            continue
-        word = struct.unpack("<I", rd(target - step + sb, 4))[0]
-        return word if word == NS.SB else 0
-    return 0
+    base = target - syms["if_step"]
+    try:
+        if rd(base, syms["if_on"]) != code[:syms["if_on"]]:
+            return 0
+    except Exception:
+        return 0
+    return NS.SB if struct.unpack("<I", rd(base + syms["if_sb"], 4))[0] == NS.SB else 0
 
 
 def tramp(target):
@@ -492,7 +466,13 @@ def site_patches(base, syms):
     }
 
 
-WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (SLOT_BL, 4), (REDRAW, 4))
+def frame_patch(base, syms):
+    """{address: bytes} of the padlock's patch: the paint task's call of the frame present -> bl vk_frame. A bl reaches
+    +-16 MB: the module at its home (segment 2), not in local SRAM."""
+    return {PRESENT_CALL: bl(PRESENT_CALL, base + syms["vk_frame"])}
+
+
+WINDOWS = ((TURN, 8), (SEL_STORE, 10), (TEXT8, 8), (TEXT7, 8), (SLOT_BL, 4), (REDRAW, 4), (PRESENT_CALL, 4))
 
 
 def branch_targets(rd, lo=0x28000000, hi=0x28156D20):
@@ -586,16 +566,16 @@ def apply_e0(e0, e4=None, sb=None):
     ret4 = im.u32(al_data + AL.D["RET4"])
     code, syms = load()
     base = place(im, len(code))
-    mod, syms = build(anc[:3], old, code, syms, ret4=ret4, sb=store_sb_of(im.rd) if sb is None else sb,
-                      lbs=lbs_of(im.rd))
-    patches = {base: mod, **site_patches(base, syms), old_word: struct.pack("<I", (base + syms["vk_assign"]) | 1)}
+    mod, syms = build(anc[:3], old, code, syms, ret4=ret4, sb=store_sb_of(im.rd) if sb is None else sb)
+    patches = {base: mod, **site_patches(base, syms), **frame_patch(base, syms),
+               old_word: struct.pack("<I", (base + syms["vk_assign"]) | 1)}
     for va, b in patches.items():
         im.wr(va, b)
     log = [f"Version knob: module {len(code)} B at {base:#x} (segment 2's DSP-program copy, {HOME:#x}..{HOME_END:#x}; "
            f"Browsing's pick {ret4:#x}); release table "
            f"{KEY_WORD:#x} -> vk_key, {KEY_WORD3:#x} -> vk_key3, turn {TURN:#x}, selection store {SEL_STORE:#x}, value "
            f"text {TEXT8:#x} / {TEXT7:#x}, the page draw's empty slot {SLOT_BL:#x} -> bl vk_slot, the redraw {REDRAW:#x} -> b.w vk_redraw"
-           f"; al_data old assign {old_word:#x}: {old:#x} -> vk_assign; lock settings "
+           f", the frame present's call {PRESENT_CALL:#x} -> bl vk_frame; al_data old assign {old_word:#x}: {old:#x} -> vk_assign; lock settings "
            f"{LOCK.key} (vid {settings.vid(LOCK.key):#x}), {VLOCK.key} (vid {settings.vid(VLOCK.key):#x}); entries kept "
            f"across a version step: controllers "
            f"{struct.unpack_from('<I', mod, syms['vk_emask'])[0]:#x} ({KEEP_ENV}); vk_sb "
