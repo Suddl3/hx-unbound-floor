@@ -394,6 +394,7 @@ class FullMachine(Machine):
         import nam_store as NS
         super().__init__()
         self.NS, self.ids = NS, F.FN6A_PIDS
+        self.lite = lite
         if lite:                                      # the NAM_STORE_LITE variant: every store block in if_ktab
             code, self.syms = f.build([], 0, sb=NS.SB, ktab=list(f.KTAB))
         else:
@@ -559,10 +560,10 @@ class TestFullStore(unittest.TestCase):
         m.sdram_reads.clear()
         self.assertEqual(m.full(3, 4), 7)
         want = {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4)} | {(NS.TITLE + NS.TITLE_ENTRY * (n - 1), 4) for n in (4, 5, 6, 7)}
-        self.assertEqual(set(m.sdram_reads), want)
+        self.assertEqual(words_read(self, m, (4, 5, 6, 7)), want)
         m.sdram_reads.clear()
         self.assertEqual(m.full(1, 1, delta=0), 3)
-        self.assertEqual(set(m.sdram_reads), {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4)} |
+        self.assertEqual(words_read(self, m, (1, 2, 3)), {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4)} |
                          {(NS.TITLE + NS.TITLE_ENTRY * (n - 1), 4) for n in (1, 2, 3)})
         self.assertEqual(m.sdram_writes, [])
 
@@ -641,6 +642,17 @@ class TestFullStoreOnLite(TestFullStore):
         self.assertEqual(struct.unpack_from("<I", code, syms["if_sb"])[0], NS.SB)
         self.assertEqual(struct.unpack_from("<20B", code, syms["if_ktab"]),
                          struct.unpack("<20B", b"".join(struct.pack("<HBB", p, *f.KTAB[p]) for p in f.KTAB)))
+
+
+def words_read(tc, m, numbers):
+    """The 4-byte reads of m since sdram_reads was cleared; the lite variant may also read the places mask byte of the
+    numbers it tried (only of those: asserted), the Full variant never."""
+    NS = m.NS
+    got = set(m.sdram_reads)
+    masks = {r for r in got if r[1] == 1}
+    allowed = {(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, 1) for n in numbers} if m.lite else set()
+    tc.assertTrue(masks <= allowed, (sorted(masks), sorted(allowed)))
+    return got - masks
 
 
 class TestLiteStore(unittest.TestCase):
@@ -822,10 +834,11 @@ class TestLiteStore(unittest.TestCase):
         m, NS = self.m, self.m.NS
         m.sdram_reads.clear()
         self.assertEqual(self.at(self.A2, 1, 2), 2)
-        self.assertEqual(set(m.sdram_reads), {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4), (NS.TITLE + NS.TITLE_ENTRY, 4)})
+        self.assertEqual(words_read(self, m, (2,)),
+                         {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4), (NS.TITLE + NS.TITLE_ENTRY, 4)})
         m.sdram_reads.clear()
         self.assertEqual(self.at(self.PEDAL, 3, 3, 0), 5)
-        self.assertEqual(set(m.sdram_reads), {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4)} |
+        self.assertEqual(words_read(self, m, (1, 2, 3, 4)), {(NS.SB, 4), (NS.SB + NS.SB_OFF["TREADY"], 4)} |
                          {(NS.TITLE + NS.TITLE_ENTRY * (n - 1), 4) for n in (3, 1, 2, 3, 4, 5)})
         self.assertEqual(m.sdram_writes, [])
 
@@ -938,21 +951,63 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
      "the scan takes every number"),
     ("    bne 1f\n    lsls r2, r1, #31                @ state bit 0", "    nop\n    lsls r2, r1, #31                @ state bit 0",
      "a word without the tag taken"),
-    ("    lsls r2, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)\n    bpl 1f",
+    ("    lsls r2, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)\n    bpl 2f",
      "    lsls r2, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)\n    nop",
      "an empty number taken"),
-    ("    ubfx r2, r1, #T_KSHIFT, #2\n    cmp r2, r7\n    bne 1f", "    ubfx r2, r1, #T_KSHIFT, #2\n    cmp r2, r7\n    nop",
+    ("    ubfx r2, r1, #T_KSHIFT, #2\n    cmp r2, r7\n    bne 2f", "    ubfx r2, r1, #T_KSHIFT, #2\n    cmp r2, r7\n    nop",
      "the kind not compared"),
     ("    ubfx r2, r1, #T_KSHIFT, #2", "    ubfx r2, r1, #T_KSHIFT, #1", "kind field 3 read as 1"),
     ("    ubfx r2, r1, #T_CSHIFT, #2", "    ubfx r2, r1, #T_CSHIFT, #1", "class 3 read as 1"),
     ("    ubfx r2, r1, #T_KSHIFT, #2", "    ubfx r2, r1, #(T_KSHIFT + 1), #2", "the kind field misplaced"),
     ("    ubfx r2, r1, #T_CSHIFT, #2", "    ubfx r2, r1, #(T_CSHIFT - 1), #2", "the class field misplaced"),
     ("    lsr.w r2, r3, r2 ", "    lsl.w r2, r3, r2 ", "the class bit shifted the wrong way"),
-    ("    ands r1, r2, #1\n    bx lr", "    ands r1, r2, #3\n    bx lr", "two mask bits tested"),
-    ("    ands r1, r2, #1\n    bx lr", "    movs r1, #1\n    bx lr", "the class never tested"),
-    ("    lsls r2, r2, #T_SHIFT           @ -> NE", "    lsls r2, r2, #(T_SHIFT + 1)     @ -> NE", "the entry stride wrong"),
+    ("    ands r1, r2, #1\n    it ne", "    ands r1, r2, #3\n    it ne", "two mask bits tested"),
+    ("    ands r1, r2, #1\n    it ne", "    movs r1, #1\n    it ne", "the class never tested"),
+    ("    add.w r12, r0, r2, lsl #T_SHIFT", "    add.w r12, r0, r2, lsl #(T_SHIFT + 1)", "the entry stride wrong"),
+    ("2:  ldrb r1, [r12, #T_MASK]", "2:  movs r1, #0", "the places mask not read"),
+    ("2:  ldrb r1, [r12, #T_MASK]", "2:  ldrb r1, [r12, #(T_MASK - 1)]", "the places mask misplaced"),
+    ("    ands r1, r1, #(1 << 4)          @ a Pedal: place 4", "    ands r1, r1, #(1 << 5)          @ a Pedal: place 4",
+     "a Pedal takes the Full's place"),
+    ("3:  lsrs r1, r1, #1                 @ a Lite block: places 1..3", "3:  nop                             @ a Lite block: places 1..3",
+     "a Lite block's places off by one"),
+    ("    ands r1, r3\n    bx lr", "    ands r1, r1, #7\n    bx lr", "a Lite block takes every Lite place"),
+    ("    cmp r7, #2\n    bne 1f", "    cmp r7, #2\n    nop", "a Full takes the Pedal's place"),
+    ("    bne 1f\n    lsls r2, r1, #31", "    bne 2f\n    lsls r2, r1, #31", "a word without the tag: its mask taken"),
     ("    bl if_okn\n    bne if_keep ", "    bl if_okn\n    beq if_keep ", "the settle's test inverted"),
 ]
+
+
+class TestLiteVersions(unittest.TestCase):
+    """NAM_STORE_LITE with the version region: a number also counts for a block when its entry's places mask (the
+    entry's last byte, nam_store.TITLE_MASK) holds a version the Lite feed plays in it: a Lite block's class c is place
+    c + 1 (A2 Lite places 1..3, Lite 16 2..3, Lite 14 3), a Pedal's place 4; a Full plays no version yet (place 5 is
+    nobody's). A word without the tag (not read yet) counts for nobody, whatever its mask."""
+    FULL, A2, L16, L14, PEDAL = TestLiteStore.FULL, TestLiteStore.A2, TestLiteStore.L16, TestLiteStore.L14, TestLiteStore.PEDAL
+    MASKS = {2: 1 << 3, 21: 1 << 1, 22: 1 << 2, 23: 1 << 3, 24: 1 << 4, 25: 1 << 5, 26: 1 << 0, 27: 1 << 1, 28: 0x3E}
+    WANT = {FULL: [1], A2: [2, 21, 22, 23, 28], L16: [2, 22, 23, 28], L14: [2, 23, 28], PEDAL: [24, 28]}
+    at, sweep = TestLiteStore.at, TestLiteStore.sweep
+
+    def setUp(self):
+        m = self.m = FullMachine(lite=True)
+        NS = m.NS
+        for n in range(1, NS.NCAP + 1):
+            m.word(n, NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["EMPTY"])
+        m.kword(1, 1, 0, "NAMED")
+        m.kword(2, 2, 0, "NAMED")                          # an A2 Lite at file n, a Lite 14 version
+        m.word(27, 0)                                      # not read yet
+        for n, mask in self.MASKS.items():
+            m.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([mask]))
+        m.set_classes([2] * 128)
+
+    def test_sweep_each_block_through_its_versions(self):
+        for name, pid in (("full", self.FULL), ("a2", self.A2), ("l16", self.L16), ("l14", self.L14), ("pedal", self.PEDAL)):
+            self.assertEqual(self.sweep(pid), self.WANT[pid], name)
+            self.assertEqual(self.sweep(pid, up=False), self.WANT[pid][::-1], name)
+
+    def test_settle_stays_on_a_version_number(self):
+        for pid, n in ((self.A2, 21), (self.L16, 22), (self.L14, 23), (self.PEDAL, 24)):
+            self.assertEqual(self.at(pid, n, n, 0), n, (pid, n))
+        self.assertEqual(self.at(self.L14, 21, 21, 0), 2)  # a Lite 14 on an A2-Lite-only number: to its first
 
 
 def run_mutants(lite=False):
@@ -962,7 +1017,7 @@ def run_mutants(lite=False):
     real_load = f.load
     killed, survived = [], []
     mutants = LITE_MUTANTS if lite else MUTANTS
-    classes = (TestLiteStore, TestFullStoreOnLite) if lite else (TestStep, TestSettle, TestFullBesideLite, TestSwitch, TestFullStore)
+    classes = (TestLiteStore, TestLiteVersions, TestFullStoreOnLite) if lite else (TestStep, TestSettle, TestFullBesideLite, TestSwitch, TestFullStore)
     try:
         for old, new, what in mutants:
             msrc = src

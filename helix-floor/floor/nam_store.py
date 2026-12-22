@@ -267,8 +267,10 @@ STAGING = SB + 0x2000                   # RAM staging (48 KB, interface)
 STAGING_END = SB + 0xE000
 # The name cache (after AFB's buffers, which end at SB + TITLE_OFF): one TITLE_ENTRY-byte entry per number, entry i for
 # number LO + i: word 0 = TITLE_TAG << 24 | gen << 8 | state (TITLE_STATE; a word without the tag: not read yet), then
-# the name, NUL-terminated (TITLE_NAME bytes: at most TITLE_NAME - 1 of the header's name bytes 0x20..0x7a but the
-# backquote, the title font's glyphs). The command module writes it under IR mutex A (nc_names: the word cleared to its
+# the name, NUL-padded (TITLE_NAME bytes: at most TITLE_NAME - 2 of the header's name bytes 0x20..0x7a but the
+# backquote, the title font's glyphs), and the entry's last byte (TITLE_MASK) the number's version places: bit k = place
+# k holds an OK version (NAM_STORE_LITE; 0 otherwise). A number whose file n holds no OK capture takes its state, name,
+# kind and class from its first OK version in places 1..4 (the Lite feed's), so a number holding only versions is named. The command module writes it under IR mutex A (nc_names: the word cleared to its
 # gen, the name, the new word with gen + 1); the store title module (nam_title.py) reads it lock-free.
 # NAMED / NONAME: the number holds an OK capture (it plays); EMPTY: nothing that plays (empty, damaged, needs-fix, foreign,
 # re-send). nc_init zeroes it; store_idle reads TITLE_IDLE numbers a call.
@@ -277,6 +279,7 @@ TITLE = SB + TITLE_OFF
 TITLE_ENTRY = 64
 TITLE_LEN = NCAP * TITLE_ENTRY
 TITLE_NAME = TITLE_ENTRY - 4
+TITLE_MASK = TITLE_ENTRY - 1            # the places mask's byte in an entry
 TITLE_TAG = 0x4E
 TITLE_STATE = dict(NAMED=1, EMPTY=2, NONAME=3)
 # NAM_STORE_LITE: an OK capture's state byte also carries (kind - 1) << 2 and its layer class << 4 (class 0: layer byte 0,
@@ -427,7 +430,7 @@ def preamble(lite=False):
           "ST_FIX": ST_FIX, "ST_EMPTY": ST_EMPTY, "K_V": 0, "K_Z": 1, "K_G": 2,
           "FEAT_EMMC": FEAT_EMMC, "FEAT_DEBUG": FEAT_DEBUG, "FEAT_AFB": FEAT_AFB,
           "IDLE_GATE": IDLE_GATE, "IDLE_RETRY_US": IDLE_RETRY_US, "IDLE_RETRIES": IDLE_RETRIES,
-          "T_OFF": TITLE_OFF, "T_LEN": TITLE_LEN, "T_SHIFT": TITLE_ENTRY.bit_length() - 1, "T_NAME": TITLE_NAME,
+          "T_OFF": TITLE_OFF, "T_LEN": TITLE_LEN, "T_SHIFT": TITLE_ENTRY.bit_length() - 1, "T_NAME": TITLE_NAME, "T_MASK": TITLE_MASK,
           "T_TAG": TITLE_TAG, "T_IDLE": TITLE_IDLE,
           "KIND_LITE": KIND_LITE, "KIND_PEDAL": KIND_PEDAL, "LITE_PLEN": LITE_PLEN, "LITE_FLEN": LITE_FLEN,
           "LITE_NW": LITE_NW, "W_SIG0": LITE_SIG[0], "W_SIG1": LITE_SIG[1], "W_SIG2": LITE_SIG[2],

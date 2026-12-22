@@ -248,9 +248,9 @@ class Floor:
         for n, (kind, cls, state, name) in entries.items():
             self.entry(n, word(kind, cls, state), name)
 
-    def entry(self, n, w, name):
+    def entry(self, n, w, name, mask=0):
         a = NS.TITLE + NS.TITLE_ENTRY * (n - 1)
-        self.u.mem_write(a, struct.pack("<I", w) + name.encode("latin-1")[:59].ljust(60, b"\0"))
+        self.u.mem_write(a, struct.pack("<I", w) + name.encode("latin-1")[:59].ljust(59, b"\0") + bytes([mask]))
 
     def fill(self):
         return self.call(self.sym("al_fill"))
@@ -299,6 +299,7 @@ class TestImage(unittest.TestCase):
         self.assertEqual(eq["TREADY"], NS.SB_OFF["TREADY"])
         self.assertEqual(eq["MAGIC"], NS.FN6C_MAGIC)
         self.assertEqual(eq["T_TAG"], NS.TITLE_TAG)
+        self.assertEqual(eq["T_MASK"], NS.TITLE_MASK)
         self.assertEqual((eq["FOLDER_PTR"], eq["FOLDER_PTR"] + eq["CNT_OFF"]), (al.FOLDER_PTR, al.FOLDER_CNT))
         self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["ISIZE"], eq["ROOM"]), al.TAG + (al.MAXN, al.ISIZE, al.ROOM))
         self.assertEqual([eq["AL_RET1"], eq["AL_RET2"], eq["AL_RET3"]], list(al.RETS))
@@ -391,7 +392,8 @@ class TestFill(unittest.TestCase):
     def check(self, entries, want):
         """want: [(number, pid, name)] -> the folder holds them, then the block types."""
         f = self.f
-        f.store(entries)
+        if entries is not None:                         # (None: the caller stored them)
+            f.store(entries)
         self.assertEqual(f.fill(), 1)
         its = f.getter_items()
         self.assertEqual(its, f.items())
@@ -427,6 +429,20 @@ class TestFill(unittest.TestCase):
              128: ("l14", 2, "NAMED", "Last")}
         self.check(e, [(1, 380, "A2"), (2, 516, "Sixteen"), (3, 572, "Fourteen"), (9, 516, "Capture 9"),
                        (128, 572, "Last"), (4, 768, "Pedal")])     # the Lite captures, then the Pedal ones (NAM's tabs)
+
+    def test_a_full_with_versions_lists_its_first_lite_or_pedal_version(self):
+        """A Full at file n (its entry's kind) whose places mask holds a Lite or Pedal version is listed as the first of
+        them (places 1..3: A2 Lite, Lite 16, Lite 14; else 4: Pedal); a Full with only a Full version (place 5), or bit 0,
+        is not listed. A version-only number is named by its version already (the entry's own kind)."""
+        e = {1: ("full", 0, "NAMED", "Full A"), 2: ("full", 0, "NAMED", "Full B"), 3: ("full", 0, "NAMED", "Full C"),
+             4: ("full", 0, "NAMED", "Full D"), 5: ("full", 0, "NAMED", "Full E"), 6: ("full", 0, "NAMED", "Full F"),
+             7: ("l16", 1, "NAMED", "Only L16")}
+        masks = {1: 1 << 1 | 1 << 3, 2: 1 << 2 | 1 << 4, 3: 1 << 3, 4: 1 << 4, 5: 1 << 5, 6: 1 << 0, 7: 1 << 2}
+        self.f.store(e)
+        for n, m in masks.items():
+            self.f.entry(n, word(*e[n][:3]), e[n][3], mask=m)
+        self.check(None, [(1, 380, "Full A"), (2, 516, "Full B"), (3, 572, "Full C"), (7, 516, "Only L16"),
+                          (4, 768, "Full D")])
 
     def test_names_cut_and_equal(self):
         e = {10 + k: ("lite", 0, "NAMED", n) for k, (n, _, _) in enumerate(NAME_CASES)}

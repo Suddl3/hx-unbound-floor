@@ -141,7 +141,7 @@ def load(lite=False):
 
 # The store's values the Full's branch uses (m4/ir_filter.s's .equ lines: the module has no generated preamble, so
 # build() checks them against nam_store whenever it writes if_sb)
-STORE_EQU = ("SB_MAGIC_V", "SB_TREADY", "T_OFF", "T_SHIFT", "T_TAG", "NCAP", "T_KSHIFT", "T_CSHIFT")
+STORE_EQU = ("SB_MAGIC_V", "SB_TREADY", "T_OFF", "T_SHIFT", "T_TAG", "NCAP", "T_KSHIFT", "T_CSHIFT", "T_MASK")
 
 
 def store_constants():
@@ -159,7 +159,7 @@ def check_store_constants():
     import nam_store as NS
     want = {"SB_MAGIC_V": NS.FN6C_MAGIC, "SB_TREADY": NS.SB_OFF["TREADY"], "T_OFF": NS.TITLE_OFF,
             "T_SHIFT": NS.TITLE_ENTRY.bit_length() - 1, "T_TAG": NS.TITLE_TAG, "NCAP": NS.NCAP,
-            "T_KSHIFT": NS.TITLE_KIND_SHIFT, "T_CSHIFT": NS.TITLE_CLASS_SHIFT}
+            "T_KSHIFT": NS.TITLE_KIND_SHIFT, "T_CSHIFT": NS.TITLE_CLASS_SHIFT, "T_MASK": NS.TITLE_MASK}
     assert 1 << want["T_SHIFT"] == NS.TITLE_ENTRY and NS.SB_OFF["MAGIC"] == 0 and NS.LO == 1
     assert all(NS.TITLE_STATE[k] & 1 for k in ("NAMED", "NONAME")) and not NS.TITLE_STATE["EMPTY"] & 1, \
         "the Full's filled test is state bit 0"

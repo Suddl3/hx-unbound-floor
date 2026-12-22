@@ -2153,8 +2153,8 @@ def refilled(fl, before):
 
 def sanitised(raw):
     """What the cache keeps of a header's name field: up to its NUL, the title font's glyphs only, at most
-    TITLE_NAME - 1 of them."""
-    return bytes(c for c in raw[:NAME_FIELD].split(b"\0")[0] if 0x20 <= c <= 0x7A and c != 0x60)[:NS.TITLE_NAME - 1]
+    TITLE_NAME - 2 of them (the entry's last byte is the places mask)."""
+    return bytes(c for c in raw[:NAME_FIELD].split(b"\0")[0] if 0x20 <= c <= 0x7A and c != 0x60)[:NS.TITLE_NAME - 2]
 
 
 def truth(fl, n):
@@ -2177,7 +2177,7 @@ def check_names(fl, what=""):
     for n in ALL:
         st, _, nm, field = cache(fl, n)
         assert (st, nm) == truth(fl, n), (what, n, st, nm, truth(fl, n))
-        assert field == nm.ljust(NS.TITLE_NAME, b"\0"), (what, n, field)
+        assert field == nm.ljust(NS.TITLE_NAME, b"\0"), (what, n, field)   # (no version: the places mask 0)
 
 
 def named_card(names):
@@ -2193,7 +2193,7 @@ def named_card(names):
 def test_names_after_a_host_mount():
     """A host op's mount from 0 reads every number into the name cache after its reply (GEN as the mount alone moves
     it, every dirty bit cleared, TREADY 1): an OK capture -> NAMED with its sanitised name (bytes 0x20..0x7a but the
-    backquote, up to the first NUL, at most TITLE_NAME - 1) or NONAME when nothing printable is left; empty, damaged,
+    backquote, up to the first NUL, at most TITLE_NAME - 2) or NONAME when nothing printable is left; empty, damaged,
     needs-fix, foreign and re-send -> EMPTY. Before: nothing read (nc_init zeroed the stale SDRAM), TREADY 0."""
     names = {1: b"Plexi 59", 2: b"Plexi\r\n 59`{|}~\xc3\xa9!", 3: b"Z" * NAME_FIELD, 4: b"\x01\x02\x80", 5: b"",
              6: b"a\0hidden", 128: b"Top"}
@@ -2202,7 +2202,7 @@ def test_names_after_a_host_mount():
     info = fl.op({1: 0})[1]
     assert info[5] == 1 and fl.sb("GEN") == 1
     check_names(fl, "INFO")
-    want = {1: b"Plexi 59", 2: b"Plexi 59!", 3: b"Z" * (NS.TITLE_NAME - 1), 6: b"a", 128: b"Top"}
+    want = {1: b"Plexi 59", 2: b"Plexi 59!", 3: b"Z" * (NS.TITLE_NAME - 2), 6: b"a", 128: b"Top"}
     for n in ALL:
         st, gen, nm, _ = cache(fl, n)
         assert gen == 1, (n, gen)
@@ -3077,7 +3077,7 @@ MUTANTS = [  # (part, old, new, what)
     ("cmd", "    bic r1, r1, r10\n    str r1, [r9, #SB_DIRTY]", "    bic r1, r1, r10\n    nop", "names: the bit not cleared"),
     ("cmd", "    cmp r0, #0x60\n    beq 7f", "    cmp r0, #0x60\n    nop", "names: the backquote kept"),
     ("cmd", "    cmp r0, #0x7A\n    bhi 7f", "    cmp r0, #0x7B\n    bhi 7f", "names: 0x7b kept"),
-    ("cmd", "    cmp r3, #(T_NAME - 1)\n    beq 5f", "    cmp r3, #T_NAME\n    beq 5f", "names: one byte too many"),
+    ("cmd", "    cmp r3, #(T_NAME - 2) ", "    cmp r3, #(T_NAME - 1) ", "names: one byte too many"),
     ("cmd", "    movs r3, #T_NONAME\n3:", "    movs r3, #T_NAMED\n3:", "names: an OK capture without a name taken as named"),
     ("cmd", "    cmp r2, #ST_OK\n    bne 3f", "    cmp r2, #ST_OK\n    nop", "names: every class taken as a capture"),
     ("cmd", "    blt tf_unread                   @ a card error: not read yet (never the old name), the bit stays", "    nop",

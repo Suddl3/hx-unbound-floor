@@ -753,11 +753,12 @@ fx_out:
 @ fx_view(r4 f) keeps r0: a fixed file is a changed number (whatever w_raw answered): GEN + 1 when SEL or LASTRD names
 @ it (a needs-fix file played the blank table: AFB reads it again; the cmd module's gen_if_sel rule), and its dirty
 @ bit set (the name cache reads it again). File 0 (the descriptor) is no number. NAM_STORE_LITE: a fixed version file
-@ sets only its number's LDIRTY bit (the Lite feed picks the number's versions again). Clobbers r1..r3, r12.
+@ sets its number's LDIRTY bit (the Lite feed picks the number's versions again) and dirty bit (the name cache reads a
+@ number's versions too), no GEN (nothing of AFB). Clobbers r1..r3, r12.
 fx_view:
     cmp r4, #0
     beq 2f
-    VOLW r1, VO_ID                  @ a version file is no number of the name cache or of AFB
+    VOLW r1, VO_ID                  @ a version file is no number of AFB
     cmp r1, #0
 .if LITE
     bne 3f
@@ -805,6 +806,9 @@ fx_view:
     ldr r3, [r2, #SB_LDIRTY]
     orr r3, r3, r12
     str r3, [r2, #SB_LDIRTY]        @ (the repaired version's number)
+    ldr r3, [r2, #SB_DIRTY]
+    orr r3, r3, r12
+    str r3, [r2, #SB_DIRTY]         @ and its name: the name cache reads a version-only number's versions
     bx lr
 .endif
 

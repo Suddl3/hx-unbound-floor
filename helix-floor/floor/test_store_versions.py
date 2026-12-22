@@ -11,8 +11,10 @@ One test per rule:
   - SUMMARY (0x0A): one entry per used number {11 idx, 38 mask, 41 bad, 43 amp} and the total;
   - DELETE with key 17: by cid, or a damaged slot without one;
   - INFO 39 / 40: the region's mount (2 blank, 1 mounted) and its free slots;
-  - writes stay inside the store or the version region; a version write never moves GEN or a dirty bit (no number of
-    the name cache or of AFB); volume 0 is current after every op.
+  - writes stay inside the store or the version region; a version write never moves GEN (nothing of AFB) but sets its
+    number's dirty bit: the name cache reads a number's version places too (the places mask in the entry's last byte),
+    and a number whose file n holds no OK capture is named by its first OK version in places 1..4; volume 0 is current
+    after every op.
 Needs HX_FLOOR_HXF (or HX_FN_IMAGE) as test_store_cmd.  usage: python test_store_versions.py [-k name]"""
 import os
 import struct
@@ -164,7 +166,7 @@ def test_versions_go_to_their_places():
     fl = lite_floor()
     assert sup(fl, 3)[0] == "ok"                      # file n: a Full at number 3, as on v0.10.0
     gen = fl.sb("GEN")
-    dirty = fl.rd(NS.SB + NS.SB_OFF["DIRTY"], 16)
+    dirty = fl.rd(NS.SB + NS.SB_OFF["DIRTY"], 16)           # (the name cache clears number 3's bit again after each op)
     fl.wr(NS.SB + NS.SB_OFF["LDIRTY"], bytes(16))         # (as the feed leaves it: the mount set every bit)
     ldirty = struct.pack("<4I", 1 << (3 - NS.LO), 0, 0, 0)  # a version marks only its number for the Lite feed
                                                            # (the name cache clears DIRTY again; only the feed clears LDIRTY)
@@ -174,7 +176,7 @@ def test_versions_go_to_their_places():
         first = vsec(3, place)
         assert any(first <= s < first + NS.SPF for s, _, _ in fl.writes), place
         assert_vol0(fl)
-    assert fl.sb("GEN") == gen and fl.rd(NS.SB + NS.SB_OFF["DIRTY"], 16) == dirty, "a version moved the name cache"
+    assert fl.sb("GEN") == gen and fl.rd(NS.SB + NS.SB_OFF["DIRTY"], 16) == dirty, "a version moved GEN or left a bit"
     assert fl.rd(NS.SB + NS.SB_OFF["LDIRTY"], 16) == ldirty, "a version did not mark (only) its number for the Lite feed"
     assert writes_inside(fl)
     # the header: idx 3, the amp id at 0x1C, the place's kind word, the CRC over it
@@ -477,6 +479,101 @@ def test_failed_delete_marks_the_lite_feed():
     assert_vol0(fl)
 
 
+def entry(fl, n):
+    """Number n's name cache entry: (state byte or None when not read yet, its name, the places mask)."""
+    b = fl.rd(NS.TITLE + NS.TITLE_ENTRY * (n - NS.LO), NS.TITLE_ENTRY)
+    w = struct.unpack_from("<I", b)[0]
+    return (w & 0xFF if w >> 24 == NS.TITLE_TAG else None), b[4:].split(b"\0")[0], b[NS.TITLE_MASK]
+
+
+def state(kind, layer=0):
+    """An OK named capture's state byte: NAMED | (kind - 1) << 2 | its layer class << 4."""
+    return (NS.TITLE_STATE["NAMED"] | (kind - 1) << NS.TITLE_KIND_SHIFT
+            | NS.TITLE_CLASS[layer] << NS.TITLE_CLASS_SHIFT)
+
+
+EMPTY = NS.TITLE_STATE["EMPTY"]
+
+
+def dbits(fl):
+    return fl.rd(NS.SB + NS.SB_OFF["DIRTY"], 16)
+
+
+def test_version_only_numbers_are_named():
+    """A number holding only versions is named by its first OK version in places 1..4 (state, name, kind and class from
+    its header); file n, when it holds an OK capture, still names the number. The entry's last byte is the places mask
+    (bit k: place k OK). A Full version alone (place 5) leaves the number EMPTY: AFB does not play versions yet. A
+    delete moves the name to the next OK place, or back to EMPTY. Each op's name cache pass leaves no dirty bit."""
+    fl = lite_floor()
+    assert vupload(fl, 7, AMP_A, K2, 0, seed=1, name=b"Amp A")[0] == "ok"
+    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1)
+    assert vupload(fl, 7, AMP_A, K2, 16, seed=2, name=b"Amp A 16")[0] == "ok"
+    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1 | 1 << 2)
+    assert vupload(fl, 9, AMP_B, K3, 0, seed=3, name=b"Pedal B")[0] == "ok"
+    assert entry(fl, 9) == (state(K3), b"Pedal B", 1 << 4)
+    assert vupload(fl, 8, AMP_B, K1, 0, seed=4, name=b"Full only")[0] == "ok"
+    assert entry(fl, 8) == (EMPTY, b"", 1 << 5)
+    assert sup(fl, 3)[0] == "ok"
+    assert vupload(fl, 3, AMP_A, K2, 14, seed=5, name=b"Lite 14 of 3")[0] == "ok"
+    st, nm, mask = entry(fl, 3)
+    assert st == state(K1) and nm == b"n" and mask == 1 << 3, entry(fl, 3)   # file n's Full names it
+    assert vlist(fl, 7)[1] == 2
+    assert_vol0(fl)                                  # (a LIST: no dirty number, nc_names reads nothing)
+    assert fl.arm() == ("ok", {14: 1})
+    assert fl.op({1: 6, 11: 7, 17: 1, 9: vcid(K2, 0, 1)})[0] == "ok"
+    assert entry(fl, 7) == (state(K2, 16), b"Amp A 16", 1 << 2)
+    assert fl.arm() == ("ok", {14: 1})
+    assert fl.op({1: 6, 11: 7, 17: 2, 9: vcid(K2, 16, 2)})[0] == "ok"
+    assert entry(fl, 7) == (EMPTY, b"", 0)
+    assert dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
+    assert writes_inside(fl)
+    assert_vol0(fl)
+
+
+def test_names_after_a_restart():
+    """After a restart the idle path (gate locked) mounts the version region read-only and names every number as the
+    ops did: no write, volume 0 current after each call. A store with a blank version region names file n only."""
+    fl = lite_floor()
+    assert vupload(fl, 7, AMP_A, K2, 0, seed=1, name=b"Amp A")[0] == "ok"
+    assert vupload(fl, 9, AMP_B, K3, 0, seed=3, name=b"Pedal B")[0] == "ok"
+    assert sup(fl, 3)[0] == "ok"
+    fl = lite_floor(dict(fl.card))
+    for _ in range(40):
+        fl.idle(1)
+        assert_vol0(fl)
+        if fl.sb("TREADY") == 1:
+            break
+    assert fl.sb("TREADY") == 1 and not fl.writes
+    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1)
+    assert entry(fl, 9) == (state(K3), b"Pedal B", 1 << 4)
+    assert entry(fl, 3)[:2] == (state(K1), b"n") and entry(fl, 3)[2] == 0
+    assert entry(fl, 5) == (EMPTY, b"", 0)
+    fl = lite_floor()
+    assert sup(fl, 3)[0] == "ok"                     # the version region stays blank: never formatted by a name pass
+    fl = lite_floor(dict(fl.card))
+    for _ in range(40):
+        fl.idle(1)
+    assert fl.sb("TREADY") == 1 and not fl.writes and fl.word(NS.VMOUNT) == 0
+    assert entry(fl, 3)[:2] == (state(K1), b"n") and entry(fl, 7) == (EMPTY, b"", 0)
+
+
+def test_names_while_armed_then_the_mount():
+    """The gate open and the version region not mounted (a mount here could format): the names come from file n alone,
+    and the name cache completes (TREADY 1: the Lite feed waits for it); the region's mount from 0 (here the lock op's
+    name pass) sets every dirty bit again, so the version-only number is named."""
+    fl = lite_floor()
+    assert vupload(fl, 7, AMP_A, K2, 0, seed=1, name=b"Amp A")[0] == "ok"
+    fl = lite_floor(dict(fl.card))
+    assert fl.arm() == ("ok", {14: 1})               # the arm's mount: the store mounted (every bit set), not the region
+    assert fl.sb("MOUNT") != 0 and fl.word(NS.VMOUNT) == 0
+    assert entry(fl, 7) == (EMPTY, b"", 0) and dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
+    assert fl.arm(False)[0] == "ok"
+    assert fl.word(NS.VMOUNT) != 0
+    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1) and dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
+    assert not fl.writes
+    assert_vol0(fl)
+
+
 def test_card_error_fails_list_and_summary():
     """A card read error on a version slot fails the version LIST and SUMMARY (-65) instead of showing a filled place
     as empty; volume 0 is current after."""
@@ -503,8 +600,8 @@ VMUTANTS = [  # (part, old, new, what): each must fail a test of this file
      "BEGIN: a version without its number"),
     ("cmd", "    cmp r0, #(VPLACES - 1)\n    bhi vr_bad", "    cmp r0, #VPLACES\n    bhi vr_bad", "DELETE: place bound"),
     ("cmd", "    bne d_range                     @ not the version listed at that place", "    nop", "DELETE: the cid"),
-    ("cmd", "    bl vsel0                        @ volume 0 again after a version op (keeps r0..r3)", "    nop",
-     "volume 0 after the op"),
+    # (the nop of nc_sync's vsel0 after a version op is not here: nc_names, which always runs after the reply, makes
+    # volume 0 current itself, so that mutant can no longer show)
     ("cmd", "    cbnz r1, 1f\n    adds r0, #(LO - 1)\n    bl gen_if_sel", "    nop\n    adds r0, #(LO - 1)\n    bl gen_if_sel",
      "a version moves the name cache"),
     ("cmd", "    bne bg_vsess\n    cmp r0, #ST_FIX", "    b bg_vsess\n    cmp r0, #ST_FIX", "BEGIN: the place taken"),
@@ -514,6 +611,11 @@ VMUTANTS = [  # (part, old, new, what): each must fail a test of this file
     ("emmc", "    add r12, r12, #LO               @ the number\n    subs r0, r0, r12\n    bne 2f",
      "    add r12, r12, #LO               @ the number\n    subs r0, r0, r12\n    nop", "header: the number"),
     ("cmd", "1:  bl vdirty\n", "1:  nop\n", "a version write: LDIRTY"),
+    ("cmd", "    str r2, [r1, #SB_DIRTY]         @ the name cache: a version-only", "    nop                             @", "a version write: DIRTY"),
+    ("cmd", "    strb r1, [r11, #T_MASK]         @ the places mask", "    nop                             @", "no places mask"),
+    ("cmd", "    cbz r1, 1f                      @ no OK capture at file n", "    b 1f                            @", "no name from a version"),
+    ("cmd", "    mov.w r2, #-1\n    str r2, [r1, #SB_DIRTY]\n", "    mov.w r2, #-1\n    nop\n", "a version mount from 0 leaves the names"),
+    ("cmd", "    it ls\n    strls r2, [sp, #(8 + 12)]", "    nop\n    str r2, [sp, #(8 + 12)]", "a Full version names the number"),
     ("cmd", "    bl vdirty                       @ the Lite feed picks", "    nop                             @", "DELETE: LDIRTY"),
     ("cmd", "sv_done:\n    bl vsel0", "sv_done:\n    nop", "read_version: volume 0 after"),
     ("cmd", "    cmp r0, #ST_OK\n    bne 3f                          @ (ST_OK", "    cmp r0, #ST_OK\n    nop                             @ (ST_OK",

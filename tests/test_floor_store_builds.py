@@ -113,7 +113,7 @@ def test_hole_order_and_rooms():
         assert st["parts"][4][2] == nam_title.load(True)[0]
         assert stage_store.TABLE_SLOT == fn_hole.r4(unbound_info.MAX_TABLE_LITE) >= len(st["table"])
         with settings.assume(True):                     # a build with the filter has the settings module: its size
-            assert stage_store.filter_room() == fn_hole.r4(len(ir_filter.load(lite=True)[0])) == 804
+            assert stage_store.filter_room() == fn_hole.r4(len(ir_filter.load(lite=True)[0])) == 836
         with settings.assume(False):                    # one without keeps the room builds always had
             assert stage_store.filter_room() == ir_filter.ROOM_WITHOUT_SETTINGS[1] == 752
         assert h.at("filter") == end - stage_store.filter_room()

@@ -1,7 +1,9 @@
 @ amp_list.s: the NAM amp list (env NAM_AMP_LIST=1, amp_list.py). Position independent; the build writes al_data.
 @
 @ The Amp > NAM folder (list (12, 2)) gets one entry per store number that holds a healthy Lite or Pedal capture, named
-@ as the capture, then the block types as they are today. Picking an entry inserts its block and sets the Model
+@ as the capture, then the block types as they are today. A number's capture is its name cache entry's (file n, or for a
+@ number holding only versions its first OK version); a Full at file n with a Lite or Pedal version (the entry's places
+@ mask, nam_store.TITLE_MASK) is listed as the first of those versions. Picking an entry inserts its block and sets the Model
 @ (parameter 0) to the entry's store number.
 @ The order: by group, then by store number. With the kind table (the icon store header's 128 bytes at 2176, one a
 @ store number: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; above 4 counts as 0): amps (1), amps with cab (2),
@@ -54,6 +56,7 @@
 .equ TREADY, 0x5C                   @ 1: the name cache holds every number
 .equ TITLE, 0x29FF6000              @ the name cache: 64 B per number 1..128 (nam_store.TITLE)
 .equ T_TAG, 0x4E
+.equ T_MASK, 63                     @ an entry's places mask byte: bit k, version place k OK (nam_store.TITLE_MASK)
 .equ HOME_VIEW, 0x2818C21C          @ 1 while the home view is shown
 .equ MODELS_NODE, 0x28175358        @ the model list's layer node: bit 0 shown
 .equ FOLDER_PTR, 0x281342E8         @ list (12, 2)'s pointer word (0x28134220 + 4 x 50)
@@ -211,7 +214,18 @@ f_loop:
 f_ok:
     ubfx r0, r9, #2, #2             @ kind - 1: 0 Full, 1 Lite, 2 Pedal
     ubfx r1, r9, #4, #2             @ the layer class: 0, 1 (16), 2 (14)
-    cmp r0, #1
+    cbnz r0, 9f                     @ a Full at file n: listed by a Lite or Pedal version at its number (the places
+    ldrb r2, [r5, #T_MASK]          @ mask): the first of places 1..3 (its class: place - 1), else place 4
+    ubfx r1, r2, #1, #3
+    cbz r1, 8f
+    rbit r1, r1
+    clz r1, r1
+    movs r0, #1
+    b 9f
+8:  tst r2, #(1 << 4)
+    beq f_next
+    movs r0, #2
+9:  cmp r0, #1
     bne 1f
     cmp r1, #3
     beq f_next

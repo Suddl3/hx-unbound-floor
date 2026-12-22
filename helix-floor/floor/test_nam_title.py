@@ -135,9 +135,11 @@ class Rig:
             f()
 
     # --- the cache
-    def entry(self, n, word, name=b""):
+    def entry(self, n, word, name=b"", mask=0):
+        """Number n's entry: the word, the name NUL-padded, and the places mask in the entry's last byte."""
         e = NS.TITLE + NS.TITLE_ENTRY * (n - 1)
-        self.uc.mem_write(e, struct.pack("<I", word) + name.ljust(NS.TITLE_NAME, b"\0")[:NS.TITLE_NAME])
+        self.uc.mem_write(e, struct.pack("<I", word) + name.ljust(NS.TITLE_NAME - 1, b"\0")[:NS.TITLE_NAME - 1]
+                          + bytes([mask]))
 
     # --- a run from a site
     def run(self, site, pid, cat=12, sub=0, knob=0):
@@ -197,7 +199,7 @@ def test_named_slot_shows_its_name():
         assert g.r(UC_ARM_REG_R9) == BUF
         assert g.calls == [("ctx",), ("param", CTXV, SLOT, 0x38, 0x18, (-2, 0, 0))], g.calls
         g.check_bounds()
-    g.entry(60, word(NAMED, 2), b"B" * NS.TITLE_NAME)                 # (never written so: no NUL in the field)
+    g.entry(60, word(NAMED, 2), b"B" * (NS.TITLE_NAME - 1), mask=0x42)  # (never written so: no NUL in the field)
     g.value = 60
     assert g.run("A", 383) == "NAMED_JOIN" and g.buf() == b"B" * (NS.TITLE_NAME - 1)
     g.check_bounds()
@@ -409,6 +411,46 @@ def test_lite_pids_show_the_store_name():
         LITE["on"] = False
 
 
+def vplays(pid, place):
+    """Does the block play a version at this place (the Lite feed's: a Lite block's class c is place c + 1, a Pedal's
+    place 4; a Full none yet)?"""
+    k, mask = IF.KTAB[pid]
+    return (k == 2 and 1 <= place <= 3 and bool(mask >> (place - 1) & 1)) or (k == 3 and place == 4)
+
+
+def test_lite_version_places_show_the_name():
+    """A number whose capture (file n, or the version that named it) is not of the block's kind and class still shows
+    its name when its places mask holds a version the block plays (what its knob steps onto): A2 Lite places 1..3,
+    Lite 16 2..3, Lite 14 3, Pedal 4; the Full, and place 5 or bit 0, never. EMPTY stays the empty-slot text."""
+    LITE["on"] = True
+    try:
+        g = rig()
+        lit = struct.unpack("<I", bytes(g.uc.mem_read(0x280ACB2C, 4)))[0]
+        empty = bytes(g.uc.mem_read(lit, 0x11)).split(b"\0")[0]
+        n = 0
+        for pid in LITE_PIDS:
+            other = (2, 0) if IF.KTAB[pid][0] == 1 else (1, 0)                    # a capture the block never plays
+            for place in range(6):
+                n += 1
+                nm = b"amp %d at %d" % (pid, place)
+                g.entry(n, word(lite_state(*other), 2), nm, mask=1 << place)
+                g.value = n
+                got = g.run("A", pid)
+                if vplays(pid, place):
+                    assert got == "NAMED_JOIN" and g.buf() == nm, (pid, place, got, g.buf())
+                else:
+                    assert got == "NON_IR" and g.buf() == empty and g.r(UC_ARM_REG_R4) == 0, (pid, place, got, g.buf())
+                assert g.r(UC_ARM_REG_SP) == FRAME
+                g.writes = [w for w in g.writes if not BUF <= w[0] < BUF + 0x40]
+                g.check_bounds()
+            g.entry(1, word(lite_state(*other, EMPTY), 2), b"", mask=0x3E)       # EMPTY: never a name
+            g.value = 1
+            assert g.run("A", pid) == "NON_IR" and g.buf() == empty, pid
+        assert sum(vplays(p, k) for p in LITE_PIDS for k in range(6)) == 3 + 2 + 1 + 1
+    finally:
+        LITE["on"] = False
+
+
 def test_lite_block_on_a_full_number_in_an_all_full_store():
     """A Lite or Pedal block added to a store that holds only Fulls settles on a Full number (the filter finds none of its
     kind and stays): the title is the stock empty-slot text for the 380 / 516 / 572 / 768 blocks, the Full's name for the
@@ -572,12 +614,19 @@ LITE_MUTANTS = [  # (old, new, what) in m4/nam_title.s's LITE blocks (assembled 
     ("    and r3, r2, #3                  @ the state byte", "    and r3, r2, #7                  @ the state byte", "the kind's low bit compared"),
     ("    and r3, r2, #3                  @ the state byte", "    and r3, r2, #1                  @ the state byte", "one state bit compared"),
     ("    and r3, r2, #3                  @ NAMED / NONAME again", "    uxtb r3, r2                     @ NAMED / NONAME again", "the whole state byte compared after the kind check"),
-    ("    bne nt_empty                    @ another kind: as an empty number", "    nop", "the kind not compared"),
-    ("    bpl nt_empty                    @ another class", "    nop", "the class not compared"),
+    ("    bne nt_ver                      @ another kind", "    nop                             @", "the kind not compared"),
+    ("    bmi nt_kok\n", "    b nt_kok\n", "the class not compared"),
+    ("    ldrb r3, [r0, #T_MASK]", "    movs r3, #0", "the places mask not read"),
+    ("    ldrb r3, [r0, #T_MASK]", "    ldrb r3, [r0, #(T_MASK - 1)]", "the places mask misplaced"),
+    ("1:  tst r3, #(1 << 4)", "1:  tst r3, #(1 << 5)", "a Pedal takes the Full's place"),
+    ("    lsrs r3, r3, #1\n    and.w", "    nop\n    and.w", "a Lite block's places off by one"),
+    ("    and.w r3, r3, r1, lsr #2", "    and r3, r3, #7", "a Lite block takes every Lite place"),
+    ("    cmp r12, #1\n    bne nt_empty", "    cmp r12, #1\n    nop", "a Full takes a Lite place"),
+    ("    cmp r3, #0\n    beq nt_empty\n    b nt_kok", "    cmp r3, #0\n    nop\n    b nt_kok", "no version: named anyway"),
     ("    ubfx r3, r2, #T_KSHIFT, #2", "    ubfx r3, r2, #T_CSHIFT, #2", "the kind read from the class bits"),
     ("    ubfx r3, r2, #T_CSHIFT, #2", "    ubfx r3, r2, #T_KSHIFT, #2", "the class read from the kind bits"),
     ("    ldr r1, [r12, #KM_OFF]", "    ldr r1, [r12, #(KM_OFF + 4)]", "the next id's kind word"),
-    ("    lsrs r1, r1, #2\n", "    nop\n", "the class mask not shifted out of the kind word"),
+    ("    adds r3, #2\n", "    nop\n", "the class mask not shifted out of the kind word"),
     ("    tst r3, #1\n    beq nt_stock", "    tst r3, #1\n    nop", "state 0 taken as a capture"),
     ("    cmp r3, #(T_EMPTY)\n    beq nt_empty\n    tst r3, #1\n    beq nt_stock", "    tst r3, #1\n    beq nt_stock", "an empty number taken for another state"),
     ("nt_km:        .word KM_FULL, KM_A2,", "nt_km:        .word KM_A2, KM_A2,", "the Full's kind word is the A2 Lite's"),

@@ -77,6 +77,7 @@
 .equ T_TAG, 0x4E                    @ an entry word's top byte once read (nam_store.TITLE_TAG)
 .equ T_KSHIFT, 2                    @ the state byte's kind - 1 field, 2 bits (nam_store.TITLE_KIND_SHIFT)
 .equ T_CSHIFT, 4                    @ its layer class field, 2 bits (nam_store.TITLE_CLASS_SHIFT)
+.equ T_MASK, 63                     @ an entry's places mask byte: bit k, version place k OK (nam_store.TITLE_MASK)
 .equ NCAP, 128                      @ store numbers 1..NCAP (nam_store.NCAP)
 
     .text
@@ -322,19 +323,30 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     b 3b
 .if LITE
 if_okn:                             @ r0 the name cache, r2 the entry (0-based), r7 kind - 1, r3 the class mask
-    lsls r2, r2, #T_SHIFT           @ -> NE when the entry holds a capture of that kind in a class of the mask
-    ldr r1, [r0, r2]
-    lsrs r2, r1, #24
+    add.w r12, r0, r2, lsl #T_SHIFT @ -> NE when the entry holds a capture of that kind in a class of the mask, or its
+    ldr r1, [r12]                   @ places mask a version the block plays (the Lite feed's: a Lite block's class c is
+    lsrs r2, r1, #24                @ place c + 1, a Pedal's place 4; a Full plays no version yet)
     cmp r2, #T_TAG
     bne 1f
     lsls r2, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)
-    bpl 1f
+    bpl 2f
     ubfx r2, r1, #T_KSHIFT, #2
     cmp r2, r7
-    bne 1f
+    bne 2f
     ubfx r2, r1, #T_CSHIFT, #2
     lsr.w r2, r3, r2                @ the class bit (class 3 reaches the mask's bit 3: never set)
     ands r1, r2, #1
+    it ne
+    bxne lr
+2:  ldrb r1, [r12, #T_MASK]
+    cmp r7, #1
+    beq 3f
+    cmp r7, #2
+    bne 1f
+    ands r1, r1, #(1 << 4)          @ a Pedal: place 4
+    bx lr
+3:  lsrs r1, r1, #1                 @ a Lite block: places 1..3, its classes
+    ands r1, r3
     bx lr
 1:  movs r1, #0
     bx lr

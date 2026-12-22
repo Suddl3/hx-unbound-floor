@@ -1064,7 +1064,9 @@ def test_full_unchanged_by_lite_variant():
 
 
 # ------------------------------------------------------------------------------------------------ the joint machine
-def joint(card=None, env=None):
+def joint(card=None, env=None, arm_first=False):
+    """The feed over the real store modules, run until settled with every name read (arm_first: the host arms the gate
+    before the boot's first tick, so nothing of the version region is read yet: the names come from file n alone)."""
     import test_store_emmc as TS
     import test_store_cmd as TC
     env = env or dict(TC.DEBUG_ENV, NAM_STORE_LITE="1")
@@ -1075,6 +1077,10 @@ def joint(card=None, env=None):
     r = lrig(floor=fl)
     r.init()
     r.mu.mem_write(APP_STARTED, b"\x01")
+    if arm_first:
+        assert fl.arm() == ("ok", {14: 1})
+        assert run_checked(r, lambda r: r.settled() and ready(r)), (r.st(), hex(ldsp(r)))
+        return fl, r
     assert run_checked(r, lambda r: r.settled() and ready(r) and r.sb(OFF["TREADY"]) == 1), \
         (r.st(), hex(ldsp(r)), r.sb(OFF["TREADY"]))
     return fl, r
@@ -1265,17 +1271,17 @@ def test_joint_versions_without_region():
 
 
 def test_joint_versions_scan_late():
-    """The host arms the gate before the boot's version scan has read anything (the region not mounted: each mask read
-    -64): the feed goes on with masks 0 (file n); once the gate locks, the scan reads the masks, and a number whose mask
-    changed is stale again: DSP 0 (a Lite 16 block) moves to the Lite 16 version."""
+    """The host arms the gate before the boot's version scan, and the name pass, have read anything (the region not
+    mounted: each mask read -64, the names from file n alone): the feed goes on with masks 0 (file n); once the gate locks, the scan
+    reads the masks, and a number whose mask changed is stale again: DSP 0 (a Lite 16 block) moves to the Lite 16
+    version. (Without an early arm, the boot's name pass mounts the region read-only first.)"""
     import test_store_lite as TL
     import test_store_versions as TV
     fl0, r0 = joint()
     a2 = TL.lpay(1)
     assert TL.lupload(fl0, a2, idx=3, cid=TL.lite_cid(1))[0] == "ok"
     assert TV.vupload(fl0, 3, TV.AMP_A, TL.K2, 16, seed=2)[0] == "ok"
-    fl, r = joint(card=fl0.card)
-    assert fl.arm() == ("ok", {14: 1})
+    fl, r = joint(card=fl0.card, arm_first=True)
     put_blocks(r, ("L16",), ())
     settle_feed(r)
     for _ in range(12):
