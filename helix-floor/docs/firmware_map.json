@@ -20757,7 +20757,7 @@
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "d89da9ca687109c6a5fe2692d5582586",
+   "reference_md5": "9b9780cd18f9d60469f8072615e4427c",
    "tested_mark": false
   },
   {
@@ -20767,7 +20767,7 @@
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "4d6570d1917ab8490047a570ca5770cc",
+   "reference_md5": "ce3f5c3c181f2d666ef0b4e93752aa6a",
    "tested_mark": false
   },
   {
@@ -20782,7 +20782,7 @@
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "bcc926384cc891ec4106ac3f3fa19c03",
+   "reference_md5": "b56e6394f773566517cb77155a1f62ce",
    "tested_mark": false
   }
  ],
