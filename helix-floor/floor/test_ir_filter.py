@@ -665,7 +665,7 @@ class TestLiteStore(unittest.TestCase):
     CACHE = {1: (1, 0, "NAMED"), 2: (2, 0, "NAMED"), 3: (2, 1, "NAMED"), 4: (2, 2, "NAMED"), 5: (3, 0, "NAMED"),
              7: (1, 0, "NONAME"), 8: (2, 0, "NONAME"), 9: (1, 0, "NAMED"), 10: (2, 2, "NAMED"), 11: (3, 0, "NONAME"),
              12: (2, 1, "NAMED"), 20: (2, 1, "NONAME"), 30: (2, 2, "NONAME"), 128: (1, 0, "NAMED")}
-    WANT = {FULL: [1, 7, 9, 128], A2: [2, 3, 4, 8, 10, 12, 20, 30], L16: [3, 4, 10, 12, 20, 30], L14: [4, 10, 30],
+    WANT = {FULL: [1, 7, 9, 128], A2: [2, 8], L16: [3, 12, 20], L14: [4, 10, 30],
             PEDAL: [5, 11]}
 
     def setUp(self):
@@ -724,13 +724,15 @@ class TestLiteStore(unittest.TestCase):
         self.assertEqual(self.at(self.L14, 10, 11), 30)
         self.assertEqual(self.at(self.PEDAL, 5, 6), 11)
 
-    def test_lite_16_steps_onto_lite_14_and_not_onto_original(self):
-        """User decision: the Lite 16 knob may step onto Lite 14 captures (its kernel plays them: one mask bit)."""
-        self.assertEqual(self.at(self.L16, 3, 4), 4)                     # 16 -> 14
-        self.assertEqual(self.at(self.L16, 8, 9), 10)
+    def test_each_lite_knob_stops_on_its_own_class_only(self):
+        """The rule settled on 2026-12-21: a knob lands only on numbers that have the block's own version, also where its
+        kernel would play a lighter one."""
+        self.assertEqual(self.at(self.A2, 2, 3), 8)                      # over a 16 (3) and a 14 (4)
+        self.assertEqual(self.at(self.L16, 3, 4), 12)                    # over the 14s (4, 10)
+        self.assertEqual(self.at(self.L16, 12, 11, -1), 3)
         self.assertEqual(self.at(self.L14, 3, 2, -1), 3)                 # the Lite 14 knob: its own class only (3 is a 16)
         self.assertEqual(self.at(self.L14, 12, 11, -1), 10)
-        self.assertEqual(f.KTAB[516], (2, 0b110))
+        self.assertEqual((f.KTAB[380], f.KTAB[516]), ((2, 0b001), (2, 0b010)))
         self.assertEqual(f.KTAB[572], (2, 0b100))
 
     def test_traps_are_nobodys(self):
@@ -794,14 +796,14 @@ class TestLiteStore(unittest.TestCase):
         r0, calls = m.assign(ret=0)
         self.assertEqual([c[0] for c in calls], ["body"])
         m.set_switch(1)
-        self.assertEqual(self.at(self.A2, 3, 4), 4)
+        self.assertEqual(self.at(self.A2, 3, 4), 8)
         self.assertEqual(self.at(self.PEDAL, 1, 2), 5)
 
     def test_never_by_the_slot_classes(self):
         m = self.m
         for cls in ([2] * 128, [1] * 128, [0] * 128, [3] * 128):
             m.set_classes(cls)
-            self.assertEqual(self.at(self.A2, 2, 3), 3)
+            self.assertEqual(self.at(self.A2, 2, 3), 8)
             self.assertEqual(self.at(self.PEDAL, 4, 5), 5)
             self.assertEqual(self.at(self.FULL, 1, 2), 7)
 
@@ -846,7 +848,7 @@ class TestLiteStore(unittest.TestCase):
         import nam_store as NS
         code, syms = f.build([], 0, sb=NS.SB, ktab=[383, 380, 516, 572, 768])
         rows = [struct.unpack_from("<HBB", code, syms["if_ktab"] + 4 * i) for i in range(8)]
-        self.assertEqual(rows, [(383, 1, 1), (380, 2, 7), (516, 2, 6), (572, 2, 4), (768, 3, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
+        self.assertEqual(rows, [(383, 1, 1), (380, 2, 1), (516, 2, 2), (572, 2, 4), (768, 3, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
         self.assertEqual(struct.unpack_from("<I", code, syms["if_sb"])[0], NS.SB)
         self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], SWITCH)
         self.assertEqual(struct.unpack_from("<6B", code, syms["if_fld"]), SWITCH_FIELD)
@@ -961,11 +963,12 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
     ("    ubfx r2, r1, #T_KSHIFT, #2", "    ubfx r2, r1, #(T_KSHIFT + 1), #2", "the kind field misplaced"),
     ("    ubfx r2, r1, #T_CSHIFT, #2", "    ubfx r2, r1, #(T_CSHIFT - 1), #2", "the class field misplaced"),
     ("    lsr.w r2, r3, r2 ", "    lsl.w r2, r3, r2 ", "the class bit shifted the wrong way"),
-    ("    ands r1, r2, #1\n    it ne", "    ands r1, r2, #3\n    it ne", "two mask bits tested"),
-    ("    ands r1, r2, #1\n    it ne", "    movs r1, #1\n    it ne", "the class never tested"),
+    ("    ands r2, r2, #1                 @ (r1 stays the word: the check after the mask)\n    it ne", "    ands r2, r2, #3\n    it ne", "two mask bits tested"),
+    ("    ands r2, r2, #1                 @ (r1 stays the word: the check after the mask)\n    it ne", "    movs r2, #1\n    it ne", "the class never tested"),
     ("    add.w r12, r0, r2, lsl #T_SHIFT", "    add.w r12, r0, r2, lsl #(T_SHIFT + 1)", "the entry stride wrong"),
-    ("2:  ldrb r1, [r12, #T_MASK]", "2:  movs r1, #0", "the places mask not read"),
-    ("2:  ldrb r1, [r12, #T_MASK]", "2:  ldrb r1, [r12, #(T_MASK - 1)]", "the places mask misplaced"),
+    ("2:  ldrb r2, [r12, #T_MASK]", "2:  movs r2, #0", "the places mask not read"),
+    ("2:  ldrb r2, [r12, #T_MASK]", "2:  ldrb r2, [r12, #(T_MASK - 1)]", "the places mask misplaced"),
+    ("    cmp r12, r1\n    bne 1f\n    mov r1, r2", "    cmp r12, r1\n    nop\n    mov r1, r2", "the word not read again after the mask"),
     ("    ands r1, r1, #(1 << 4)          @ a Pedal: place 4", "    ands r1, r1, #(1 << 5)          @ a Pedal: place 4",
      "a Pedal takes the Full's place"),
     ("3:  lsrs r1, r1, #1                 @ a Lite block: places 1..3", "3:  nop                             @ a Lite block: places 1..3",
@@ -978,36 +981,65 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
 
 
 class TestLiteVersions(unittest.TestCase):
-    """NAM_STORE_LITE with the version region: a number also counts for a block when its entry's places mask (the
-    entry's last byte, nam_store.TITLE_MASK) holds a version the Lite feed plays in it: a Lite block's class c is place
-    c + 1 (A2 Lite places 1..3, Lite 16 2..3, Lite 14 3), a Pedal's place 4; a Full plays no version yet (place 5 is
-    nobody's). A word without the tag (not read yet) counts for nobody, whatever its mask."""
+    """NAM_STORE_LITE with the version region, on the entries the store writes (test_cache_cases): a Lite or Pedal knob stops
+    exactly on the numbers that hold its own class, at file n or as a version (A2 Lite place 1, Lite 16 2, Lite 14 3,
+    Pedal 4); a Full plays no version yet (file n only). A number not read yet counts for nobody, whatever mask is left
+    in its entry; an entry rewritten between its word and its mask counts for nobody either."""
     FULL, A2, L16, L14, PEDAL = TestLiteStore.FULL, TestLiteStore.A2, TestLiteStore.L16, TestLiteStore.L14, TestLiteStore.PEDAL
-    MASKS = {2: 1 << 3, 21: 1 << 1, 22: 1 << 2, 23: 1 << 3, 24: 1 << 4, 25: 1 << 5, 26: 1 << 0, 27: 1 << 1, 28: 0x3E}
-    WANT = {FULL: [1], A2: [2, 21, 22, 23, 28], L16: [2, 22, 23, 28], L14: [2, 23, 28], PEDAL: [24, 28]}
+    PLACE = {A2: 1, L16: 2, L14: 3, PEDAL: 4}
     at, sweep = TestLiteStore.at, TestLiteStore.sweep
 
     def setUp(self):
-        m = self.m = FullMachine(lite=True)
-        NS = m.NS
-        for n in range(1, NS.NCAP + 1):
-            m.word(n, NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["EMPTY"])
-        m.kword(1, 1, 0, "NAMED")
-        m.kword(2, 2, 0, "NAMED")                          # an A2 Lite at file n, a Lite 14 version
-        m.word(27, 0)                                      # not read yet
-        for n, mask in self.MASKS.items():
-            m.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([mask]))
-        m.set_classes([2] * 128)
+        import test_cache_cases as NC
+        self.NC = NC
+        self.m = FullMachine(lite=True)
+        for n, e in NC.entries().items():
+            self.put(n, e)
+        self.m.set_classes([2] * 128)
+
+    def put(self, n, e):
+        self.m.u.mem_write(self.m.NS.TITLE + self.m.NS.TITLE_ENTRY * (n - 1), e)
+
+    def want(self, pid):
+        if pid == self.FULL:
+            return [n for n, (file, _) in sorted(self.NC.CASES.items()) if file == (1, 0)]
+        return [n for n in sorted(self.NC.CASES) if self.PLACE[pid] in self.NC.holds(n)]
 
     def test_sweep_each_block_through_its_versions(self):
-        for name, pid in (("full", self.FULL), ("a2", self.A2), ("l16", self.L16), ("l14", self.L14), ("pedal", self.PEDAL)):
-            self.assertEqual(self.sweep(pid), self.WANT[pid], name)
-            self.assertEqual(self.sweep(pid, up=False), self.WANT[pid][::-1], name)
+        self.assertEqual(self.want(self.A2), [2, 3, 21, 26, 31])
+        self.assertEqual(self.want(self.L16), [3, 22, 26, 27, 30])
+        for pid in (self.FULL, *self.PLACE):
+            self.assertEqual(self.sweep(pid), self.want(pid), pid)
+            self.assertEqual(self.sweep(pid, up=False), self.want(pid)[::-1], pid)
 
     def test_settle_stays_on_a_version_number(self):
         for pid, n in ((self.A2, 21), (self.L16, 22), (self.L14, 23), (self.PEDAL, 24)):
             self.assertEqual(self.at(pid, n, n, 0), n, (pid, n))
         self.assertEqual(self.at(self.L14, 21, 21, 0), 2)  # a Lite 14 on an A2-Lite-only number: to its first
+
+    def test_a_number_not_read_yet(self):
+        for n in (21, 26):
+            self.put(n, self.NC.unread(self.NC.entry(n)))
+        self.assertEqual(self.sweep(self.A2), [2, 3, 31])
+
+    def test_an_entry_rewritten_before_its_mask(self):
+        """Number 21's word is read while it is empty, then its entry is rewritten with a version before the mask is read:
+        the mask is not that word's, so this turn goes past it; the next one stops there."""
+        u, a = self.m.u, self.m.NS.TITLE + self.m.NS.TITLE_ENTRY * 20
+        self.put(21, self.NC.entry(20))                    # an empty number's entry
+        done = []
+
+        def swap(u, access, addr, size, value, _):
+            if not done:
+                done.append(addr)
+                u.mem_write(a, self.NC.entry(21, gen=2))
+        h = u.hook_add(UC_HOOK_MEM_READ, swap, begin=a + self.m.NS.TITLE_MASK, end=a + self.m.NS.TITLE_MASK)
+        try:
+            self.assertEqual(self.at(self.A2, 3, 4), 26)
+        finally:
+            u.hook_del(h)
+        self.assertTrue(done)
+        self.assertEqual(self.at(self.A2, 3, 4), 21)
 
 
 def run_mutants(lite=False):

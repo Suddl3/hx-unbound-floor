@@ -62,9 +62,10 @@ CORE, CORE7 = 0x28147DC8, 0x28147E94           # the core's assignments (their f
 MAX_PIDS = 7                                  # if_pids holds 8 halfwords, the last one ends the list
 MAX_KTAB = 7                                  # the lite variant's if_ktab: 8 entries {pid, kind, class mask}, a pid of 0 ends it
 # The lite variant's blocks (stage_main's preset ids): pid -> (kind, class mask: bit c = layer class c, nam_store.TITLE_CLASS:
-# 0 original, 1 = Lite 16, 2 = Lite 14). The NAM A2 Lite plays every Lite capture bit for bit, the Lite 16 block also the
-# Lite 14 captures (its kernel plays them: drop bit 2 of its mask to restrict it to its own class), the Lite 14 its own.
-KTAB = {383: (1, 0b001), 380: (2, 0b111), 516: (2, 0b110), 572: (2, 0b100), 768: (3, 0b001)}
+# 0 original, 1 = Lite 16, 2 = Lite 14). Each Lite block stops only on numbers that have its own class (the rule settled
+# 2026-12-21), although the A2 Lite and Lite 16 kernels also play the lighter ones (and the feed gives them one when a
+# preset or HX Edit puts such a number there).
+KTAB = {383: (1, 0b001), 380: (2, 0b001), 516: (2, 0b010), 572: (2, 0b100), 768: (3, 0b001)}
 
 # The stock bytes the patches replace, and the ones the module relies on (firmware 3.80.0)
 STOCK = {

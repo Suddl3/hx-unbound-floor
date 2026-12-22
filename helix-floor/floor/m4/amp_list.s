@@ -216,6 +216,10 @@ f_ok:
     ubfx r1, r9, #4, #2             @ the layer class: 0, 1 (16), 2 (14)
     cbnz r0, 9f                     @ a Full at file n: listed by a Lite or Pedal version at its number (the places
     ldrb r2, [r5, #T_MASK]          @ mask): the first of places 1..3 (its class: place - 1), else place 4
+    dmb sy
+    ldr r3, [r5]                    @ the word again: unchanged, or not now
+    cmp r3, r9
+    bne f_not
     ubfx r1, r2, #1, #3
     cbz r1, 8f
     rbit r1, r1
@@ -282,7 +286,7 @@ f_ok:
 5:  movs r0, #0x3F
 7:  strb r0, [sp, r2]
     adds r2, #1
-    cmp r2, #59
+    cmp r2, #58                     @ (nam_store.TITLE_NAME - 2: the entry's last byte is the places mask)
     blo 4b
 6:  movs r0, #0
     strb r0, [sp, r2]

@@ -47,6 +47,7 @@ HAND_RUN_SCRIPTS = [
     "test_lite_build", "test_lite_feed", "test_lite_pool_wiring", "test_nam_title", "test_store_cmd",
     "test_store_contract", "test_store_emmc", "test_store_foreign_lite", "test_store_lite", "test_store_off",
     "test_store_tick", "test_store_versions",
+    "test_cache_cases",                         # (no tests of its own: the name cache entries the readers' tests share)
     # the NAM amp list's, Look A's NAM rail / tabs and NAM in violet: each needs a built image (HX_FLOOR_BUILD,
     # HX_FLOOR_NAMRAIL, HX_FLOOR_NOTE, HX_FLOOR_TRIAL, BROWSE_IMAGE_HXF; see each file's head) and skips without it
     "test_amp_list", "test_amp_list_live", "test_amp_list_picker", "test_full_note", "test_nam_rail", "test_nam_violet",

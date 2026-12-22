@@ -411,42 +411,67 @@ def test_lite_pids_show_the_store_name():
         LITE["on"] = False
 
 
-def vplays(pid, place):
-    """Does the block play a version at this place (the Lite feed's: a Lite block's class c is place c + 1, a Pedal's
-    place 4; a Full none yet)?"""
-    k, mask = IF.KTAB[pid]
-    return (k == 2 and 1 <= place <= 3 and bool(mask >> (place - 1) & 1)) or (k == 3 and place == 4)
-
-
 def test_lite_version_places_show_the_name():
-    """A number whose capture (file n, or the version that named it) is not of the block's kind and class still shows
-    its name when its places mask holds a version the block plays (what its knob steps onto): A2 Lite places 1..3,
-    Lite 16 2..3, Lite 14 3, Pedal 4; the Full, and place 5 or bit 0, never. EMPTY stays the empty-slot text."""
+    """On the entries the store writes (test_cache_cases): a Lite or Pedal block shows the number's name exactly when the
+    number holds its own class, at file n or as a version (what its knob stops on); the Full only a Full at file n. Every
+    other number shows the empty-slot text; one not read yet the block's own title, whatever mask is left in its entry."""
+    import test_cache_cases as NC
     LITE["on"] = True
+    place = {380: 1, 516: 2, 572: 3, 768: 4}
     try:
         g = rig()
         lit = struct.unpack("<I", bytes(g.uc.mem_read(0x280ACB2C, 4)))[0]
         empty = bytes(g.uc.mem_read(lit, 0x11)).split(b"\0")[0]
-        n = 0
+        named = 0
+
+        def put(n, e):
+            g.uc.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), e)
+        for n, e in NC.entries().items():
+            put(n, e)
         for pid in LITE_PIDS:
-            other = (2, 0) if IF.KTAB[pid][0] == 1 else (1, 0)                    # a capture the block never plays
-            for place in range(6):
-                n += 1
-                nm = b"amp %d at %d" % (pid, place)
-                g.entry(n, word(lite_state(*other), 2), nm, mask=1 << place)
+            for n in (*NC.CASES, 10):
                 g.value = n
                 got = g.run("A", pid)
-                if vplays(pid, place):
-                    assert got == "NAMED_JOIN" and g.buf() == nm, (pid, place, got, g.buf())
+                has = NC.CASES.get(n, (None,))[0] == (1, 0) if pid == 383 else place[pid] in NC.holds(n)
+                if has:
+                    assert got == "NAMED_JOIN" and g.buf() == NC.name(n), (pid, n, got, g.buf())
+                    named += 1
                 else:
-                    assert got == "NON_IR" and g.buf() == empty and g.r(UC_ARM_REG_R4) == 0, (pid, place, got, g.buf())
+                    assert got == "NON_IR" and g.buf() == empty and g.r(UC_ARM_REG_R4) == 0, (pid, n, got, g.buf())
                 assert g.r(UC_ARM_REG_SP) == FRAME
                 g.writes = [w for w in g.writes if not BUF <= w[0] < BUF + 0x40]
                 g.check_bounds()
-            g.entry(1, word(lite_state(*other, EMPTY), 2), b"", mask=0x3E)       # EMPTY: never a name
-            g.value = 1
-            assert g.run("A", pid) == "NON_IR" and g.buf() == empty, pid
-        assert sum(vplays(p, k) for p in LITE_PIDS for k in range(6)) == 3 + 2 + 1 + 1
+            put(26, NC.unread(NC.entry(26)))
+            g.value = 26
+            assert g.run("A", pid) == "NON_IR" and g.buf() == MODEL_TITLE[:-1], pid
+            put(26, NC.entry(26))
+        assert named == 4 + 5 + 5 + 5 + 6, named
+    finally:
+        LITE["on"] = False
+
+
+def test_lite_mask_of_a_rewritten_entry():
+    """The entry rewritten between its word and its mask: the mask is not that word's, so neither the name nor the empty
+    text is shown but the block's own title (the next draw reads it whole)."""
+    import test_cache_cases as NC
+    LITE["on"] = True
+    try:
+        g = rig()
+        a = NS.TITLE + NS.TITLE_ENTRY * 26
+        g.uc.mem_write(a, NC.entry(27))                       # a Full with a Lite 16 and a Pedal version
+        g.value = 27
+        done = []
+
+        def swap(uc, access, addr, size, value, _):
+            if not done:
+                done.append(addr)
+                uc.mem_write(a, NC.entry(22, gen=2))
+        h = g.uc.hook_add(UC_HOOK_MEM_READ, swap, begin=a + NS.TITLE_MASK, end=a + NS.TITLE_MASK)
+        try:
+            assert g.run("A", 516) == "NON_IR" and g.buf() == MODEL_TITLE[:-1], g.buf()
+        finally:
+            g.uc.hook_del(h)
+        assert done and g.run("A", 516) == "NAMED_JOIN" and g.buf() == NC.name(22)
     finally:
         LITE["on"] = False
 
@@ -523,7 +548,7 @@ def test_lite_other_blocks_as_before_and_the_ids_leave_ir_title():
     try:
         g = rig()
         for n in range(1, NS.NCAP + 1):
-            g.entry(n, word(lite_state(2, 1)), b"slot")
+            g.entry(n, word(lite_state(2, 0)), b"slot")
         for site, pid, cat, sub, knob, want in (
                 ("A", 380, 12, 0, 0, "NAMED_JOIN"), ("A", 517, 12, 0, 0, "NON_IR"), ("A", 77, 12, 0, 0, "NON_IR"),
                 ("A", 5, 15, 0, 0, "IR_PATH"), ("A", 380, 11, 0, 0, "NON_IR"), ("A", 516, 11, 0, 0, "NON_IR"),
@@ -618,6 +643,7 @@ LITE_MUTANTS = [  # (old, new, what) in m4/nam_title.s's LITE blocks (assembled 
     ("    bmi nt_kok\n", "    b nt_kok\n", "the class not compared"),
     ("    ldrb r3, [r0, #T_MASK]", "    movs r3, #0", "the places mask not read"),
     ("    ldrb r3, [r0, #T_MASK]", "    ldrb r3, [r0, #(T_MASK - 1)]", "the places mask misplaced"),
+    ("    cmp lr, r2\n    bne nt_stock", "    cmp lr, r2\n    nop", "the word not read again after the mask"),
     ("1:  tst r3, #(1 << 4)", "1:  tst r3, #(1 << 5)", "a Pedal takes the Full's place"),
     ("    lsrs r3, r3, #1\n    and.w", "    nop\n    and.w", "a Lite block's places off by one"),
     ("    and.w r3, r3, r1, lsr #2", "    and r3, r3, #7", "a Lite block takes every Lite place"),

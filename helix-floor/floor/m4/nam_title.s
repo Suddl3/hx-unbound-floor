@@ -20,7 +20,7 @@
 @ nt_pids is served, and the entry's state is its low two bits (the state byte also carries the kind and the layer
 @ class: nam_store.TITLE_KIND_SHIFT / TITLE_CLASS_SHIFT). The title shows the name of the number the Model selects only
 @ when that capture is of the block's kind and class (nt_km: the same {kind, class mask} as ir_filter's if_ktab), or when
-@ the entry's places mask (nam_store.TITLE_MASK) holds a version the block plays (as ir_filter's if_okn: a Lite block's
+@ the entry's places mask (nam_store.TITLE_MASK) holds a version of the block's own (as ir_filter's if_okn: a Lite block's
 @ class c is place c + 1, a Pedal's place 4); a number of another kind or class with no such version (a Full block on a
 @ Lite number, a Lite 14 on a Lite 16 number, a new Lite block that found no Lite and stayed on a Full number) shows the
 @ stock empty-slot text, as an empty number does: the block plays nothing.
@@ -111,7 +111,11 @@ nt_kf:
     bmi nt_kok
 nt_ver:                             @ not of its kind and class: the number's places mask holds a version the block
     ldrb r3, [r0, #T_MASK]          @ plays (ir_filter's if_okn rule: a Lite block's class c is place c + 1, a Pedal's
-    cmp r12, #2                     @ place 4, a Full none yet) -> the number's name; else as an empty number
+    dmb sy                          @ place 4, a Full none yet) -> the number's name; else as an empty number
+    ldr.w lr, [r0]
+    cmp lr, r2
+    bne nt_stock                    @ rewritten meanwhile: the mask is not that word's
+    cmp r12, #2
     beq 1f
     cmp r12, #1
     bne nt_empty

@@ -2914,7 +2914,7 @@ gen_bump:
 @ name (at most T_NAME - 2 bytes, NUL-padded), and in the entry's last byte (T_MASK) the number's version places: bit k =
 @ place k of the version region holds an OK version (NAM_STORE_LITE; 0 otherwise). A number whose file n holds no OK
 @ capture takes its state, name, kind and class from its first OK version in places 1..4 (the ones the Lite feed plays),
-@ so a number that holds only versions is named. A word whose top byte is not T_TAG: not read yet (gen kept in bits
+@ so a number that holds only versions is named; its word then has T_VER set too (file n plays nothing). A word whose top byte is not T_TAG: not read yet (gen kept in bits
 @ 8..23). Written only here, under IR mutex A: the word cleared to its gen first, then the name, then the new word with
 @ gen + 1, so a lock-free reader that reads the word, the name and the word again sees an unchanged word only for a
 @ whole entry. nc_init zeroes it (nothing read yet); TREADY = 1 once every number of a mount has been read.
@@ -3003,7 +3003,10 @@ tf_unread:
     bl vsel0
     cmp r0, #0
     blt tf_unread
-1:
+    b 2f
+1:  movs r1, #0
+    str r1, [sp, #12]               @ (+12 from here: not 0 = the entry is a version's)
+2:
 .endif
     mov r2, r0
     ldr r0, [r11]
@@ -3055,6 +3058,12 @@ tf_unread:
     strb r1, [r11, #T_MASK]         @ the places mask
 .if LITE
     bl nc_kindbits                  @ an OK capture's kind and layer class
+    ldr r1, [sp, #12]
+    cbz r1, 1f
+    tst r0, #1
+    it ne
+    orrne r0, r0, #T_VER            @ the version's, not file n's
+1:
 .endif
     dmb sy
     str r0, [r11]
@@ -3083,13 +3092,21 @@ tf_next:
 @ nc_vmount() -> r0 VST for nc_names: 1 the version region mounted (mounted read-only here when it is not and the gate
 @ is locked), else 0: no versions read this pass (blank: its file 0 empty, read without a mount; not ours; a card error;
 @ or not mounted with the gate open, where a mount could format: the numbers are named from file n, and the region's
-@ mount from 0, whoever makes it, sets every dirty bit again: vcore_mount). Never "wait": the Lite feed starts only once
+@ mount from 0, whoever makes it, sets every dirty bit again: vcore_mount). After IDLE_RETRIES passes that read the card and
+@ got no mount (VTRY, from 0 at every store mount: nc_moved) it reads no more. Never "wait": the Lite feed starts only once
 @ the name cache is complete (TREADY). Volume 0 current again on return. Keeps r4..r11.
 nc_vmount:
     push {r4, lr}
     ldr r0, =VMOUNT
     ldr r0, [r0]
     cbnz r0, 3f
+    ldr r4, =VTRY
+    ldr r0, [r4]
+    cmp r0, #IDLE_RETRIES
+    bhs 2f                          @ given up for this store mount
+    ldr r0, =SB
+    ldr r0, [r0, #SB_WGATE]
+    cbnz r0, 2f                     @ the gate open: no mount here (and nothing to count)
     movs r0, #1
     bl vsel
     movs r0, #0
@@ -3099,13 +3116,13 @@ nc_vmount:
     beq 1f                          @ blank: no versions (a Full-only store names as before, armed or not)
     cmp r0, #0
     blt 1f                          @ (a card error)
-    ldr r0, =SB
-    ldr r0, [r0, #SB_WGATE]
-    cbnz r0, 1f                     @ the gate open: no mount here
     bl vcore_mount
     cbnz r0, 4f
-1:  bl vsel0
-    movs r0, #0
+1:  ldr r0, [r4]
+    adds r0, #1
+    str r0, [r4]                    @ one more try without a mount
+    bl vsel0
+2:  movs r0, #0
     pop {r4, pc}
 4:  bl vsel0
 3:  movs r0, #1
@@ -3195,6 +3212,9 @@ nc_moved:
     str r1, [r12, #(SB_LDIRTY + 4)]
     str r1, [r12, #(SB_LDIRTY + 8)]
     str r1, [r12, #(SB_LDIRTY + 12)]
+    ldr r1, =VTRY
+    movs r2, #0
+    str r2, [r1]                    @ the version region: tried again
 .endif
     movs r1, #0
     str r1, [r12, #SB_TREADY]       @ the name cache is not complete for this mount (or no mount) yet

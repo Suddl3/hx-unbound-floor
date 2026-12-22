@@ -1294,6 +1294,47 @@ def test_joint_versions_scan_late():
     assert vt(r, "PMIR0", 3) == 3 and slot(r, 0, 3) == dsp_words(TV.vdata(TL.K2, 16, 2)) and vt(r, "PMIR1", 3) == 1
 
 
+def test_joint_versions_only():
+    """Numbers that hold only versions, through the real store: their name cache entry is a version's (nc_names), marked
+    nam_store.TITLE_VER, and file n is empty, so the feed must never pick file n for them: the heaviest version every
+    Lite block on the DSP plays, else nothing. A capture then stored at file n takes the mark off (file n first at a
+    tie), and its DELETE brings it back."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl, r = joint()
+    settle_feed(r)
+    ver = {}
+    for n, (kind, layer) in {7: (TL.K2, 16), 8: (TL.K2, 0), 9: (TL.K2, 14), 10: (TL.K3, 0)}.items():
+        assert TV.vupload(fl, n, TV.AMP_A, kind, layer, seed=n)[0] == "ok", n
+        ver[n] = (TV.PLACE[(kind, layer)] + 1, dsp_words(TV.vdata(kind, layer, n)))
+
+    def expect(dsp0, dsp1, plays0, plays1, files=()):
+        put_blocks(r, dsp0, dsp1)
+        settle_feed(r)
+        for _ in range(12):
+            tick_checked(r)
+        settle_feed(r)
+        for d, plays in ((0, plays0), (1, plays1)):
+            for n in ver:
+                src = vt(r, f"PMIR{d}", n)
+                if n in files:
+                    assert src == 1 and flag(r, d, n) == 1 and slot(r, d, n) == files[n], (dsp0, dsp1, d, n, src)
+                elif n in plays:
+                    assert src == ver[n][0] and flag(r, d, n) == 1 and slot(r, d, n) == ver[n][1], (dsp0, dsp1, d, n, src)
+                else:
+                    assert src == 0 and flag(r, d, n) != 1, (dsp0, dsp1, d, n, src, flag(r, d, n))
+
+    expect(("L16",), ("A2",), (7, 9), (7, 8, 9))
+    expect(("L14",), ("PEDAL",), (9,), (10,))
+    expect(("A2", "L14"), ("PEDAL", "L16"), (9,), ())       # (a Pedal beside a Lite: file n, and there is none)
+    a2 = TL.lpay(3)
+    assert TL.lupload(fl, a2, idx=8, cid=TL.lite_cid(3))[0] == "ok"
+    expect(("A2",), ("A2",), (7, 9), (7, 9), files={8: dsp_words(a2)})
+    assert fl.arm() == ("ok", {14: 1})
+    assert fl.op({1: 6, 11: 8, 9: TL.lite_cid(3)})[0] == "ok"
+    expect(("L16",), ("A2",), (7, 9), (7, 8, 9))
+
+
 HOST_CALLS = {"TRYLOCK", "MUNLOCK", "DSP_HOLD", "MSG11", "UI_ADD", "FN_IDLE", "FN_LITE", "EMMC_READ", "PRESET_OBJ",
               "BLOCK_DESC"}
 
@@ -2126,6 +2167,7 @@ VERSION_MUTANTS = [  # (old, new, what): the per-DSP rule's code (#76 part 3), a
     ("    cmp r3, r1\n    beq 1f\n    movs r0, #SB_LSTALE0", "    cmp r3, r1\n    b 1f\n    movs r0, #SB_LSTALE0",
      "a mask change stales nothing"),
     ("    cmp r0, #768\n    bne 5f", "    cmp r0, #772\n    bne 5f", "the Pedal's id"),
+    ("    tst r0, #T_VER\n    bne 1f", "    tst r0, #T_VER\n    nop", "a version's entry taken for file n"),
 ]
 
 

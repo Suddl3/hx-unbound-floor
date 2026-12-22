@@ -24,6 +24,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import nam_store as NS  # noqa: E402
+import test_cache_cases as NC  # noqa: E402
 import test_store_emmc as T  # noqa: E402
 from test_store_emmc import Skip, payload, cid_of, rec, slot_img  # noqa: E402
 from test_store_cmd import booted, upload, RELEASE_ENV, LITE_RELEASE_ENV  # noqa: E402
@@ -492,7 +493,88 @@ def state(kind, layer=0):
             | NS.TITLE_CLASS[layer] << NS.TITLE_CLASS_SHIFT)
 
 
+def vstate(kind, layer=0):
+    """The same of an entry a version names (file n holds no OK capture)."""
+    return state(kind, layer) | NS.TITLE_VER
+
+
 EMPTY = NS.TITLE_STATE["EMPTY"]
+
+
+def real_card():
+    """A card that holds test_cache_cases.CASES: each capture's slot as the ops leave it (header, payload, one clean record), without the
+    ops (a Full's PUTs take the emulator a quarter of a minute each)."""
+    card = T.store_card()
+
+    def put(base, slot, n, kind, layer, seed, amp=0):
+        d = vdata(kind, layer, seed)
+        h = bytearray(T.header(n - NS.LO + 1, d, vcid(kind, layer, seed), NC.name(n),
+                               *((NS.LAYOUT, NS.VMAP) if kind == K1 else (0, 0))))
+        h[NS.H["KIND"]], h[NS.H["KIND"] + 1] = kind, layer
+        struct.pack_into("<I", h, NS.H["AMP"], amp)
+        struct.pack_into("<I", h, NS.H["HCRC"], zlib.crc32(bytes(h[:NS.H["HCRC"]])))
+        body = bytes(h) + d
+        img = slot_img(rec("V", len(body), 1), rec("Z"), body)
+        for k in range(NS.SPF):
+            card[base + slot * NS.SPF + k] = bytes(img[k * 512:(k + 1) * 512])
+    img = slot_img(rec("V", 32, 1), rec("Z"), NS.VDESC)
+    for k in range(NS.SPF):
+        card[NS.VBASE_SEC + k] = bytes(img[k * 512:(k + 1) * 512])
+    at = {p: k for k, p in PLACE.items()}
+    for n, (f, places) in NC.CASES.items():
+        if f:
+            put(NS.BASE_SEC, n - NS.LO + 1, n, *f, seed=n)
+        for p in places:
+            put(NS.VBASE_SEC, NS.vfile(n, p), n, *at[p], seed=n + p, amp=AMP_A)
+    return card
+
+
+def test_real_entries():
+    """The entries the readers' tests run on (test_cache_cases) are, byte for byte, what the real nc_names writes from a
+    card with those captures: the mask the places, the kind and class file n's or the first version's (4 at most),
+    TITLE_VER exactly on the numbers a version names."""
+    fl = lite_floor(real_card())
+    for _ in range(60):
+        fl.idle(1)
+        if fl.sb("TREADY") == 1:
+            break
+    assert fl.sb("TREADY") == 1 and not fl.writes
+    b = fl.rd(NS.TITLE, NS.TITLE_LEN)
+    for n, want in NC.entries().items():
+        assert b[NS.TITLE_ENTRY * (n - 1):NS.TITLE_ENTRY * n] == want, (n, NC.CASES.get(n))
+
+
+def test_version_mount_tries():
+    """A region that is there but cannot be read (a card error on its file 0): the name passes try it IDLE_RETRIES times,
+    then read nothing of it; the names come from file n. A store mount from 0 lets them try again."""
+    fl = lite_floor()
+    assert vupload(fl, 7, AMP_A, K2, 0, seed=1, name=b"Amp A")[0] == "ok"
+    fl = lite_floor(dict(fl.card))
+    tried = []
+
+    def fail(sec, cnt):
+        hit = sec < NS.VEND_SEC and NS.VBASE_SEC < sec + cnt
+        if hit:
+            tried.append(sec)
+        return hit
+    fl.read_fail = fail
+    try:
+        for _ in range(60):
+            fl.idle(1)
+            assert_vol0(fl)
+        assert fl.sb("TREADY") == 1 and fl.word(NS.VTRY) == NS.IDLE_RETRIES and tried
+        assert entry(fl, 7) == (EMPTY, b"", 0)
+        n = len(tried)
+        for _ in range(3):
+            assert fl.op({1: 1})[0] == "ok"
+            assert_vol0(fl)
+        assert len(tried) == n, "given up: no more reads of the region by the names"
+    finally:
+        fl.read_fail = False
+    assert vlist(fl, 7)[1] == 1                      # a version op's own mount: named again
+    assert entry(fl, 7) == (vstate(K2), b"Amp A", 1 << 1)
+    fl.core("CLASSIFY", 0, 0)
+    assert not fl.writes
 
 
 def dbits(fl):
@@ -506,11 +588,11 @@ def test_version_only_numbers_are_named():
     delete moves the name to the next OK place, or back to EMPTY. Each op's name cache pass leaves no dirty bit."""
     fl = lite_floor()
     assert vupload(fl, 7, AMP_A, K2, 0, seed=1, name=b"Amp A")[0] == "ok"
-    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1)
+    assert entry(fl, 7) == (vstate(K2), b"Amp A", 1 << 1)
     assert vupload(fl, 7, AMP_A, K2, 16, seed=2, name=b"Amp A 16")[0] == "ok"
-    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1 | 1 << 2)
+    assert entry(fl, 7) == (vstate(K2), b"Amp A", 1 << 1 | 1 << 2)
     assert vupload(fl, 9, AMP_B, K3, 0, seed=3, name=b"Pedal B")[0] == "ok"
-    assert entry(fl, 9) == (state(K3), b"Pedal B", 1 << 4)
+    assert entry(fl, 9) == (vstate(K3), b"Pedal B", 1 << 4)
     assert vupload(fl, 8, AMP_B, K1, 0, seed=4, name=b"Full only")[0] == "ok"
     assert entry(fl, 8) == (EMPTY, b"", 1 << 5)
     assert sup(fl, 3)[0] == "ok"
@@ -521,7 +603,7 @@ def test_version_only_numbers_are_named():
     assert_vol0(fl)                                  # (a LIST: no dirty number, nc_names reads nothing)
     assert fl.arm() == ("ok", {14: 1})
     assert fl.op({1: 6, 11: 7, 17: 1, 9: vcid(K2, 0, 1)})[0] == "ok"
-    assert entry(fl, 7) == (state(K2, 16), b"Amp A 16", 1 << 2)
+    assert entry(fl, 7) == (vstate(K2, 16), b"Amp A 16", 1 << 2)
     assert fl.arm() == ("ok", {14: 1})
     assert fl.op({1: 6, 11: 7, 17: 2, 9: vcid(K2, 16, 2)})[0] == "ok"
     assert entry(fl, 7) == (EMPTY, b"", 0)
@@ -544,8 +626,8 @@ def test_names_after_a_restart():
         if fl.sb("TREADY") == 1:
             break
     assert fl.sb("TREADY") == 1 and not fl.writes
-    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1)
-    assert entry(fl, 9) == (state(K3), b"Pedal B", 1 << 4)
+    assert entry(fl, 7) == (vstate(K2), b"Amp A", 1 << 1)
+    assert entry(fl, 9) == (vstate(K3), b"Pedal B", 1 << 4)
     assert entry(fl, 3)[:2] == (state(K1), b"n") and entry(fl, 3)[2] == 0
     assert entry(fl, 5) == (EMPTY, b"", 0)
     fl = lite_floor()
@@ -569,7 +651,7 @@ def test_names_while_armed_then_the_mount():
     assert entry(fl, 7) == (EMPTY, b"", 0) and dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
     assert fl.arm(False)[0] == "ok"
     assert fl.word(NS.VMOUNT) != 0
-    assert entry(fl, 7) == (state(K2), b"Amp A", 1 << 1) and dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
+    assert entry(fl, 7) == (vstate(K2), b"Amp A", 1 << 1) and dbits(fl) == bytes(16) and fl.sb("TREADY") == 1
     assert not fl.writes
     assert_vol0(fl)
 
@@ -615,6 +697,10 @@ VMUTANTS = [  # (part, old, new, what): each must fail a test of this file
     ("cmd", "    strb r1, [r11, #T_MASK]         @ the places mask", "    nop                             @", "no places mask"),
     ("cmd", "    cbz r1, 1f                      @ no OK capture at file n", "    b 1f                            @", "no name from a version"),
     ("cmd", "    mov.w r2, #-1\n    str r2, [r1, #SB_DIRTY]\n", "    mov.w r2, #-1\n    nop\n", "a version mount from 0 leaves the names"),
+    ("cmd", "    orrne r0, r0, #T_VER", "    movne r0, r0", "a version's entry not marked"),
+    ("cmd", "1:  movs r1, #0\n    str r1, [sp, #12]", "1:  movs r1, #0\n    nop", "file n's entry marked as a version's"),
+    ("cmd", "    bhs 2f                          @ given up", "    nop                             @ given up", "the region's mount tried for ever"),
+    ("cmd", "    str r0, [r4]                    @ one more try", "    nop                             @ one more try", "the tries not counted"),
     ("cmd", "    it ls\n    strls r2, [sp, #(8 + 12)]", "    nop\n    str r2, [sp, #(8 + 12)]", "a Full version names the number"),
     ("cmd", "    bl vdirty                       @ the Lite feed picks", "    nop                             @", "DELETE: LDIRTY"),
     ("cmd", "sv_done:\n    bl vsel0", "sv_done:\n    nop", "read_version: volume 0 after"),

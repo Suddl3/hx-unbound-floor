@@ -43,7 +43,7 @@
 @ the store serves is then in if_ktab (the build writes it: 8 entries of {pid u16, kind u8, class mask u8}, a pid of 0
 @ ends it; if_pedal / if_full / if_pids are not there) and its knob steps only through numbers that hold a capture of
 @ its kind whose class bit is in the entry's mask (bit c = class c; a Full: kind 1; the Lite blocks: kind 2 with the
-@ classes the kernel plays; a Pedal: kind 3), also with a step of 0 (the settle). A pid that is not in the table is not
+@ block's own class only; a Pedal: kind 3), also with a step of 0 (the settle). A pid that is not in the table is not
 @ filtered. IR blocks keep the slot classes.
 .syntax unified
 .thumb
@@ -324,7 +324,7 @@ if_fstep:                           @ a served block's Model (Full store: the NA
 .if LITE
 if_okn:                             @ r0 the name cache, r2 the entry (0-based), r7 kind - 1, r3 the class mask
     add.w r12, r0, r2, lsl #T_SHIFT @ -> NE when the entry holds a capture of that kind in a class of the mask, or its
-    ldr r1, [r12]                   @ places mask a version the block plays (the Lite feed's: a Lite block's class c is
+    ldr r1, [r12]                   @ places mask a version of the block's own (a Lite block's class c is
     lsrs r2, r1, #24                @ place c + 1, a Pedal's place 4; a Full plays no version yet)
     cmp r2, #T_TAG
     bne 1f
@@ -335,10 +335,15 @@ if_okn:                             @ r0 the name cache, r2 the entry (0-based),
     bne 2f
     ubfx r2, r1, #T_CSHIFT, #2
     lsr.w r2, r3, r2                @ the class bit (class 3 reaches the mask's bit 3: never set)
-    ands r1, r2, #1
+    ands r2, r2, #1                 @ (r1 stays the word: the check after the mask)
     it ne
     bxne lr
-2:  ldrb r1, [r12, #T_MASK]
+2:  ldrb r2, [r12, #T_MASK]
+    dmb sy
+    ldr.w r12, [r12]                @ the word again: changed meanwhile, the mask is not that entry's -> not filled
+    cmp r12, r1
+    bne 1f
+    mov r1, r2
     cmp r7, #1
     beq 3f
     cmp r7, #2

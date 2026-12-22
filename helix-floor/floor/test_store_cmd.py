@@ -2511,7 +2511,7 @@ def lite_body(f, seed, kind, layer):
 # number -> (kind, layer byte): Fulls 1, 4, 6, 9 around Lites 2, 5 (16), 7 (14), 8 and the Pedal 3
 MIXED = {2: (2, 0), 3: (3, 0), 5: (2, 16), 7: (2, 14), 8: (2, 0)}
 MIXED_FULL = [1, 4, 6, 9]
-MIXED_WANT = {FULL_PID: [1, 4, 6, 9], A2_PID: [2, 5, 7, 8], L16_PID: [5, 7], L14_PID: [7], PEDAL_PID: [3]}
+MIXED_WANT = {FULL_PID: [1, 4, 6, 9], A2_PID: [2, 8], L16_PID: [5], L14_PID: [7], PEDAL_PID: [3]}
 
 
 def mixed_card():
@@ -2525,7 +2525,7 @@ def mixed_card():
 def test_knobs_on_a_mixed_store():
     """NAM_STORE_LITE on the live name cache of a mixed store (Fulls 1 4 6 9, Lites 2 8, a Lite 16 at 5, a Lite 14 at 7, the
     Pedal at 3): each block's Model knob steps only through numbers of its kind and layer class (the Full: kind 1; A2
-    Lite: any Lite; Lite 16: classes 16 and 14; Lite 14: its own; Pedal: kind 3), both ways, with the settle on the first;
+    Lite, Lite 16 and Lite 14: their own class only; Pedal: kind 3), both ways, with the settle on the first;
     stock until the mount's refill is complete; the switch Off: stock; a DELETE and a Lite COMMIT change the sets at
     once; no store code runs and no card access. The Full store filter on the same store would put the Full knob on a Lite."""
     fl = booted(mixed_card(), env=LITE_ENV)
@@ -2549,7 +2549,7 @@ def test_knobs_on_a_mixed_store():
     assert fl.arm() == ("ok", {14: 1}) and fl.op({1: 6, 11: 5, 9: bytes(random.Random(5 * 13 + 5).randrange(256)
                                                                        for _ in range(16))}) == ("ok", {11: 5})
     assert cache(fl, 5)[0] == TEMPTY
-    assert sweep(fl, 0, 1, pid=L16_PID, lite=True) == [7] and sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 7, 8]
+    assert sweep(fl, 0, 1, pid=L16_PID, lite=True) == [] and sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 8]
     assert sweep(fl, 0, 1, pid=FULL_PID, lite=True) == [1, 4, 6, 9]
     d = lite_body(10, 99, 2, 0)[128:]                                   # a Lite COMMIT at number 10 (layer byte 0)
     p = {1: 2, 2: 9, 5: 2, 6: len(d), 7: zlib.crc32(d), 8: b"L", 9: bytes(range(16)), 11: 10}
@@ -2557,7 +2557,7 @@ def test_knobs_on_a_mixed_store():
     for off in range(0, len(d), NS.PUT_MAX):
         assert fl.op({1: 3, 2: 9, 3: off, 4: d[off:off + NS.PUT_MAX]})[0] == "ok"
     assert fl.op({1: 4, 2: 9})[0] == "ok" and cache(fl, 10)[0] == NAMED | 1 << 2
-    assert sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 7, 8, 10] and sweep(fl, 0, 1, pid=L14_PID, lite=True) == [7]
+    assert sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 8, 10] and sweep(fl, 0, 1, pid=L14_PID, lite=True) == [7]
     assert sweep(fl, 0, 1, pid=FULL_PID, lite=True) == [1, 4, 6, 9] and sweep(fl, 0, 1, pid=PEDAL_PID, lite=True) == [3]
 
 

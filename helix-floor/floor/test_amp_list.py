@@ -28,7 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import amp_list as al  # noqa: E402
 import nam_store as NS  # noqa: E402
 import settings  # noqa: E402
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
+from unicorn import (Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_READ,  # noqa: E402
+                     UC_HOOK_MEM_WRITE)
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,  # noqa: E402
                                UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9,
                                UC_ARM_REG_R10, UC_ARM_REG_R11, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC)
@@ -430,19 +431,38 @@ class TestFill(unittest.TestCase):
         self.check(e, [(1, 380, "A2"), (2, 516, "Sixteen"), (3, 572, "Fourteen"), (9, 516, "Capture 9"),
                        (128, 572, "Last"), (4, 768, "Pedal")])     # the Lite captures, then the Pedal ones (NAM's tabs)
 
-    def test_a_full_with_versions_lists_its_first_lite_or_pedal_version(self):
-        """A Full at file n (its entry's kind) whose places mask holds a Lite or Pedal version is listed as the first of
-        them (places 1..3: A2 Lite, Lite 16, Lite 14; else 4: Pedal); a Full with only a Full version (place 5), or bit 0,
-        is not listed. A version-only number is named by its version already (the entry's own kind)."""
-        e = {1: ("full", 0, "NAMED", "Full A"), 2: ("full", 0, "NAMED", "Full B"), 3: ("full", 0, "NAMED", "Full C"),
-             4: ("full", 0, "NAMED", "Full D"), 5: ("full", 0, "NAMED", "Full E"), 6: ("full", 0, "NAMED", "Full F"),
-             7: ("l16", 1, "NAMED", "Only L16")}
-        masks = {1: 1 << 1 | 1 << 3, 2: 1 << 2 | 1 << 4, 3: 1 << 3, 4: 1 << 4, 5: 1 << 5, 6: 1 << 0, 7: 1 << 2}
-        self.f.store(e)
-        for n, m in masks.items():
-            self.f.entry(n, word(*e[n][:3]), e[n][3], mask=m)
-        self.check(None, [(1, 380, "Full A"), (2, 516, "Full B"), (3, 572, "Full C"), (7, 516, "Only L16"),
-                          (4, 768, "Full D")])
+    def real(self):
+        """The cache as the store writes it for test_cache_cases.CASES."""
+        import test_cache_cases as NC
+        for n, e in NC.entries().items():
+            self.f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), e)
+        return NC
+
+    def test_numbers_with_versions(self):
+        """On the entries the store writes: a Lite or Pedal at file n is listed as itself; a number that holds only
+        versions as its first one (places 1..4); a Full with a Lite or Pedal version as the first of those; a Full, or a
+        number with only a Full version (place 5), not at all."""
+        NC = self.real()
+        self.check(None, [(n, pid, NC.name(n).decode()) for n, pid in
+                          ((2, 380), (3, 516), (4, 572), (21, 380), (22, 516), (23, 572), (26, 380), (27, 516), (30, 516),
+                           (5, 768), (24, 768), (28, 768), (31, 768))])
+
+    def test_a_full_rewritten_before_its_mask(self):
+        """The entry rewritten between its word and its mask: the list is not written now; the next fill lists it."""
+        NC = self.real()
+        f, a, done = self.f, NS.TITLE + NS.TITLE_ENTRY * 26, []
+
+        def swap(u, access, addr, size, value, _):
+            if not done:
+                done.append(addr)
+                u.mem_write(a, NC.entry(27, gen=2))
+        h = f.u.hook_add(UC_HOOK_MEM_READ, swap, begin=a + NS.TITLE_MASK, end=a + NS.TITLE_MASK)
+        try:
+            self.assertEqual(f.fill(), 0)
+        finally:
+            f.u.hook_del(h)
+        self.assertTrue(done)
+        self.assertEqual(f.fill(), 1)
 
     def test_names_cut_and_equal(self):
         e = {10 + k: ("lite", 0, "NAMED", n) for k, (n, _, _) in enumerate(NAME_CASES)}

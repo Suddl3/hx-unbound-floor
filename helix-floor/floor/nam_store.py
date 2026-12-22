@@ -285,6 +285,9 @@ TITLE_STATE = dict(NAMED=1, EMPTY=2, NONAME=3)
 # NAM_STORE_LITE: an OK capture's state byte also carries (kind - 1) << 2 and its layer class << 4 (class 0: layer byte 0,
 # 1: 16, 2: 14), so a Full entry is the Full store's byte for byte; EMPTY stays 2
 TITLE_KIND_SHIFT, TITLE_CLASS_SHIFT = 2, 4
+# and TITLE_VER when the entry is a version's (file n holds no OK capture): the Lite feed then never picks file n. It is in
+# the word, not beside the mask, so one read gives the feed the class and what it belongs to.
+TITLE_VER = 0x40
 TITLE_CLASS = {0: 0, 16: 1, 14: 2}
 TITLE_IDLE = 8
 assert TITLE_OFF + TITLE_LEN == FN_SPAN and TITLE_ENTRY == 1 << (TITLE_ENTRY.bit_length() - 1)
@@ -345,8 +348,11 @@ VO = dict(FS=0x00, LOCKS=0x04, HANDLE=0x08, BASE=0x0C, NF=0x10, CACHE=0x14, DESC
           TOTAL=0x24, ID=0x28, LOCKSZ=0x2C)    # LOCKSZ: the lock region's whole length (zeroed by fs_init)
 VO_SIZE = 0x30
 VTAB0, VTAB1, VCUR, VMOUNT = SB + 0x100, SB + 0x130, SB + 0x160, SB + 0x190
+# VTRY: the name pass's mounts of the version region that failed since the store was mounted (nc_moved zeroes it): after
+# IDLE_RETRIES of them nc_vmount reads no more (a version op's own mount still works, and names every number again)
+VTRY = VMOUNT + 4
 assert max(VO.values()) + 4 <= VO_SIZE and VTAB1 == VTAB0 + VO_SIZE and VCUR == VTAB1 + VO_SIZE
-assert VMOUNT == VCUR + VO_SIZE and VMOUNT + 4 <= VREGION["VCACHE"][0]
+assert VMOUNT == VCUR + VO_SIZE and VTRY + 4 <= VREGION["VCACHE"][0]
 _vspans = sorted(VREGION.values())
 assert VLOCKS_N <= VREGION["VLOCKS"][1] and VREGION["VCACHE"][1] == 512 << CACHE_LOG2
 assert VREGION["VFS"][1] == REGION["FS"][1] and VREGION["VHANDLE"][1] == REGION["HANDLE"][1]
@@ -430,7 +436,7 @@ def preamble(lite=False):
           "ST_FIX": ST_FIX, "ST_EMPTY": ST_EMPTY, "K_V": 0, "K_Z": 1, "K_G": 2,
           "FEAT_EMMC": FEAT_EMMC, "FEAT_DEBUG": FEAT_DEBUG, "FEAT_AFB": FEAT_AFB,
           "IDLE_GATE": IDLE_GATE, "IDLE_RETRY_US": IDLE_RETRY_US, "IDLE_RETRIES": IDLE_RETRIES,
-          "T_OFF": TITLE_OFF, "T_LEN": TITLE_LEN, "T_SHIFT": TITLE_ENTRY.bit_length() - 1, "T_NAME": TITLE_NAME, "T_MASK": TITLE_MASK,
+          "T_OFF": TITLE_OFF, "T_LEN": TITLE_LEN, "T_SHIFT": TITLE_ENTRY.bit_length() - 1, "T_NAME": TITLE_NAME, "T_MASK": TITLE_MASK, "T_VER": TITLE_VER,
           "T_TAG": TITLE_TAG, "T_IDLE": TITLE_IDLE,
           "KIND_LITE": KIND_LITE, "KIND_PEDAL": KIND_PEDAL, "LITE_PLEN": LITE_PLEN, "LITE_FLEN": LITE_FLEN,
           "LITE_NW": LITE_NW, "W_SIG0": LITE_SIG[0], "W_SIG1": LITE_SIG[1], "W_SIG2": LITE_SIG[2],
@@ -447,7 +453,7 @@ def preamble(lite=False):
     for k, (a, n) in VREGION.items():
         eq[k], eq[k + "_LEN"] = a, n
     eq.update({f"VO_{k}": v for k, v in VO.items()})
-    eq.update({"VO_SIZE": VO_SIZE, "VTAB0": VTAB0, "VTAB1": VTAB1, "VCUR": VCUR, "VMOUNT": VMOUNT, "VBASE_SEC": VBASE_SEC,
+    eq.update({"VO_SIZE": VO_SIZE, "VTAB0": VTAB0, "VTAB1": VTAB1, "VCUR": VCUR, "VMOUNT": VMOUNT, "VTRY": VTRY, "VBASE_SEC": VBASE_SEC,
                "VNF": VNF, "VLOCKS_N": VLOCKS_N, "VTOTAL_SEC": VNF * SPF, "VPLACES": VPLACES})
     eq.update({f"V_{k}": v for k, v in VARS.items()})
     eq.update(SESS)
