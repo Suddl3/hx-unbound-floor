@@ -160,16 +160,43 @@ class TestText(unittest.TestCase):
         self.assertEqual((f.blocks[5], refused(f), up(f)), (572, [], None), "Lite 14, over Lite 16")
 
     def test_the_amp_now_lacking_it_is_no_notice(self):
-        f = snapfloor([9] * 8, {9: 0b001})
-        f.step(1)
-        self.assertEqual((refused(f), up(f)), ([], None))
+        """A block without a per-snapshot Model: nobody to name."""
         f = tvk.Floor()
         f.panel()
         f.select(5, 0, 380)
         f.draw(0, 380)
+        v9.store(f, {9: 0b001})
+        f.step(1)
+        self.assertEqual((f.blocks[5], refused(f)), (380, []))
         v9.store(f, {9: 0b101})
         f.card(1, change=False)                             # no snapshot rows: the amp's own lack, T 39 7 only
         self.assertEqual(([x[2] for x in v9.codes(f, 0x39)], refused(f)), ([7], []))
+
+    def test_the_snapshot_playing_is_named(self):
+        """The unit, 2026-12-22: snapshot 3 playing an amp with A2 only: the knob stopped without a word."""
+        P = {9: 0b111, 11: 0b001}
+        for models, now, want, mask in (([9, 9, 11, 9, 9, 9, 9, 9], 2, "Snapshot 3 has no Lite 16", 0b100),
+                                        ([9, 9, 11, 9, 9, 9, 11, 9], 2, "Snapshots 3, 7 have no Lite 16", 0b1000100),
+                                        ([11] * 8, 0, "Snapshots 1-8 have no Lite 16", 0xFF)):
+            f = snapfloor(models, P, now=now)
+            self.assertNotIn("change", kinds(f.step(1)))
+            self.assertEqual((f.blocks[5], refused(f), up(f)), (380, [(mask, 1)], want))
+
+    def test_the_end_stops_are_silent(self):
+        for pid, d in ((380, -1), (572, 1)):
+            f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b010}, now=2)
+            f.select(5, 0, pid)
+            f.step(d)
+            self.assertEqual((f.blocks[5], refused(f), up(f)), (pid, [], None))
+        f = snapfloor([11] * 8, {11: 0b001}, versions=(380,))       # no other version in the folder
+        f.step(1)
+        self.assertEqual((refused(f), up(f)), ([], None))
+
+    def test_the_nearest_with_somebody_to_name(self):
+        """The amp now (no per-snapshot Model) lacks Lite 16, the EXP pedal's maximum Lite 14."""
+        f = ctlfloor([ctl(1, 12, 12)], {9: 0b101, 12: 0b011})
+        f.step(1)
+        self.assertEqual((refused(f), up(f)), ([(EXP1, 2)], "EXP 1 amp has no Lite 14"))
 
     def test_a_version_not_in_the_folder_is_not_named(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001}, versions=(380, 572))

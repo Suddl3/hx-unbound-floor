@@ -322,10 +322,8 @@ vk_step:                            @ r0 the delta (its sign)
     mov r7, r0
     bl vk_present                   @ the versions this image has a folder item for
     and r7, r7, r0
-    adr r1, vk_nall                 @ the amp now's (with a folder item), and none refused by the snapshots yet
-    ldrb r2, [r1]
-    and r2, r2, r0
-    strb r2, [r1]
+    adr r1, vk_nall                 @ those, and none refused yet
+    strb r0, [r1]
     movs r2, #0
     strb r2, [r1, #1]
 2:  cmp r8, #0                      @ the next version that way with its bit, or none
@@ -340,7 +338,7 @@ vk_step:                            @ r0 the delta (its sign)
 4:  lsr r0, r7, r6
     lsls r0, r0, #31
     bne step_go
-    adr r1, vk_nall                 @ one the amp now has but a snapshot's lacks: the nearest is the notice's
+    adr r1, vk_nall                 @ one some Model number lacks (the playing snapshot's too): the nearest is the notice's
     ldrb r0, [r1, #1]
     cmp r0, #0
     bne 2b
@@ -348,7 +346,12 @@ vk_step:                            @ r0 the delta (its sign)
     lsr r0, r0, r6
     lsls r0, r0, #31
     beq 2b
+    mov r0, r6
+    bl vk_slack
+    cmp r0, #0
+    beq 2b                          @ (no per-snapshot Model and only the amp now lacks it: nobody to name)
     adds r0, r6, #1
+    adr r1, vk_nall
     strb r0, [r1, #1]
     b 2b
 step_why:                           @ none that way: the notice, when the snapshots refused one
@@ -1822,7 +1825,7 @@ vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 
             .word 0                     @ the last step's time (TIMER)
             .word 0                     @ the one before it (a refused step puts it back)
             .hword 0, 0                 @ the steps from page 2, the resets seen under a mark (T 42; since the start)
-vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions the amp now has; the notice's version + 1 (0 none)
+vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions with a folder item; the notice's version + 1 (0 none)
 vk_nlk:     .hword 0, 0, 0, 0           @ vk_svers: per version, whose Model number lacks it (bits 0..7 snapshots 1..8,
                                         @ L_EXP1, L_EXP2, L_FS)
     .align 2
@@ -2382,8 +2385,6 @@ vk_svers:
     push {r4-r11, lr}
     bl vk_needs
     mov r4, r0
-    adr r1, vk_nall                 @ the amp now's (vk_step's notice)
-    strb r0, [r1]
     movs r0, #0
     adr r1, vk_nlk
     str r0, [r1]
@@ -3243,7 +3244,7 @@ vk_sig2:    .word (445 * 800 + 292) * 2, (464 * 800 + 299) * 2, (457 * 800 + 314
 
 @ ---- the notice (the lead, 2026-12-21; review 7) ---------------------------------------------------------------------
 @ A Version turn refused shows why: "Snapshot 3 has no Lite 16" / "Snapshots 3-8 have no Lite 16" / "Snapshots 1, 3,
-@ 5-8 have ..." (the knob: the nearest version that way the amp now has, but a snapshot's lacks, and none beyond it; a
+@ 5-8 have ..." (the knob: the nearest version that way some snapshot's amp lacks, the playing one's too, and none to step to; a
 @ browser card: vk_vok's T 39 7), else "EXP 1 amp has no Lite 16" / "EXP 2 amp ..." / "Footswitch amp ..." (the min or
 @ max amp of the Model's controller), or "Not enough DSP for A2 Lite" (the stock refused the type change: DSP_FULL).
 @ It is the stock's own message in the knob panel's title row (MSG_SHOW, as its "DSP Full!" and "Too many controller
