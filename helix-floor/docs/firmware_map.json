@@ -21927,7 +21927,7 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e0e0",
+      "start": "0x1001e0e8",
       "end": "0x1001ec8c"
      },
      {
@@ -21979,7 +21979,7 @@
     "cave_free": 16,
     "before_look_a": 1880,
     "look_a_fits": true,
-    "hole_free": 34084,
+    "hole_free": 34092,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22079,7 +22079,7 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e320",
+      "start": "0x1001e328",
       "end": "0x1001eecc"
      },
      {
@@ -22131,7 +22131,7 @@
     "cave_free": 852,
     "before_look_a": 408,
     "look_a_fits": true,
-    "hole_free": 34660,
+    "hole_free": 34668,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22230,7 +22230,7 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e320",
+      "start": "0x1001e328",
       "end": "0x1001eecc"
      },
      {
@@ -22282,7 +22282,7 @@
     "cave_free": 852,
     "before_look_a": 408,
     "look_a_fits": true,
-    "hole_free": 34660,
+    "hole_free": 34668,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23077,7 +23077,7 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e0e0",
+      "start": "0x1001e0e8",
       "end": "0x1001ec8c"
      },
      {
@@ -23134,7 +23134,7 @@
     "cave_free": 16,
     "before_look_a": 1588,
     "look_a_fits": true,
-    "hole_free": 34084,
+    "hole_free": 34092,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23236,7 +23236,7 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e320",
+      "start": "0x1001e328",
       "end": "0x1001eecc"
      },
      {
@@ -23293,7 +23293,7 @@
     "cave_free": 560,
     "before_look_a": 408,
     "look_a_fits": true,
-    "hole_free": 34660,
+    "hole_free": 34668,
     "segments_with_look_a": [
      [
       "0x10000000",

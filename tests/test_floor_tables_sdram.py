@@ -41,7 +41,7 @@ HOME = sm.TABLES_HOME
 MIXES = {
     "plain": ({}, "1d3afb57e71521d87463af70b1f06449"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "b2e3131da18078cf0e7eb833d87aabcc"),
+                                   "NAM_NAMES": str(NAMES)}, "af4c70fbe4119edb3a41fa757e261be0"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
                 "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "e1a9237ac9ce35b320aebec2a1b85176"),
