@@ -972,6 +972,30 @@ class TestVersionStep(unittest.TestCase):
         im, _ = segs()
         self.assertEqual(vk.store_sb_of(im.rd), 0, "the stock image: no lite filter")
 
+    def test_only_this_filter_turns_the_rule_on(self):
+        """store_sb_of: the store's state block for this commit's lite filter, 0 for any other code there (an earlier
+        filter: an earlier store, without the places mask) or for one without the store."""
+        import ir_filter as IFL
+        import nam_store as NS
+        code, syms = IFL.load(lite=True)
+        base = 0x1001EF94
+
+        def found(code, sb=NS.SB):
+            m = bytearray(code)
+            struct.pack_into("<I", m, syms["if_sb"], sb)
+            window = bytes.fromhex("dff800f0") + struct.pack("<I", (base + syms["if_step"]) | 1)
+
+            def rd(va, n):
+                at, b = (IFL.WINDOW, window) if va < IFL.WINDOW + 8 and va >= IFL.WINDOW else (base, m)
+                return bytes(b[va - at:va - at + n])
+            return vk.store_sb_of(rd)
+        self.assertEqual(found(code), NS.SB)
+        self.assertEqual(found(code, 0), 0)
+        for at in (0, syms["if_on"] - 1):
+            other = bytearray(code)
+            other[at] ^= 1
+            self.assertEqual(found(other), 0, at)
+
     def test_windows_free_of_branch_targets(self):
         im, _ = segs()
         self.assertTrue(vk.check_windows(im.rd))

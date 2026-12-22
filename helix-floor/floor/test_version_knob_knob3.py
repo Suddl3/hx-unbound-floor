@@ -299,6 +299,24 @@ class TestPadlock2(unittest.TestCase):
     def region(self, f, fb, x=vk.PAD2_X):
         return [bytes(f.u.mem_read(fb + ((vk.PAD_Y + y) * 800 + x) * 2, 36)) for y in range(20)]
 
+    def test_drawn_from_the_paint_tasks_call(self):
+        """By the static hook (test_version_knob.TestFrameHook), with the stock's present and with Look A's behind it."""
+        for literal in (0x100032F9, 0x1008E555):
+            f = self.floor()
+            u = f.u
+            for at, b in vk.frame_patch(BASE, f.syms).items():
+                u.mem_write(at, b)
+            u.mem_write(BASE + f.syms["vk_pnext"], struct.pack("<I", vk.PRESENT | 1))
+            u.mem_write(vk.PRESENT_LITERAL, struct.pack("<I", literal))
+            f.slot()
+            for fb in (FB0, FB1):
+                self.fill(f, fb, 0x4321)
+                u.reg_write(UC_ARM_REG_R0, fb)
+                u.reg_write(UC_ARM_REG_SP, tvk.STACK)
+                u.emu_start(vk.PRESENT_CALL | 1, literal & ~1, count=2_000_000)
+                self.assertEqual((u.reg_read(UC_ARM_REG_PC), u.reg_read(UC_ARM_REG_R0)), (literal & ~1, fb))
+                self.assertEqual(self.region(f, fb), tvk.pad_rows(), (hex(literal), hex(fb)))
+
     def test_nothing_takes_the_present_at_run_time(self):
         """The hook is the build's: no draw and no press writes the trampoline's literal (Look A's to take)."""
         for page, do in ((1, lambda f: f.draw(0, 380, page=1)), (1, lambda f: f.slot()), (0, lambda f: f.short_press(0)),

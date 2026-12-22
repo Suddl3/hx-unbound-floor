@@ -2902,12 +2902,12 @@ carries a tested mark [code] (the Floor builds table below).
 | C | `6b05010f093a6c304807d09d886fe20d` | no |
 | SPMC | `cb6455877bd23592c886fead8af46336` | no |
 | F | `ddc9ebf7237d97cc2774edf1e1c31244` | no |
-| SMNLF | `bb878076cf4ec52ac0e17972cd46406b` | no |
+| SMNLF | `b69c11a1149872e7dc06a15078d8b10f` | no |
 | SPMLI | `57ae67fe3ba89666c2e0932a882a4534` | no |
-| MNLFI | `cd277e3228bac3fb9af1e32c1aa5f30c` | no |
+| MNLFI | `58622b92633d08d239744becd89c8dcd` | no |
 | SPMNLV | `d93c6835a80c92eeb684613726be45ba` | no |
 | PMNLCIV | `5f483fcc99138dbc2e03ab17c72ae574` | no |
-| SMNLFIV | `1e95bac155884b41d3727954a8c35a7a` | no |
+| SMNLFIV | `4a94a71b71a5e3c29dca1971f1becfc6` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
