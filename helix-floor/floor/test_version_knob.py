@@ -53,8 +53,10 @@ STUBS = {
     0x2813AAB8: "get", 0x28148A8C: "change", 0x28134ED0: "model", 0x2813C554: "engine", 0x28137AF0: "one",
     0x2813C454: "one", 0x2813E18C: "resolve", 0x2813E63C: "lock", 0x2813E654: "unlock", 0x2814A238: "default",
     0x2813BA7C: "set", OLD & ~1: "old", 0x2813D05C: "idof", 0x28120EA4: "store",
-    0x281439B4: "recin",
+    0x281439B4: "recin", 0x28156C78: "timer", 0x280CD194: "msgshow", 0x280CD240: "msgend",
 }
+MSG_TICKS, MSG_TEXT = 0x281B97DC, 0x281B8B2C  # the title row's stock message: what is left of it (10 ms), its text's pointer
+DSP_FULL = -306                          # the type change's result when the path's DSP is full (0x2813ed1a; dsp-edge 12-20)
 
 _SEGS = None
 
@@ -112,7 +114,8 @@ class Floor:
                 u.mem_write(va, b)
         u.mem_write(LOCK_WORD, struct.pack("<I", lock_word(lock) if word is None else word))
         self.blocks, self.params, self.calls = {}, {}, []
-        self.refuse = False
+        self.refuse, self.refuse_rc = False, DSP_FULL
+        self.now, self.real_msg = 5000, False              # the 10 us timer; True: the stock's own message code runs
         self.later, self.queued = False, None              # later: the type change lands after the call returns
         self.filter, self.a2only = False, (9,)              # the filter's stand-in: number 9 holds an A2 Lite capture only
         self.stuck = 0                                      # Model stores that do not take (a write lost)
@@ -131,6 +134,16 @@ class Floor:
     def _stub(self, u, addr, size, _):
         r = [u.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
         kind, ret = STUBS[addr], 0
+        if kind in ("msgshow", "msgend"):
+            self.calls.append((kind, bytes(u.mem_read(r[0], 64)).split(b"\0")[0].decode(), r[1])
+                              if kind == "msgshow" else (kind,))
+            if self.real_msg:
+                return
+            if kind == "msgshow":
+                u.mem_write(MSG_TEXT, struct.pack("<I", r[0]))
+            u.mem_write(MSG_TICKS, struct.pack("<I", r[1] // 10 + 1 if kind == "msgshow" else 0))
+        if kind == "timer":
+            ret = self.now & 0xFFFFFFFF
         sp = u.reg_read(UC_ARM_REG_SP)
         if kind == "sel":
             if r[0]:
@@ -182,7 +195,7 @@ class Floor:
             key = key[:9]
             self.calls.append(("change", r[1], key, r[3]))
             if self.refuse:
-                ret = -0x2B
+                ret = self.refuse_rc
             elif self.later:                                # queued: the block changes when finish() runs
                 self.queued = (r[1], pid)
             else:

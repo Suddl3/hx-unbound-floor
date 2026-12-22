@@ -49,6 +49,7 @@
 .equ REDRAW, 0x280adca9             @ the knob panel's redraw (panel, 1)
 .equ VALUE_TEXT, 0x280cde31         @ a knob's value text (knob, text)
 .equ GET_PARAM, 0x2813aab9          @ (ctx, block, query, out): out byte 0 the type, bytes 1..4 the value
+.equ DSP_FULL, 306                  @ ASSIGN1's result when the path's DSP has no room, negated (0x2813ed1a, dsp-edge 12-20)
 .equ ASSIGN1, 0x28148a8d            @ the joystick's model assignment (ctx, block, key)
 .equ ITEM_MODEL, 0x28134ed1         @ (an item's word +4, &u16) -> the model a key carries
 .equ ENGINE, 0x2813c555             @ (ctx) -> the engine
@@ -233,6 +234,7 @@ vk_drawstate:                       @ r4 the knob, r5 the descriptor; knob 1 on 
                                     @ (r0-r3, r12)
     cmp r4, #0
     bne 1f
+    bl vk_ndraw                     @ the notice's ends
     ldr r1, =PANEL
     ldrb r0, [r1, #P_KIND]
     cmp r0, #0
@@ -416,8 +418,8 @@ step_go:
     ldrh r0, [r0, r6, lsl #1]
     adr r1, vk_tgt
     str r0, [r1]
-    mov r0, r5                      @ the unit, 2026-12-21: the page the panel is on, before the type change (vk_rst
-    bl vk_pgmark                    @ puts it back at the stock's reset of it)
+    mov r0, r5                      @ the unit, 2026-12-21: the page the panel is on and the resets this step owes,
+    bl vk_pgmark                    @ before the type change (vk_rst puts the page back at each)
     mov r0, r4
     mov r1, r5
     mov r2, sp
@@ -432,19 +434,25 @@ step_go:
     str r2, [r0, #16]
     ldr r2, [r1, #4]
     str r2, [r0, #20]
-    bl vk_nclear                    @ a step: the notice ends
+    bl vk_pgdone                    @ the resets owed count from here
     ldrb r1, [sp, #44]              @ selected again, as the joystick does after its change
     mov r0, r5
     ldr r3, =RESELECT
     blx r3
     b step_draw
 step_no:                            @ v9.1: refused by vk_keep itself (T 39: the guard, or this block's keep still
-    adr r0, vk_pg                   @ (no type change: no page to put back)
-    movs r1, #0
-    strb r1, [r0]
+    mov r8, r0                      @ (no type change: what this step added to the page mark goes, an earlier step's
+    bl vk_pgback                    @ owed resets stay)
     adr r0, vk_busy                 @ pending): the panel is drawn again, as after a step (the stock's own refusal,
     ldrb r0, [r0, #1]               @ no DSP room, leaves the panel to the stock); the draw carries a pending keep on
-    cbz r0, step_off
+    cmp r0, #0
+    bne step_draw
+    movw r1, #DSP_FULL              @ the path's DSP is full: the notice
+    cmn r8, r1
+    bne step_off
+    mov r0, r6
+    bl vk_ndsp
+    b step_off
 step_draw:
     ldr r0, =PANEL
     movs r1, #1
@@ -606,7 +614,10 @@ vk_keep:
     movs r0, #5                     @ v7: the type change failed, the saved entries are dropped (T 37 5)
     bl vk_earm
     b keep_ret
-6:  adr r0, vk_pend                 @ pending: block, target, the saved records; byte 2: the late restore may end
+6:  mov r7, r2                      @ the type changed (a step, a card): the notice ends
+    bl vk_nclear
+    mov r2, r7
+    adr r0, vk_pend                 @ pending: block, target, the saved records; byte 2: the late restore may end
     movs r1, #0                     @ when all is in place (the new type showed at once; else only after it wrote);
     strb r1, [r0, #1]               @ byte 3 (v9.1): a number written was settled (vk_idx holds the settled one)
     strb r1, [r0, #3]
@@ -1803,9 +1814,15 @@ vk_pend:    .byte 0, 0, 0, 0            @ the pending restore: 1 = pending, the 
             .word 0, 0                  @ the saved records (8 x 8 B)
             .space 64
 vk_kid:     .word 0                     @ v9.1: the keep's preset (PRESET_IDX at vk_keep)
-vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 1 (0 none), 0, draws, nocount (vk_after)
+vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 1 (0 none), 1 = there before this step,
+                                        @ draws, nocount (vk_after)
             .word 0, 0                  @ the block, the preset (PRESET_IDX)
+            .byte 0, 0, 0, 0            @ the resets owed: code 0x0a, code 0x0f, pad
+            .word 0                     @ the last step's time (TIMER)
+            .hword 0, 0                 @ the steps from page 2, the resets seen under a mark (T 42; since the start)
 vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions the amp now has; the notice's version + 1 (0 none)
+vk_nlk:     .hword 0, 0, 0, 0           @ vk_svers: per version, whose Model number lacks it (bits 0..7 snapshots 1..8,
+                                        @ L_EXP1, L_EXP2, L_FS)
     .align 2
 vk_ret4:    .word 0                     @ a fourth caller of al_assign (Browsing's held pick; the build writes it), 0 none
 vk_emask:   .word (1 << 1) | (1 << 2)   @ v7: the controllers kept (bit c: controller c; 1 EXP 1, 2 EXP 2); 0 off
@@ -2307,94 +2324,121 @@ vk_versions:
     pop {r1-r3, pc}
 
 @ r0 the block's number now, r5 the block -> r0 the versions every Model number of the block has (2026-12-21, the
-@ lead: a version some snapshot's amp lacks is not offered): the number now's, and with snapshot control of the Model
-@ each record's entry for that row (vk_versions of each). (r0-r3, r12)
+@ lead: a version some snapshot's amp lacks is not offered): the number now's, with snapshot control of the Model each
+@ record's entry for that row, and (review 7) with the Model on EXP 1 / 2 or a footswitch the row's min and max
+@ (vk_versions of each). The snapshot playing counts with the number now, not its record (an edit not saved yet).
+@ vk_nlk: who lacks each version, for the notice (vk_slack). (r0-r3, r12)
+.equ L_EXP1, 0x100
+.equ L_EXP2, 0x200
+.equ L_FS, 0x400
+.equ L_DSP, 0x8000                  @ (the notice only: no DSP room)
+.equ V_INT, 2                       @ a row's min / max of an int parameter (the Model's: {2, 1} and {2, 128})
 vk_svers:
     push {r4-r11, lr}
     bl vk_versions
     mov r4, r0
     adr r1, vk_nall                 @ the amp now's (vk_step's notice)
     strb r0, [r1]
+    movs r0, #0
+    adr r1, vk_nlk
+    str r0, [r1]
+    str r0, [r1, #4]
     adr r0, vk_sb                   @ (no store in the build: every version, no table read)
     ldr r0, [r0]
     cmp r0, #0
-    beq 6f
+    beq 9f
     ldr r3, =UI_MODEL
     blx r3
     mov r11, r0
     add r6, r0, #T_ROWS
     movs r9, #0
 1:  bl erow_of
-    bne 5f
-    ldrb r0, [r6, #0x10]
-    cmp r0, #SNAP_CTL
     bne 5f
     ldr r0, [r6, #0x34]
     cmp r0, #0
     bne 5f                          @ not the Model
-    movs r7, #0
-2:  mov r1, r7
-    bl ent_find
-    cmp r0, #0
-    beq 3f
-    bl rd_val
-    mov r0, r2
-    bl vk_versions
-    ands r4, r0
-3:  adds r7, #1
-    cmp r7, #NSNAP
-    blo 2b
-5:  add r6, #T_STRIDE
-    adds r9, #1
-    cmp r9, #T_N
-    blo 1b
-6:  mov r0, r4
-    pop {r4-r11, pc}
-
-vk_slack:                           @ r0 a version, r5 the block -> r0 the snapshots (bit j: snapshot j + 1) whose
-    push {r4-r11, lr}               @ Model entry lacks it (as vk_svers reads them) (r0-r3, r12)
-    mov r10, r0
-    movs r4, #0
-    adr r0, vk_sb
-    ldr r0, [r0]
-    cmp r0, #0
-    beq 6f
-    ldr r3, =UI_MODEL
-    blx r3
-    mov r11, r0
-    add r6, r0, #T_ROWS
-    movs r9, #0
-1:  bl erow_of
-    bne 5f
     ldrb r0, [r6, #0x10]
     cmp r0, #SNAP_CTL
-    bne 5f
-    ldr r0, [r6, #0x34]
-    cmp r0, #0
-    bne 5f
-    movs r7, #0
-2:  mov r1, r7
+    beq 2f
+    movw r7, #L_EXP1                @ EXP 1, EXP 2, a footswitch: its min and max
+    cmp r0, #1
+    beq 6f
+    movw r7, #L_EXP2
+    cmp r0, #2
+    beq 6f
+    movw r7, #L_FS
+    subs r0, #6
+    cmp r0, #12
+    bhs 5f
+6:  add r8, r6, #0x18
+    bl vk_smm
+    add r8, r6, #0x20
+    bl vk_smm
+    b 5f
+2:  movs r7, #0
+3:  movw r1, #SNAP_NOW              @ the one playing: the number now
+    ldrb r1, [r11, r1]
+    mov r0, r4
+    cmp r1, r7
+    beq 7f
+    mov r1, r7
     bl ent_find
     cmp r0, #0
-    beq 3f
+    beq 4f
     bl rd_val
     mov r0, r2
     bl vk_versions
-    lsr r0, r0, r10
-    lsls r0, r0, #31
-    bmi 3f
-    movs r0, #1
-    lsls r0, r7
-    orrs r4, r0
-3:  adds r7, #1
+7:  movs r1, #1
+    lsls r1, r7
+    bl vk_slk
+4:  adds r7, #1
     cmp r7, #NSNAP
-    blo 2b
+    blo 3b
 5:  add r6, #T_STRIDE
     adds r9, #1
     cmp r9, #T_N
     blo 1b
-6:  mov r0, r4
+    adr r1, vk_nlk                  @ the versions nobody lacks
+    movs r2, #0
+8:  ldrh r0, [r1, r2, lsl #1]
+    cmp r0, #0
+    beq 0f
+    movs r0, #1
+    lsls r0, r2
+    bics r4, r0
+0:  adds r2, #1
+    cmp r2, #3
+    blo 8b
+9:  mov r0, r4
     pop {r4-r11, pc}
+
+vk_smm:                             @ r8 a row's min or max {type, u32}, r7 its bit: marked in vk_nlk (r0-r3, r12)
+    ldrb r0, [r8]
+    cmp r0, #V_INT
+    beq 1f
+    bx lr
+1:  push {r4, lr}
+    ldr r0, [r8, #4]
+    bl vk_versions
+    mov r1, r7
+    pop {r4, lr}
+vk_slk:                             @ r0 a number's versions, r1 a bit: set in vk_nlk for each version it lacks (r0-r3)
+    adr r2, vk_nlk
+    movs r3, #3
+1:  lsrs r0, r0, #1
+    bcs 2f
+    ldrh r12, [r2]
+    orr r12, r12, r1
+    strh r12, [r2]
+2:  adds r2, #2
+    subs r3, #1
+    bne 1b
+    bx lr
+
+vk_slack:                           @ r0 a version -> r0 whose Model number lacks it, as vk_svers just found (r1)
+    adr r1, vk_nlk
+    ldrh r0, [r1, r0, lsl #1]
+    bx lr
 
 @ r4 ctx, r5 the block -> r0 7 (r1 0, the Model's slot) when the type change's target (vk_tgt) is a version not among
 @ vk_svers' for the block's number now; else 0. The browser's cards meet it in vk_keep (the Version knob never steps
@@ -2441,7 +2485,7 @@ vk_vok:
 3:  lsrs r0, r1
     lsls r0, r0, #31
     bmi 8f
-    mov r0, r1                      @ the notice: the snapshots without it
+    mov r0, r1                      @ the notice: who lacks it
     bl vk_notice
     movs r0, #7
     movs r1, #0
@@ -2476,81 +2520,185 @@ vk_after:
 @ A. The type change makes the engine post the panel a message of class 5, code 0x0a (and 0x0f), for the block; the
 @ panel's handler (0x280aeda0, its case at 0x280af4b8, the class 5 table words at 0x280aefc0 / 0x280aefd4) sets
 @ P_PAGE 0, P_NOSLOT 20 and rebuilds the panel (0x280adca8(panel, 0)): after the step returned (the queue), the
-@ panel came back on page 1. vk_pgmark (vk_step, before the type change) marks the page with this block and
-@ preset; vk_rst (both table words) runs the case as the stock does, with the marked page in place of 0, once, when
-@ the message is for the selected block, the mark's (its first model), in the same preset, a Lite family block on a block's
-@ panel; T 41 (the reset seen: code, page found, the mark's page | the draws << 8) and T 42 (put back: the page now,
-@ the code). The mark ends there, and at a selection (vk_sel), another preset, block, model or kind, the panel off the
-@ marked page (the user's page key), or PG_DRAWS draws (vk_pgdraw).
-.equ PG_DRAWS, 24
+@ panel came back on page 1. vk_rst (both table words) runs the case as the stock does with the marked page in place of
+@ 0, at EVERY reset a step of this block owes (review 7). Whether a reset arrives inside the type change or queued, and
+@ which of the two codes a step posts, is not known, so: vk_pgmark (vk_step, before the type change) marks the page with
+@ this block and preset and owes one reset of each code more; a refused step takes back only its own (vk_pgback); a
+@ reset is a step's while its code is owed, or within PG_HOLD of the last step (a code posted twice). The page marked
+@ follows the panel (vk_pgdraw: the user's page key). The mark ends when nothing is owed and PG_HOLD is over, PG_MAX
+@ after the last step (a code that never comes: a later reset is the stock's), at a selection (vk_sel), another preset,
+@ block, model or kind. T 41: each reset seen under a mark (code, page found, the mark's page | the draws << 8); T 42:
+@ put back (the page now, the code, the steps | the resets seen << 16: the ring holds two steps' records, these count
+@ them all, for the unit to compare).
+.equ PG_HOLD, 50000                 @ 0.5 s (TIMER, 10 us)
+.equ PG_MAX, 300000                 @ 3 s
 .equ RST_CASE, 0x280af4b9           @ the stock case (its own block check first)
 .equ RST_DONE, 0x280aeddd           @ the handler's return (r4 its result)
 .equ RST_F1, 0x2808ee39             @ the case's calls, as it makes them
 .equ RST_F2, 0x280cda91
 .equ RST_F3, 0x2808ee45
 .equ P_NOSLOT_N, 0x14
-vk_pgmark:                          @ r0 the block (its first model: vk_selkind's): the mark, when the panel shows a
-    push {r4, lr}                   @ block's parameters off its first page (r0-r3, r12)
-    adr r4, vk_pg
-    movs r2, #0
-    strb r2, [r4]
+.equ TIMER, 0x28156c79              @ () -> the 10 us timer (a stock veneer; Look A's header reads it too)
+.equ PG_WAS, 1                      @ vk_pg's bytes
+.equ PG_DRAWN, 2
+.equ PG_BLOCK, 4
+.equ PG_PRESET, 8
+.equ PG_OWED, 12
+.equ PG_TIME, 16
+.equ PG_STEPS, 20
+.equ PG_SEEN, 22
+vk_pgmark:                          @ r0 the block (its first model: vk_selkind's), before its type change: the mark,
+    push {r4-r6, lr}                @ when the panel shows a block's parameters off its first page; an earlier step's
+    adr r4, vk_pg                   @ still good keeps its owed resets (r0-r3, r12)
+    mov r5, r0
+    bl vk_pglive
+    strb r0, [r4, #PG_WAS]
+    cbnz r0, 1f
+    strh r0, [r4, #PG_OWED]
+    strb r0, [r4, #PG_DRAWN]
+1:  movs r0, #0
+    strb r0, [r4]
     ldr r2, =PANEL
     ldrb r3, [r2, #P_KIND]
-    cbnz r3, 1f
+    cbnz r3, 9f
     ldrb r3, [r2, #P_PAGE]
-    cbz r3, 1f
-    str r0, [r4, #4]
-    movs r0, #0
-    strb r0, [r4, #2]
-    ldr r0, =PRESET_IDX
-    ldr r0, [r0]
-    str r0, [r4, #8]
+    cbz r3, 9f
     adds r3, #1
     strb r3, [r4]
-1:  pop {r4, pc}
-
-vk_rst:                             @ the class 5 case: r5 the message, r6 the selected block, r7 the panel, the
-    ldr r0, [r5, #8]                @ handler's frame (its path byte at sp + 0x1e)
-    cmp r0, r6
-    bne 9f
-    adr r1, vk_pg
-    ldrb r2, [r1]
-    cmp r2, #0
-    beq 9f
-    ldr r3, [r1, #4]                @ the mark's block, path and preset
-    cmp r3, r6
-    bne 8f
-    ldrb r0, [sp, #0x1e]            @ the block's first model (as vk_selkind's)
-    cmp r0, #0
-    bne 8f
-    ldr r3, [r1, #8]
+    str r5, [r4, #PG_BLOCK]
     ldr r0, =PRESET_IDX
     ldr r0, [r0]
-    cmp r3, r0
+    str r0, [r4, #PG_PRESET]
+    ldrb r0, [r4, #PG_OWED]
+    adds r0, #1
+    strb r0, [r4, #PG_OWED]
+    ldrb r0, [r4, #(PG_OWED + 1)]
+    adds r0, #1
+    strb r0, [r4, #(PG_OWED + 1)]
+    ldrh r0, [r4, #PG_STEPS]
+    adds r0, #1
+    strh r0, [r4, #PG_STEPS]
+    ldrb r0, [r4, #PG_WAS]
+    cbnz r0, 9f
+    ldr r3, =TIMER
+    blx r3
+    str r0, [r4, #PG_TIME]
+9:  pop {r4-r6, pc}
+
+vk_pglive:                          @ r4 vk_pg, r5 a block -> r0 1: a mark of this block and preset, not timed out
+    push {r3, lr}                   @ (r1-r3, r12)
+    ldrb r0, [r4]
+    cbz r0, 1f
+    ldr r0, [r4, #PG_BLOCK]
+    cmp r0, r5
+    bne 0f
+    ldr r1, =PRESET_IDX
+    ldr r1, [r1]
+    ldr r0, [r4, #PG_PRESET]
+    cmp r0, r1
+    bne 0f
+    bl vk_pgage
+    ldr r1, =PG_MAX
+    cmp r0, r1
+    bhs 0f
+    movs r0, #1
+    pop {r3, pc}
+0:  movs r0, #0
+1:  pop {r3, pc}
+
+vk_pgage:                           @ r4 vk_pg -> r0 the time since the last step (r1-r3, r12)
+    push {r3, lr}
+    ldr r3, =TIMER
+    blx r3
+    ldr r1, [r4, #PG_TIME]
+    subs r0, r0, r1
+    pop {r3, pc}
+
+vk_pgdone:                          @ the step's type change went through: its resets are due from now (r0-r3, r12)
+    push {r4, lr}
+    adr r4, vk_pg
+    ldr r3, =TIMER
+    blx r3
+    str r0, [r4, #PG_TIME]
+    pop {r4, pc}
+
+vk_pgback:                          @ the step was refused (no reset comes): what vk_pgmark added taken back; a mark of
+    adr r1, vk_pg                   @ an earlier step stays (r0-r2)
+    ldrb r0, [r1]
+    cbz r0, 3f
+    ldrh r0, [r1, #PG_STEPS]
+    subs r0, #1
+    strh r0, [r1, #PG_STEPS]
+    ldrb r0, [r1, #PG_OWED]
+    cbz r0, 1f
+    subs r0, #1
+    strb r0, [r1, #PG_OWED]
+1:  ldrb r0, [r1, #(PG_OWED + 1)]
+    cbz r0, 2f
+    subs r0, #1
+    strb r0, [r1, #(PG_OWED + 1)]
+2:  ldrb r0, [r1, #PG_WAS]
+    cbnz r0, 3f
+    strb r0, [r1]
+3:  bx lr
+
+vk_rst:                             @ the class 5 case: r5 the message, r6 the selected block, r7 the panel, the
+    ldr r0, [r5, #8]                @ handler's frame (its path byte at sp + 0x1e); r4 is free (the handler's result)
+    cmp r0, r6
+    bne 9f
+    adr r4, vk_pg
+    ldrb r0, [sp, #0x1e]            @ the block's first model (as vk_selkind's)
+    cmp r0, #0
     bne 8f
     ldrb r0, [r7, #P_KIND]
     cmp r0, #0
     bne 8f
+    push {r5, r6}                   @ the mark's block and preset, in time
+    mov r5, r6
+    bl vk_pglive
+    pop {r5, r6}
+    cmp r0, #0
+    beq 8f
     mov r0, r6
     bl vk_blockkind
     cmp r0, #2
     bne 8f
-    adr r1, vk_pg
     movs r0, #0x41                  @ T 41: the reset seen (code, the page found, the mark's page | draws << 8)
-    ldrb r2, [r1]
+    ldrb r2, [r4]
     subs r2, #1
-    ldrb r3, [r1, #2]
+    ldrb r3, [r4, #PG_DRAWN]
     orr r3, r2, r3, lsl #8
     ldrb r1, [r5, #5]
     ldrb r2, [r7, #P_PAGE]
     bl vk_tr
-    adr r1, vk_pg                   @ the case, the marked page in place of 0
-    ldrb r2, [r1]
+    ldrh r0, [r4, #PG_SEEN]
+    adds r0, #1
+    strh r0, [r4, #PG_SEEN]
+    bl vk_pgage                     @ a step's: its code owed, or just after a step
+    ldrb r3, [r5, #5]
+    add r2, r4, #PG_OWED
+    cmp r3, #0x0a
+    it ne
+    addne r2, #1
+    ldrb r3, [r2]
+    ldr r1, =PG_HOLD
+    cmp r3, #0
+    beq 1f
+    subs r3, #1
+    strb r3, [r2]
+    b 2f
+1:  cmp r0, r1
+    bhs 9f                          @ not a step's: the stock's
+2:  ldrb r2, [r4]                   @ the case, the marked page in place of 0
     subs r2, #1
-    movs r4, #0
-    strb r4, [r1]
     strb r2, [r7, #P_PAGE]
-    movs r3, #P_NOSLOT_N
+    cmp r0, r1
+    blo 3f
+    ldrh r3, [r4, #PG_OWED]         @ the last one owed: the mark ends
+    cmp r3, #0
+    bne 3f
+    strb r3, [r4]
+3:  movs r3, #P_NOSLOT_N
     str.w r3, [r7, #0x9c]           @ P_NOSLOT
     ldr r3, =RST_F1
     blx r3
@@ -2564,40 +2712,37 @@ vk_rst:                             @ the class 5 case: r5 the message, r6 the s
     mov r0, r7
     ldr r3, =REDRAW
     blx r3
-    movs r0, #0x42                  @ T 42: put back (the page now, the code)
+    movs r0, #0x42                  @ T 42: put back (the page now, the code, the steps | the resets seen << 16)
     ldrb r1, [r7, #P_PAGE]
     ldrb r2, [r5, #5]
-    movs r3, #0
+    ldr r3, [r4, #PG_STEPS]
     bl vk_tr
     movs r4, #0
     ldr pc, =RST_DONE
-8:  adr r1, vk_pg                   @ not the mark's block, path, preset or kind: the mark ends
-    movs r0, #0
-    strb r0, [r1]
+8:  movs r0, #0                     @ not the mark's block, path, preset or kind, or timed out: the mark ends
+    strb r0, [r4]
 9:  ldr pc, =RST_CASE
 
 vk_pgdraw:                          @ from vk_drawstate (knob 1's draws on a block's panel): the mark ends on another
-    adr r1, vk_pg                   @ preset, the panel off its page (the user's page key), or PG_DRAWS draws (r0-r3)
-    ldrb r2, [r1]
-    cbz r2, 9f
+    push {r4, r5, r6, lr}           @ preset or timed out, else follows the panel's page (r0-r3, r12)
+    adr r4, vk_pg
+    ldrb r0, [r4]
+    cbz r0, 9f
+    ldr r5, [r4, #PG_BLOCK]
+    bl vk_pglive
+    cbz r0, 8f
     ldr r0, =PANEL
-    ldrb r3, [r0, #P_PAGE]
-    subs r2, #1
-    cmp r3, r2
-    bne 8f
-    ldr r3, [r1, #8]
-    ldr r0, =PRESET_IDX
-    ldr r0, [r0]
-    cmp r3, r0
-    bne 8f
-    ldrb r2, [r1, #2]
-    adds r2, #1
-    strb r2, [r1, #2]
-    cmp r2, #PG_DRAWS
-    blo 9f
-8:  movs r0, #0
-    strb r0, [r1]
-9:  bx lr
+    ldrb r0, [r0, #P_PAGE]
+    adds r0, #1
+    strb r0, [r4]
+    ldrb r0, [r4, #PG_DRAWN]
+    cmp r0, #255
+    beq 9f
+    adds r0, #1
+    strb r0, [r4, #PG_DRAWN]
+    b 9f
+8:  strb r0, [r4]
+9:  pop {r4, r5, r6, pc}
 
 vk_code2:
     .ltorg
@@ -2634,7 +2779,6 @@ vk_frame:                           @ r0 the finished frame the paint task is ab
     push {r0-r6, lr}
     mov r4, r0
     bl vk_padone
-    bl vk_nframe                    @ the notice
     pop {r0-r6, lr}
     ldr.w pc, vk_opres              @ the old present
 
@@ -3047,44 +3191,63 @@ vk_sig2:    .word (445 * 800 + 292) * 2, (464 * 800 + 299) * 2, (457 * 800 + 314
                                         @ knob 3's "Version" label's pixels: 8 bright, 4 dark (a Floor frame's knob 1
                                         @ "Version", 12-20 floor4 b4, 268 px right)
 
-@ ---- the notice (the lead, 2026-12-21) --------------------------------------------------------------------------------
-@ A Version turn the snapshots refuse (the knob: the nearest version that way the amp now has, but some snapshot's amp
-@ lacks, and none beyond it; a browser card: vk_vok's T 39 7) shows "Snapshot 3 has no Lite 16" / "Snapshots 3-8 have
-@ no Lite 16" / "Snapshots 1, 3, 5-8 have ..." in an amber box at the right of the knob panel's title row (x .. 793,
-@ y 304..331, black there on the Floor's block panel), the place of the lead's mock-up. vk_notice builds it (T 43:
-@ the snapshots' mask, the version) and draws it into both buffers; vk_nframe (from vk_frame, every finished frame)
-@ draws it again while it is wanted, and when it is not, wipes a box still exactly ours (its whole edge) to black. It
-@ ends after NOTICE_T (10 s, the 10 us timer), at the next step that changes the type (vk_step), and when another
-@ block is selected (vk_nsel); it is drawn only on the home screen with a block's knob panel (else it waits there).
-.equ TIMER, 0x28156c79              @ () -> the 10 us timer (a stock veneer; Look A's header reads it too)
-.equ NOTICE_T, 1000000              @ 10 s
-.equ NY0, 304
-.equ NBH, 28                        @ the box: y 304..331, its right edge x 793
-.equ NX1, 794
-.equ NXMIN, 400
-.equ NPAD, 10
-.equ N_EDGE, 0x7b06                 @ amber (240, 192, 48), RGB 555 as the frame's
-.equ N_FILL, 0x18a0                 @ its dark fill (52, 40, 4)
-.equ NH, 21                         @ the font's rows (notice_font.NH)
+@ ---- the notice (the lead, 2026-12-21; review 7) ---------------------------------------------------------------------
+@ A Version turn refused shows why: "Snapshot 3 has no Lite 16" / "Snapshots 3-8 have no Lite 16" / "Snapshots 1, 3,
+@ 5-8 have ..." (the knob: the nearest version that way the amp now has, but a snapshot's lacks, and none beyond it; a
+@ browser card: vk_vok's T 39 7), else "EXP 1 amp has no Lite 16" / "EXP 2 amp ..." / "Footswitch amp ..." (the min or
+@ max amp of the Model's controller), or "Not enough DSP for A2 Lite" (the stock refused the type change: DSP_FULL).
+@ It is the stock's own message in the knob panel's title row (MSG_SHOW, as its "DSP Full!" and "Too many controller
+@ assignments!" there): the stock hides the title's texts and icons, shows the message, and at its end (its ticker, or
+@ MSG_END) shows them again as they are then, so nothing is drawn over a text and nothing is left. Here it stays 10 s, or
+@ until the type changes (vk_keep), another block or preset is selected (vk_nsel), or knob 1 is drawn for another
+@ block, preset or type (vk_ndraw). Only a message that is still ours is ended (vk_nmine: its text). T 43: who lacks
+@ it (vk_nlk's bits; L_DSP), the version.
+.equ MSG_SHOW, 0x280cd195           @ (text, ms): the title row's message; saves two icons' state, so none may be up
+.equ MSG_END, 0x280cd241            @ (): ends the one that is up, if any
+.equ MSG_TICKS, 0x281b97dc          @ what is left of it, in 10 ms; 0 none (its ticker 0x280cc74c ends it at 1)
+.equ MSG_TEXT, 0x281b8b2c           @ its text widget (+0 the text)
+.equ NOTICE_MS, 10000
 
 vk_ncode:
-vk_notice:                          @ r0 the version, r5 the block: the snapshots without it named (r0-r3, r12)
+vk_ndsp:                            @ r0 the version, r5 the block: no DSP room for it (r0-r3, r12)
+    push {r4-r8, lr}
+    mov r8, r0
+    movw r6, #L_DSP
+    b 0f
+vk_notice:                          @ r0 the version, r5 the block: who lacks it, as vk_svers just found (r0-r3, r12)
     push {r4-r8, lr}
     mov r8, r0
     bl vk_slack
     cmp r0, #0
     beq 9f
     mov r6, r0
-    mov r1, r6
+0:  mov r1, r6
     mov r2, r8
     movs r3, #0
-    movs r0, #0x43                  @ T 43: the snapshots' mask, the version
+    movs r0, #0x43                  @ T 43: who lacks it, the version
     bl vk_tr
-    adr r4, vk_nst                 @ an old one wiped first (its width may differ)
-    movs r0, #0
-    strb r0, [r4]
-    bl vk_nnow
+    ldr r3, =MSG_END                @ one that is up ends first (MSG_SHOW would save its hidden icons)
+    blx r3
     adr r7, vk_nt
+    adr r1, vk_nfull
+    tst r6, #L_DSP
+    bne 72f
+    ands r0, r6, #0xff
+    bne 10f
+    adr r1, vk_nexp                 @ no snapshot: the controller
+    tst r6, #(L_EXP1 | L_EXP2)
+    bne 11f
+    adr r1, vk_nfs
+11: bl vk_ncat
+    tst r6, #L_EXP1
+    bne 12f
+    tst r6, #L_EXP2
+    beq 12f
+    movs r0, #'2'                   @ "EXP 1 amp": its number
+    strb r0, [r7, #-5]
+12: movs r6, #1                     @ " has no "
+    b 6f
+10: mov r6, r0
     adr r1, vk_nsnap
     bl vk_ncat
     sub r0, r6, #1
@@ -3109,55 +3272,49 @@ vk_notice:                          @ r0 the version, r5 the block: the snapshot
     strb r0, [r7], #1
     adds r0, r4, #'1'
     strb r0, [r7], #1
-    mov r5, r4                      @ the run's end
-4:  adds r0, r5, #1
+    mov r3, r4                      @ the run's end
+4:  adds r0, r3, #1
     cmp r0, #8
     bhs 41f
     lsr r1, r6, r0
     tst r1, #1
     beq 41f
-    mov r5, r0
+    mov r3, r0
     b 4b
-41: sub r0, r5, r4
+41: sub r0, r3, r4
     cmp r0, #2
     blo 5f
     movs r0, #'-'
     strb r0, [r7], #1
-    adds r0, r5, #'1'
+    adds r0, r3, #'1'
     strb r0, [r7], #1
-    mov r4, r5
+    mov r4, r3
 5:  adds r4, #1
     b 2b
 6:  adr r1, vk_nhas
     sub r0, r6, #1
     ands r0, r6
-    beq 7f
+    beq 72f
     adr r1, vk_nhave
-7:  bl vk_ncat
+72: bl vk_ncat
     adr r1, vk_vnames
     add r1, r1, r8, lsl #3
     bl vk_ncat
     movs r0, #0
     strb r0, [r7]
-    adr r0, vk_nt                  @ its width -> the box's left edge
-    bl vk_nwidth
-    add r0, r0, #(2 * NPAD)
-    movw r1, #NX1
-    subs r0, r1, r0
-    cmp r0, #NXMIN
-    it lo
-    movlo r0, #NXMIN
-    adr r4, vk_nst
-    strh r0, [r4, #2]
-    ldr r0, [sp, #4]                @ the block (the caller's r5)
+    adr r4, vk_nst                  @ what it is for: the block (the caller's r5), its type, the preset
+    str r5, [r4, #4]
+    ldr r0, =PRESET_IDX
+    ldr r0, [r0]
     str r0, [r4, #8]
-    ldr r3, =TIMER
-    blx r3
-    str r0, [r4, #4]
-    movs r0, #1
+    mov r0, r5
+    bl vk_blockkind
+    orr r0, r1, r0, lsl #4
     strb r0, [r4]
-    bl vk_padhook                   @ the frame step in (as the padlock's)
-    bl vk_nnow
+    adr r0, vk_nt
+    movw r1, #NOTICE_MS
+    ldr r3, =MSG_SHOW
+    blx r3
 9:  pop {r4-r8, pc}
 
 vk_ncat:                            @ r7 the text's end, r1 a string: copied, r7 its new end (r0, r1)
@@ -3167,348 +3324,94 @@ vk_ncat:                            @ r7 the text's end, r1 a string: copied, r7
     b vk_ncat
 1:  bx lr
 
-vk_nclear:                          @ the notice ends (r0-r3, r12)
-    adr r0, vk_nst
-    ldrb r1, [r0]
-    cbz r1, 1f
-    movs r1, #0
-    strb r1, [r0]
-    b vk_nnow
-1:  bx lr
-
-vk_nsel:                            @ r5 the block a selection store is for: another block's ends it (r0-r3, r12)
-    adr r0, vk_nst
-    ldr r1, [r0, #8]
-    cmp r1, r5
-    bne vk_nclear
-    bx lr
-
-vk_nnow:                            @ both frame buffers, now (r0-r3, r12)
-    push {r4, lr}
-    ldr r4, =FB0
-    bl vk_nframe
-    ldr r4, =(FB0 + FB_SIZE)
-    bl vk_nframe
-    pop {r4, pc}
-
-vk_nframe:                          @ r4 a frame: the notice drawn in it, or a box of ours there wiped (r0-r3, r12)
-    push {r3-r11, lr}
-    ldr r0, =FB0
-    cmp r4, r0
-    beq 1f
-    ldr r0, =(FB0 + FB_SIZE)
-    cmp r4, r0
-    bne 9f
-1:  adr r5, vk_nst
-    ldrb r0, [r5]
-    cbz r0, 7f
-    ldr r3, =TIMER
-    blx r3
-    ldr r1, [r5, #4]
-    subs r0, r0, r1
-    ldr r1, =NOTICE_T
-    cmp r0, r1
-    blo 2f
-    movs r0, #0                     @ its time is up
-    strb r0, [r5]
-    b 7f
-2:  ldr r1, =SCREEN0                @ the home screen on top, no Action menu / move mode, a block's knob panel shown
+vk_nmine:                           @ -> r0 1: the message up is the notice (its text) (r1-r3)
+    ldr r0, =MSG_TICKS
+    ldr r0, [r0]
+    cbz r0, 3f
+    ldr r1, =MSG_TEXT
     ldr r1, [r1]
-    lsls r1, r1, #31
-    bpl 7f
-    ldr r1, =STATE60
-    ldrb r1, [r1]
-    cbnz r1, 7f
-    ldr r1, =PANEL
-    ldrb r0, [r1, #P_SHOWN]
-    cbz r0, 7f
-    ldrb r0, [r1, #P_KIND]
-    cbnz r0, 7f
-    ldrh r0, [r5, #2]               @ the box: filled, its edge, the text
-    movw r1, #NY0
-    movw r2, #NX1
-    subs r2, r2, r0
-    movs r3, #NBH
-    movw r6, #N_FILL
-    movs r7, #0
-    bl vk_nrect
-    movw r6, #N_EDGE
-    bl vk_nedge
-    ldrh r6, [r5, #2]
-    adds r6, #NPAD
-    movw r7, #(NY0 + (NBH - NH) / 2)
-    bl vk_ntext
-    b 9f
-7:  movw r6, #N_EDGE                @ not wanted: a box whose whole edge is ours goes black
-    movs r7, #1
-    bl vk_nedge
-    cbz r0, 9f
-    ldrh r0, [r5, #2]
-    movw r1, #NY0
-    movw r2, #NX1
-    subs r2, r2, r0
-    movs r3, #NBH
-    movs r6, #0
-    movs r7, #0
-    bl vk_nrect
-9:  pop {r3-r11, pc}
-
-vk_nedge:                           @ r4 a frame, r5 vk_nst, r6 a colour, r7 0 draw / 1 compare: the box's four edges
-    push {r8, lr}                   @ -> r0 1 all equal (compare) (r0-r3, r12)
-    ldrh r0, [r5, #2]
-    movw r1, #NY0
-    movw r2, #NX1
-    subs r2, r2, r0
-    movs r3, #1
-    bl vk_nrect
-    mov r8, r0
-    ldrh r0, [r5, #2]
-    movw r1, #(NY0 + NBH - 1)
-    movw r2, #NX1
-    subs r2, r2, r0
-    movs r3, #1
-    bl vk_nrect
-    and r8, r8, r0
-    ldrh r0, [r5, #2]
-    movw r1, #NY0
-    movs r2, #1
-    movs r3, #NBH
-    bl vk_nrect
-    and r8, r8, r0
-    movw r0, #(NX1 - 1)
-    movw r1, #NY0
-    movs r2, #1
-    movs r3, #NBH
-    bl vk_nrect
-    and r0, r0, r8
-    pop {r8, pc}
-
-vk_nrect:                           @ r4 a frame, r0 x, r1 y, r2 w, r3 h, r6 a colour, r7 0 fill / 1 compare -> r0 1
-    push {r5, r8, lr}               @ all equal (compare) (r0-r3, r12)
-    movw r12, #800
-    mla r0, r1, r12, r0
-    add r0, r4, r0, lsl #1
-1:  cbz r3, 8f
-    mov r8, r2
-    mov r5, r0
-2:  cmp r8, #0
-    beq 4f
-    cbz r7, 3f
-    ldrh r1, [r5]
-    cmp r1, r6
-    bne 7f
-    b 31f
-3:  strh r6, [r5]
-31: adds r5, #2
-    subs r8, #1
-    b 2b
-4:  add.w r0, r0, #ROW
-    subs r3, #1
-    b 1b
-7:  movs r0, #0
-    pop {r5, r8, pc}
-8:  movs r0, #1
-    pop {r5, r8, pc}
-
-vk_nglyph_of:                       @ r0 a character -> r1 its glyph entry, 0 none (r2)
-    adr r1, vk_nglyph
-1:  ldrb r2, [r1]
-    cbz r2, 2f
-    cmp r2, r0
-    beq 3f
-    adds r1, #8
-    b 1b
-2:  movs r1, #0
+    cbz r1, 2f
+    adr r2, vk_nt
+1:  ldrb r0, [r1], #1
+    ldrb r3, [r2], #1
+    cmp r0, r3
+    bne 2f
+    cmp r0, #0
+    bne 1b
+    movs r0, #1
+    bx lr
+2:  movs r0, #0
 3:  bx lr
 
-vk_nwidth:                          @ r0 a text -> r0 its width (r1-r3)
+vk_nclear:                          @ the notice ends, the title back now: from a knob turn or a card (r0-r3, r12)
     push {r4, lr}
-    mov r3, r0
-    movs r4, #0
-1:  ldrb r0, [r3], #1
-    cbz r0, 2f
-    bl vk_nglyph_of
-    cmp r1, #0
-    beq 1b
-    ldrb r0, [r1, #2]
-    add r4, r0
-    b 1b
-2:  mov r0, r4
-    pop {r4, pc}
+    bl vk_nmine
+    cbz r0, 1f
+    ldr r3, =MSG_END
+    blx r3
+1:  pop {r4, pc}
 
-vk_ntext:                           @ r4 a frame, r6 x, r7 y: vk_nt's glyphs, their coverage in vk_nshade's colours
-    push {r4-r11, lr}               @ (r0-r3, r12)
-    adr r5, vk_nt
-1:  ldrb r0, [r5], #1
-    cmp r0, #0
+vk_nsel:                            @ r5 the block a selection store is for: another block's or preset's ends it: its
+    push {r4, lr}                   @ ticks run out, so the stock's ticker ends it (a store may come from any task: no
+    bl vk_nmine                     @ GUI call here) (r0-r3, r12)
+    cbz r0, 9f
+    adr r0, vk_nst
+    ldr r1, [r0, #4]
+    cmp r1, r5
+    bne vk_ncut
+    ldr r1, [r0, #8]
+    ldr r0, =PRESET_IDX
+    ldr r0, [r0]
+    cmp r0, r1
     beq 9f
-    bl vk_nglyph_of
-    cmp r1, #0
-    beq 1b
-    ldrb r8, [r1, #1]               @ the width
-    ldrh r0, [r1, #4]
-    adr r9, vk_nbits
-    add r9, r0                      @ its bits
-    add r11, r8, #3
-    lsrs r11, r11, #2               @ bytes a row
-    ldrb r0, [r1, #2]
-    push {r0}                       @ the advance
-    sub sp, #4
-    movw r12, #800
-    mla r10, r7, r12, r6
-    add r10, r4, r10, lsl #1        @ the glyph's first pixel
-    movs r3, #0                     @ row
-2:  cmp r3, #NH
-    bhs 6f
-    movs r2, #0                     @ column
-3:  cmp r2, r8
-    bhs 5f
-    lsrs r0, r2, #2
-    ldrb r0, [r9, r0]
-    and r1, r2, #3
-    lsls r1, r1, #1
-    lsrs r0, r1
-    ands r0, r0, #3
-    beq 4f
-    adr r1, vk_nshade
-    ldrh r0, [r1, r0, lsl #1]
-    strh r0, [r10, r2, lsl #1]
-4:  adds r2, #1
-    b 3b
-5:  add r9, r11
-    add.w r10, r10, #ROW
-    adds r3, #1
-    b 2b
-6:  add sp, #4
-    pop {r0}
-    add r6, r0
-    b 1b
-9:  pop {r4-r11, pc}
+vk_ncut:
+    ldr r0, =MSG_TICKS
+    movs r1, #1
+    str r1, [r0]
+9:  pop {r4, pc}
+
+vk_ndraw:                           @ r5 knob 1's descriptor, from its draw: another block selected, another preset, or
+    push {r4, lr}                   @ on a block's panel another type (a NAM block no longer, another version) ends it
+    bl vk_nmine                     @ (r0-r3, r12)
+    cmp r0, #0
+    beq 9b
+    adr r4, vk_nst
+    ldr r0, =SEL_WORD
+    ldr r0, [r0]
+    ldr r1, [r4, #4]
+    cmp r0, r1
+    bne vk_ncut
+    ldr r0, =PRESET_IDX
+    ldr r0, [r0]
+    ldr r1, [r4, #8]
+    cmp r0, r1
+    bne vk_ncut
+    ldr r0, =PANEL
+    ldrb r0, [r0, #P_KIND]
+    cmp r0, #0
+    bne 9b
+    ldr r0, [r5]                    @ the preset id: bytes 1..4
+    lsrs r0, r0, #8
+    ldrb r1, [r5, #4]
+    orr r0, r0, r1, lsl #24
+    bl vk_kind
+    orr r0, r1, r0, lsl #4
+    ldrb r1, [r4]
+    cmp r0, r1
+    bne vk_ncut
+    pop {r4, pc}
 
 vk_ncode_end:
     .ltorg
     .align 2
-vk_nst:     .byte 0, 0                  @ the notice: 1 on, 0
-            .hword 0                    @ the box's left edge
-            .word 0                     @ its start (TIMER)
+vk_nst:     .byte 0, 0, 0, 0            @ the notice: its block's type (kind << 4 | place)
             .word 0                     @ the block it is for
-vk_nshade:  .hword 0, 0x3962, 0x5a24, N_EDGE   @ coverage 1..3 over the fill
+            .word 0                     @ the preset
 vk_nsnap:   .asciz "Snapshot"
 vk_nhas:    .asciz " has no "
 vk_nhave:   .asciz " have no "
-vk_nt:      .space 48                   @ the text (at most "Snapshots 1, 3, 5, 7 have no A2 Lite")
-@ ---- the notice font (notice_font.py writes this block) ----
+vk_nexp:    .asciz "EXP 1 amp"
+vk_nfs:     .asciz "Footswitch amp"
+vk_nfull:   .asciz "Not enough DSP for "
+vk_nt:      .space 48                   @ the text (at most "Snapshots 1, 2, 4, 5, 7, 8 have no Lite 16", 42)
     .align 2
-vk_nglyph:
-    .byte 32, 0, 5, 0
-    .hword 0, 0
-    .byte 44, 4, 4, 0
-    .hword 0, 0
-    .byte 45, 7, 8, 0
-    .hword 21, 0
-    .byte 49, 6, 7, 0
-    .hword 63, 0
-    .byte 50, 10, 10, 0
-    .hword 105, 0
-    .byte 51, 10, 10, 0
-    .hword 168, 0
-    .byte 52, 10, 10, 0
-    .hword 231, 0
-    .byte 53, 9, 9, 0
-    .hword 294, 0
-    .byte 54, 9, 10, 0
-    .hword 357, 0
-    .byte 55, 9, 10, 0
-    .hword 420, 0
-    .byte 56, 9, 10, 0
-    .hword 483, 0
-    .byte 65, 12, 12, 0
-    .hword 546, 0
-    .byte 76, 9, 9, 0
-    .hword 609, 0
-    .byte 83, 11, 12, 0
-    .hword 672, 0
-    .byte 97, 9, 9, 0
-    .hword 735, 0
-    .byte 101, 9, 9, 0
-    .hword 798, 0
-    .byte 104, 9, 10, 0
-    .hword 861, 0
-    .byte 105, 3, 4, 0
-    .hword 924, 0
-    .byte 108, 5, 5, 0
-    .hword 945, 0
-    .byte 110, 9, 10, 0
-    .hword 987, 0
-    .byte 111, 9, 9, 0
-    .hword 1050, 0
-    .byte 112, 9, 9, 0
-    .hword 1113, 0
-    .byte 115, 9, 9, 0
-    .hword 1176, 0
-    .byte 116, 6, 6, 0
-    .hword 1239, 0
-    .byte 118, 10, 10, 0
-    .hword 1281, 0
-    .byte 0, 0, 0, 0
-    .hword 0, 0
-vk_nbits:
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 124, 124, 124, 124, 44, 8, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 254, 63, 254, 63, 84, 21, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 228, 7, 253, 7, 253, 7, 217, 7, 208
-    .byte 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 208, 7, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 144, 111, 0, 244, 255, 1, 248, 250, 3, 188, 224, 3, 104, 208, 3
-    .byte 0, 224, 3, 0, 240, 2, 0, 248, 0, 0, 189, 0, 0, 63, 0, 128, 31, 0, 208, 11, 0, 240, 3, 0
-    .byte 248, 86, 1, 252, 255, 3, 252, 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 144, 111, 0, 244, 255, 0, 248, 250, 2, 188, 240, 2, 84, 224, 2, 0, 224, 2, 0, 245, 1, 0, 127, 0
-    .byte 0, 255, 0, 0, 240, 2, 0, 224, 3, 20, 224, 3, 125, 224, 3, 252, 250, 2, 248, 255, 1, 144, 111, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 47, 0, 64, 31, 0, 128, 15, 0
-    .byte 192, 11, 0, 208, 7, 0, 224, 3, 0, 240, 2, 0, 248, 244, 1, 188, 244, 1, 125, 244, 1, 62, 244, 1
-    .byte 191, 254, 7, 255, 255, 7, 169, 250, 2, 0, 244, 1, 0, 244, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 253, 255, 0, 253, 255, 0, 189, 106, 0, 61, 0, 0, 61, 0, 0, 189, 47, 0
-    .byte 253, 191, 0, 189, 254, 0, 41, 244, 0, 0, 244, 1, 0, 244, 1, 21, 244, 1, 62, 244, 0, 189, 254, 0
-    .byte 252, 127, 0, 224, 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 125, 0
-    .byte 0, 62, 0, 64, 31, 0, 128, 15, 0, 192, 11, 0, 224, 3, 0, 240, 23, 0, 244, 255, 0, 248, 255, 2
-    .byte 188, 240, 2, 124, 224, 3, 124, 208, 3, 188, 224, 3, 248, 250, 2, 244, 255, 1, 144, 111, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 253, 255, 2, 253, 255, 2, 125, 245, 2, 125, 244, 1
-    .byte 125, 244, 0, 0, 184, 0, 0, 188, 0, 0, 125, 0, 0, 61, 0, 0, 46, 0, 0, 47, 0, 64, 31, 0
-    .byte 64, 15, 0, 128, 15, 0, 192, 11, 0, 208, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 224, 31, 0, 252, 191, 0, 189, 249, 0, 62, 244, 1, 46, 240, 1, 62, 244, 1, 188, 249, 0
-    .byte 244, 63, 0, 248, 191, 0, 126, 244, 1, 46, 240, 2, 47, 240, 2, 46, 240, 2, 190, 254, 1, 252, 191, 0
-    .byte 224, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 125, 0
-    .byte 0, 190, 0, 0, 255, 0, 64, 255, 1, 128, 235, 2, 192, 215, 3, 208, 195, 3, 208, 195, 7, 224, 130, 11
-    .byte 240, 150, 15, 244, 255, 31, 248, 255, 47, 188, 0, 62, 125, 0, 125, 62, 0, 188, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0
-    .byte 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0, 62, 0, 0
-    .byte 126, 85, 1, 254, 255, 3, 254, 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 128, 191, 1, 224, 255, 7, 244, 214, 15, 184, 64, 11, 184, 0, 0, 248, 0, 0, 244, 7, 0, 224, 191, 1
-    .byte 64, 254, 11, 0, 208, 31, 0, 0, 31, 0, 0, 31, 184, 64, 31, 248, 234, 31, 244, 255, 11, 128, 191, 1
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 228, 27, 0, 252, 127, 0, 125, 253, 0, 0, 244, 0, 228, 255, 0, 253, 255, 0
-    .byte 46, 244, 0, 31, 244, 0, 47, 248, 0, 254, 255, 0, 248, 246, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 228, 27, 0
-    .byte 252, 127, 0, 126, 249, 0, 47, 244, 0, 191, 250, 0, 255, 255, 0, 31, 0, 0, 47, 16, 0, 126, 185, 0
-    .byte 253, 127, 0, 228, 31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46, 0, 0
-    .byte 46, 0, 0, 46, 0, 0, 46, 0, 0, 46, 0, 0, 110, 110, 0, 254, 255, 0, 190, 249, 1, 62, 240, 1
-    .byte 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 46, 46, 0, 0, 46, 46, 46, 46, 46, 46, 46
-    .byte 46, 46, 46, 46, 0, 0, 0, 0, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46
-    .byte 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 126, 0, 253, 1, 248, 1, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 110, 110, 0, 254, 255, 0
-    .byte 190, 249, 1, 62, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1
-    .byte 46, 240, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 228, 27, 0, 253, 127, 0, 126, 253, 0, 47, 244, 0, 47, 244, 0
-    .byte 47, 244, 0, 47, 244, 0, 47, 244, 0, 126, 253, 0, 253, 127, 0, 228, 27, 0, 0, 0, 0, 0, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 110, 47, 0, 254, 191, 0, 190, 249, 0, 62, 244, 1, 46, 240, 1, 46, 240, 1, 46, 240, 1, 62, 244, 1
-    .byte 190, 249, 0, 254, 191, 0, 110, 47, 0, 46, 0, 0, 46, 0, 0, 46, 0, 0, 46, 0, 0, 25, 0, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 208, 111, 0, 248, 255, 0, 188, 245, 1
-    .byte 124, 0, 0, 252, 26, 0, 244, 255, 0, 64, 249, 2, 16, 224, 2, 189, 245, 2, 252, 255, 1, 224, 111, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 0, 244, 0, 244, 0, 244
-    .byte 0, 254, 11, 254, 11, 248, 1, 244, 0, 244, 0, 244, 0, 244, 0, 244, 0, 244, 1, 240, 11, 208, 11, 0
-    .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .byte 61, 208, 7, 124, 208, 3, 184, 224, 2, 180, 240, 1, 240, 244, 0, 224, 185, 0, 208, 122, 0, 192, 63, 0
-    .byte 128, 47, 0, 128, 31, 0, 64, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    .align 2
-@ ---- the notice font's end ----
-

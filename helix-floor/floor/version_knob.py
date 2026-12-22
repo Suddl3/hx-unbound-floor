@@ -92,7 +92,7 @@ SYMBOLS = ("vk_key", "vk_turn", "vk_sel", "vk_text8", "vk_text7", "vk_assign", "
            "vk_frame", "vk_padhook", "vk_padnow", "vk_padblit", "vk_padhide", "vk_label", "vk_opres", "vk_lbs", "vk_pad",
            "vk_sig", "vk_slot", "vk_vturn", "vk_key3", "vk_vb", "vk_on2", "vk_fld2", "vk_vnames", "vk_vlabel",
            "vk_sig2", "vk_rst", "vk_pg", "vk_pgmark", "vk_after",
-           "vk_notice", "vk_nst", "vk_nt", "vk_nnow", "vk_nframe", "vk_nclear", "vk_slack", "vk_nall")
+           "vk_notice", "vk_ndsp", "vk_nst", "vk_nt", "vk_nclear", "vk_nsel", "vk_slack", "vk_nall", "vk_nlk")
 # Where the module goes (v7.3): a fixed home in the NAM block of segment 2's unused DSP-program copy (amp_list.BLOCK,
 # 0x28040000..0x28050000, right below Browsing), above the amp list's ITEMS and NAMES. Segment 2 is part of Entry 0: the
 # boot loader copies it from the image into SDRAM as it does Browsing's module, the NAM tables (0x28001000) and the
@@ -186,9 +186,11 @@ snapshot values all in place (draws
 including the step's, entries, block); 37 gave up (1 more than 8 rows, 2 another preset or the block not of the
 target type, 3 the late restore ran out of looks without the new type, 4 the block's rows still there after 16
 draws, 5 the type change failed, 6 a snapshot entry not in its records after 4 draws, 7 the block changed after its
-new type showed; then the entries, the block). Two knobs, step 2 (2026-12-21): 41 the page reset seen (the
-message's code, the page found, the mark's page | its draws << 8); 42 the page put back (the page now, the code); 43
-the notice (the snapshots without the version, a bit each; the version)."""
+new type showed; then the entries, the block). Two knobs, step 2 (2026-12-21): 41 a page reset seen under a mark (the
+message's code, the page found, the mark's page | its draws << 8); 42 the page put back (the page now, the code, all
+steps | all resets seen << 16, since the module started); 43
+the notice (who lacks the version: bits 0..7 snapshots 1..8, 0x100 / 0x200 EXP 1 / 2, 0x400 a footswitch, 0x8000 no
+DSP room; the version)."""
 
 
 def decode_trace(b):
@@ -236,6 +238,18 @@ STOCK = {
     0x280AEDDC: bytes.fromhex("204625b0bdec028bbde8f08f"),
     0x2808EE38: bytes.fromhex("0148c7f0d1bc00bf"),
     0x280CDA90: bytes.fromhex("062800d97047"),
+    # the notice: the title row's message (show, end, restore, its ticker), the 10 us timer's veneer, the DSP refusal's
+    # literal (-306) and its use
+    0x280CD194: bytes.fromhex("2de9f843234f244a244bdff89c80244e00250c4697f841101170814697f865201a7038462946c8f80050"),
+    0x280CD1F2: bytes.fromhex("06f160000121c0f7daff494606f160004022c0f79cfefff7ccfc01212846bcf726ff084ba3fb0434e408013"
+                              "4c8f80040bde8f883"),
+    0x280CD240: bytes.fromhex("024b1b6803b97047fff738badc971b28"),
+    0x280CC6BC: bytes.fromhex("194b1a4810b5012100241c60c1f772fd17480121c1f76efd16482146c1f76afd15480121c2f730f814482146"
+                              "c2f72cf8134b1b7853b9134b1b787bb9"),
+    0x280CC724: bytes.fromhex("dc971b28cc8a1b28fc8a1b282c8b1b28"),
+    0x280CC74C: bytes.fromhex("044a13681bb1013b02d0136070477047fff7aebfdc971b28"),
+    0x28156C78: bytes.fromhex("5ff800f0e18d0810"),
+    0x2813EE38: struct.pack("<i", -306),
     0x2808EE44: bytes.fromhex("0148c7f0d7bd00bf"),                               # the joystick's stub: movs r3, #1 (or the filter's jump)
 }
 STOCK_OR_JUMP = {0x28148A8C}            # a stub another module may have turned into its jump (ldr.w pc, [pc])

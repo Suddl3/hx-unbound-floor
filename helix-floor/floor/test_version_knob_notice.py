@@ -1,10 +1,15 @@
-"""Two knobs, step 2, the notice (the lead, 2026-12-21): a Version turn the snapshots refuse names them ("Snapshot 3 has
-no Lite 16", "Snapshots 3-8 have no Lite 16"), in an amber box right of the knob panel's title, for 10 s or until the
-next step or another block. In the emulator over the stock 3.80.0 image (HX_FLOOR_HXF), the snapshot records as
-test_version_knob_v9's, the store as its store(); the frame buffers are the emulator's RAM.
+"""Two knobs, step 2, the notice (the lead, 2026-12-21; review 7): a Version turn refused says why, in the title row of
+the knob panel, for 10 s or until the type changes or another block or preset is selected: "Snapshot 3 has no Lite 16",
+"Snapshots 3-8 have no Lite 16", "EXP 1 amp has no Lite 16", "Footswitch amp has no Lite 16", "Not enough DSP for A2
+Lite". It is the stock's own message there (0x280cd194, as its "DSP Full!"), so these tests run the stock's code for it
+over the 3.80.0 image (HX_FLOOR_HXF): its widgets' setup, the title's setters, show, ticker, end and the panel's paint;
+only the text's drawing and measuring, the RTOS and the timer list are stand-ins. The snapshot records are
+test_version_knob_v9's, the store its store().
 
-HX_VK_NOTICE_PNG=<file> writes the emulator's picture: a Floor frame (floor6 n4, the unit's page 2 of an A2 Lite block,
-2026-12-21) in FB0, then the refused turn's notice drawn into it by the module."""
+HX_VK_NOTICE_PNG=<file.png> writes three pictures (file-before.png, file-shown.png, file-after.png): a Floor frame
+(HX_VK_NOTICE_FRAME; floor6 n4, the unit's page 2 of an A2 Lite block, 2026-12-21) with its title row as the stock's
+paint draws it in the emulator, a long capture name in it; the places, texts, colours and the emptied rows are the
+stock's, the letters' shapes (Bahnschrift) and the message's icon (a plain circle) stand-ins."""
 import os
 import struct
 import sys
@@ -13,215 +18,380 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import version_knob as vk  # noqa: E402
 import test_version_knob as tvk  # noqa: E402
+import test_version_knob_v7 as v7  # noqa: E402
 import test_version_knob_v9 as v9  # noqa: E402
-from test_version_knob import kinds, FB0, SCREEN0  # noqa: E402
+from test_version_knob import kinds, FB0, PANEL, PRESET_IDX, MSG_TICKS, MSG_TEXT  # noqa: E402
 from unicorn import UC_HOOK_CODE  # noqa: E402
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_PC, UC_ARM_REG_LR  # noqa: E402
+from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP,  # noqa: E402
+                               UC_ARM_REG_PC, UC_ARM_REG_LR)
 
-TIMER = 0x28156C78
-FB_SIZE, W = 0xBB800, 800
-NY0, NBH, NX1 = 304, 28, 794
-EDGE, FILL = 0x7B06, 0x18A0
+SHOW, END, TICK = 0x280CD194, 0x280CD240, 0x280CC74C
+INIT, PAINT = 0x280CE260, 0x280CC764                         # the panel's widgets set up; their paint (frame, frame)
+CATEGORY, NAME, PLACE, NAME_ON, CATEGORY_ON, ICON_ON, BADGE_ON = \
+    0x280CD274, 0x280CD30C, 0x280CD34C, 0x280CD2E8, 0x280CD250, 0x280CCD54, 0x280CCE18
+ICON, BADGE, MSG_ICON = 0x281B899C, 0x281B89C0, 0x281B8A08  # picture widgets: +0x1d shown
+MEASURE, DRAW_TEXT = 0x2808C4D0, 0x2808C760
+QUIET = (0x281567E0, 0x281569F8, 0x28156B00, 0x28156958, 0x28156758, 0x28156980,    # the RTOS (locks, critical parts),
+         0x2808C1A4, 0x280929F8)                             # the timer list, the panel's wake-up
+LONG = "REVV GENERATOR 120 (RED) MKIII  REVV120 RED -...THM 3"   # as the stock cut it on the Floor (12-17 a03)
 FRAME = os.environ.get("HX_VK_NOTICE_FRAME",
                        r"E:\Dev\HelixNam\firmware-tests\two-knobs-20261221\floor6\n4-try-up-again.png")
-
-
-def clock(f, t=5000):
-    """The 10 us timer (a stand-in: the veneer 0x28156c78 returns f.now)."""
-    f.now = t
-
-    def tick(u, addr, size, _):
-        u.reg_write(UC_ARM_REG_R0, f.now & 0xFFFFFFFF)
-        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
-    f.u.hook_add(UC_HOOK_CODE, tick, begin=TIMER, end=TIMER)
-    f.u.mem_write(SCREEN0, struct.pack("<I", 1))
-    return f
-
-
-def snapfloor(models, places, now=0):
-    f = clock(v9.floor([v9.SNAP_MODEL], {0: list(models)}, now=now))
-    v9.store(f, places)
-    return f
-
-
-def text(f):
-    b = bytes(f.u.mem_read(f.base + f.syms["vk_nt"], 48))
-    return b.split(b"\0")[0].decode()
-
-
-def active(f):
-    return f.byte(f.base + f.syms["vk_nst"])
-
-
-def px(f, x, y, fb=FB0):
-    return struct.unpack("<H", f.u.mem_read(fb + 2 * (y * W + x), 2))[0]
-
-
-def box_left(f):
-    return struct.unpack("<H", f.u.mem_read(f.base + f.syms["vk_nst"] + 2, 2))[0]
-
-
-def frames(f):
-    """A finished frame in each buffer (vk_nnow: vk_nframe for both, as the frame step does for each)."""
-    f.call(f.base + f.syms["vk_nnow"])
-
-
 LITE16 = {9: 0b111, 10: 0b111, 11: 0b101, 12: 0b011}     # 11 lacks Lite 16, 12 lacks Lite 14
+EXP1, EXP2, FS = 0x100, 0x200, 0x400
+
+
+def cstr(f, at):
+    return bytes(f.u.mem_read(at, 64)).split(b"\0")[0].decode() if at else ""
+
+
+def title(f, name=LONG):
+    """The stock's own title row set up in f, its message code running, `name` as the block's name."""
+    u, f.real_msg, f.drawn = f.u, True, []
+    for a in QUIET:
+        u.mem_write(a, bytes.fromhex("00207047"))
+
+    def back(r0):
+        u.reg_write(UC_ARM_REG_R0, r0)
+        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+    def measure(*_):
+        u.mem_write(u.reg_read(UC_ARM_REG_R0), struct.pack("<2I", f.width(cstr(f, u.reg_read(UC_ARM_REG_R1))), 24))
+        back(1)
+
+    def draw(*_):
+        s, x = cstr(f, u.reg_read(UC_ARM_REG_R1)), u.reg_read(UC_ARM_REG_R3)
+        y, _, colour, _ = struct.unpack("<4I", u.mem_read(u.reg_read(UC_ARM_REG_SP), 16))
+        if s:
+            f.drawn.append((s, x, y, colour))
+        back(f.width(s))
+    f.width = lambda s: 9 * len(s)
+    u.hook_add(UC_HOOK_CODE, measure, begin=MEASURE, end=MEASURE)
+    u.hook_add(UC_HOOK_CODE, draw, begin=DRAW_TEXT, end=DRAW_TEXT)
+    f.call(INIT)
+    for at, s in ((CATEGORY, "Amp"), (NAME, name)):
+        u.mem_write(0x20005800, s.encode() + b"\0")
+        f.call(at, 0x20005800)
+        f.call({CATEGORY: CATEGORY_ON, NAME: NAME_ON}[at], 1)
+    f.call(PLACE)
+    f.call(ICON_ON, 1)
+    return f
+
+
+def painted(f):
+    """The panel's paint: the title row's texts drawn now (nothing when nothing changed)."""
+    f.drawn = []
+    f.call(PAINT, FB0, FB0, count=20_000_000)
+    return [d[0] for d in f.drawn]
+
+
+def tick(f, n):
+    """n runs of the stock's 10 ms ticker."""
+    for _ in range(n):
+        f.call(TICK)
+
+
+def snapfloor(models, places, now=0, rows=None, **kw):
+    f = v9.floor([v9.SNAP_MODEL] + list(rows or []), {0: list(models)}, now=now, **kw)
+    v9.store(f, places)
+    return title(f)
+
+
+def ctl(which, lo, hi, block=5, slot=0, t=2):
+    """A controller row (v7.FloorE's), its min / max int records as the Floor's Model rows have them."""
+    return which, lo, hi, block, slot, t
+
+
+def ctlfloor(rows, places, now=9, pid=380):
+    f = v7.FloorE(rows=[(c, 0x100 + k, b, s, lo, hi) for k, (c, lo, hi, b, s, t) in enumerate(rows)])
+    for k, (c, lo, hi, b, s, t) in enumerate(rows):
+        for o in (0x18, 0x20):
+            f.u.mem_write(v7.ROWS + 0x48 * k + o, bytes([t]))
+    f.panel()
+    f.select(5, 0, pid)
+    f.params[5][0] = (2, now)
+    f.draw(0, pid)
+    v9.store(f, places)
+    return title(f)
+
+
+def up(f):
+    """The message up now: its text, or None."""
+    return cstr(f, f.word(MSG_TEXT)) if f.word(MSG_TICKS) else None
+
+
+def refused(f, *want):
+    """T 43's (mask, version)."""
+    return [(x[3], x[4]) for x in v9.codes(f, 0x43)]
 
 
 @unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
-class TestNotice(unittest.TestCase):
+class TestText(unittest.TestCase):
     def test_one_snapshot(self):
         f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
-        self.assertNotIn("change", kinds(f.step(1)))
-        self.assertEqual(text(f), "Snapshot 3 has no Lite 16", "the nearest that way")
-        self.assertEqual([(x[3], x[4]) for x in v9.codes(f, 0x43)], [(0b100, 1)])
-        self.assertEqual(active(f), 1)
+        calls = f.step(1)
+        self.assertNotIn("change", kinds(calls))
+        self.assertEqual([c for c in calls if c[0] == "msgshow"], [("msgshow", "Snapshot 3 has no Lite 16", 10000)])
+        self.assertEqual(refused(f), [(0b100, 1)], "the nearest that way")
+        self.assertEqual(up(f), "Snapshot 3 has no Lite 16")
 
     def test_ranges_and_lists(self):
+        self.assertEqual(snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 7, 11: 0b101}).step(1)[-1][0], "redraw")
         for models, want in (([9, 9, 11, 11, 11, 11, 11, 11], "Snapshots 3-8 have no Lite 16"),
                              ([11, 9, 11, 9, 11, 11, 11, 9], "Snapshots 1, 3, 5-7 have no Lite 16"),
                              ([11, 11, 9, 9, 9, 9, 9, 9], "Snapshots 1, 2 have no Lite 16"),
-                             ([11] * 8, None)):
-            places = {9: 0b111, 11: 0b101}
-            f = snapfloor(models, places, now=models.index(9) if 9 in models else 0)
-            f.step(1)
-            if want is None:                                # the amp now lacks it too: Lite 14 instead
-                self.assertEqual(f.blocks[5], 572)
-                continue
-            self.assertEqual(f.blocks[5], 572, "Lite 14 every amp has: stepped over Lite 16")
-            self.assertEqual(v9.codes(f, 0x43), [], "a step: no notice")
-            places = {9: 0b001, 11: 0b101}                   # now Lite 14 is refused by 9's snapshots instead
-        for models, want in (([9, 9, 11, 11, 11, 11, 11, 11], "Snapshots 3-8 have no Lite 16"),
-                             ([11, 9, 11, 9, 11, 11, 11, 9], "Snapshots 1, 3, 5-7 have no Lite 16"),
-                             ([11, 11, 9, 9, 9, 9, 9, 9], "Snapshots 1, 2 have no Lite 16")):
+                             ([11, 11, 9, 11, 11, 9, 11, 11], "Snapshots 1, 2, 4, 5, 7, 8 have no Lite 16")):
             f = snapfloor(models, {9: 0b011, 11: 0b001}, now=models.index(9))
             self.assertNotIn("change", kinds(f.step(1)))
-            self.assertEqual(text(f), want)
+            self.assertEqual(up(f), want)
+        self.assertEqual(len(want), 42, "the longest (vk_nt holds 47)")
+
+    def test_a_version_every_amp_has_is_stepped_to(self):
+        f = snapfloor([9, 9, 11, 11, 11, 11, 11, 11], {9: 0b111, 11: 0b101})
+        f.step(1)
+        self.assertEqual((f.blocks[5], refused(f), up(f)), (572, [], None), "Lite 14, over Lite 16")
 
     def test_the_amp_now_lacking_it_is_no_notice(self):
         f = snapfloor([9] * 8, {9: 0b001})
         f.step(1)
-        self.assertEqual((v9.codes(f, 0x43), active(f)), ([], 0))
-        f = clock(tvk.Floor())
+        self.assertEqual((refused(f), up(f)), ([], None))
+        f = tvk.Floor()
         f.panel()
         f.select(5, 0, 380)
         f.draw(0, 380)
         v9.store(f, {9: 0b101})
         f.card(1, change=False)                             # no snapshot rows: the amp's own lack, T 39 7 only
-        self.assertEqual([x[2] for x in v9.codes(f, 0x39)], [7])
-        self.assertEqual(active(f), 0)
+        self.assertEqual(([x[2] for x in v9.codes(f, 0x39)], refused(f)), ([7], []))
+
+    def test_a_version_not_in_the_folder_is_not_named(self):
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001}, versions=(380, 572))
+        f.step(1)
+        self.assertEqual((refused(f), up(f)), ([(0b100, 2)], "Snapshot 3 has no Lite 14"), "never Lite 16")
 
     def test_a_card_refused(self):
         f = snapfloor([9, 10, 11, 9, 9, 9, 9, 9], LITE16)
         f.card(1, change=False)                             # Lite 16
         self.assertEqual([x[2] for x in v9.codes(f, 0x39)], [7])
-        self.assertEqual(text(f), "Snapshot 3 has no Lite 16")
-        self.assertEqual(active(f), 1)
+        self.assertEqual(up(f), "Snapshot 3 has no Lite 16")
 
-    def test_drawn_in_both_buffers_and_wiped_at_10_s(self):
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+    def test_only_the_models_snapshot_row_counts(self):
+        """A snapshot row of another knob (slot 3) whose values are numbers without Lite 16."""
+        f = v9.floor([v9.SNAP_MODEL, (0x13, v9.SNAP_MODEL[1], 5, 3)], {0: [9] * 8, 1: [11] * 8}, now=0)
+        f.params[5][0] = (2, 9)
+        v9.store(f, {9: 0b111, 11: 0b101})
         f.step(1)
-        x0 = box_left(f)
-        self.assertGreater(x0, 400)
-        for fb in (FB0, FB0 + FB_SIZE):
-            self.assertEqual({px(f, x0, y, fb) for y in range(NY0, NY0 + NBH)}, {EDGE})
-            self.assertEqual({px(f, x, NY0, fb) for x in range(x0, NX1)}, {EDGE})
-            self.assertEqual(px(f, x0 + 3, NY0 + 3, fb), FILL)
-            inside = {px(f, x, y, fb) for x in range(x0 + 1, NX1 - 1) for y in range(NY0 + 1, NY0 + NBH - 1)}
-            self.assertTrue({0x3962, 0x5A24, EDGE} <= inside, "the text's three coverages")
-        f.now += 999_999
-        frames(f)
-        self.assertEqual(active(f), 1, "not yet")
-        f.now += 1
-        frames(f)
-        self.assertEqual(active(f), 0, "10 s")
-        self.assertEqual({px(f, x, y) for x in range(x0, NX1) for y in range(NY0, NY0 + NBH)}, {0}, "wiped")
+        self.assertEqual((f.blocks[5], refused(f)), (516, []))
 
-    def test_a_box_not_ours_is_left(self):
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+    def test_the_snapshot_playing_counts_with_its_live_number(self):
+        """Review 7 LOW b: the playing snapshot's record against the number now (an edit not saved)."""
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b101}, now=2)
+        f.params[5][0] = (2, 9)                             # snapshot 3 plays 9 now; its record still says 11
         f.step(1)
-        x0 = box_left(f)
-        f.u.mem_write(FB0 + 2 * (NY0 * W + x0 + 5), b"\xff\x7f")   # the GUI drew over its edge
-        f.now += 2_000_000
-        frames(f)
-        self.assertEqual(px(f, x0 + 3, NY0 + 3), FILL, "left as it is")
+        self.assertEqual((f.blocks[5], refused(f)), (516, []))
+        f = snapfloor([9, 9, 9, 9, 9, 9, 11, 9], {9: 0b111, 11: 0b101}, now=2)
+        f.params[5][0] = (2, 11)                            # it plays 11 now; its record has Lite 16
+        f.card(1, change=False)
+        self.assertEqual(up(f), "Snapshots 3, 7 have no Lite 16")
 
-    def test_ends_at_a_step_and_at_another_block(self):
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], {9: 0b111, 10: 0b111, 11: 0b101, 12: 0b111})
-        f.step(1)                                           # Lite 16 refused, Lite 14 ok: a step, no notice
-        self.assertEqual((f.blocks[5], active(f)), (572, 0))
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+    def test_the_controllers_amps(self):
+        """Review 7 G1: the min and max amps of the Model on EXP 1 / 2 or a footswitch."""
+        P = {9: 0b111, 10: 0b111, 11: 0b001}
+        for which, bit, name in ((1, EXP1, "EXP 1"), (2, EXP2, "EXP 2"), (6, FS, "Footswitch"), (17, FS, "Footswitch")):
+            for lo, hi in ((11, 10), (10, 11), (11, 11)):
+                f = ctlfloor([ctl(which, lo, hi)], P)
+                self.assertNotIn("change", kinds(f.step(1)), (which, lo, hi))
+                self.assertEqual((refused(f), up(f)), ([(bit, 1)], f"{name} amp has no Lite 16"))
+                f = ctlfloor([ctl(which, lo, hi)], P)
+                f.card(2, change=False)
+                self.assertEqual(([x[2] for x in v9.codes(f, 0x39)], up(f)), ([7], f"{name} amp has no Lite 14"))
+            f = ctlfloor([ctl(which, 9, 10)], P)
+            f.step(1)
+            self.assertEqual((f.blocks[5], refused(f)), (516, []), "both have it")
+        for row in (ctl(1, 11, 11, block=6), ctl(1, 11, 11, slot=3), ctl(3, 11, 11), ctl(5, 11, 11), ctl(18, 11, 11),
+                    ctl(1, 11, 11, t=3)):
+            f = ctlfloor([row], P)
+            f.step(1)
+            self.assertEqual((f.blocks[5], refused(f)), (516, []), row)
+        f = ctlfloor([ctl(1, 9, 11), ctl(2, 11, 9), ctl(8, 11, 11)], P)
         f.step(1)
-        self.assertEqual(active(f), 1)
-        x0 = box_left(f)
-        f.store(5, 0)                                       # the same block stored again
-        self.assertEqual(active(f), 1)
-        f.store(6, 0)
-        self.assertEqual(active(f), 0, "another block")
-        self.assertEqual(px(f, x0, NY0), 0, "wiped at once")
-        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b101})
-        f.u.mem_write(f.base + f.syms["vk_nst"], b"\1")    # on, then a step that changes the type
+        self.assertEqual((refused(f), up(f)), ([(EXP1 | EXP2 | FS, 1)], "EXP 1 amp has no Lite 16"))
+        f = ctlfloor([ctl(2, 9, 11), ctl(8, 11, 11)], P)
         f.step(1)
-        self.assertEqual((f.blocks[5], active(f)), (572, 0))
+        self.assertEqual(up(f), "EXP 2 amp has no Lite 16")
 
-    def test_waits_off_the_home_screen(self):
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
-        f.u.mem_write(SCREEN0, struct.pack("<I", 0))
+    def test_snapshots_before_controllers(self):
+        f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b001 | 2, 11: 0b001}, rows=[(1, 0x55, 5, 0, 11, 11)])
+        f.u.mem_write(v7.ROWS + 0x48 + 0x18, b"\2")
         f.step(1)
-        self.assertEqual(active(f), 1)
-        self.assertEqual(px(f, box_left(f), NY0), 0, "not drawn")
-        f.u.mem_write(SCREEN0, struct.pack("<I", 1))
-        frames(f)
-        self.assertEqual(px(f, box_left(f), NY0), EDGE, "back home: drawn")
+        self.assertEqual((refused(f), up(f)), ([(EXP1 | 0b100, 1)], "Snapshot 3 has no Lite 16"))
 
-    def test_the_frame_step_draws_it(self):
-        """vk_frame (the present's step: each finished frame) draws it, then goes on to the old present."""
-        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+    def test_the_paths_dsp_is_full(self):
+        """Review 7 G2: the stock refuses the type change (-306): said; another refusal of the stock's is not."""
+        for pid, d, name in ((516, -1, "A2 Lite"), (572, -1, "Lite 16")):
+            f = title(tvk.Floor())
+            f.panel(page=1)
+            f.select(5, 0, pid)
+            f.store(5, 0)
+            f.refuse = True
+            f.step(d)
+            self.assertEqual((f.blocks[5], refused(f), up(f)), (pid, [(0x8000, VERS[name])], f"Not enough DSP for {name}"))
+            self.assertEqual(f.byte(f.base + f.syms["vk_busy"]), 0)
+            f = title(tvk.Floor())
+            f.panel(page=1)
+            f.select(5, 0, pid)
+            f.refuse, f.refuse_rc = True, -0x2B
+            f.step(d)
+            self.assertEqual((refused(f), up(f)), ([], None))
+
+
+VERS = {"A2 Lite": 0, "Lite 16": 1, "Lite 14": 2}
+
+
+@unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
+class TestTitleRow(unittest.TestCase):
+    """The stock's message in the title row: nothing drawn over the title, nothing left."""
+    def shown(self, **kw):
+        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16, **kw)
         f.step(1)
-        x0 = box_left(f)
-        fb = FB0 + FB_SIZE
-        f.u.mem_write(fb + 2 * (NY0 * W), bytes(2 * W * NBH))     # the GUI painted the rows again
+        self.assertEqual(up(f), "Snapshot 3 has no Lite 16")
+        return f
+
+    def test_the_title_gives_way_and_comes_back(self):
+        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+        self.assertEqual(painted(f), ["Amp", LONG])
+        before = list(f.drawn)
+        self.assertEqual(painted(f), [], "painted once")
+        f.step(1)
+        self.assertEqual(painted(f), ["Snapshot 3 has no Lite 16"], "the message alone")
+        self.assertEqual((f.byte(ICON + 0x1D), f.byte(MSG_ICON + 0x1D)), (0, 1))
+        self.assertEqual(painted(f), [], "review 7 LOW d: nothing a frame")
+        tick(f, 1000)
+        self.assertEqual((up(f), painted(f)), ("Snapshot 3 has no Lite 16", []), "10 s")
+        tick(f, 1)
+        self.assertEqual((up(f), painted(f)), (None, ["Amp", LONG]))
+        self.assertEqual(f.drawn, before, "the title as before: texts, places, colours")
+        self.assertEqual((f.byte(ICON + 0x1D), f.byte(MSG_ICON + 0x1D)), (1, 0))
+
+    def test_the_frame_step_draws_none_of_it(self):
+        f = self.shown()
+        f.u.mem_write(tvk.SCREEN0, struct.pack("<I", 1))
         f.u.mem_write(f.base + f.syms["vk_opres"], struct.pack("<I", tvk.RET | 1))
-        f.call(f.base + f.syms["vk_frame"], fb)
-        self.assertEqual(px(f, x0, NY0, fb), EDGE)
+        row = 304 * 1600
+        was = bytes(range(251)) * 200
+        f.u.mem_write(FB0 + row, was)
+        f.call(f.base + f.syms["vk_frame"], FB0)
+        self.assertEqual(bytes(f.u.mem_read(FB0 + row, len(was))), was)
 
-    def test_a_new_one_wipes_the_old_first(self):
+    def test_a_second_notice_keeps_the_icons(self):
+        """MSG_SHOW saves the two badges' state: with one up already it would save them hidden."""
         f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
-        f.u.mem_write(f.base + f.syms["vk_nst"], struct.pack("<BBHI", 1, 0, 420, f.now))   # an older, wider box
-        frames(f)
-        self.assertEqual(px(f, 420, NY0), EDGE)
+        f.call(BADGE_ON, 1)
         f.step(1)
-        self.assertGreater(box_left(f), 420)
-        self.assertEqual((px(f, 420, NY0), px(f, box_left(f), NY0)), (0, EDGE), "the old box wiped, the new drawn")
-        f.call(f.base + f.syms["vk_nclear"])
-        self.assertEqual((active(f), px(f, box_left(f), NY0)), (0, 0), "vk_nclear: wiped at once")
+        self.assertEqual(f.byte(BADGE + 0x1D), 0)
+        self.assertEqual([k for k in kinds(f.step(1)) if k.startswith("msg")], ["msgend", "msgshow"])
+        tick(f, 1001)
+        self.assertEqual((up(f), f.byte(BADGE + 0x1D)), (None, 1))
 
-    @unittest.skipUnless(os.path.exists("C:/Windows/Fonts/bahnschrift.ttf") or os.environ.get("NOTICE_FONT"),
-                         "the notice's font (notice_font.py)")
-    def test_the_font_block_is_the_fonts(self):
-        import notice_font
-        self.assertTrue(notice_font.write(check=True), "run notice_font.py")
+    def test_a_type_change_ends_it(self):
+        for how in ("step", "card"):
+            f = self.shown()
+            v9.store(f, {n: 0b111 for n in (9, 10, 11, 12)})
+            if how == "step":
+                f.step(1)
+            else:
+                f.card(1)
+            self.assertEqual((f.blocks[5], up(f)), (516, None), how)
+            self.assertEqual(painted(f), ["Amp", LONG])
 
-    @unittest.skipUnless(os.environ.get("HX_VK_NOTICE_PNG"), "HX_VK_NOTICE_PNG: where to write the picture")
-    def test_picture(self):
-        from PIL import Image
+    def test_another_block_or_preset_ends_it(self):
+        f = self.shown()
+        f.store(5, 0)
+        self.assertEqual(f.word(MSG_TICKS), 1001, "the same block stored again")
+        f.store(6, 0)
+        self.assertEqual(f.word(MSG_TICKS), 1, "another block: the ticker's next run ends it")
+        tick(f, 1)
+        self.assertEqual((up(f), painted(f)), (None, ["Amp", LONG]))
+        f.store(7, 0)
+        self.assertEqual(f.word(MSG_TICKS), 0, "none up (its text still the last): nothing to end")
+        f = self.shown()
+        f.u.mem_write(PRESET_IDX, struct.pack("<I", f.word(PRESET_IDX) + 1))
+        f.store(5, 0)
+        self.assertEqual(f.word(MSG_TICKS), 1, "the same block of another preset")
+
+    def test_knob_1_drawn_for_something_else_ends_it(self):
+        def ticks(change, pid=380, kind=0):
+            f = self.shown()
+            change(f)
+            f.draw(0, pid, kind=kind)
+            return f.word(MSG_TICKS)
+        self.assertEqual(ticks(lambda f: None), 1001, "the same block, preset and type")
+        self.assertEqual(ticks(lambda f: None, pid=tvk.AMP), 1, "a NAM block no longer")
+        self.assertEqual(ticks(lambda f: None, pid=516), 1, "another version (HX Edit)")
+        self.assertEqual(ticks(lambda f: None, pid=383), 1, "a Full")
+        self.assertEqual(ticks(lambda f: None, pid=tvk.AMP, kind=1), 1001, "another panel kind: no block's type there")
+        self.assertEqual(ticks(lambda f: f.u.mem_write(vk.SEL_WORD, struct.pack("<I", 6))), 1, "another block")
+        self.assertEqual(ticks(lambda f: f.u.mem_write(PRESET_IDX, struct.pack("<I", 77))), 1, "another preset")
+
+    def test_a_message_of_the_stocks_is_left(self):
+        f = self.shown()
+        f.u.mem_write(0x20005800, b"Snapshot 3 has no Lite 1\0")   # (as ours but for its end)
+        f.call(SHOW, 0x20005800, 2000)
+        f.store(6, 0)
+        f.draw(0, tvk.AMP)
+        self.assertEqual(f.word(MSG_TICKS), 201)
+        f.select(5, 0, 380)
+        v9.store(f, {n: 0b111 for n in (9, 10, 11, 12)})
+        f.step(1)
+        self.assertEqual((f.blocks[5], up(f)), (516, "Snapshot 3 has no Lite 1"))
+
+    def test_the_stack_is_8_aligned_at_its_calls(self):
+        seen = []
+        f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
+        for a in (SHOW, END):
+            f.u.hook_add(UC_HOOK_CODE, lambda u, a, s, _: seen.append((a, u.reg_read(UC_ARM_REG_SP) % 8)), begin=a, end=a)
+        f.step(1)
+        f.card(1, change=False)
+        self.assertEqual((set(seen), up(f)), ({(SHOW, 0), (END, 0)}, "Snapshot 3 has no Lite 16"))
+
+    @unittest.skipUnless(os.environ.get("HX_VK_NOTICE_PNG"), "HX_VK_NOTICE_PNG: where to write the pictures")
+    def test_pictures(self):
+        from PIL import Image, ImageDraw, ImageFont
+        font = ImageFont.truetype("C:/Windows/Fonts/bahnschrift.ttf", 29)
+        font.set_variation_by_name(b"Light SemiCondensed")
+        bold = ImageFont.truetype("C:/Windows/Fonts/bahnschrift.ttf", 29)
+        bold.set_variation_by_name(b"SemiBold SemiCondensed")
         im = Image.open(FRAME).convert("RGB").resize((800, 480))
-        raw = bytearray()
-        for r, g, b in im.getdata():
-            raw += struct.pack("<H", (r >> 3) << 10 | (g >> 3) << 5 | b >> 3)
+        icon = im.crop((0, 303, 46, 333))
         f = snapfloor([9, 10, 11, 9, 9, 9, 9, 12], LITE16)
-        f.u.mem_write(FB0, bytes(raw))
-        f.u.mem_write(FB0 + FB_SIZE, bytes(raw))
+        f.width = lambda s: round((bold if s == "Amp" else font).getlength(s))
+        for at, s in ((CATEGORY, "Amp"), (NAME, LONG)):      # (measured again)
+            f.u.mem_write(0x20005800, s.encode() + b"\0")
+            f.call(at, 0x20005800)
+        f.call(PLACE)
+        base, _ = os.path.splitext(os.environ["HX_VK_NOTICE_PNG"])
+        out = {}
+
+        def picture(what):
+            painted(f)
+            im = Image.open(FRAME).convert("RGB").resize((800, 480))
+            d = ImageDraw.Draw(im)
+            d.rectangle((0, 303, 799, 336), fill=0)          # the frame's own title row (nothing else is in it)
+            if f.byte(ICON + 0x1D):
+                im.paste(icon, (0, 303))
+            if f.byte(MSG_ICON + 0x1D):
+                d.ellipse((15, 307, 35, 327), outline="white", width=2)
+            for s, x, y, colour in f.drawn:                  # (the panel's y 350, its line, is the frame's 300)
+                amp = s == "Amp"
+                d.text((x, y - 50 + 16), s, font=bold if amp else font, anchor="ls",
+                       fill=(127, 100, 255) if amp else (colour >> 16 & 255, colour >> 8 & 255, colour & 255))
+            im.save(f"{base}-{what}.png")
+            out[what] = im.tobytes()
+        picture("before")
         f.step(1)
-        out = Image.new("RGB", (800, 480))
-        data = f.u.mem_read(FB0, 800 * 480 * 2)
-        pix = []
-        for i in range(0, len(data), 2):
-            v = data[i] | data[i + 1] << 8
-            pix.append((((v >> 10) & 31) * 255 // 31, ((v >> 5) & 31) * 255 // 31, (v & 31) * 255 // 31))
-        out.putdata(pix)
-        out.save(os.environ["HX_VK_NOTICE_PNG"])
+        picture("shown")
+        tick(f, 1001)
+        picture("after")
+        self.assertEqual(out["after"], out["before"])
+        self.assertNotEqual(out["shown"], out["before"])
 
 
 if __name__ == "__main__":

@@ -63,6 +63,8 @@ class TestTrial(unittest.TestCase):
         for _, p, n, d, _ in self.plan.im.segs:                 # the image the unit runs, over the stock's
             f.u.mem_write(d, bytes(self.plan.im.b[p:p + n]))
         f.u.mem_write(T.LOCK_WORD, struct.pack("<I", T.lock_word(1)))
+        for a in (T.MSG_TICKS, T.MSG_TEXT):                     # .bss, which the reset code clears: no message up
+            f.u.mem_write(a, bytes(4))
         for i, pid in enumerate((380, 516, 572)):               # its folder's three items, as the rig's stubs read them
             it = bytearray(48)
             struct.pack_into("<IIi", it, 0, 0, T.SYM[pid], -1)
