@@ -359,14 +359,14 @@ def test_the_editors_table(images):
         blobs[mix] = S.read_blob(lambda va, n: bytes(f.u.mem_read(va, n)))
     b = blobs["MI"]
     assert b["format"] == S.FORMAT and b["groups"] == ["dsp_meter", "ir_filter", "look_a"]
-    assert b["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR/NAM Filter", [0xCE])]
+    assert b["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR Filter", [0xCE])]
     e = {x["vid"]: x for x in b["entries"]}
     assert e[0xCD]["label"] == "DSP Meter\nPaths" and e[0xCD]["choices"] == ["Off", "Meters", "Numbers"]
     assert (e[0xCD]["word"], e[0xCD]["lsb"], e[0xCD]["width"], e[0xCD]["default"]) == (58, 1, 2, 1)
     assert e[0xCF]["label"] == "Model List\nView" and not e[0xCF]["shown"], "Look A is not in this build"
     assert e[0xCE]["shown"] and e[0xCE]["group"] == "ir_filter"
     i = {x["vid"]: x for x in blobs["I"]["entries"]}
-    assert blobs["I"]["pages"] == [("Unbound: IR/NAM Filter", [0xCE])] and blobs["I"]["groups"] == ["ir_filter", "look_a"]
+    assert blobs["I"]["pages"] == [("Unbound: IR Filter", [0xCE])] and blobs["I"]["groups"] == ["ir_filter", "look_a"]
     assert i[0xCD]["label"] is None and not i[0xCD]["shown"] and i[0xCD]["legacy"] == 122, "the meter's: old value only"
 
 

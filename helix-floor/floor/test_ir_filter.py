@@ -45,7 +45,7 @@ class Machine:
                            (0x20000000, 0x10000), (SWITCH & ~0xFFF, 0x1000)):
             u.mem_map(base, size)
         u.mem_write(BASE, code)
-        self.set_switch(1)                                # IR/NAM / Slot Filter: On (its default)
+        self.set_switch(1)                                # IR / Slot Filter: On (its default)
         self.step_new = None
         self.step_ret = 0
         self.step_args = None
@@ -333,7 +333,7 @@ class TestFullBesideLite(unittest.TestCase):
 
 
 class TestSwitch(unittest.TestCase):
-    """Global Settings > Unbound "IR/NAM / Slot Filter": Off leaves knob 1 and every assignment stock."""
+    """Global Settings > Unbound "IR / Slot Filter": Off leaves knob 1 and every assignment stock."""
     def setUp(self):
         self.m = Machine()
         self.m.set_classes([1, 2, 0, 2, 1, 3, 0, 2])
@@ -609,21 +609,19 @@ class TestFullStoreOnLite(TestFullStore):
         self.m.set_classes([1, 2, 0, 2, 1, 3, 0, 2])
 
     def test_stock_until_the_store_is_ready(self):
-        """As TestFullStore's, on the lite variant (the inherited test builds the Full store filter)."""
-        NS = self.m.NS
-        for magic, tready in ((0, 1), (NS.FN6C_MAGIC ^ 0x100, 1), (NS.FN6C_MAGIC, 0)):
-            m = FullMachine(magic=magic, tready=tready, lite=True)
-            m.store(self.FILLED)
-            m.sdram_reads.clear()
-            self.assertEqual(m.full(3, 4), 4)
-            self.assertEqual(m.full(1, 1, delta=0), 1)
-            self.assertEqual(m.full(7, 5, delta=-2), 5)
-            self.assertFalse([a for a, n in m.sdram_reads if a >= NS.TITLE], (hex(magic), tready))
-        m = FullMachine(lite=True)                                    # (if_sb 0: stock)
+        """Not on the lite variant: a turn goes by the entries read so far, before the store's init it stays
+        (TestLiteStore.test_before_the_cache_is_complete)."""
+        m = FullMachine(tready=0, lite=True)
         m.store(self.FILLED)
-        m.u.mem_write(BASE + m.syms["if_sb"], bytes(4))
-        self.assertEqual(m.full(3, 4), 4)
-        self.assertEqual(m.full(1, 1, delta=0), 1)
+        self.assertEqual((m.full(3, 4), m.full(7, 5, delta=-2), m.full(1, 1, delta=0)), (7, 3, 1))
+        m = FullMachine(magic=0, lite=True)
+        m.store(self.FILLED)
+        self.assertEqual((m.full(3, 4), m.full(7, 5, delta=-2), m.full(1, 1, delta=0)), (3, 7, 1))
+
+    def test_switch_off_full_steps_as_stock(self):
+        """Not on the lite variant: the switch is the IR blocks' only (TestLiteStore.test_switch_off_*)."""
+        self.m.set_switch(0)
+        self.assertEqual((self.m.full(3, 4), self.m.full(1, 1, delta=0)), (7, 3))
 
     def test_other_blocks_and_knobs_as_before(self):
         m, i = self.m, self.m.ids
@@ -658,7 +656,8 @@ def words_read(tc, m, numbers):
 class TestLiteStore(unittest.TestCase):
     """NAM_STORE_LITE: the Full, A2 Lite, Lite 16, Lite 14 and Pedal blocks each step only through store numbers whose
     name cache state byte holds a capture of their kind (and layer class), in both directions, with a settle on the
-    first of them; none: stays; stock until the store is ready; the switch Off: stock; never by the IR slot classes;
+    first of them; none: stays; a number not read yet: not held; whatever the switch says (it is the IR blocks'); never by
+    the IR slot classes;
     IR blocks, unlisted blocks and other knobs as before."""
     FULL, A2, L16, L14, PEDAL = 383, 380, 516, 572, 768
     # number -> (kind, class, state)
@@ -769,35 +768,79 @@ class TestLiteStore(unittest.TestCase):
         self.assertEqual(self.at(self.L16, 1, 2), 1)
         self.assertEqual(self.at(self.L14, 1, 2), 1)
 
-    def test_stock_until_the_store_is_ready(self):
+    def test_before_the_cache_is_complete(self):
+        """Before the store's boot init a turn stays (stock would walk onto any number) and the cache is not read; while a
+        mount's numbers are being read (SB_TREADY 0) a turn takes the numbers read so far and goes past, or stays at, the
+        ones not read; the settle moves nothing until all are read."""
         NS = self.m.NS
-        for magic, tready in ((0, 1), (NS.FN6C_MAGIC ^ 0x100, 1), (NS.FN6C_MAGIC, 0)):
-            m = FullMachine(magic=magic, tready=tready, lite=True)
-            self.fill(m)
-            m.sdram_reads.clear()
+        for switch in (1, 0):
+            for magic in (0, NS.FN6C_MAGIC ^ 0x100):
+                m = FullMachine(magic=magic, lite=True)
+                m.set_switch(switch)
+                self.fill(m)
+                m.sdram_reads.clear()
+                for pid in self.WANT:
+                    self.assertEqual(m.step(12, 0, old=3, new=4, pid=pid), 3, (pid, magic))
+                    self.assertEqual(m.step(12, 0, old=7, new=5, delta=-2, pid=pid), 7, (pid, magic))
+                    self.assertEqual(m.step(12, 0, old=6, new=6, delta=0, pid=pid), 6, (pid, magic))
+                self.assertFalse([a for a, n in m.sdram_reads if a >= NS.TITLE], hex(magic))
+            self.m = m = FullMachine(tready=0, lite=True)
+            m.set_switch(switch)
+            for n in range(1, NS.NCAP + 1):                               # the boot's cache: zeros, no tag
+                m.word(n, 0)
             for pid in self.WANT:
-                self.assertEqual(m.step(12, 0, old=3, new=4, pid=pid), 4, (pid, magic, tready))
-                self.assertEqual(m.step(12, 0, old=1, new=1, delta=0, pid=pid), 1, (pid, magic, tready))
-                self.assertEqual(m.step(12, 0, old=7, new=5, delta=-2, pid=pid), 5, (pid, magic, tready))
-            self.assertFalse([a for a, n in m.sdram_reads if a >= NS.TITLE], (hex(magic), tready))
-        m = FullMachine(lite=True)                                        # (if_sb 0: stock)
+                self.assertEqual((self.sweep(pid), self.sweep(pid, up=False)), ([], []), pid)
+                self.assertEqual(self.at(pid, 6, 6, 0), 6, pid)
+            self.fill(m)
+            for n in range(9, NS.NCAP + 1):                               # read up to 8
+                m.word(n, 0)
+            for pid, want in self.WANT.items():
+                self.assertEqual(self.sweep(pid), [n for n in want if n <= 8], pid)
+                self.assertEqual(self.at(pid, 6, 6, 0), 6, (pid, "the settle waits"))
+        m = FullMachine(lite=True)                                        # (if_sb 0, no build: stock)
         self.fill(m)
         m.u.mem_write(BASE + m.syms["if_sb"], bytes(4))
         self.assertEqual(m.step(12, 0, old=3, new=4, pid=self.A2), 4)
 
-    def test_switch_off_is_stock(self):
-        m, NS = self.m, self.m.NS
+    def test_switch_off_nam_blocks_still_skip(self):
+        """Nick, 2026-12-22: on a NAM block the Model knob always skips numbers without the block's own version, whatever
+        the switch says (on the unit, Off let it walk 30, 31 .. 34 <EMPTY>)."""
+        m = self.m
         m.set_switch(0)
-        m.sdram_reads.clear()
-        for pid in self.WANT:
-            self.assertEqual(self.at(pid, 3, 4), 4, pid)
-            self.assertEqual(self.at(pid, 6, 6, 0), 6, pid)
-        self.assertFalse([a for a, n in m.sdram_reads if a >= NS.TITLE])
-        r0, calls = m.assign(ret=0)
-        self.assertEqual([c[0] for c in calls], ["body"])
-        m.set_switch(1)
-        self.assertEqual(self.at(self.A2, 3, 4), 8)
-        self.assertEqual(self.at(self.PEDAL, 1, 2), 5)
+        for pid, want in self.WANT.items():
+            self.assertEqual(self.sweep(pid), want, pid)
+            self.assertEqual(self.sweep(pid, up=False), want[::-1], pid)
+            self.assertEqual(self.at(pid, 6, 6, 0), want[0], pid)         # a new block: the first of its kind
+        self.assertEqual(self.at(self.PEDAL, 5, 6), 11)
+        self.assertEqual(self.at(self.A2, 30, 31), 30)
+
+    def test_switch_off_ir_blocks_are_stock(self):
+        m = self.m
+        m.set_classes([1, 2, 0, 2, 1, 3, 0, 2])
+        for switch, up, settled in ((0, 2, 2), (1, 5, 1)):
+            m.set_switch(switch)
+            self.assertEqual(m.step(15, 0, old=1, new=2), up)             # Off: onto the NAM in slot 2, as stock
+            self.assertEqual(m.step(15, 6, old=1, new=2, sub=1), up)      # a Dual IR's second
+            self.assertEqual(m.step(15, 0, old=2, new=2, delta=0), settled)
+
+    def test_switch_off_every_assignment_settles(self):
+        """The assignment does not know the block's kind: its step of 0 runs always, if_step moves NAM blocks only."""
+        self.m.set_switch(0)
+        for entry, first in (("if_assign", "body"), ("if_assign1", "body"), ("if_core", "core"), ("if_core7", "core7")):
+            r0, calls = self.m.assign(ret=7, entry=entry)
+            self.assertEqual((r0, [c[0] for c in calls]), (7, [first, "adjust"]), entry)
+        r0, calls = self.m.assign(ret=-3)
+        self.assertEqual([c[0] for c in calls], ["body"], "a refused assignment: nothing after it")
+
+    def test_from_a_number_the_block_does_not_hold(self):
+        """A Model a preset, a snapshot or HX Edit put on another number: the first turn goes to the next held number that
+        way, or stays where it is when there is none."""
+        for switch in (0, 1):
+            self.m.set_switch(switch)
+            for pid, want in self.WANT.items():
+                for n in (6, 13, 25, 127):
+                    self.assertEqual(self.at(pid, n, n + 1), min([w for w in want if w > n], default=n), (pid, n))
+                    self.assertEqual(self.at(pid, n, n - 1, -1), max([w for w in want if w < n], default=n), (pid, n))
 
     def test_never_by_the_slot_classes(self):
         m = self.m
@@ -886,7 +929,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(code[syms["if_cls"]:], bytes(128))
         self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], SWITCH)
         self.assertEqual(struct.unpack_from("<6B", code, syms["if_fld"]), SWITCH_FIELD)
-        self.assertEqual(f.SETTINGS, (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"),
+        self.assertEqual(f.SETTINGS, (settings.Setting("ir_filter.enabled", ("IR", "Slot Filter"), ("Off", "On"),
                                                        default=1),))
         p58 = settings.registry("ir_filter.enabled")                          # the words the build writes are its line's
         self.assertEqual((p58.word, p58.lsb, p58.width), (58, 3, 1))
@@ -915,8 +958,9 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
     ("    bne if_keep                     @ the store's boot init never ran: stock stepping", "    nop", "no store init check"),
     ("    beq if_keep                     @ the cache does not hold every number of the mount yet: stock stepping",
      "    nop", "no cache-complete check"),
-    ("    cmp r0, #0\n    beq if_keep\n    ldr r1, [r0]", "    cmp r0, #0\n    nop\n    ldr r1, [r0]", "no store word check"),
-    ("    add.w r0, r0, #T_OFF ", "    add.w r0, r0, #(T_OFF + 0x1000) ", "the cache at the wrong place"),
+    ("    cmp r0, #0\n    beq if_keep\n.if LITE", "    cmp r0, #0\n    nop\n.if LITE", "no store word check"),
+    ("    add.w r0, r0, #T_OFF            @ the name cache: entry n - 1 for number n\n    ldr r5",
+     "    add.w r0, r0, #(T_OFF + 0x1000)\n    ldr r5", "the cache at the wrong place"),
     ("    mvnle r4, #0\n3:", "    movle r4, #1\n3:", "a turn down scans up"),
     ("4:  adds r5, r5, r4", "4:  adds r5, r5, #1", "the scan always up"),
     ("    cmp r2, #T_TAG\n    bne 4f", "    cmp r2, #T_TAG\n    nop", "a word without the tag taken"),
@@ -933,7 +977,7 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
      "a turn that changed nothing settles"),
     ("    cmp r2, #NCAP\n    bhs 1f", "    cmp r2, #(NCAP + 1)\n    bhs 1f", "the settle reads past the last number"),
     ((("    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n"
-       "    beq if_back\n    push {r0, r4-r7}\n", "    push {r0, r4-r7}\n"),
+       "    beq if_back\n.endif\n    push {r0, r4-r7}\n", ".endif\n    push {r0, r4-r7}\n"),
       ("1:  ldrh r5, [r2]\n", "1:  bl if_value\n    cmp r12, #0\n    beq if_keep\n    ldrh r5, [r2]\n")),
      None, "the switch tested after the Full's branch"),
 ]
@@ -977,6 +1021,23 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
     ("    cmp r7, #2\n    bne 1f", "    cmp r7, #2\n    nop", "a Full takes the Pedal's place"),
     ("    bne 1f\n    lsls r2, r1, #31", "    bne 2f\n    lsls r2, r1, #31", "a word without the tag: its mask taken"),
     ("    bl if_okn\n    bne if_keep ", "    bl if_okn\n    beq if_keep ", "the settle's test inverted"),
+    (".ifeq LITE\n    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n    beq if_back\n.endif\n",
+     "    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n    beq if_back\n",
+     "Off leaves the NAM knob stock"),
+    (".ifeq LITE\n    bl if_value                     @ the switch Off: no settle, the assignment stays stock\n    cmp r12, #0\n    beq if_assigned\n.endif\n",
+     "    bl if_value                     @ the switch Off: no settle, the assignment stays stock\n    cmp r12, #0\n    beq if_assigned\n",
+     "Off leaves a new block unsettled"),
+    ("    cmp r12, #0\n    beq if_keep\n.endif", "    cmp r12, #0\n    nop\n.endif", "Off does not reach the IR blocks"),
+    ("    bne if_stay                     @ the store's boot init", "    nop                             @ the store's boot init",
+     "no store init check"),
+    ("    bne if_stay                     @ the store's boot init", "    bne if_keep                     @ the store's boot init",
+     "stock stepping before the store's init"),
+    ("    add.w r0, r0, #T_OFF            @ the name cache: entry n - 1 for number n\n    cmp r5, r6",
+     "    add.w r0, r0, #(T_OFF + 0x1000)\n    cmp r5, r6", "the cache at the wrong place"),
+    ("    beq if_keep                     @ the settle waits", "    nop                             @ the settle waits",
+     "the settle does not wait"),
+    ("    bne 2f                          @ a turn: by", "    cmp r1, #0\n    beq if_keep\n    cmp r5, r6\n    bne 2f                          @ a turn: by",
+     "stock stepping until every number is read"),
 ]
 
 

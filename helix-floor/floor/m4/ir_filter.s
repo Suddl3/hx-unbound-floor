@@ -23,7 +23,7 @@
 @ NAM capture as an IR); with no empty slot either it stays. So a new IR block starts on the first IR and a new NAM
 @ block on the first NAM capture. Blocks of other kinds see a step of 0 too, which changes nothing.
 @ A knob turn with no slot of the class that way leaves the value as it is (also when there is none at all).
-@ Global Settings > Unbound "IR/NAM / Slot Filter" (settings.py, ID 61) switches the knob rule and the settle: Off
+@ Global Settings > Unbound "IR / Slot Filter" (settings.py, ID 61) switches the knob rule and the settle: Off
 @ (value 0) leaves both stock, the NAM Full block's knob too; any other value is On. if_send keeps the class table
 @ either way.
 @ The NAM Full block (if_full, its preset id; if_sb, the captures store's state block: both 0 unless the build sets
@@ -45,6 +45,13 @@
 @ its kind whose class bit is in the entry's mask (bit c = class c; a Full: kind 1; the Lite blocks: kind 2 with the
 @ block's own class only; a Pedal: kind 3), also with a step of 0 (the settle). A pid that is not in the table is not
 @ filtered. IR blocks keep the slot classes.
+@ In this variant the switch is the IR blocks' only (Nick, 2026-12-22): a block in if_ktab is filtered and settled whatever
+@ it says; Off leaves an IR block's knob and a new IR block's slot stock (a model assignment still makes its step of 0,
+@ which then changes nothing). With no number that way (or none at all) a turn stays on its number. A number whose entry
+@ is not read yet (no tag) counts as not held, so a turn never lands on a number nobody knows: while the first read of a
+@ mount runs it reaches the numbers read so far, or stays; numbers of an earlier read keep counting until they are read
+@ again. Before the store's boot init a turn stays. A step of 0 changes nothing until the cache holds every number
+@ (SB_TREADY): a capture not read yet is not taken for a missing one.
 .syntax unified
 .thumb
 
@@ -144,9 +151,11 @@ if_step:                            @ jumped to from 0x2814ae30; sp is the calle
     blx r12                         @ the stock step
     cmp r0, #0
     blt if_back
+.ifeq LITE
     bl if_value                     @ the switch Off: the step stays stock
     cmp r12, #0
     beq if_back
+.endif
     push {r0, r4-r7}
     ldrb r5, [r4, #5]               @ the parameter index (query + 4, read by bytes as the caller does)
     ldrb r6, [r4, #6]
@@ -209,6 +218,11 @@ if_pid:
 .endif
 
 if_filter:                          @ r7: the class wanted
+.if LITE
+    bl if_value                     @ the switch Off: an IR block's step stays stock (a NAM block never comes here)
+    cmp r12, #0
+    beq if_keep
+.endif
     movs r3, #0                     @ (r3 = 1 when settling; set before the compare: movs sets the flags)
     ldr r5, [sp, #SAVED + F_NEW]
     ldr r6, [sp, #SAVED + F_OLD]
@@ -266,9 +280,22 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     ldr r0, [r0]                    @ the store's state block (0: none in this build)
     cmp r0, #0
     beq if_keep
+.if LITE
+    ldr r5, [sp, #SAVED + F_NEW]
+    ldr r6, [sp, #SAVED + F_OLD]
+.endif
     ldr r1, [r0]
     ldr r2, =SB_MAGIC_V
     cmp r1, r2
+.if LITE
+    bne if_stay                     @ the store's boot init never ran: no number is known to hold a capture
+    ldr r1, [r0, #SB_TREADY]
+    add.w r0, r0, #T_OFF            @ the name cache: entry n - 1 for number n
+    cmp r5, r6
+    bne 2f                          @ a turn: by the entries read so far
+    cmp r1, #0
+    beq if_keep                     @ the settle waits for every number of the mount
+.else
     bne if_keep                     @ the store's boot init never ran: stock stepping
     ldr r1, [r0, #SB_TREADY]
     cmp r1, #0
@@ -278,6 +305,7 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     ldr r6, [sp, #SAVED + F_OLD]
     cmp r5, r6
     bne 2f
+.endif
     ldr r1, [sp, #SAVED + F_DELTA]  @ no change: only a step of 0 (the settle) goes on
     cmp r1, #0
     bne if_keep
@@ -370,9 +398,11 @@ if_settle:                          @ r0 the assignment's result; the stack: ctx
     mov r4, r0
     cmp r0, #0
     blt if_assigned
+.ifeq LITE
     bl if_value                     @ the switch Off: no settle, the assignment stays stock
     cmp r12, #0
     beq if_assigned
+.endif
     sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, 0: knob 1, 0}
     movs r2, #1
     str r2, [sp]
@@ -459,5 +489,8 @@ if_pids:
 if_sb:
     .word 0                         @ the captures store's state block (the build writes it with if_full; 0: none)
     .align 2
+.if LITE
+    .space 8                        @ (free: the module keeps its 848 B, so everything placed below it stays where it was)
+.endif
 if_cls:
     .space 128                      @ per User IR slot (0-based): 0 empty, 1 IR, 2 NAM capture, 3 NAM Pedal model

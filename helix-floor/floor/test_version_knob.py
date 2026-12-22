@@ -491,6 +491,115 @@ class TestLockOff(unittest.TestCase):
             self.assertEqual(f.draw(0, 380, window=window, text=b"[9]"), (b"[9]", 0x3E800000))
 
 
+class FilterFloor(Floor):
+    """Floor with the lite slot filter behind the knob: the stock's turn step 0x280ab060, its adjust 0x2814b134 and the
+    parameter step 0x2814ad70 run, with the filter's window in it; their callees are stand-ins. held: the numbers with
+    every version, a Full and a Pedal; switch: IR / Slot Filter."""
+    FILTER = 0x1001EF94
+    MORE = {0x2813EE40: "value", 0x281245C8: "zero", 0x28122A48: "step", 0x28143960: "recout", 0x2813E7C4: "zero",
+            0x28143A48: "zero"}
+
+    def __init__(self, held, switch=0, **kw):
+        import ir_filter as IFL
+        import nam_store as NS
+        super().__init__(**kw)
+        u = self.u
+        code, syms = IFL.build([], 0, sb=NS.SB, ktab=list(IFL.KTAB))
+        u.mem_write(self.FILTER, code)
+        u.mem_write(IFL.WINDOW, IFL.site_patches(self.FILTER, syms)[IFL.WINDOW])
+        at = struct.unpack_from("<I", code, syms["if_on"])[0]
+        u.mem_write(at, struct.pack("<I", IFL.settings.PACK_WORD | (switch ^ 1) << 3))
+        u.mem_write(NS.SB, struct.pack("<I", NS.FN6C_MAGIC))
+        u.mem_write(NS.SB + NS.SB_OFF["TREADY"], struct.pack("<I", 1))
+        for n in range(1, NS.NCAP + 1):
+            e = bytearray(NS.TITLE_ENTRY)
+            struct.pack_into("<I", e, 0, NS.TITLE_TAG << 24 | NS.TITLE_STATE["NAMED" if n in held else "EMPTY"])
+            e[NS.TITLE_MASK] = 0b11110 if n in held else 0      # places 1..4: the three Lites and the Pedal
+            u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), bytes(e))
+        self.real = {0x2814B134}
+        self.order = []
+        u.hook_add(UC_HOOK_CODE, lambda u, a, n, _: self.order.append("lock"), begin=self.base + self.syms["vk_turn"],
+                   end=self.base + self.syms["vk_turn"])
+        u.hook_add(UC_HOOK_CODE, lambda u, a, n, _: self.order.append("filter"), begin=self.FILTER + syms["if_step"],
+                   end=self.FILTER + syms["if_step"])
+        for a in self.MORE:
+            u.hook_add(UC_HOOK_CODE, self._more, begin=a, end=a)
+
+    def _stub(self, u, addr, size, _):
+        kind, out = STUBS[addr], u.reg_read(UC_ARM_REG_R2)
+        super()._stub(u, addr, size, _)
+        if kind == "idof":                                  # the block's description: its preset id, its category
+            u.mem_write(out + 0xC, struct.pack("<I", self.blocks[self.resolved]))
+            u.mem_write(out + 0x14, bytes([12, 0]))
+        elif kind == "assign":
+            self.order.append("assign")
+            u.reg_write(UC_ARM_REG_R0, 1)                   # taken: the stock turns on
+
+    def _more(self, u, addr, size, _):
+        kind = self.MORE[addr]
+        if kind == "value":                                 # (engine, resolved, query, out): the parameter's record
+            t, v = self.params[self.resolved][0]
+            u.mem_write(u.reg_read(UC_ARM_REG_R3), bytes([t]) + struct.pack("<I", v))
+        elif kind == "recout":                              # (inner, outer out): the converter back
+            o = bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0), 8))
+            u.mem_write(u.reg_read(UC_ARM_REG_R1), o[:1] + o[4:8])
+        elif kind == "step":                                # the stock's: old + delta, 1..128
+            sp = u.reg_read(UC_ARM_REG_SP)
+            d = struct.unpack("<i", struct.pack("<I", u.reg_read(UC_ARM_REG_R3)))[0]
+            new = min(128, max(1, self.params[self.resolved][0][1] + d))
+            u.mem_write(self.word(sp), struct.pack("<Ii", 2, new))
+        u.reg_write(UC_ARM_REG_R0, 0)
+        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+    def model(self):
+        return self.params[5][0][1]
+
+
+@unittest.skipUnless(HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
+class TestFilterBehindTheLock(unittest.TestCase):
+    """The Model knob from the panel's turn to the value stored: the lock (vk_turn) sees the turn first, then the
+    press-and-turn's per-snapshot assign, then the slot filter. Slot Filter Off: the NAM blocks skip all the same."""
+    PIDS = (380, 516, 572, 768)
+
+    def floor(self, pid, at, **kw):
+        f = FilterFloor((4, 12, 40), **kw)
+        f.panel()
+        f.select(5, 0, pid)
+        f.params[5][0] = (2, at)
+        return f
+
+    def test_a_turn_from_a_number_without_the_version(self):
+        for pid in self.PIDS:
+            for switch in (0, 1):
+                for at, d, want in ((30, 1, 40), (30, -1, 12), (4, 1, 12), (40, 1, 40), (4, -1, 4), (50, 1, 50)):
+                    f = self.floor(pid, at, switch=switch)
+                    f.turn(delta=d)
+                    self.assertEqual((f.model(), f.order), (want, ["lock", "filter"]), (pid, switch, at, d))
+
+    def test_press_and_turn(self):
+        for pid in self.PIDS:
+            f = self.floor(pid, 30)
+            f.press()
+            seen = []
+            for _ in range(5):
+                f.turn(delta=1)
+                seen.append(f.model())
+            self.assertEqual(seen, [30, 30, 40, 40, 40], "the stock assigns at the third detent, and turns from there")
+            self.assertEqual(f.order[:3], ["lock", "assign", "filter"], pid)
+            f.release()
+            self.assertEqual(f.model(), 40)
+
+    def test_locked_nothing_reaches_the_filter(self):
+        for pid in self.PIDS:
+            f = self.floor(pid, 30, lock=1)
+            f.turn(delta=1)
+            f.press()
+            for _ in range(4):
+                f.turn(delta=1)
+            f.release()
+            self.assertEqual((f.model(), set(f.order)), (30, {"lock"}), pid)
+
+
 @unittest.skipUnless(HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
 class TestLockOn(unittest.TestCase):
     """The lock setting On: knob 1 of a NAM block starts locked; a turn and a press-and-turn change nothing."""
@@ -995,6 +1104,25 @@ class TestVersionStep(unittest.TestCase):
             other = bytearray(code)
             other[at] ^= 1
             self.assertEqual(found(other), 0, at)
+
+    def test_the_earlier_107_filter_keeps_the_rule(self):
+        """store_sb_of over an image with one of FILTERS_107 (its own offsets): the rule on, as with this commit's."""
+        import hashlib
+        from unittest import mock
+        import ir_filter as IFL
+        import nam_store as NS
+        base, m = 0x1001EF94, bytearray(range(256)) * 4
+        window = bytes.fromhex("dff800f0") + struct.pack("<I", (base + IFL.load(lite=True)[1]["if_step"]) | 1)
+
+        def rd(va, n):
+            at, b = (IFL.WINDOW, window) if IFL.WINDOW <= va < IFL.WINDOW + 8 else (base, m)
+            return bytes(b[va - at:va - at + n])
+        for sb, want in ((NS.SB, NS.SB), (0, 0)):
+            struct.pack_into("<I", m, 716, sb)
+            self.assertEqual(vk.store_sb_of(rd), 0, "not known")
+            with mock.patch.object(vk, "FILTERS_107", ((672, 716, hashlib.md5(m[:672]).hexdigest()),)):
+                self.assertEqual(vk.store_sb_of(rd), want)
+        self.assertTrue(all(sb > on for on, sb, _ in vk.FILTERS_107))
 
     def test_windows_free_of_branch_targets(self):
         im, _ = segs()

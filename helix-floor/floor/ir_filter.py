@@ -1,8 +1,10 @@
 """IR / NAM slot filter on the Floor (env NAM_IR_FILTER=1): knob 1 of an IR block steps only through User IR slots that
 hold IRs, and knob 1 of a NAM block only through slots that hold NAM captures (the NAM Pedal block: pedal models).
 Empty slots are skipped by both, and a block chosen on the unit starts on the first slot of its kind. HX Edit, presets
-and snapshots set slots as before (not filtered). Global Settings > Unbound "IR/NAM / Slot Filter" (Off / On, default
-On; settings.py) switches it on the unit: Off leaves knob 1 and new blocks stock (the class table keeps updating).
+and snapshots set slots as before (not filtered). Global Settings > Unbound "IR / Slot Filter" (Off / On, default
+On; settings.py) switches the User IR slots' filter on the unit: Off leaves knob 1 and new blocks stock (the class table
+keeps updating). In a build with the NAM store (the lite variant, below) it is the IR blocks' switch only: the NAM
+blocks' Model always skips the numbers without the block's own version (Nick, 2026-12-22).
 
 m4/ir_filter.s (position independent, 728 bytes with its tables) goes in the seg0 cave, else after segment 1. With
 NAM Full (NAM_FN6A) it holds the NAM A2 Lite's id only (Full and the engine are never filtered by the slot classes: they
@@ -34,7 +36,10 @@ Assembled with zig's clang like the other M4 modules: `python ir_filter.py --ass
 m4/ir_filter.json (and the NAM_STORE_LITE variant's m4/ir_filter_lite.bin / .json); `--check` verifies them.
 NAM_STORE_LITE (the store holds Lite / Pedal captures too): the lite variant (build(ktab=...)) filters every NAM block the
 store serves (Full, A2 Lite, Lite 16 / 14, Pedal) by the kind and layer class in the name cache's state byte, so the Full's
-knob no longer steps onto Lite numbers; the Full store module is untouched with the switch off.
+knob no longer steps onto Lite numbers; the Full store module is untouched with NAM_STORE_LITE off. The on-unit switch does
+not reach these blocks. A turn with no held number that way stays where it is; a number whose cache entry is not read yet
+counts as not held (a turn stays on, or reaches, numbers known to hold one), and a new block settles once every number of
+the mount is read (SB_TREADY).
 """
 import json
 import os
@@ -51,9 +56,10 @@ BIN = os.path.join(HERE, "m4", "ir_filter.bin")
 SYMS = os.path.join(HERE, "m4", "ir_filter.json")
 BIN_LITE, SYMS_LITE = BIN[:-4] + "_lite.bin", SYMS[:-5] + "_lite.json"       # the NAM_STORE_LITE variant (LITE 1; build(ktab=...))
 ENABLED = os.environ.get("NAM_IR_FILTER") == "1"
-# Global Settings > Unbound: the filter can be switched Off on the unit (settings.py wires it in)
-SETTINGS = (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
-SETTINGS_TITLE = "IR/NAM Filter"     # its page in Global Settings > Unbound
+# Global Settings > Unbound: the User IR slots' filter can be switched Off on the unit (settings.py wires it in; not the
+# lite variant's NAM blocks)
+SETTINGS = (settings.Setting("ir_filter.enabled", ("IR", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS_TITLE = "IR Filter"         # its page in Global Settings > Unbound
 
 VENEER, VENEER_WORD = 0x281567B0, 0x281567B4
 WINDOW, WINDOW_RET = 0x2814AE30, 0x2814AE38

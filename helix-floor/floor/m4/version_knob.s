@@ -492,7 +492,7 @@ vk_present:                         @ -> r0 the versions with a folder item (vk_
 @ writes back each parameter that came out different and is still of its type (vk_set: a knob turn's set). In a version
 @ step (vk_busy) the number is the number memory's (vk_mem: the block's number from before its first step, while it
 @ stays selected and nobody changed the number). A number written back is then settled as a new block's is (a step of
-@ 0 through the knob's own path): with the IR/NAM slot filter On a version that cannot play it takes the first number
+@ 0 through the knob's own path): with the IR/NAM slot filter a version that cannot play it takes the first number
 @ it can, and stepping back brings the remembered number again. (Once vk_needs asks the store, a version without a
 @ capture for the number is not offered at all.)
 @ v7: the block's controller entries (EXP 1 / EXP 2 by default: vk_emask) are saved before the type change
@@ -712,7 +712,7 @@ vk_restore:
     cmp r1, r3
     bne 6f                          @ another type now: leave it
     cmp r9, #0                      @ v9.1: the Model, once a number written was settled (vk_pend byte 3): the number
-    bne 10f                         @ the settle left (vk_idx) is in place (the IR/NAM filter On moves a number the
+    bne 10f                         @ the settle left (vk_idx) is in place (the IR/NAM filter moves a number the
     adr r1, vk_pend                 @ version cannot play; writing it again would never end)
     ldrb r1, [r1, #3]
     cbz r1, 10f
@@ -786,8 +786,8 @@ vk_restore:
     blo 1b
     movs r9, #0
     movs r7, #0
-    ldr r0, [sp, #24]               @ the number written back: settled as a new block's is (the IR/NAM filter, On,
-    cbz r0, 9f                      @ moves a number the version cannot play to the first it can; Off: no change)
+    ldr r0, [sp, #24]               @ the number written back: settled as a new block's is (the IR/NAM filter
+    cbz r0, 9f                      @ moves a number the version cannot play to the first it can)
     bl rq
     sub sp, #8
     movs r0, #1

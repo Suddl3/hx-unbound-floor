@@ -2354,7 +2354,7 @@ STEP_FN = 0x28122A48
 def knob(fl, old, new, delta=None, switch=1, pid=None, lite=False):
     """One turn of the Full's Model knob from old to new (the stock step stubbed: it gives new; delta its sign, or 0
     for the settle) through ir_filter's if_step, from the knob window to its return -> the value the knob lands on.
-    switch: Global Settings > Unbound "IR/NAM / Slot Filter" (pack word 58, bit 3; 1 On, its default; 0 Off).
+    switch: Global Settings > Unbound "IR / Slot Filter" (pack word 58, bit 3; 1 On, its default; 0 Off).
     lite: the NAM_STORE_LITE filter (every store block in if_ktab); pid: the block's preset id (the Full's).
     Asserts: no store or card code runs, no card read or write, nothing written in FN's SDRAM block."""
     import ir_filter as IFL
@@ -2526,11 +2526,12 @@ def test_knobs_on_a_mixed_store():
     """NAM_STORE_LITE on the live name cache of a mixed store (Fulls 1 4 6 9, Lites 2 8, a Lite 16 at 5, a Lite 14 at 7, the
     Pedal at 3): each block's Model knob steps only through numbers of its kind and layer class (the Full: kind 1; A2
     Lite, Lite 16 and Lite 14: their own class only; Pedal: kind 3), both ways, with the settle on the first;
-    stock until the mount's refill is complete; the switch Off: stock; a DELETE and a Lite COMMIT change the sets at
+    before a mount a turn stays; the switch Off: the same (it is the IR blocks'); a DELETE and a Lite COMMIT change the sets at
     once; no store code runs and no card access. The Full store filter on the same store would put the Full knob on a Lite."""
     fl = booted(mixed_card(), env=LITE_ENV)
     for pid in MIXED_WANT:
-        assert knob(fl, 1, 2, pid=pid, lite=True) == 2 and knob(fl, 4, 3, pid=pid, lite=True) == 3, pid     # no mount yet: stock
+        assert knob(fl, 1, 2, pid=pid, lite=True) == 1 and knob(fl, 4, 3, pid=pid, lite=True) == 4, pid     # no mount yet,
+        assert knob(fl, 6, 6, 0, pid=pid, lite=True) == 6, pid                                  # nothing read: stays
     assert fl.op({1: 0})[0] == "ok" and fl.sb("TREADY") == 1
     for pid, want in MIXED_WANT.items():
         assert sweep(fl, 0, 1, pid=pid, lite=True) == want, pid
@@ -2540,7 +2541,8 @@ def test_knobs_on_a_mixed_store():
         assert knob(fl, 6 if pid != FULL_PID else 3, 6 if pid != FULL_PID else 3, 0, pid=pid, lite=True) == want[0], pid
         assert knob(fl, 128, 128, 0, pid=pid, lite=True) == want[0], pid                        # (an empty number: the first)
         assert knob(fl, 10, 10, 1, pid=pid, lite=True) == 10, pid                               # a turn that changed nothing
-        assert knob(fl, 4, 5, switch=0, pid=pid, lite=True) == 5 and knob(fl, 128, 128, 0, switch=0, pid=pid, lite=True) == 128
+        assert sweep(fl, 0, 1, pid=pid, lite=True, switch=0) == want, pid                       # the switch Off: the same
+        assert knob(fl, 128, 128, 0, switch=0, pid=pid, lite=True) == want[0], pid
     assert [cache(fl, n)[0] for n in (1, 2, 3, 5, 7)] == [NAMED, NAMED | 1 << 2, NAMED | 2 << 2,
                                                           NAMED | 1 << 2 | 1 << 4, NAMED | 1 << 2 | 2 << 4]
     assert knob(fl, 1, 2, pid=FULL_PID, lite=True) == 4                 # the next Full, over the Lite at 2

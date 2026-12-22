@@ -3648,7 +3648,7 @@ def test_filter_off_mix():
     """The Full-only mix without NAM_IR_FILTER (the page's MNLF, the filter option unticked), in the release (the lite one:
     its store holds Lites, no filter steps the knob: stock stepping, the store title names by kind) and in the Full-only
     fallback (FULL_ONLY_EXTRA): the filter's room is zeros, the live.json names no class table, the settings module is the
-    meter's alone (no IR/NAM Filter page: marker 2 has no ir_filter bit), and the editor info
+    meter's alone (no IR Filter page: marker 2 has no ir_filter bit), and the editor info
     module is where every FN mix of that profile puts it (the rooms do not depend on the switch). s4 == FILTER_OFF's
     pin. With the filter (test_store_look_a, test_lite_release_look_a) the room is the filter's."""
     res, why = build_res()

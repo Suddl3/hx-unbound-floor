@@ -67,6 +67,7 @@ list's NAMES). A build without NAM_VERSION_KNOB=1 is byte for byte as before.
     python version_knob.py --l6ia IN.l6ia OUT.l6ia [--sb SB] the patch step on a built image (SB: vk_sb, the build's;
                                                            else read from the image: store_sb_of)
 """
+import hashlib
 import json
 import os
 import struct
@@ -405,13 +406,19 @@ def module_base(rd):
     return base if same else None
 
 
+# The lite filter of PR 107 as first built (338ce5e; the test image df86b62): (its if_on and if_sb offsets, the MD5 of its
+# code up to if_on). Its store is this commit's, with the places mask; only the filter's own rule changed after it (the
+# NAM blocks skip whatever the switch says), so a RAM trial over that image keeps the Version rule.
+FILTERS_107 = ((672, 716, "1bbe9a84978dfeeaa225a46227d57a4f"),)
+
+
 def store_sb_of(rd):
     """vk_sb for an image (rd(va, n) -> bytes): the Lite store's state block when the image carries this commit's
     ir_filter, lite variant: its step veneer 0x2814ae30 jumps to the module's if_step, the module's code is the
-    filter's, its if_sb nam_store.SB; else 0 (every version offered). An image with an earlier filter has an earlier
-    store too, whose name cache has no places mask (nam_store.TITLE_MASK, PR 107): read by this rule its version-only
-    numbers would look empty and its file-n numbers without their other versions, so the rule stays off there (a RAM
-    trial over the installed SMNLFIV-keep 9fda59e2). Read from the image itself, not from the environment: build_floor2
+    filter's (or one of FILTERS_107's), its if_sb nam_store.SB; else 0 (every version offered). An image with a filter
+    from before those has an earlier store too, whose name cache has no places mask (nam_store.TITLE_MASK, PR 107):
+    read by this rule its version-only numbers would look empty and its file-n numbers without their other versions,
+    so the rule stays off there (a RAM trial over the installed SMNLFIV-keep 9fda59e2). Read from the image itself, not from the environment: build_floor2
     drops NAM_STORE_LITE before this stage runs, and the live tool patches an image."""
     import ir_filter as IFL
     import nam_store as NS
@@ -420,12 +427,14 @@ def store_sb_of(rd):
     target = struct.unpack("<I", rd(IFL.WINDOW + 4, 4))[0] & ~1
     code, syms = IFL.load(lite=True)
     base = target - syms["if_step"]
-    try:
-        if rd(base, syms["if_on"]) != code[:syms["if_on"]]:
-            return 0
-    except Exception:
-        return 0
-    return NS.SB if struct.unpack("<I", rd(base + syms["if_sb"], 4))[0] == NS.SB else 0
+    known = ((syms["if_on"], syms["if_sb"], hashlib.md5(code[:syms["if_on"]]).hexdigest()),) + FILTERS_107
+    for on, sb, md5 in known:                       # (if_step is at the same offset in each)
+        try:
+            if hashlib.md5(rd(base, on)).hexdigest() == md5:
+                return NS.SB if struct.unpack("<I", rd(base + sb, 4))[0] == NS.SB else 0
+        except Exception:
+            continue
+    return 0
 
 
 def tramp(target):

@@ -251,7 +251,7 @@ def test_label():
     m = Machine()
     m.u.mem_write(OUT, bytes(32))
     assert m.call("fs_lab", (F, OUT, 27)) == 0 and not m.hits
-    assert cstr(bytes(m.u.mem_read(OUT, 32))) == "IR/NAM\nSlot Filter"
+    assert cstr(bytes(m.u.mem_read(OUT, 32))) == "IR\nSlot Filter"
 
 
 def test_vid_hooks_pass_other_ids_on():
@@ -402,7 +402,7 @@ def test_build_layout():
     pref = S.Setting("ir_filter.pref", ("A", "B"), ("Off", "On"), category="Preferences")
     e_pref = S.Entry(pref, S.Place(pref.key, "ir_filter", 58, 20, 1, 0xD3, ("Preferences", 0x280C3E9C)), True)
     entries = (E_FILTER, e_pref)
-    ub = [("Unbound: IR/NAM Filter", [F] + [S.EMPTY] * 5)]
+    ub = [("Unbound: IR Filter", [F] + [S.EMPTY] * 5)]
     code, syms = S.build(entries, 0, ub, BASE)
     placement = S.Placement([(e_pref, 0x280C3E9C)])
     p = S.patches(BASE, syms, entries, placement)
