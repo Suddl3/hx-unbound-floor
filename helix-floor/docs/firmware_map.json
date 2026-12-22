@@ -20762,12 +20762,12 @@
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "57ae67fe3ba89666c2e0932a882a4534",
+   "reference_md5": "907ab43300baf68cd9017f5d5b247bc8",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "5f44daaac6618e3166ad810a769b7cbd",
+   "reference_md5": "681b5f12dff58b7cb2aa392d59edf5f0",
    "tested_mark": false
   },
   {
@@ -20777,12 +20777,12 @@
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "5f483fcc99138dbc2e03ab17c72ae574",
+   "reference_md5": "8ab9fa9a6f0ea4c4f174b9ddc35e0c69",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "522faf3760b96909daf6357156e81a45",
+   "reference_md5": "ea0b239a045ed6de624f1098a0369245",
    "tested_mark": false
   }
  ],

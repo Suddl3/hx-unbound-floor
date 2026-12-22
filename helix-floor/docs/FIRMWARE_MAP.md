@@ -2903,11 +2903,11 @@ carries a tested mark [code] (the Floor builds table below).
 | SPMC | `cb6455877bd23592c886fead8af46336` | no |
 | F | `ddc9ebf7237d97cc2774edf1e1c31244` | no |
 | SMNLF | `a66f093f8ef656bd53cf64ebd9c0e7e1` | no |
-| SPMLI | `57ae67fe3ba89666c2e0932a882a4534` | no |
-| MNLFI | `5f44daaac6618e3166ad810a769b7cbd` | no |
+| SPMLI | `907ab43300baf68cd9017f5d5b247bc8` | no |
+| MNLFI | `681b5f12dff58b7cb2aa392d59edf5f0` | no |
 | SPMNLV | `d93c6835a80c92eeb684613726be45ba` | no |
-| PMNLCIV | `5f483fcc99138dbc2e03ab17c72ae574` | no |
-| SMNLFIV | `522faf3760b96909daf6357156e81a45` | no |
+| PMNLCIV | `8ab9fa9a6f0ea4c4f174b9ddc35e0c69` | no |
+| SMNLFIV | `ea0b239a045ed6de624f1098a0369245` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
