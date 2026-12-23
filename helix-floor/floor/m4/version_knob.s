@@ -3,7 +3,7 @@
 @ Two knobs (the layout: Model on page 1, Version alone on page 2):
 @   Model   knob 1 on the first page of a NAM block (A2 Lite, Lite 16, Lite 14, A2 Full, Pedal) is the stock Model
 @           knob: a turn changes the amp, press-and-turn is the stock per-snapshot assign ("[9]"), hold stays stock.
-@           A short press (a release with no turn since the press) toggles its lock instead of the stock reset.
+@           A short press (a release before a third detent, the stock's own rule) toggles its lock, not the stock reset.
 @           Locked: a turn and a press-and-turn change nothing; the value text reads with the lock mark (vk_lockmark,
 @           the one place a padlock drawing can replace the text "LOCK ").
 @           The lock is RAM only: every block selection (a preset load's too: the selection store) starts again from
@@ -122,10 +122,7 @@ vk_key:                             @ the listener: r2 the code (12), r4 the eve
     beq key_stock
     movs r0, #0                     @ ours: knob 1 disarmed, as the stock does after a release
     strb r0, [r5, #P_ARM]
-    ldrb r1, [r5, #P_TURNS]
-    strb r0, [r5, #P_TURNS]
-    cmp r1, #0
-    bne key_done                    @ turned while pressed (a press-and-turn): nothing more
+    strb r0, [r5, #P_TURNS]         @ (still armed = at most two detents: a finger's slip, a press as the stock's)
     bl vk_now                       @ a short press: the lock toggles (Locked <-> Amp)
     eor r0, r0, #(S_LOCKED ^ S_AMP)
     bl vk_bind
@@ -3149,9 +3146,7 @@ vk_key3:                            @ the listener's release of code 14 (knob 3)
     bne 2f
     movs r0, #0                     @ ours: knob 3 disarmed, as the stock does after a release
     strb r0, [r5, #(P_ARM + 2)]
-    ldrb r1, [r5, #(P_TURNS + 2)]
-    strb r0, [r5, #(P_TURNS + 2)]
-    cbnz r1, 1f                     @ turned while pressed (a press-and-turn): nothing more
+    strb r0, [r5, #(P_TURNS + 2)]   @ (still armed = at most two detents: a press, as knob 1's)
     bl vk_vnow                      @ a short press: the Version lock toggles
     eor r0, r0, #(S_LOCKED ^ S_AMP)
     bl vk_vbind
@@ -3161,7 +3156,7 @@ vk_key3:                            @ the listener's release of code 14 (knob 3)
     movs r1, #1
     ldr r3, =REDRAW
     blx r3
-1:  pop {r0-r5, r12, lr}
+    pop {r0-r5, r12, lr}
     ldr pc, =KEY_DONE
 2:  pop {r0-r5, r12, lr}
     ldr pc, =KEY_STOCK

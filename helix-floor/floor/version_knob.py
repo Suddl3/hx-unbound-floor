@@ -3,8 +3,8 @@ first page and Version alone on the second (layout A): the Model knob's lock (st
 version keep.
 
 - Model: knob 1 on the first page of a NAM block (NAM A2 Lite, Lite 16, Lite 14, A2 Full, Pedal) is the stock Model knob
-  (a turn, press-and-turn: the stock per-snapshot assign, "[9]"; hold). A short press (a release with no turn since the
-  press) toggles its lock in place of the stock reset. Locked: a turn and a press-and-turn change nothing, and a closed
+  (a turn, press-and-turn: the stock per-snapshot assign, "[9]"; hold). A short press (a release before a third detent,
+  as the stock) toggles its lock in place of the stock reset. Locked: a turn and a press-and-turn change nothing, and a closed
   padlock is drawn right of the "Model" label (x 103, y 446: its bottom on the label's baseline, 6 px after its last
   letter; the value keeps reading "9" / "[9]"); unlocked: nothing.
 - The padlock: savedadodo's drawing (model_lock.s, savedadodo/hx-unbound-floor 9585c39: the glyph, its place, the

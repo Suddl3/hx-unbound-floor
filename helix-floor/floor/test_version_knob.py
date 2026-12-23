@@ -444,9 +444,9 @@ class TestLockOff(unittest.TestCase):
                 self.assertEqual(f.byte(PANEL + 0x80), 0, "knob 1 disarmed")
             self.assertEqual(seen, ["locked", "unlocked", "locked"], pid)
 
-    def test_a_short_press_and_turn_toggles_nothing(self):
-        """Review 4: one or two detents while pressed (before the stock disarms at the third), then the release: the
-        lock is not toggled."""
+    def test_a_press_that_slips_a_detent_is_a_press(self):
+        """Nick, 2026-12-23: presses were lost. One or two detents while pressed (the stock disarms at the third, and
+        until then its own release still counts as a press), then the release: the lock toggles."""
         for n in (1, 2):
             f = Floor()
             f.panel()
@@ -454,9 +454,10 @@ class TestLockOff(unittest.TestCase):
             for _ in range(n):
                 f.turn(0, 1)
             f.release(0)
-            self.assertIsNone(f.state(), n)
-            f.short_press()
             self.assertEqual(f.state(), "locked", n)
+            self.assertEqual((f.byte(PANEL + 0x80), f.byte(PANEL + 0x88)), (0, 0), "armed and turn counts clear")
+            f.short_press()
+            self.assertEqual(f.state(), "unlocked", n)
 
     def test_inside_a_step_only_its_own_block_keeps_the_locks(self):
         """Review 5: a selection inside the step window (vk_busy) keeps the locks only for the step's block and path

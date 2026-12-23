@@ -247,17 +247,18 @@ class TestTurn(unittest.TestCase):
         self.assertEqual(list(f.u.mem_read(PANEL + 0x80, 16)), [0] * 16, "armed and turn counts clear")
         self.assertIn("change", kinds(f.turn(2, 1)), "released: a turn steps again")
 
-    def test_a_short_press_and_turn_toggles_nothing(self):
-        """Review 4: one or two detents while pressed (before the stock disarms), then the release: no toggle."""
+    def test_a_press_that_slips_a_detent_is_a_press(self):
+        """One or two detents while pressed (before the stock disarms), then the release: the version stays, the lock
+        toggles (knob 1's rule)."""
         for n in (1, 2):
             f = lite(vlock=0)
             f.press(2)
             for _ in range(n):
                 self.assertNotIn("change", kinds(f.turn(2, 1)))
             f.release(2)
-            self.assertEqual(f.vstate(), None, n)
+            self.assertEqual((f.vstate(), f.blocks[5]), ("locked", 380), n)
             f.short_press(2)
-            self.assertEqual(f.vstate(), "locked", n)
+            self.assertEqual(f.vstate(), "unlocked", n)
 
     def test_full_and_pedal_knob_3_turns_go_to_the_stock(self):
         """Review 4: knob 3 on page 2 of a Full or Pedal block: the stock's turn runs (its parameter adjust)."""
