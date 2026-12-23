@@ -4840,12 +4840,12 @@ FAR static void violet_tiles(u16 *fb, u32 view)
 }
 #endif
 
-/* the picture module's two frame buffers seen (fe_fbs, m4/focus_emmc.s) and, after them, 32 words for each: where the
- * border round a slot's frame is drawn, which it wipes at its next paint of that buffer (fe_old). It notes the borders of the
+/* the picture module's 32 words (fe_rows, m4/focus_emmc.s), one list for both frame buffers: where the border round a
+ * slot's frame is drawn, from the buffer's start, which it wipes before the next paint (fe_old). It notes the borders of the
  * blocks it has a picture for; the header module rings the selected block without one too (a NAM block whose capture has
  * none), so the selected block's is noted here, after the paint */
-#define FE_FBS 0x1008c2e4u
-FAR static void note_ring(u32 fb)
+#define FE_ROWS 0x1008c2ecu
+FAR static void note_ring(void)
 {
     u32 spare, id = SEL_BLOCK(&spare) - 1, slot = id % 10, i = id / 10 * 8 + slot;
     if (id >= 40 || slot > 7 || R32(ICONS) != 0x49505848u)
@@ -4856,7 +4856,7 @@ FAR static void note_ring(u32 fb)
     if (!R8(w + 0x1d) || R32(w + 0x14) != 48 || R32(w + 0x18) != 48 || anchor > 8 || x < 3 || x > 800 - 51 || y < 64 ||
         y > 480 - 51)
         return;                                 /* (the header's own conditions for a tile) */
-    R32(FE_FBS + 8 + (R32(FE_FBS) == fb ? 0 : 128) + 4 * i) = fb + 2 * (u32)(y * 800 + x);
+    R32(FE_ROWS + 4 * i) = 2 * (u32)(y * 800 + x);
 }
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
@@ -4890,7 +4890,7 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
     if (hidden && chain)                        /* (pressed meanwhile: left as pressed) */
         *focus = 1;
     if (chain && (a == FB0 || a == FB0 + FB_SIZE)) {
-        note_ring(a);
+        note_ring();
 #ifdef NAM_VIOLET
         violet_tiles((u16 *)a, b);
 #endif

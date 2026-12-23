@@ -1,8 +1,8 @@
 {
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
-  "m4/look_header.c": "cdded90057aea96d2c002a638e95a050",
-  "m4/look_panel.c": "06d17ccd34f166ed95aaf8da219b7d34",
+  "m4/look_header.c": "ba67b3a3af9407c382de843f5eb92275",
+  "m4/look_panel.c": "abb058063ac5ffa23eb25c86256a7cdd",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -25,12 +25,12 @@
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_note.bin",
-   "md5": "78a04432a0aef6e1109260514f5e85b2"
+   "md5": "1f9d8dfc85b3a707a1ac83904fcedc0f"
   }
  },
  "places": {
   "lp_home": "0x29f92f7c",
-  "note_box": "0x29f93110",
+  "note_box": "0x29f93120",
   "noted": "0x29f961a0",
   "note_locked": "0x29f9619c"
  }

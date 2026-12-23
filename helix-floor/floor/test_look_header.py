@@ -386,7 +386,7 @@ def tiles_test(preview):
 
 def ring_test():
     """The selected block's ring goes with the selection for a block the picture module draws nothing for too (a NAM block
-    whose capture has no picture): the picture module's wipe (fe_old, m4/focus_emmc.s) runs in the old paint and the panel
+    whose capture has no picture): the picture module's wipe (fe_pre, m4/focus_emmc.s) runs in the old paint and the panel
     module (lp_home) notes the ring after it, as on the Floor."""
     import focus_emmc
     import look_panel as lp
@@ -394,10 +394,13 @@ def ring_test():
     def floor():
         f, _ = tile_floor()
         mu = f.mu
-        mu.mem_write(focus_emmc.VA, focus_emmc.with_literals(focus_emmc.load(), SETTINGS, OLD))
+        mu.mem_write(focus_emmc.VA, focus_emmc.with_literals(focus_emmc.load(), SETTINGS, OLD, OLD + 10 | 1))
         mu.mem_write(focus_emmc.VA + focus_emmc.LIT + 8, struct.pack("<I", 1))      # the store is loaded
-        # push {r4, lr}; swap r0, r1; ldr r3, =fe_hook; blx r3; movs r0, #0x77; pop {r4, pc}
-        mu.mem_write(OLD, bytes.fromhex("10b5 0246 0846 1146 014b 9847 7720 10bd") + struct.pack("<I", focus_emmc.VA | 1))
+        # push {r4-r6, lr}; mov r4, r0; mov r5, r1; ldr r3, =fe_pre; bx r3 (the stock paint, then back here);
+        # mov r0, r5; mov r1, r4; ldr r3, =fe_hook; blx r3; movs r0, #0x77; pop {r4-r6, pc}
+        mu.mem_write(OLD, bytes.fromhex("70b5 0446 0d46 044b 1847 2846 2146 034b 9847 7720 70bd 00bf") +
+                     struct.pack("<2I", focus_emmc.VA + focus_emmc.PRE | 1, focus_emmc.VA | 1))
+        mu.mem_write(0x280D6BE8, bytes.fromhex("7047"))                             # the stock paint
         mu.mem_write(lp.VA, open(lp.BIN, "rb").read())
         mu.mem_write(lp.FAR_VA, open(lp.FAR_BIN, "rb").read())
         mu.mem_write(lp.VA + lp.OLD_HOME_AT, struct.pack("<2I", lh.VA | 1, SETTINGS))
@@ -479,8 +482,8 @@ def io_test(preview):
         # name, {widget: (picture, shown)}, arrow A shown, types, [(widget, selected, entry, arrow wiped)]
         ("the unit's preset", {0: (86, 1), 2: (92, 1), 4: (172, 1), 6: (160, 1), 1: (92, 0)}, 1, {("outtype", 29): 1},
          [(0, False, 1, False), (2, False, 30, True), (4, False, 19, False), (6, False, 18, False)]),
-        ("input selected, output none", {0: (89, 1), 2: (92, 1), 4: (172, 1), 6: (163, 1)}, 0, {("outtype", 29): 0},
-         [(0, True, 1, False), (2, False, 0, False), (4, False, 19, False), (6, True, 17, False)]),
+        ("input selected, output none and its picture lit (as for signal)", {0: (89, 1), 2: (92, 1), 4: (172, 1), 6: (163, 1)}, 0, {("outtype", 29): 0},
+         [(0, True, 1, False), (2, False, 0, False), (4, False, 19, False), (6, False, 17, False)]),
         ("shared pictures asked by type", {0: (98, 1), 1: (110, 1), 2: (74, 1), 4: (190, 1), 5: (196, 1), 6: (196, 1)}, 0,
          {("intype", 0): 9, ("intype", 10): 14, ("outtype", 9): 8, ("outtype", 29): 12},
          [(0, False, 9, False), (1, False, 14, False), (2, False, 2, False), (4, False, 25, False), (5, False, 27, False),
@@ -489,6 +492,7 @@ def io_test(preview):
     for what, widgets, arrow, types, expected in cases:
         f.mu.mem_write(lh.VA + len(CODE) - 32, bytes(32))
         f.types, f.asked = types, []
+        f.selected = next((20 * (k >> 1 & 1) + (9 if k >= 4 else 0) for k, sel, _, _ in expected if sel), 60)
         f.areas = []
         for k in range(8):
             image, shown = widgets.get(k, (0, 0))
