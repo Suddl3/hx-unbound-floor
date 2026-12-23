@@ -520,8 +520,8 @@ static void io_tiles(u16 *fb, int buffer)
             continue;
         }
         if (!shown) continue;
-        int g = at / 6, id = 20 * path + 10 * (k & 1) + (out ? 9 : 0);
-        int selected = chosen == (u32)id && (!(k & 1) || (half & 0xff));
+        int g = at / 6, id = 10 * (k & 3) + 9 * out;
+        int selected = chosen == (u32)id && (half | (~k & 1));
         if (g < 29 && IO_PICTURES[6 * g] == IO_PICTURES[6 * g + 6]) {      /* a shared picture: ask the type */
             u8 type = 0xff;
             int ok = (out ? OUT_TYPE : IN_TYPE)(PRESET_OBJ(), (u32)id, &type);
