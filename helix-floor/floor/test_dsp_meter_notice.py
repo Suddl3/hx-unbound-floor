@@ -9,8 +9,6 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 pytest.importorskip("unicorn")
-if not os.environ.get("HX_FLOOR_HXF"):
-    pytest.skip("HX_FLOOR_HXF (the stock .hxf) not set", allow_module_level=True)
 from unicorn import Uc, UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB  # noqa: E402
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP)  # noqa: E402
 import dsp_meter  # noqa: E402
@@ -18,6 +16,7 @@ import metro_emu  # noqa: E402
 import settings  # noqa: E402
 import title_row  # noqa: E402
 
+pytestmark = pytest.mark.skipif(not os.environ.get("HX_FLOOR_HXF"), reason="HX_FLOOR_HXF (the stock .hxf) not set")
 HANDLER, END, REQUEST = 0x280d6064, 0x280d6be0, 0x2808a060
 VIEW, EVENT, RET, STACK = 0x2818c21c, 0x20001000, 0x20002000, 0x20008000
 WORD = settings.registry("dsp_meter.blocks").word
