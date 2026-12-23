@@ -37,7 +37,7 @@ HOME = sm.TABLES_HOME
 # without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
 # The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
-# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
+# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 892 B).
 # the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
 E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
 MIXES = {

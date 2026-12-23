@@ -13,7 +13,7 @@ budget then decides), "no" = PRE refused (r0 = 0).
 The Lite kind (NAM A2 Lite, Lite 16, Lite 14, Pedal: PRE's L) runs on PRE built with the layer blocks' and the
 Pedal's symbols (made up here), with fullnam_cost.PRE_LAYERS_BESIDE_FULL False and True, and its cases again on PRE
 that knows A2 Lite alone (the three are other blocks to it). Each Lite-kind case runs with x_replace (Pedal -> Full in
-place: NAM_FULL_NOTE=1 builds) and without it (every default build: an X the Full replaces still refuses it)."""
+place: every build) and without it (an X the Full replaces still refuses it)."""
 import hashlib
 import struct
 import sys
@@ -265,7 +265,7 @@ LCASES = [
     ("C2: engine on DSP 1, Pedal loaded on DSP 1", [], [E], P, dict(dsp=1, caller="c2"), "pass", "pass", "pass"),
 ]
 LIDS = [c[0] for c in LCASES]
-# The cases a PRE without x_replace (every default build) refuses: a Full replacing the X it would sit beside
+# The cases a PRE without x_replace refuses: a Full replacing the X it would sit beside
 STRICT = {"Pedal -> Full (C1: the Pedal goes)", "Pedal -> Full (avail: the Pedal goes)",
           "Pedal + Gain, Pedal -> Full (C1)", "Pedal + A2 Lite, Pedal -> Full (C1: one Lite beside)"}
 
@@ -280,18 +280,19 @@ def test_the_lite_kind(case, beside, x_replace, big):
     assert run(("lr" if x_replace else "l", beside), d0, d1, new, big=big, **kw) == want, name
 
 
-def test_x_replace_is_the_full_note_switch(monkeypatch):
-    """pre_kind reads NAM_FULL_NOTE when called: unset (every page mix), PRE as before the X replace (916 B with
-    every NAM block); NAM_FULL_NOTE=1, XREP's 40 B more (956 B), and check_fn6a refuses either as the other."""
+def test_x_replace_is_in_every_build(monkeypatch):
+    """pre_kind has the X replace on (PRE_X_REPLACE) whatever the environment says: XREP's 40 B more (956 B with every NAM
+    block), and check_fn6a refuses a PRE as the other kind."""
     six = dict(F.FN6A_SYMBOLS, pedal=PED, l16=LY16, l14=LY14)
-    assert f'os.environ["{C.X_REPLACE_ENV}"] = "1"' in (ROOT / "helix-floor/floor/build_floor2.py").read_text("utf-8")
-    for env, stage, xr, size in ((None, None, False, 916), ("0", None, False, 916), ("1", None, True, 956),
-                                 (None, "1", True, 956)):     # (a stage's cleaned environment: X_REPLACE_ENV alone)
-        for name, val in (("NAM_FULL_NOTE", env), (C.X_REPLACE_ENV, stage)):
-            if val is None:
-                monkeypatch.delenv(name, raising=False)
-            else:
-                monkeypatch.setenv(name, val)
+    assert C.PRE_X_REPLACE is True
+    for env in (None, "0", "1"):
+        if env is None:
+            monkeypatch.delenv("NAM_FULL_NOTE", raising=False)
+        else:
+            monkeypatch.setenv("NAM_FULL_NOTE", env)
+        assert C.pre_kind(six)["x_replace"] is True
+    for xr, size in ((False, 916), (True, 956)):
+        monkeypatch.setattr(C, "PRE_X_REPLACE", xr)
         kind = C.pre_kind(six)
         assert kind["x_replace"] is xr
         a = C.build_fn6a(BASE, HOOK, *SYMS, 1, **kind)
@@ -319,19 +320,18 @@ def test_engine_on_dsp1_treats_the_lite_kind_as_a2_lite(new, caller, beside):
     assert got == run(("l", beside), [], [E], L, dsp=1, caller=caller)
 
 
-def test_layers_beside_full_is_on(monkeypatch):
+def test_layers_beside_full_is_on():
     """The tree's value: one NAM Lite 16 / Lite 14 beside a Full on DSP 0. A PRE built through pre_kind with it (no
     switch argument given anywhere) accepts 516 / 572 there, on the availability pass and C1, before or after the
-    Full, and still refuses NAM Pedal (768), a second Lite-kind block and an Amp+Cab Lite n."""
+    Full, and a Full in a Pedal's place; it still refuses NAM Pedal (768) beside a Full, a second Full, a second Lite-kind block and an Amp+Cab Lite n."""
     assert C.PRE_LAYERS_BESIDE_FULL is True
-    monkeypatch.delenv("NAM_FULL_NOTE", raising=False)            # (a default build: no X replace)
-    monkeypatch.delenv(C.X_REPLACE_ENV, raising=False)
     six = dict(F.FN6A_SYMBOLS, pedal=PED, l16=LY16, l14=LY14)
     kind = C.pre_kind(six)
     assert kind["layers_beside_full"] is True
     code = C.build_fn6a(BASE, HOOK, *SYMS, 1, **kind).assemble()
-    assert code == CODE["l", True] != CODE["l", False] and len(code) == 916
-    assert C.build_fn6a(BASE, HOOK, *SYMS, 1, layer_symbols=(LY16, LY14), pedal_symbol=PED).assemble() == code
+    assert code == CODE["lr", True] != CODE["lr", False] and len(code) == 956
+    assert C.build_fn6a(BASE, HOOK, *SYMS, 1, layer_symbols=(LY16, LY14), pedal_symbol=PED,
+                        x_replace=True).assemble() == code
     CODE["tree"] = code
     for caller in ("avail", "c1"):
         for ly in (L6, L4):
@@ -341,6 +341,11 @@ def test_layers_beside_full_is_on(monkeypatch):
             assert run("tree", [Fu, ly], [], L, caller=caller) == "no", (caller, ly)
         assert run("tree", [Fu], [], P, caller=caller) == "no", caller                    # the Pedal: never
         assert run("tree", [P], [], Fu, caller=caller) == "no", caller
+        assert run("tree", [P], [], Fu, caller=caller, replace=0) == "pass", caller       # in the Pedal's place
+        assert run("tree", [P, P], [], Fu, caller=caller, replace=0) == "no", caller      # another Pedal stays
+        assert run("tree", [P, Fu], [], Fu, caller=caller, replace=0) == "no", caller     # a second Full
+        assert run("tree", [P], [], Fu, dsp=1, caller=caller) == "no", caller             # path 2
+        assert run("tree", [], [P], Fu, dsp=1, caller=caller, replace=0) == "no", caller
         assert run("tree", [Fu], [], L6_21, caller=caller) == "no", caller                # Amp+Cab: the plain list only
     assert run("tree", [Fu], [], P, caller="c2") == "pass"                            # (a preset load: never refused)
 
@@ -412,21 +417,19 @@ def test_pre_without_the_lite_kind_is_pinned(shape):
 def test_pre_kind_names_the_lite_kind(monkeypatch):
     """pre_kind: an image's symbols by name -> the keyword arguments every PRE rebuild and check passes. The three
     symbols give the defaults; six give the layer blocks' and the Pedal's, with the switch as it is when called."""
-    monkeypatch.delenv("NAM_FULL_NOTE", raising=False)
-    monkeypatch.delenv(C.X_REPLACE_ENV, raising=False)
     assert C.pre_kind(dict(F.FN6A_SYMBOLS)) == dict(layer_symbols=(), pedal_symbol=None, layers_beside_full=True,
-                                                    x_replace=False)
+                                                    x_replace=True)
     six = dict(F.FN6A_SYMBOLS, pedal=PED, l16=LY16, l14=LY14)
     assert set(six) == set(F.FN_ALL_PIDS)
     assert C.pre_kind(six) == dict(layer_symbols=(LY16, LY14), pedal_symbol=PED, layers_beside_full=True,
-                                   x_replace=False)
-    for sw, size in ((False, 928), (True, 916)):       # (144 B / 132 B more than the three-model PRE's 784)
+                                   x_replace=True)
+    for sw, size in ((False, 968), (True, 956)):       # (184 B / 172 B more than the three-model PRE's 784)
         monkeypatch.setattr(C, "PRE_LAYERS_BESIDE_FULL", sw)
         kind = C.pre_kind(six)
         assert kind["layers_beside_full"] is sw
         a = C.build_fn6a(BASE, HOOK, *SYMS, 1, **kind)
         code = a.assemble()
-        assert len(code) == size and code == CODE["l", sw]
+        assert len(code) == size and code == CODE["lr", sw]
         C.check_fn6a(a, code, 1, **kind)
 
 

@@ -23,7 +23,7 @@ HOST_SCRIPTS = [
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
 # helix-floor/floor as the working directory, just like the standalone checks above.
-PYTEST_MODULES = ["test_draft_names", "test_screen_mirror_host", "test_title_row"]
+PYTEST_MODULES = ["test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_title_row"]
 SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 
 # These checks need files which cannot be committed. The firmware tests below document the exact inputs and skip when
