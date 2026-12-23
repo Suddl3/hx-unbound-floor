@@ -238,10 +238,24 @@ def with_loaded(g, what, grid, mode="click"):
     return {**CAPS, **PEDALS}[model]
 
 
-def back_on(g, name, model):
+def back_on(g, name, model, marked=True):
+    """marked: the loaded one's row is marked (Click and a delay; Default marks none)"""
     r = g.r
     assert (on(g), number(g)) == (name, model)
-    assert r.waiting() is None and r.marks() == (0, r.cursor()[1][2]) and r.loads() == []
+    assert r.waiting() is None and r.marks() == (0, r.cursor()[1][2] if marked else -1) and r.loads() == []
+
+
+def version_knob(g):
+    """does the image's assignment go through the Version knob's module (version_knob.py)?"""
+    import version_knob as VK
+    return VK.HOME <= g.u32(g.data + al.D["OLDASSIGN"]) < VK.HOME_END
+
+
+def pid_of(g):
+    """the block's preset id"""
+    out = P.SCRATCH + 0x300
+    assert g.r.quiet(P.DESC, 0, 1, out) == 0
+    return struct.unpack("<H", g.r.read(out + 1, 2))[0]
 
 
 @pytest.mark.parametrize("dir", [1, -1])
@@ -317,7 +331,15 @@ def test_down_into_another_tab_picks_its_first(pedals, tab, right, mode):
     r.tick(300)
     assert (on(g), number(g)) == (name, 10) and r.waiting() is None and r.loads() == []
     keys(g, P.UP, *[P.RIGHT] * right, P.DOWN, P.JOY_PRESS)      # the press loads it
-    assert on(g) == first and r.loads() and r.waiting() is None and (tab == "Blocks" or number(g) == 5)
+    assert r.loads() and r.waiting() is None
+    if tab == "Blocks" and version_knob(g):             # number 10 has no A2 Lite: the Version knob's rule refuses the
+        assert (number(g), pid_of(g)) == (10, LITE16)   # card, the block keeps its capture and the list goes back to it
+        first = name
+    elif tab == "Blocks":
+        assert pid_of(g) == 380
+    else:
+        assert number(g) == 5
+    assert on(g) == first and r.marks()[0] == 0
 
 
 @pytest.mark.parametrize("mode", ["click", "now"])
@@ -397,12 +419,13 @@ def test_block_on_another_version_of_its_capture(rig, pid, grid, mode):
     r.open(1).tick(3)
     r.loads()
     assert rig.desc_n() == r.cursor()[1][2] == 1
-    back_on(rig, name, 10)
+    marked = mode != "now"
+    back_on(rig, name, 10, marked)
     if grid:
         keys(rig, P.UP, P.DOWN)
-        back_on(rig, name, 10)
+        back_on(rig, name, 10, marked)
         keys(rig, P.UP, P.RIGHT, P.LEFT, P.DOWN)
-        back_on(rig, name, 10)
+        back_on(rig, name, 10, marked)
     if mode == "click":
         step(rig, grid, 1)
         assert on(rig) != name and r.waiting() is not None and r.marks() == (1, 1)

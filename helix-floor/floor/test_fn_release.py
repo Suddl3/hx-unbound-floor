@@ -193,18 +193,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "5cd045860ea241b93922f2aa40400e9c"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "5be3c5cd5bd72d1157e043ea5ecdaee3"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "cc742a93f969a182ddb311c2a8d9cadb"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "9f731f8a422913a06d9d34a39ac232d8"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "7ae5d488a7f705e88e496b2b701cf0d1"
-LITE_RELEASE_MD5 = "8a5ca422aa63fb6420f3c7fe9a5cbada"
-FULL_ONLY_RELEASE_S4_MD5 = "ef9d61307ff7051b02ea5cec794d98fa"
-FULL_ONLY_RELEASE_MD5 = "4b9bba560f66e9c0450d47172b0698ed"
+LITE_RELEASE_S4_MD5 = "92b65829e24c7b4f66ffbd976e4ce301"
+LITE_RELEASE_MD5 = "26aec8145d6b50a61e46cb06ea79397c"
+FULL_ONLY_RELEASE_S4_MD5 = "e2130bd399ef71fcf70269996741346a"
+FULL_ONLY_RELEASE_MD5 = "1d7fe44166ca8ec3196e4c286d7b548a"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "d2f9b2efdbd4bb8eb961f886cb556609"
-FULL_ONLY_NOFILTER_S4_MD5 = "7db09703dd9941d2ed27d56985dde673"
+LITE_NOFILTER_S4_MD5 = "3693eddf29e0571de5cb86cd62f20dd0"
+FULL_ONLY_NOFILTER_S4_MD5 = "e93245af9df29f6f806404bd997bf6a8"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
