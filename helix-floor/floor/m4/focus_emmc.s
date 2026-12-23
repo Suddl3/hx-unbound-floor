@@ -1020,3 +1020,4 @@ fe_gone:                            @ r7 the slot, r8 its widget: no picture. On
     blx r3
     b.w fh_next
 .ltorg
+    .word 0                         @ (spare: the module keeps its size, and so the modules after it their places)
