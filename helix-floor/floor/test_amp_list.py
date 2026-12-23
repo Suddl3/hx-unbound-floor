@@ -300,7 +300,8 @@ class TestImage(unittest.TestCase):
         self.assertEqual(eq["MAGIC"], NS.FN6C_MAGIC)
         self.assertEqual(eq["T_TAG"], NS.TITLE_TAG)
         self.assertEqual((eq["FOLDER_PTR"], eq["FOLDER_PTR"] + eq["CNT_OFF"]), (al.FOLDER_PTR, al.FOLDER_CNT))
-        self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["ISIZE"], eq["ROOM"]), al.TAG + (al.MAXN, al.ISIZE, al.ROOM))
+        self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["MAXE"], eq["ISIZE"], eq["ROOM"]),
+                         al.TAG + (al.MAXN, al.MAXE, al.ISIZE, al.ROOM))
         self.assertEqual([eq["AL_RET1"], eq["AL_RET2"], eq["AL_RET3"]], list(al.RETS))
         self.assertEqual(NS.TITLE_KIND_SHIFT, 2)
         self.assertEqual(NS.TITLE_CLASS_SHIFT, 4)
@@ -314,11 +315,11 @@ class TestImage(unittest.TestCase):
         info = images()["info"]
         self.assertTrue(info["far"])
         self.assertEqual((info["items"], info["names"]), (al.ITEMS_AT, al.NAMES_AT), "in the NAM block")
-        self.assertTrue(al.BLOCK <= al.ITEMS_AT and al.NAMES_AT + al.MAXN * (al.ROOM + 1) <= al.LISTS_END)
+        self.assertTrue(al.BLOCK <= al.ITEMS_AT and al.NAMES_AT + al.MAXE * (al.ROOM + 1) <= al.LISTS_END)
         self.assertTrue(0x28000000 <= al.BLOCK and al.BLOCK_END <= 0x29000000, "where Look A takes a list")
         self.assertTrue(0x10000000 <= info["base"] and info["base"] + info["size"] < 0x10100000)
         amp = __import__("stage_main").Image(images()["amp"])
-        self.assertFalse(any(amp.rd(al.ITEMS_AT, al.NAMES_AT + al.MAXN * (al.ROOM + 1) - al.ITEMS_AT)), "zeros")
+        self.assertFalse(any(amp.rd(al.ITEMS_AT, al.NAMES_AT + al.MAXE * (al.ROOM + 1) - al.ITEMS_AT)), "zeros")
         self.assertEqual(info["ntypes"], 5)
 
     def test_block_must_be_stock(self):
@@ -405,7 +406,7 @@ class TestFill(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<i", it, 8)[0], -1)
         self.assertEqual([pid_of(i) for i in its[len(want):]], list(al.VISIBLE))
         self.assertTrue(all(i[0x29:0x2C] == b"\0\0\0" for i in its[len(want):]))
-        self.assertLessEqual(len(its), al.MAXN)
+        self.assertLessEqual(len(its), al.MAXE)
         return its
 
     def test_one(self):
@@ -415,10 +416,17 @@ class TestFill(unittest.TestCase):
         e = {n: ("lite", 0, "NAMED", f"Capture name {n:03d}") for n in range(1, 61, 2)}
         self.check(e, [(n, 380, f"Capture name {n:03d}") for n in range(1, 61, 2)])
 
-    def test_128_capped_to_keep_the_types(self):
-        e = {n: ("pedal", 0, "NAMED", f"P{n}") for n in range(1, 129)}
-        its = self.check(e, [(n, 768, f"P{n}") for n in range(1, 124)])
-        self.assertEqual(len(its), 128)
+    def test_a_capture_at_every_number(self):
+        """All 128 are listed, the pedals after the amps too, then the block types; the last one is picked like the first"""
+        e = {n: ("pedal" if n % 3 == 0 else "lite", 0, "NAMED", f"P{n}") for n in range(1, 129)}
+        order = [n for n in e if n % 3] + [n for n in e if n % 3 == 0]
+        its = self.check(e, [(n, 768 if n % 3 == 0 else 380, f"P{n}") for n in order])
+        self.assertEqual(len(its), 133)
+        f = self.f
+        self.assertEqual([f.long_name(k) for k in (0, 127)], ["P1", "P126"])
+        for idx in (0, 122, 123, 127):
+            _, calls = TestAssign.run_assign(None, f, al.RETS[0], idx=idx, cur=200)
+            self.assertEqual(calls[-1][:5], ("adjust", CTX, BLOCK, (-2, 0, 0), order[idx] - 200), idx)
 
     def test_mixed_kinds_damaged_and_empty(self):
         e = {1: ("lite", 0, "NAMED", "A2"), 2: ("l16", 1, "NAMED", "Sixteen"), 3: ("l14", 2, "NAMED", "Fourteen"),
@@ -490,13 +498,13 @@ class TestFill(unittest.TestCase):
         seq = [(a, n) for a, n, _ in f.writes if not 0x20000000 <= a < 0x20100000]
         kinds = []
         for a, n in seq:
-            if items <= a < items + al.MAXN * al.ISIZE:
+            if items <= a < items + al.MAXE * al.ISIZE:
                 kinds.append("item")
             elif a == al.FOLDER_PTR:
                 kinds.append("ptr")
             elif a == al.FOLDER_CNT:
                 kinds.append("count")
-            elif names <= a < names + al.MAXN * (al.ROOM + 1):
+            elif names <= a < names + al.MAXE * (al.ROOM + 1):
                 kinds.append("name")
             elif data <= a < data + al.D["LSN"]:
                 kinds.append("data")

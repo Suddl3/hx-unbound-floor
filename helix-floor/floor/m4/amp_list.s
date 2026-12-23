@@ -80,8 +80,10 @@
 .equ TRYLOCK, 0x28156C91            @ (mutex) -> 0 taken, -1 busy (as nam_afb.s)
 .equ MUNLOCK, 0x281569F9
 .equ CARD_MUTEX, 0x10080000         @ the card driver's mutex
-.equ MAXN, 128                      @ entries in the folder, at most
+.equ MAXN, 128                      @ store numbers
+.equ MAXE, 133                      @ entries in the folder, at most: every number's capture, and the five block types
 .equ ISIZE, 48
+.equ ISPAN, 0x1900                  @ ITEMS' MAXE x ISIZE bytes, to the next value a cmp takes (no item starts in the last 16)
 .equ TAG0, 0xA1                     @ an entry of ours: +0x2a, +0x2b
 .equ TAG1, 0x5E
 .equ ROOM, 25                       @ NAMES' room (26 bytes with the NUL), for Look A
@@ -102,7 +104,7 @@
 .equ D_STATE, 40
 .equ D_COUNT, 44
 .equ D_LSN, 48                      @ the listener (0x1c bytes)
-.equ D_NAMES, 76                    @ NAMES (MAXN x 26 B), the build's
+.equ D_NAMES, 76                    @ NAMES (MAXE x 26 B), the build's
 .equ D_NAMED, 80                    @ Look A's named[8] and pictured[8] (its row_name keeps them) and its
 .equ D_PICTURED, 84                 @ picture_of_name(name): the build's, as its far part has them
 .equ D_PON, 88
@@ -243,7 +245,7 @@ f_ok:
     bne f_next                      @ not this pass's group
     str r3, [sp, #72]
     ldr r0, [r8, #D_NTYPES]
-    rsb r0, r0, #MAXN
+    rsb r0, r0, #MAXE
     cmp r6, r0
     bhs f_full                      @ room for the block types after the entries
     add r11, r6, r6, lsl #1
@@ -478,7 +480,7 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     adr.w r1, al_data
     ldr r1, [r1, #D_ITEMS]
     subs r3, r0, r1
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs a_go
     ldr r3, [r12, #CNT_OFF]
     cmp r2, r3
@@ -585,7 +587,7 @@ al_pic:
     adr.w r12, al_data
     ldr r3, [r12, #D_ITEMS]
     subs r3, r2, r3
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs p_stock
     ldrb r3, [r2, #0x2a]
     cmp r3, #TAG0
@@ -700,7 +702,7 @@ al_rowitem:                         @ (row i, its string) -> the entry of ours r
     adr.w r12, al_data
     ldr r0, [r12, #D_ITEMS]
     subs r0, r3, r0
-    cmp r0, #(MAXN * ISIZE)
+    cmp r0, #ISPAN
     bhs ri_no
     add r2, r2, #0x130
     ldr r2, [r2, r1, lsl #2]        @ its count
@@ -814,7 +816,7 @@ al_pname:                           @ r4 an item -> r0 its name for the preview;
     adr.w r12, al_data
     ldr r1, [r12, #D_ITEMS]
     subs r2, r4, r1
-    cmp r2, #(MAXN * ISIZE)
+    cmp r2, #ISPAN
     bhs 1f
     ldrb r3, [r4, #0x2a]
     cmp r3, #TAG0
@@ -880,7 +882,7 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     adr.w r1, al_data
     ldr r1, [r1, #D_ITEMS]
     subs r3, r0, r1
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs d_ret
     mvn r0, #1                      @ the block's Model: {-2, 0, 0}
     str r0, [sp]

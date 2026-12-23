@@ -176,7 +176,8 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   number added (the 25-character names in a table of their own);
   the folder's pointer word is written after them and its count word last. The items the boot scan saw are never
   written, so every preset, HX Edit and the joystick find their blocks as before.
-- A store change after boot shows after a restart. Up to 123 captures are listed (128 entries with the block types).
+- A store change after boot shows after a restart. A capture at every one of the 128 store
+  numbers is listed (133 entries with the block types).
 - With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
   entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
   other row is as before. The stock models' names are 16 characters or fewer and look as before.

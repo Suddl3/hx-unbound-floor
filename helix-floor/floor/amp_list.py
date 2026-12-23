@@ -22,9 +22,9 @@ m4/amp_list.s (position independent, its bytes and symbols checked in like knob_
   word -> a branch to al_row (a row of ours: its 25-character name and its number's picture); the preview's
   `add.w r0, r4, #0xe` (an item's name) -> a call of al_pname (ours: the 25-character name).
 The items carry the name cut to 16 (the stock copies a row's name with strncpy(17) and no NUL: a longer name runs
-into the stack, "FNDR BFDRI VB Cle???Amp" on a Floor); NAMES (128 x 26 B) the name cut to 25, for Look A.
+into the stack, "FNDR BFDRI VB Cle???Amp" on a Floor); NAMES (133 x 26 B) the name cut to 25, for Look A.
 Every stock byte the module relies on is asserted first (STOCK); the module goes into the tables' hole's zeros, right
-below the lowest module at its top; the list (ITEMS, 128 x 48 B) and NAMES go to fixed places in the NAM block
+below the lowest module at its top; the list (ITEMS, 133 x 48 B) and NAMES go to fixed places in the NAM block
 (BLOCK, segment 2's unused DSP-program copy below Browsing), zeroed by the build. (Before: all three in the hole, with
 1 KB kept free for knob_lock.py's parked lock, which is in no branch.) A build without NAM_AMP_LIST=1 is byte for byte as before.
 
@@ -57,7 +57,8 @@ D = dict(ITEMS=0, ANCHOR=4, NTYPES=8, OLDINIT=12, OLDASSIGN=16, SPIC=20, ANC=24,
 ICON_STORE, KSECS, NAM_MARK, KIND_TAB, KBUF, KBOUND, KIND_AT = 0x440000, 5, 1912, 2176, 0x29905000, 500, 0x27
 GROUPS = ("Amps", "Amp+Cab", "Pedals", "Other")       # group 1..4 (Look A's tab names with the kind table)
 TAG = (0xA1, 0x5E)                      # +0x2a, +0x2b of an entry of ours; +0x29 its store number
-MAXN, ISIZE, ROOM = 128, 48, 25         # ROOM: the names Look A draws (NAMES, 26 B each)
+MAXN, ISIZE, ROOM = 128, 48, 25         # store numbers; ROOM: the names Look A draws (NAMES, 26 B each)
+MAXE = MAXN + 5                         # entries: a capture at every number and the five block types (VISIBLE)
 SROOM, SCUTMIN = 16, 8                  # the item's own name (+0xe): what the stock's rows hold (strncpy 17, no NUL)
 # The NAM block: 64 KB of segment 2's unused DSP-program copy (FIRMWARE_MAP e2-copy) right below Browsing's module
 # (browse.BASE). The image holds the stock copy there (BLOCK_MD5, checked before anything is written); the boot loader
@@ -66,8 +67,8 @@ SROOM, SCUTMIN = 16, 8                  # the item's own name (+0xe): what the s
 # from BLOCK_FREE on nothing yet. Look A takes a list in 0x28000000..0x29000000 (look_panel.c's list checks).
 BLOCK, BLOCK_END = 0x28040000, 0x28050000
 BLOCK_MD5 = "ee30963209b65e4104e6b0e44bd87815"          # 3.80.0's bytes at BLOCK..BLOCK_END
-ITEMS_AT = BLOCK                                        # MAXN x ISIZE = 6,144 B
-NAMES_AT = ITEMS_AT + MAXN * ISIZE                      # MAXN x (ROOM + 1) = 3,328 B, to 0x28042500
+ITEMS_AT = BLOCK                                        # MAXE x ISIZE = 6,384 B
+NAMES_AT = ITEMS_AT + MAXE * ISIZE                      # MAXE x (ROOM + 1) = 3,458 B, to 0x28042672
 LISTS_END = 0x28043000                                  # (then the version knob's home)
 BLOCK_FREE = 0x28048000
 
@@ -214,6 +215,7 @@ def check_layout(code, syms):
     assert set(syms) == set(SYMBOLS), sorted(set(SYMBOLS) ^ set(syms))
     assert syms["al_data"] % 4 == 0 and syms["al_end"] == len(code) == syms["al_data"] + D["OLDDESC"] + 4
     assert D["KINDS"] + MAXN == D["RET4"]
+    assert MAXE == MAXN + len(VISIBLE) and MAXE * ISIZE <= 0x1900 < MAXE * ISIZE + ISIZE      # (al_*: ISPAN)
     assert not any(code[syms["al_data"]:]), "al_data is zeros in the binary"
     assert code[syms["al_lname"]:syms["al_lname"] + 10] == b"nam_alist\0"
     assert code[syms["al_cap"]:syms["al_cap"] + 8] == b"Capture "
@@ -444,7 +446,7 @@ def place(im, size):
     base = (top - size) & ~7
     assert lo <= base - 256, "amp list: no room in the tables' hole"
     assert not any(im.rd(base - 256, top - (base - 256))), f"amp list: {base - 256:#x}..{top:#x} is not zeros"
-    assert NAMES_AT + MAXN * (ROOM + 1) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
+    assert NAMES_AT + MAXE * (ROOM + 1) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
     if hashlib.md5(im.rd(BLOCK, BLOCK_END - BLOCK)).hexdigest() != BLOCK_MD5:
         raise SystemExit(f"amp list: {BLOCK:#x}..{BLOCK_END:#x}, the NAM block, no longer holds the stock bytes: "
                          "something else in this build is there")
@@ -537,11 +539,11 @@ def apply_e0(e0, code=None, syms=None):
     mod = with_data(code, syms, base, items, arr, hide[1], inits[-1][1], oldassign, spic, anc, names, look, ret4,
                     olddesc)
     patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch,
-               items: bytes(MAXN * ISIZE), names: bytes(MAXN * (ROOM + 1))}      # (the lists start as zeros)
+               items: bytes(MAXE * ISIZE), names: bytes(MAXE * (ROOM + 1))}      # (the lists start as zeros)
     for va, b in patches.items():
         im.wr(va, b)
-    log = [f"NAM amp list: module {len(code)} B at {base:#x}, ITEMS {MAXN} x {ISIZE} B at {items:#x}..{items + MAXN * ISIZE:#x}, "
-           f"NAMES {MAXN} x {ROOM + 1} B at {names:#x} "
+    log = [f"NAM amp list: module {len(code)} B at {base:#x}, ITEMS {MAXE} x {ISIZE} B at {items:#x}..{items + MAXE * ISIZE:#x}, "
+           f"NAMES {MAXE} x {ROOM + 1} B at {names:#x} "
            f"in the NAM block ({BLOCK:#x}..{BLOCK_END:#x}), the module in the tables' hole below {top:#x}; "
            f"boot init word {pool_word:#x}: "
            f"{inits[-1][1]:#x} -> al_init; assign {ASSIGN_STUB:#x} -> al_assign (then {oldassign:#x}); "
@@ -584,8 +586,8 @@ def verify_e0(new, old, info):
     part's two calls, the appended part); segments 0, 1 and 3 keep their lengths."""
     import stage_main as sm
     a, b = sm.Image(new), sm.Image(old)
-    allowed = [(info["base"], info["size"]), (info["pool_word"], 4), (info["items"], MAXN * ISIZE),
-               (info["names"], MAXN * (ROOM + 1))] + [(va, len(p)) for va, p in info["assign"].items()] \
+    allowed = [(info["base"], info["size"]), (info["pool_word"], 4), (info["items"], MAXE * ISIZE),
+               (info["names"], MAXE * (ROOM + 1))] + [(va, len(p)) for va, p in info["assign"].items()] \
         + [(va, len(p)) for va, p in info.get("desc", {}).items()]
     if info["far"]:
         blob = look_blob(b)
