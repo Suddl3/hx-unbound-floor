@@ -178,6 +178,8 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   written, so every preset, HX Edit and the joystick find their blocks as before.
 - A store change after boot shows after a restart. A capture at every one of the 128 store
   numbers is listed (133 entries with the block types).
+- The joystick wheel on a selected NAM block steps through the captures in the list's order, then the block types,
+  with Blocks on Default, Click and a delay alike.
 - With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
   entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
   other row is as before. The stock models' names are 16 characters or fewer and look as before.

@@ -251,7 +251,7 @@ class Rig(me.Floor):
             self._at(at, lambda u, a, s, _: self._back(u))
         def not_dual(u, a, s, _):
             desc = self.blocks.get(u.reg_read(UC_ARM_REG_R1))
-            u.mem_write(u.reg_read(UC_ARM_REG_R2), bytes(1) if desc is None else bytes(desc[:9]))
+            u.mem_write(u.reg_read(UC_ARM_REG_R2), bytes((NO_BLOCK if desc is None else desc)[:9]))
             self._back(u)
         self._at(BLOCK_IS_DUAL, not_dual)
         for at in TUNER_DSP:

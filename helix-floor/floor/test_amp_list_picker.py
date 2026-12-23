@@ -61,17 +61,21 @@ class Rig:
 
 
 @functools.lru_cache(None)
-def started(pedals=0, many=False):
-    """pedals: how many of PEDALS are stored"""
+def started(pedals=0, many=False, rig=P.Picking, more=()):
+    """pedals: how many of PEDALS are stored; more: other captures, (number, state's kind and class bits, name)"""
     caps = {**CAPS, **dict(list(PEDALS.items())[:pedals])} if pedals else {n: f"Cap {n:02d}" for n in range(20, 40)} if many else CAPS
-    r = P.Picking(core.Own(IMAGE))
+    r = rig(core.Own(IMAGE))
     g = Rig(r)
     if not g.u32(g.data + al.D["RET4"]) or not g.u32(g.data + al.D["OLDDESC"]):
         pytest.skip("the image has no al_desc (built before it, or without Browsing's picker)")
     for n in range(1, NS.NCAP + 1):
         state = (NS.TITLE_STATE["NAMED"] | (2 << 2 if n in PEDALS else 1 << 2 | 1 << 4)) if n in caps else NS.TITLE_STATE["EMPTY"]
+        name = caps.get(n, "")
+        for at, bits, other in more:
+            if at == n:
+                state, name = NS.TITLE_STATE["NAMED"] | bits, other
         r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", NS.TITLE_TAG << 24 | 1 << 8 | state)
-                       + caps.get(n, "").encode().ljust(60, b"\0"))
+                       + name.encode().ljust(60, b"\0"))
     r.put(NS.SB, NS.FN6C_MAGIC)
     r.put(NS.SB + NS.SB_OFF["TREADY"], 1)
     r.put(g.data + al.D["KSTATE"], 1)                   # the kind table read: none (no groups)
@@ -83,7 +87,7 @@ def started(pedals=0, many=False):
     assert r.call(g.base + g.syms["al_fill"]) == 1
     for a, v in keep:
         r.mu.mem_write(a, v)
-    assert g.names()[:len(caps)] == list(caps.values())
+    assert more or g.names()[:len(caps)] == list(caps.values())
     r.mu.mem_write(CALLER, bytes.fromhex("10b5 014c a047 10bd") + struct.pack("<I", 0x28148CCD))
     return r.keep()
 

@@ -687,8 +687,37 @@ class TestAssign(unittest.TestCase):
                 self.assertNotIn("get", [c[0] for c in with_m[1]])
         f = Floor()
         g = Floor(False)
-        for a, n in ((0x28148A8C, 8), (0x28147DC8, 8), (0x28147E94, 8), (0x281272C0, 16), (0x28149174, 16)):
+        for a, n in ((0x28147DC8, 8), (0x28147E94, 8), (0x281272C0, 16), (0x28149174, 16)):
             self.assertEqual(f.rd(a, n), g.rd(a, n), hex(a))
+
+    def run_jassign(self, f, ret, idx=0, cur=1, filt=1, cat=12):
+        f.w32(FILTER, settings.PACK_WORD | (filt ^ 1) << _FP.lsb)
+        f.u.mem_write(KEY, bytes(0x20))
+        f.u.mem_write(KEY + 0xC, bytes([cat, 2]))
+        f.w32(KEY + 0x10, idx)
+        f.calls.clear()
+        f.cur = cur
+        r = f.call(al.JASSIGN_STUB, CTX, BLOCK, KEY, 0x33, lr=ret)
+        return r, list(f.calls)
+
+    def test_the_wheels_assign_sets_the_number(self):
+        """The stub 0x28148a8c from the wheel, and from Browsing's wheel load: an entry's Model after the body (r3 = 1)"""
+        for ret in (0x28092269, 0x28050EC3):
+            for idx, n in ((0, 5), (1, 9), (2, 12)):
+                r, calls = self.run_jassign(self.filled(), ret, idx=idx, cur=1)
+                self.assertEqual((r, calls), (0, [("body", CTX, BLOCK, KEY, 1), ("get", CTX, BLOCK, (-2, 0, 0)),
+                                                  ("adjust", CTX, BLOCK, (-2, 0, 0), n - 1, 0, 0)]), (hex(ret), idx))
+
+    def test_the_wheels_other_assigns_unchanged(self):
+        """Another caller (the editor's set-model command), another folder, a block type (whose Model is only read, to
+        know the place by)"""
+        for filt in (1, 0):
+            for kw in (dict(ret=0x280F25AF), dict(ret=0x28092269, cat=11), dict(ret=0x28092269, idx=3),
+                       dict(ret=0x28092269, idx=60)):
+                with_m, without = (self.run_jassign(self.filled(amp), filt=filt, **kw) for amp in (True, False))
+                calls = [c for c in with_m[1] if c[0] != "get"]
+                self.assertEqual((with_m[0], calls), without, kw)
+                self.assertEqual(len(with_m[1]) - len(calls), kw.get("idx") == 3, kw)
 
     def test_without_module_no_number(self):
         f = self.filled(False)
