@@ -3,11 +3,13 @@
 @ tr_entry: the title builder's window (title_row.SITE) jumps here with its registers: r6 = the block's descriptor
 @ (+1 its preset id, a word; +12 its category), r9 = the name buffer (title 2's text, up to 63 characters), sp = its
 @ frame. The two stock calls the window held are made first. Then, for an Amp-category block whose id is in tr_ids,
-@ and while no long message holds the title (MSG_FLAG, MSG_WORD; the stock setters ignore every call then):
+@ and while no long message holds the title (MSG_FLAG: the stock setters ignore every call then; under a timed message,
+@ MSG_WORD, only the icons' do: title 1 is hidden, and shown again at its end as it is then, so the texts are set):
 @ - title icon A = the Amp icon (AMP_ICON), title 1's colour = NAM's (tr_colour);
 @ - the widest amp word: title 1 set to each of the NAMP amp words in turn and measured (SIZE: title 1's own font);
 @ - title 1 = the block's word;
-@ - title 2 at (title 1's x + the widest + GAP, title 1's y) for an amp type; the Pedal: the stock place after its word;
+@ - title 2 at (title 1's x + the widest + GAP, title 1's y) for an amp type; the Pedal: + its own word's width, as the
+@   stock (whose own place call takes x 50 while title 1 is hidden);
 @ - while title 2's x + width > RIGHT and the name has more than 3 characters before its "...": one character fewer
 @   and "..." (at most 60 + "..." in the buffer), title 2 set again.
 @ tr_state is written first (see the head). Back to BACK with r4-r11 and sp as they were. Calls go through a register (the stock code is out of BL range),
@@ -40,10 +42,6 @@ tr_entry:
     ldrb r3, [r3]
     cmp r3, #0
     bne tr_out
-    ldr r3, =MSG_WORD
-    ldr r3, [r3]
-    cmp r3, #0
-    bne tr_out
     adr.w r5, tr_state
     movs r3, #0
     str r3, [r5]                        @ not a NAM title (yet)
@@ -68,13 +66,20 @@ tr_entry:
     blx r3
     ldr r3, =ICON_A                     @ the state, with the picture id icon A holds now
     ldrh r3, [r3]
+    ldr r0, =MSG_WORD                   @ under a timed message the icon was not set: a NAM title only if it is the Amp's
+    ldr r0, [r0]
+    cbz r0, 1f
+    movw r0, #AMP_ICON
+    cmp r3, r0
+    bne 0f
+1:
     lsls r3, r3, #16
     adds r3, #1
     cmp r4, #NAMP
     it hs
     addhs r3, #2                        @ the Pedal
     str r3, [r5]
-    movs r5, #0                         @ r5 = the widest amp word
+0:  movs r5, #0                         @ r5 = the widest amp word
     movs r7, #0
 3:  mov r0, r7
     bl tr_word
@@ -96,8 +101,13 @@ tr_entry:
     ldr r3, =SET1 + 1
     blx r3
     cmp r4, #NAMP
-    bhs 4f
-    mov r0, sp                          @ an amp type: title 2 at the column
+    blo 4f
+    mov r0, sp                          @ the Pedal: after its own word
+    ldr r1, =TITLE1
+    ldr r3, =SIZE + 1
+    blx r3
+    ldr r5, [sp]
+4:  mov r0, sp                          @ title 2 at the column
     ldr r1, =TITLE1
     ldr r3, =POS + 1
     blx r3
@@ -108,10 +118,7 @@ tr_entry:
     ldr r0, =TITLE2
     ldr r3, =MOVE + 1
     blx r3
-    b 5f
-4:  ldr r3, =PLACE1 + 1                 @ the Pedal: the stock place after its word
-    blx r3
-5:  mov r0, sp
+    mov r0, sp
     ldr r1, =TITLE2
     ldr r3, =POS + 1
     blx r3
@@ -317,7 +324,7 @@ tr_after:
 
 @ ta_title: a NAM block's title icon, while tr_state still says so (bit 0 or 2, and icon A's picture id), shown, on a frame
 @ buffer: the Amp icon the stock drew, in NAM's colour (a pixel at half the icon's brightest or more: NAM's colour, the
-@ rest black); the Pedal's: the pedal outline (tr_art PEDAL_TITLE, its middle 36 x 36 scaled to the rect) in NAM's
+@ rest black); the Pedal's: its own drawing (tr_art PEDAL_TITLE from its pixel (1, 1), pixel for pixel) in NAM's
 @ colour on black.
 ta_title:
     push {r4-r11, lr}
@@ -338,13 +345,13 @@ ta_title:
     bl tc_fb
     cmp r0, #0
     beq ta_out
-    ldr r7, [r5, #0x14]                 @ r7 w, r8 h: 1..40
+    ldr r7, [r5, #0x14]                 @ r7 w, r8 h: 1..37 (a drawing is 38 x 38)
     ldr r8, [r5, #0x18]
     subs r0, r7, #1
-    cmp r0, #40
+    cmp r0, #37
     bhs ta_out
     subs r0, r8, #1
-    cmp r0, #40
+    cmp r0, #37
     bhs ta_out
     ldrb r0, [r5, #0x1c]                @ the anchor: the rect's place, as the stock places it
     cmp r0, #8
@@ -404,13 +411,8 @@ ta_title:
 ta_pedal:
     movs r10, #0                        @ y
 1:  movs r6, #0                         @ x
-2:  movs r0, #36
-    mul r2, r10, r0
-    udiv r2, r2, r8
-    adds r2, #1
-    mul r1, r6, r0
-    udiv r1, r1, r7
-    adds r1, #1
+2:  add r2, r10, #1
+    adds r1, r6, #1
     movs r0, #PEDAL_TITLE
     bl tm_bit
     cmp r0, #0
