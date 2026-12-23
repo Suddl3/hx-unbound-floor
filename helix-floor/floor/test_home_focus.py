@@ -9,6 +9,7 @@ BROWSE_IMAGE_HXF: a build with Look A. Each look is skipped without its file. BR
 import functools
 import json
 import os
+import re
 import struct
 
 import pytest
@@ -215,3 +216,31 @@ def test_action_in_focus_view_shows_the_chain(home):
     assert off[0] == off[2] != off[1]
     assert on[1] == off[1], sum(a != b for a, b in zip(on[1], off[1]))
     assert not any(on[0]) and not any(on[2])
+
+
+IO_PICTURES, SET_PICTURE = 0x280D794C, 0x2808E604
+ENDS = {0: 0x9E4, 9: 0xB14, 20: 0xA7C, 29: 0xBAC, 30 | 256: 0xAC8, 39 | 256: 0xBF8}     # LAYOUT's inputs and outputs: their pictures
+
+
+def test_look_a_outlines_only_the_selected_input_or_output(home):
+    """Whatever the stock's picture: its lit ones are for the selection and, on an output, for signal."""
+    if home.look != "A":
+        pytest.skip("Look A only")
+    ink, edge = look_colours("INK"), look_colours("EDGE")
+    for chosen in (2, 3, 10, 19, *ENDS):
+        home.select(chosen & 255, chosen >> 8)
+        for lit in range(6):
+            for at in ENDS.values():
+                now = home.get(HOME + at)
+                table = struct.unpack("<180I", home.mu.mem_read(IO_PICTURES, 720))
+                home.call(SET_PICTURE, HOME + at, table[table.index(now) // 6 * 6 + lit])
+            home.render()
+            p = pixels(home.render())
+            for end, at in ENDS.items():
+                x, y = 28 if end % 256 % 10 == 0 else 772, home.get(HOME + at + 16)
+                assert p[(y - 24) * dc.WIDE + x] == (ink if end == chosen else edge), (chosen, lit, end)
+
+
+def look_colours(name):
+    r, g, b = map(int, re.search(rf"#define {name} C555\((\d+), (\d+), (\d+)\)", open(look_header.SRC).read()).groups())
+    return r >> 3 << 10 | g >> 3 << 5 | b >> 3
