@@ -159,15 +159,9 @@ tr_out:
 @ title and knob panel (PANEL + 0): the stock paints the home view again on the way back.
 tr_param:
     push {r4-r6, lr}
-    sub sp, #56                         @ the block's description, 13 words
-    ldr r3, =EDITED + 1
-    blx r3
+    bl tr_edit
     cbnz r0, 9f
-    ldrb r1, [r4, #5]
-    cmp r1, #0x14
-    bne 9f
-    ldr r1, [r4, #16]
-    cbnz r1, 9f
+    mov r6, r1                          @ the preset id (-1: no Model's notice)
     ldr r1, =HOME_VIEW
     ldr r1, [r1]
     cmp r1, #1
@@ -176,10 +170,37 @@ tr_param:
     ldrb r1, [r1]
     cmp r1, #1
     bne 8f
-    mov r1, sp
-    movs r2, #13
-1:  str r0, [r1], #4
-    subs r2, #1
+    adr.w r1, tr_ids
+    movs r5, #NWORDS
+2:  ldrh r2, [r1], #2
+    cmp r2, r6
+    beq 7f
+    subs r5, #1
+    bne 2b
+8:  movs r0, #0
+9:  pop {r4-r6, pc}
+7:  movs r0, #1
+    pop {r4-r6, pc}
+
+@ tr_edit: r4 = a notice, r0 = the home view, r1 = 1 -> r0 = the stock's EDITED(r0, r1), r1 = the preset id of the block whose
+@ Model it names, else -1. In place of the app's own call of EDITED (FAN_SITE: another view than home is on show), and
+@ tr_param's. The Model of NAM Full's hidden block on path 2 (ENGINE_PID), which only the build itself sets (a preset with
+@ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0.
+tr_edit:
+    push {r4-r6, lr}
+    sub sp, #56                         @ the block's description, 13 words
+    mov r5, r0
+    mov r6, r1
+    ldrh r1, [r4, #4]
+    movw r0, #0x1406                    @ class 6 (a parameter), kind 0x14 (a block's)
+    cmp r1, r0
+    bne 8f
+    ldr r1, [r4, #16]
+    cbnz r1, 8f
+    mov r2, sp
+    movs r0, #13
+1:  str r1, [r2], #4
+    subs r0, #1
     bne 1b
     ldr r3, =PRESET_OBJ + 1
     blx r3
@@ -189,19 +210,20 @@ tr_param:
     blx r3
     cmp r0, #0
     blt 8f
-    ldr r0, [sp, #1]                    @ its preset id
-    adr.w r1, tr_ids
-    movs r5, #NWORDS
-2:  ldrh r2, [r1], #2
-    cmp r2, r0
-    beq 7f
-    subs r5, #1
-    bne 2b
-8:  movs r0, #0
-9:  add sp, #56
+    ldr r4, [sp, #1]
+    movw r1, #ENGINE_PID
+    cmp r4, r1
+    bne 7f
+    movs r0, #0
+    b 9f
+8:  mov r4, #-1
+7:  mov r0, r5
+    mov r1, r6
+    ldr r3, =EDITED + 1
+    blx r3
+9:  mov r1, r4
+    add sp, #56
     pop {r4-r6, pc}
-7:  movs r0, #1
-    b 9b
 
 @ tr_word: r0 = k -> r0 = the k-th word of tr_words (r1, r2 used)
 tr_word:

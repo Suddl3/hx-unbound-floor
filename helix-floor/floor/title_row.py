@@ -31,7 +31,10 @@ model list tr_card (HOME + 12) for the NAM models' cards.
 
 The home view's handler asks for a paint on a parameter notice only when the preset becomes edited (its call of EDITED at
 PARAM_SITE). That call goes to tr_param, which makes it and also answers 1 for the Model of a NAM block while the home view
-and its knob panel are on show: the tile and Focus View show the capture's picture, so they are painted again.
+and its knob panel are on show: the tile and Focus View show the capture's picture, so they are painted again. The Model of
+NAM Full's hidden block on path 2 (ENGINE_PID) is the build's own to set (nam_afb.s, when a preset brings another
+capture; fullnam_lock.py): its notice does not mark the preset as edited, here or at the app's own call of EDITED while
+another view than home is on show (FAN_SITE: tr_edit).
 
 The module lives in segment 2's unused DSP-program copy at HOME (no room is left in the seg0 cave), checked to hold the
 stock bytes before it is written; the boot loader copies it to SDRAM with the rest of segment 2.
@@ -55,6 +58,7 @@ PREFIXES = ("tr_",)
 WORDS = {380: "NAM Lite", 383: "NAM Full", 516: "NAM L16", 572: "NAM L14", 768: "NAM Pedal"}
 AMP_IDS = (380, 383, 516, 572)          # one name column for these four (a Version step swaps 380 / 516 / 572)
 PEDAL_PID = 768
+ENGINE_PID = 517                        # NAM Full's hidden block on path 2 (fn1_arm_facts.FN6A_PIDS["engine"])
 CAT_AMP = 12
 GAP, RIGHT = 11, 800                    # the stock's gap after title 1; the name's right edge (the stock's 789 + 11)
 
@@ -71,6 +75,7 @@ ICON_A = 0x281B899C                               # the title's picture widget (
 #                                                   +0x14 w, +0x18 h, +0x1c anchor, +0x1d shown)
 EDITED = 0x280D5D14                               # (home view, 1): 1 when the preset has just become edited
 PARAM_SITE = 0x280D63A0                           # its call for a parameter notice (class 6) in the home view's handler: tr_param's
+FAN_SITE = 0x28090308                             # the app's call of EDITED for a notice while another view is on show (r4: the notice)
 PANEL = 0x28185254                                # the layer with the title and the knob panel: +0 1 while shown
 STOCK_PAINT = 0x2808E56C                          # the stock picture paint (canvas, clip, widget); 8 bytes replayed
 STOCK_PAINT_BYTES = bytes.fromhex("70b5144686b00546")   # push {r4, r5, r6, lr}; mov r4, r2; sub sp, #0x18; mov r5, r0
@@ -96,7 +101,7 @@ def preamble():
     eq = dict(ICON_A=ICON_A, STOCK_CONT=STOCK_PAINT + 8, FB0=FB0, FB1=FB0 + FB_SIZE, HOME_VIEW=HOME_VIEW,
               FRAMES_LEN=FRAMES_LEN, BLOCK_DESC=BLOCK_DESC, AMP_ICON=AMP_ICON, ICON_SET=ICON_SET, AMP_OFF=TILE_PICTURES + 24 * AMP_ROW + 12, COLOUR1=COLOUR1,
               NAM_COLOUR=NAM_COLOUR, ART_SIDE=art.SIDE, ART_ROW=art.ROW, PEDAL_TITLE=art.PEDAL, SEL_BLOCK=SEL_BLOCK, PRESET_OBJ=PRESET_OBJ, PARAM_FN=PARAM_FN,
-              EDITED=EDITED, PANEL=PANEL,
+              EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,
@@ -220,12 +225,13 @@ def bl(at, to):
 
 
 def param_patch(va=HOME):
-    """{PARAM_SITE: 4 bytes}: bl (the module at va)'s tr_param."""
-    return {PARAM_SITE: bl(PARAM_SITE, va + load()[1]["tr_param"])}
+    """{PARAM_SITE, FAN_SITE: 4 bytes}: bl (the module at va)'s tr_param / tr_edit."""
+    return {at: bl(at, va + load()[1][to]) for at, to in ((PARAM_SITE, "tr_param"), (FAN_SITE, "tr_edit"))}
 
 
 def check_stock(im):
-    assert im.rd(PARAM_SITE, 4) == bl(PARAM_SITE, EDITED), f"{PARAM_SITE:#x} is not the stock call: {im.rd(PARAM_SITE, 4).hex()}"
+    for at in (PARAM_SITE, FAN_SITE):
+        assert im.rd(at, 4) == bl(at, EDITED), f"{at:#x} is not the stock call: {im.rd(at, 4).hex()}"
     assert im.rd(SITE, 8) == SITE_STOCK, f"{SITE:#x} is not the stock pair of title 2 place calls: {im.rd(SITE, 8).hex()}"
     assert im.rd(BACK, 4) == BACK_STOCK, f"{BACK:#x} is not stock: {im.rd(BACK, 4).hex()}"
 
@@ -244,7 +250,7 @@ def install(im):
     for va, b in {**site_patch(HOME), **paint_patch(HOME), **param_patch(HOME)}.items():
         im.wr(va, b)
     return (f"title row: {len(load()[0])} B at {HOME:#x}; window {SITE:#x} -> tr_entry, "
-            f"picture paint {STOCK_PAINT:#x} -> tr_draw, parameter notice {PARAM_SITE:#x} -> tr_param")
+            f"picture paint {STOCK_PAINT:#x} -> tr_draw, parameter notice {PARAM_SITE:#x} -> tr_param, {FAN_SITE:#x} -> tr_edit")
 
 
 if __name__ == "__main__":
