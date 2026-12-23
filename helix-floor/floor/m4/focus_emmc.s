@@ -203,7 +203,7 @@ fh_isblk:                           @ the block lifted with the Action button (t
     orr r0, r0, r1, lsl #24         @ the preset id (-1: an empty block)
     ldrh r1, [r6, #6]
     cmp r0, r1
-    bhs fh_next
+    bhs.w fe_nopic
     ldrh r2, [r6, #NAM_PID]         @ the icon store's NAM marker (0: no capture table)
     mov r1, r10
     bl nam_slot                     @ a NAM block: the icon of its Model's capture (lo), else the model's
@@ -215,10 +215,10 @@ fh_isblk:                           @ the block lifted with the Action button (t
 fh_pic:
     movw r1, #0xffff
     cmp r10, r1
-    beq fh_next
+    beq.w fe_nopic                  @ no picture: the stock's own back, if one of ours is still in the frame
     ldrh r1, [r6, #12]
     cmp r10, r1
-    bhs fh_next                     @ a map entry past the stored pictures
+    bhs.w fe_nopic                  @ a map entry past the stored pictures
     lsrs r0, r9, #3
     add.w r1, r6, #16
     ldrb r0, [r1, r0]
@@ -314,7 +314,7 @@ fh_er_px:
     subs r2, #1
     bne fh_er_row
     ldr r0, [sp, #0x38]
-    addw r0, r0, #1602             @ one row and one pixel in: the picture's first pixel
+    bl fe_mark                      @ one row and one pixel in: the picture's first pixel (and: this slot shows a picture of ours)
     ldr r1, [sp, #0x40]
     lsls r1, r1, #1
     orr r1, r1, r11                 @ selected * 2 + bypassed
@@ -968,4 +968,106 @@ fp_done:
     adr.w r12, fp_ret
     ldr r12, [r12]
     bx r12
+.ltorg
+
+@ ---- a block whose number (or model) has no picture, after one that had -------------------------------------------------
+@ The stock draws a block's image again only when the image changes, so a NAM block turned from a number with a picture to one
+@ without kept the old picture until something else drew the block. fe_mark notes, per frame buffer, the slots that show a
+@ picture of ours; fe_nopic (fe_hook's way out for a block with none) puts the stock image's inside back there, once a buffer.
+@ The stock image is painted off screen and only the square the picture took (S + 2) is copied: the outline, and what the stock
+@ and Look A draw over the frame, stay as they are. A slot with no picture of ours in it is left alone, as before.
+.equ PAINT_IMAGE, 0x2808e56d        @ (target, target, image widget): draws it, whatever its state, when it has no surface (+0x20 0)
+.equ SCRATCH, 0x299c0000            @ 48 rows of a frame: the end of BGCACHE's room, which no background reaches (a read is at most
+.equ SCRATCH_SIZE, 48 * ROW         @ 0x80000 B, and what fe_bg draws is inside what it read)
+.balign 4
+fe_pics:
+    .word 0, 0                      @ a bit per path + slot, one word per frame buffer (fe_fbs' order)
+fe_picbit:                          @ r7 the slot, r4 the frame -> r1 its word's address, r2 the word, r3 the slot's bit
+    push {r0, lr}
+    bl fe_fbrow
+    adr.w r1, fe_pics
+    adr.w r3, fe_rows
+    cmp r2, r3
+    it ne
+    addne r1, #4
+    ldr r2, [r1]
+    movs r3, #1
+    lsls r3, r7
+    pop {r0, pc}
+fe_mark:                            @ r0 -> r0 + 1602 (the instruction this call replaces); clobbers r1-r3
+    push {r0, lr}
+    bl fe_picbit
+    orrs r2, r3
+    str r2, [r1]
+    pop {r0, lr}
+    addw r0, r0, #1602
+    bx lr
+fe_nopic:                           @ in fe_hook's loop: r4 the frame, r6 TBL, r7 the slot, r8 its widget; goes on at fh_next
+    bl fe_picbit
+    tst r2, r3
+    beq.w fh_next
+    ldr r0, [r8, #0x18]
+    cmp r0, #48
+    bne.w fh_next                   @ the lifted block's move frame: when it is put down
+    bics r2, r3
+    str r2, [r1]
+    mov r0, sp                      @ a copy of the widget (0x24 B) without its surface, centred in a 48 square at SCRATCH
+    ldm.w r8, {r1, r2, r3, r9, r10, r11}
+    stm r0!, {r1, r2, r3, r9, r10, r11}
+    movs r1, #24
+    str r1, [sp, #0xc]
+    str r1, [sp, #0x10]
+    ldr r1, [r8, #0x18]
+    str r1, [sp, #0x18]
+    ldr r1, [r8, #0x1c]
+    str r1, [sp, #0x1c]
+    movs r1, #4
+    strb.w r1, [sp, #0x1c]
+    movs r1, #0
+    str r1, [sp, #0x20]
+    ldr r0, =SCRATCH
+    movw r2, #(SCRATCH_SIZE & 0xffff)
+    movt r2, #(SCRATCH_SIZE >> 16)
+    ldr r3, =MEMSET
+    blx r3
+    ldr r0, =SCRATCH
+    mov r1, r0
+    mov r2, sp
+    ldr r3, =PAINT_IMAGE
+    blx r3
+    ldrh r9, [r6, #4]               @ S
+    ldrb r3, [r8, #0x1c]            @ the frame's top left, by its anchor
+    movs r2, #3
+    udiv r1, r3, r2
+    mls r0, r1, r2, r3
+    movs r2, #24
+    ldr r3, [r8, #0xc]
+    mls r3, r0, r2, r3              @ x
+    ldr r0, [r8, #0x10]
+    mls r0, r1, r2, r0              @ y
+    movw r12, #800
+    mla r3, r0, r12, r3
+    add.w r0, r4, r3, lsl #1        @ its first pixel in the frame
+    lsrs r2, r9, #1
+    rsb r2, r2, #23
+    movw r12, #1602
+    mul r2, r2, r12                 @ the square starts this far into both
+    add r0, r2
+    ldr r1, =SCRATCH
+    add r1, r2
+    add.w r9, r9, #2
+    mov r2, r9
+np_row:
+    mov r3, r9
+np_px:
+    ldrh r12, [r1], #2
+    strh r12, [r0], #2
+    subs r3, #1
+    bne np_px
+    sub.w r12, r9, #800
+    sub.w r0, r0, r12, lsl #1
+    sub.w r1, r1, r12, lsl #1
+    subs r2, #1
+    bne np_row
+    b.w fh_next
 .ltorg

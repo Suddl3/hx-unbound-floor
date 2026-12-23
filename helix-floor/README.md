@@ -80,8 +80,8 @@ a build with the NAM store only through the store numbers that hold a capture th
 and a block given a model (browser, joystick, Favorites, or the editor changing a block's model) starts on the first
 slot of its kind, or on an empty slot when there is none, never on a slot of the other kind.
 Captures are recognised by the header the converter writes, at boot and on every import. A slot set directly (the
-editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR Filter switches it Off
-and On on the unit, in a build with the NAM store for the IR blocks only: there a NAM block's knob always skips the numbers
+editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR/NAM Filter switches it Off
+and On on the unit, in a build with the NAM store ("IR Filter" there) for the IR blocks only: there a NAM block's knob always skips the numbers
 without the block's own version (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
 Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
 `NAM_TABLES_SDRAM=1` puts the NAM model tables in SDRAM, in seg2's unused copy of Entry 2, instead of the seg0 cave, and

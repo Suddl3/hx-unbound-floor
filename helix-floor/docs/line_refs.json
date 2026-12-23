@@ -593,6 +593,8 @@
   "helix-floor/floor/m4/focus_emmc.s:856-857": ["a2b0445ec1", "ldr r1, =STORED_WORD"],
   "helix-floor/floor/m4/focus_emmc.s:896-937": ["de7db30b23", ".org 0x880                          @ (focus_emmc.py LIT: th"],
   "helix-floor/floor/m4/focus_emmc.s:95-129": ["eb205ae62b", "ldrh r8, [r6, #12]"],
+  "helix-floor/floor/m4/focus_emmc.s:980": ["fa70a669bc", ".equ SCRATCH, 0x299c0000            @ 48 rows of a frame: th"],
+  "helix-floor/floor/m4/focus_emmc.s:982-984": ["1b1b03f254", ".balign 4"],
   "helix-floor/floor/m4/io_meter.c:1-14": ["39b2401c1f", "/* io_meter.c - input / output level meters for Look A (RAM "],
   "helix-floor/floor/m4/io_meter.c:147-265": ["60c7029897", "/* tile k: its meter's source, or -1; *cy its centre row. As"],
   "helix-floor/floor/m4/io_meter.c:25-26": ["080574e39d", "#define FB0 0x285a3f50u"],
@@ -1032,6 +1034,6 @@
   "tests/test_floor_emulator.py:146-152": ["9e27d2fe8a", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
   "tests/test_floor_manifest.py:213-221": ["859884b728", "def test_place_is_free():"],
   "tests/test_floor_tables_sdram.py:103": ["910ebcf0af", "stock = os.environ.get(\"HX_FLOOR_HXF\")"],
-  "tests/test_floor_tables_sdram.py:46-48": ["ed51a8fba3", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
+  "tests/test_floor_tables_sdram.py:46-48": ["00adadbc02", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
  }
 }

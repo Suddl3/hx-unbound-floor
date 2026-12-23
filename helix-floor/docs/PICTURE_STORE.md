@@ -427,7 +427,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   picture (above). A NAM block at Model 1..128 is looked up as `0x8000 | Model` first, then by its preset id.
 - `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store: `map[preset id]`, or for a NAM
   block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
-  bypassed frame, with a category-coloured outline.
+  bypassed frame, with a category-coloured outline. When a block whose picture was drawn comes to have none, the stock
+  image's inside is put back over it, once in each frame buffer (the stock draws it again only when the image changes).
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors

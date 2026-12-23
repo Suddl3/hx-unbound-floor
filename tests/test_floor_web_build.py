@@ -735,7 +735,7 @@ def test_store_box_goes_back_to_the_users_choice():
 def test_pmnli_fits(tmp_path):
     """Everything with Look A (P, M, N, L and I) builds with the store (C): the info
     module, the IR filter and the settings module are in the tables' hole (stage_store), so segment 1 ends with the
-    screen mirror at 0x1008cb68, 408 bytes below Look A's header at 0x1008cd00, and Look A is added."""
+    screen mirror at 0x1008cc70, 144 bytes below Look A's header at 0x1008cd00, and Look A is added."""
     stock = os.environ.get("HX_FLOOR_HXF")
     if not stock:
         pytest.skip("HX_FLOOR_HXF is not set")
@@ -746,7 +746,7 @@ def test_pmnli_fits(tmp_path):
     r = subprocess.run([sys.executable, str(F / "build_floor2.py"), stock, "--mix", "PMNLCI", "-o", str(out)],
                        capture_output=True, text=True, timeout=900, cwd=F, env=env)
     assert r.returncode == 0 and out.is_file(), (r.returncode, r.stderr[-600:])
-    assert "screen mirror: 1572 B at 0x1008c544" in r.stdout and "stage_look.py" in r.stdout, r.stdout[-2000:]
+    assert "screen mirror: 1572 B at 0x1008c64c" in r.stdout and "stage_look.py" in r.stdout, r.stdout[-2000:]
     assert "unbound info appended" not in r.stdout and "IR filter appended" not in r.stdout
 
 

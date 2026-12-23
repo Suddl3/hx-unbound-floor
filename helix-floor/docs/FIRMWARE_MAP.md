@@ -113,7 +113,7 @@ older figure in FINDINGS (`0x298f03be`) came from reading that copy as code.
 `helix-floor/floor/stage_main.py` builds the main program. It grows segment 0 into the **seg0 cave**
 (`0x10011870..0x10020000`, 59,280 bytes) in a fixed order: the guard hook (308 bytes), the NAM model tables, the IR-name
 title, then while there is room the screen mirror, the DSP meter and the IR filter [code]. Whatever does not fit, plus
-the modules that always go there, is appended **after segment 1**, from `0x1008ba38`: the Focus View reader (2,652
+the modules that always go there, is appended **after segment 1**, from `0x1008ba38`: the Focus View reader (2,916
 bytes), the clock-stop wrappers (176 bytes), the screen mirror on pedal builds (1,572 bytes), the editor info module
 (348 to 416 bytes without the settings module, 472 to 496 with it) and the IR filter when the cave is full [code]. The
 block-look module (292 bytes, `block_look.py`, with the Focus View reader) goes in the cave when it fits (the pedal +
@@ -145,7 +145,7 @@ with three models) has the seg0 block of 2,148 bytes at `0x100119a4..0x10012208`
 `0x10012208..0x10012898`, the NAM store's tail, 14,412 bytes at `0x10012898..0x100160e4` (the 0x4f table's slot 208
 bytes, `stage_full.TABLE_SLOT`; the store title module 240), the filter's room 784 bytes (`0x1001efd4..0x1001f2e4`) and
 the info module's 484 bytes at `0x1001edf0..0x1001efd4`, 84 of them headroom (728 and 404 without the settings module)
-[emulator]. So NAM Full's segment 1 ends with the screen mirror, at `0x1008cb68` in the NAM store mix (the first table
+[emulator]. So NAM Full's segment 1 ends with the screen mirror, at `0x1008cc70` in the NAM store mix (the first table
 below), below Look A's header at `0x1008cd00` [emulator]. The other modules stay where they were, so the cave's free
 space at its end does not change [emulator].
 
@@ -197,16 +197,16 @@ build) [emulator]. The second table is the Full-only fallback's (`NAM_FN_FULL_ON
 The DSP meter, the IR filter and Look A declare on-unit settings, so the settings module (`settings.py`, 2,980 bytes
 with their pages) is in the mix too. With NAM Full it goes in the tables' hole (`stage_full.settings_place`): the
 allocator reserves a room of the module's built size from the hole's top, right below the info module's room, at
-`0x1001e1f4` (`0x1001e24c` in the NAM store fallback) [emulator]. FN's modules are placed from the hole's start up,
+`0x1001e1f4` (`0x1001e244` in the NAM store fallback, whose longer filter texts make it 2,988 bytes) [emulator]. FN's modules are placed from the hole's start up,
 below it, and the allocator refuses a module that would reach it. Segment 1 ends with the screen mirror, and the 4 KB
 reserve above Look A's place stays free [emulator]. Without NAM Full, `stage_main.py`'s rule still holds: the cave, else
 behind segment 1 below Look A's header, else the reserve at `0x10091000`. Room left in the release: 27,068 bytes of the
 hole between FN's tail (it ends `0x10017838`) and the settings module, 108 bytes of headroom in the info module, 852
-bytes of the seg0 cave (after the tuner trails wrapper's 100), 408 bytes of segment 1 before Look A's header, and after Look A 64 bytes up to the reserve plus
+bytes of the seg0 cave (after the tuner trails wrapper's 100), 144 bytes of segment 1 before Look A's header, and after Look A 64 bytes up to the reserve plus
 the reserve's 4,096; the FN6c 0x4f table, with its six blocks, is 211 of its 256 bytes (`unbound_info.MAX_TABLE_LITE`).
 The lite IR title names no preset id and is 12 bytes shorter, so the meter's pad after it is 344 bytes and the meter
-keeps its place. In the Full-only fallback: 33,128 bytes of the hole (FN's tail ends `0x100160e4`), 84 bytes of headroom
-in the info module, the same 852, 408, 64 and 4,096, and the 0x4f table is 180 of its 208 bytes
+keeps its place. In the Full-only fallback: 33,120 bytes of the hole (FN's tail ends `0x100160e4`), 84 bytes of headroom
+in the info module, the same 852, 144, 64 and 4,096, and the 0x4f table is 180 of its 208 bytes
 (`unbound_info.MAX_TABLE`).
 
 <!-- LITE PLACEMENTS -->
@@ -232,10 +232,10 @@ in the info module, the same 852, 408, 64 and 4,096, and the 0x4f table is 180 o
 | DSP meter | `0x1001f484..0x1001fc48` | 1,988 |
 | tuner trails wrapper | `0x1001fc48..0x1001fcac` | 100 |
 | free (seg0 cave) | `0x1001fcac..0x10020000` | 852 |
-| Focus View reader | `0x1008ba38..0x1008c494` | 2,652 |
-| clock-stop wrappers | `0x1008c494..0x1008c544` | 176 |
-| screen mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| free (before Look A) | `0x1008cb68..0x1008cd00` | 408 |
+| Focus View reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| clock-stop wrappers | `0x1008c59c..0x1008c64c` | 176 |
+| screen mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| free (before Look A) | `0x1008cc70..0x1008cd00` | 144 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
 | Look A panel | `0x1008e540..0x10090fc0` | 10,880 |
@@ -261,8 +261,8 @@ The Full-only fallback:
 | boot stub | `0x10015ef8..0x10015f24` | 44 |
 | FN6c 0x4f table | `0x10015f24..0x10015ff4` | 208 |
 | store title module | `0x10015ff4..0x100160e4` | 240 |
-| free (tables' hole) | `0x100160e4..0x1001e24c` | 33,128 |
-| settings module | `0x1001e24c..0x1001edf0` | 2,980 |
+| free (tables' hole) | `0x100160e4..0x1001e244` | 33,120 |
+| settings module | `0x1001e244..0x1001edf0` | 2,988 |
 | editor info module | `0x1001edf0..0x1001efd4` | 484 |
 | IR filter | `0x1001efd4..0x1001f2e4` | 784 |
 | IR title | `0x1001f2e4..0x1001f338` | 84 |
@@ -270,10 +270,10 @@ The Full-only fallback:
 | DSP meter | `0x1001f484..0x1001fc48` | 1,988 |
 | tuner trails wrapper | `0x1001fc48..0x1001fcac` | 100 |
 | free (seg0 cave) | `0x1001fcac..0x10020000` | 852 |
-| Focus View reader | `0x1008ba38..0x1008c494` | 2,652 |
-| clock-stop wrappers | `0x1008c494..0x1008c544` | 176 |
-| screen mirror | `0x1008c544..0x1008cb68` | 1,572 |
-| free (before Look A) | `0x1008cb68..0x1008cd00` | 408 |
+| Focus View reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| clock-stop wrappers | `0x1008c59c..0x1008c64c` | 176 |
+| screen mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| free (before Look A) | `0x1008cc70..0x1008cd00` | 144 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
 | Look A panel | `0x1008e540..0x10090fc0` | 10,880 |
@@ -299,28 +299,28 @@ builder mix each row measures; each is measured without the boot picture and the
 | `plain` | build_floor2.py with no options (cost 3600, no mirror) | 3,576 |  | 4,460 | not asked |
 | `base` | builder: the NAM store alone, mix C (the model tables in SDRAM, the captures store in their hole) | 1,916 | 37,248 | 4,632 | not asked |
 | `P` | builder: NAM Pedal + Lite | 2,888 | 37,824 | 3,060 | not asked |
-| `M` | builder: DSP meter + Focus View | 16 | 34,148 | 1,880 | not asked |
-| `PM` | builder: pedal + meter | 852 | 34,724 | 408 | not asked |
-| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 852 | 34,724 | 408 | not asked |
-| `ML` | builder: meter + Look A | 16 | 34,148 | 1,880 | fits |
-| `PMNL` | builder: everything + Look A (the SPMNLC image) | 852 | 34,724 | 408 | fits |
-| `PMNL+tables` | builder without the store: everything + Look A (the SPMNL image: the tables' hole stays zeros) | 852 |  | 408 | fits |
-| `MLI` | builder: meter + Look A + IR/NAM filter | 16 | 34,092 | 1,880 | fits |
-| `PMNLI` | builder: everything + Look A + IR/NAM filter (the SPMNLCI image) | 852 | 34,668 | 408 | fits |
-| `PMLI` | builder: pedal + meter + Look A + IR/NAM filter, no real names | 852 | 34,668 | 408 | fits |
-| `MV` | builder: meter + live look | 16 | 34,148 | 1,588 | not asked |
-| `PMV` | builder: pedal + meter + live look | 560 | 34,724 | 408 | not asked |
-| `MLV` | builder: meter + Look A + live look | 16 | 34,148 | 1,588 | fits |
-| `PMNLV` | builder: everything + Look A + live look (the SPMNLCV image) | 560 | 34,724 | 408 | fits |
-| `PMNLV+tables` | builder without the store: everything + Look A + live look (the SPMNLV image: the tables and the bridge port share the Entry 2 copy) | 560 |  | 408 | fits |
-| `MLIV` | builder: meter + Look A + IR/NAM filter + live look | 16 | 34,092 | 1,588 | fits |
-| `PMNLIV` | builder: every option but NAM Full, with Look A (the SPMNLCIV image) | 560 | 34,668 | 408 | fits |
+| `M` | builder: DSP meter + Focus View | 16 | 34,148 | 1,616 | not asked |
+| `PM` | builder: pedal + meter | 852 | 34,724 | 144 | not asked |
+| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 852 | 34,724 | 144 | not asked |
+| `ML` | builder: meter + Look A | 16 | 34,148 | 1,616 | fits |
+| `PMNL` | builder: everything + Look A (the SPMNLC image) | 852 | 34,724 | 144 | fits |
+| `PMNL+tables` | builder without the store: everything + Look A (the SPMNL image: the tables' hole stays zeros) | 852 |  | 144 | fits |
+| `MLI` | builder: meter + Look A + IR/NAM filter | 16 | 34,092 | 1,616 | fits |
+| `PMNLI` | builder: everything + Look A + IR/NAM filter (the SPMNLCI image) | 852 | 34,668 | 144 | fits |
+| `PMLI` | builder: pedal + meter + Look A + IR/NAM filter, no real names | 852 | 34,668 | 144 | fits |
+| `MV` | builder: meter + live look | 16 | 34,148 | 1,324 | not asked |
+| `PMV` | builder: pedal + meter + live look | 560 | 34,724 | 144 | not asked |
+| `MLV` | builder: meter + Look A + live look | 16 | 34,148 | 1,324 | fits |
+| `PMNLV` | builder: everything + Look A + live look (the SPMNLCV image) | 560 | 34,724 | 144 | fits |
+| `PMNLV+tables` | builder without the store: everything + Look A + live look (the SPMNLV image: the tables and the bridge port share the Entry 2 copy) | 560 |  | 144 | fits |
+| `MLIV` | builder: meter + Look A + IR/NAM filter + live look | 16 | 34,092 | 1,324 | fits |
+| `PMNLIV` | builder: every option but NAM Full, with Look A (the SPMNLCIV image) | 560 | 34,668 | 144 | fits |
 <!-- END TABLE -->
 
-Every builder mix with the store and Look A leaves 408 bytes before Look A's header with NAM Pedal (segment 1 ends with
-the screen mirror at `0x1008cb68`) and 1,980 without it, with or without the IR filter and the names: the info module,
+Every builder mix with the store and Look A leaves 144 bytes before Look A's header with NAM Pedal (segment 1 ends with
+the screen mirror at `0x1008cc70`) and 1,716 without it, with or without the IR filter and the names: the info module,
 the IR filter and the settings module are in the tables' hole [emulator]. Without the store the pedal + meter + names
-mixes with Look A leave 408 bytes too (`PMNL+tables`, `PMNLV+tables`): their info and settings modules do not fit below
+mixes with Look A leave 144 bytes too (`PMNL+tables`, `PMNLV+tables`): their info and settings modules do not fit below
 the header and are in the reserve at `0x10091000` [emulator]. Where each module landed in each mix:
 
 <details><summary>Module placements by mix</summary>
@@ -367,9 +367,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `M` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `M` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `M` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `M` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `M` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `M` | tuner-trails | `0x1008c544..0x1008c5a8` | 100 |
+| `M` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `M` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `M` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
 | `M` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PM` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PM` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -382,9 +382,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PM` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PM` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PM` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PM` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PM` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PM` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PM` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PM` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PM` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PM` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMN` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMN` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -397,9 +397,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMN` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMN` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMN` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMN` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMN` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMN` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMN` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMN` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMN` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMN` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `ML` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `ML` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -412,9 +412,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `ML` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `ML` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `ML` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `ML` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `ML` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `ML` | tuner-trails | `0x1008c544..0x1008c5a8` | 100 |
+| `ML` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `ML` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `ML` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
 | `ML` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNL` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -427,18 +427,18 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNL` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNL` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNL` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNL` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNL` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNL` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNL` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNL` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNL` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNL` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMNL+tables` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL+tables` | tables-hole | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMNL+tables` | ir-title | `0x1001f40c..0x1001f484` | 120 |
 | `PMNL+tables` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNL+tables` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNL+tables` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNL+tables` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNL+tables` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNL+tables` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNL+tables` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNL+tables` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNL+tables` | unbound-info | `0x10091000..0x100911e4` | 484 |
 | `PMNL+tables` | settings | `0x100911e4..0x10091d50` | 2,924 |
 | `PMNL+tables` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
@@ -454,9 +454,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `MLI` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLI` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLI` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLI` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `MLI` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `MLI` | tuner-trails | `0x1008c544..0x1008c5a8` | 100 |
+| `MLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `MLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `MLI` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
 | `MLI` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLI` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNLI` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -470,9 +470,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNLI` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNLI` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLI` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNLI` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNLI` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNLI` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNLI` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNLI` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMLI` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMLI` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -486,9 +486,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMLI` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMLI` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMLI` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMLI` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMLI` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMLI` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMLI` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMLI` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MV` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `MV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -501,10 +501,10 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `MV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `MV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `MV` | block-look | `0x1008c544..0x1008c668` | 292 |
-| `MV` | tuner-trails | `0x1008c668..0x1008c6cc` | 100 |
+| `MV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `MV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `MV` | block-look | `0x1008c64c..0x1008c770` | 292 |
+| `MV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
 | `MV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMV` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -518,9 +518,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMV` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MLV` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `MLV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -533,10 +533,10 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `MLV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `MLV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `MLV` | block-look | `0x1008c544..0x1008c668` | 292 |
-| `MLV` | tuner-trails | `0x1008c668..0x1008c6cc` | 100 |
+| `MLV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `MLV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `MLV` | block-look | `0x1008c64c..0x1008c770` | 292 |
+| `MLV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
 | `MLV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLV` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNLV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -550,9 +550,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNLV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNLV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNLV` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNLV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNLV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNLV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNLV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMNLV+tables` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNLV+tables` | tables-hole | `0x100119a4..0x1001f40c` | 55,912 |
@@ -560,9 +560,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNLV+tables` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLV+tables` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLV+tables` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLV+tables` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNLV+tables` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNLV+tables` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNLV+tables` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNLV+tables` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNLV+tables` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNLV+tables` | unbound-info | `0x10091000..0x100911e8` | 488 |
 | `PMNLV+tables` | settings | `0x100911e8..0x10091d54` | 2,924 |
 | `PMNLV+tables` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
@@ -578,10 +578,10 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `MLIV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLIV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLIV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLIV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `MLIV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `MLIV` | block-look | `0x1008c544..0x1008c668` | 292 |
-| `MLIV` | tuner-trails | `0x1008c668..0x1008c6cc` | 100 |
+| `MLIV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `MLIV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `MLIV` | block-look | `0x1008c64c..0x1008c770` | 292 |
+| `MLIV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
 | `MLIV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLIV` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNLIV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
@@ -596,9 +596,9 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNLIV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLIV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLIV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLIV` | focus-view-reader | `0x1008ba38..0x1008c494` | 2,652 |
-| `PMNLIV` | clk-stop | `0x1008c494..0x1008c544` | 176 |
-| `PMNLIV` | screen-mirror | `0x1008c544..0x1008cb68` | 1,572 |
+| `PMNLIV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
+| `PMNLIV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
+| `PMNLIV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
 | `PMNLIV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 <!-- END TABLE -->
 
@@ -648,7 +648,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `stock-seg1-kernel` | `0x10088a30..0x10089a38` | 4,104 B | stock |  | seg1: the RTOS kernel code. | stock |
 | · · `stock-seg1-buffers` | `0x10089a38..0x1008ba38` | 8,192 B | stock |  | Two 0x1000 buffers at the end of seg1 used by sysEcom/USB code (0x2810bf34). | stock |
 | · `seg1-tail` | `0x1008ba38..0x10092000` | 25 KB | shared |  | After segment 1: the 26,056 bytes of bank 2 that stock leaves alone. stage_main.py appends modules from its start (Focus View reader, clock-stop wrappers, screen mirror … | Floor |
-| · · `focus-emmc-module` | `0x1008ba38..0x1008c494` | 2,652 B | focus-view | NAM_EMMC_ART=1 (needs NAM_DSP_METER=1) | focus_emmc module, 2652 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00) | Floor |
+| · · `focus-emmc-module` | `0x1008ba38..0x1008c59c` | 2,916 B | focus-view | NAM_EMMC_ART=1 (needs NAM_DSP_METER=1) | focus_emmc module, 2916 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00, fe_pics +0xa5c) | Floor |
 | · · · `focus-emmc-dm-cfg-p` | `0x1008c2b8..0x1008c2bc` | 4 B | focus-view | NAM_EMMC_ART=1 | dm_cfg_p: the meter's dm_cfg address, written by the build (inside the focus_emmc module) | code |
 | · · · `focus-emmc-focus-fill-p` | `0x1008c2bc..0x1008c2c0` | 4 B | focus-view | NAM_EMMC_ART=1 | the meter's focus_fill\|1 (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fi-state` | `0x1008c2c0..0x1008c2c4` | 4 B | focus-view | NAM_EMMC_ART=1 | fi_state: icon store 0/1/2 (inside the focus_emmc module) | code |
@@ -660,6 +660,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · `focus-emmc-fe-bgcached` | `0x1008c3f4..0x1008c3f8` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_bgcached (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fe-sbstate` | `0x1008c3f8..0x1008c3fc` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_sbstate (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fp-ret` | `0x1008c428..0x1008c42c` | 4 B | focus-view | NAM_EMMC_ART=1 | fp_ret word (fe_pre's return into the meter) (inside the focus_emmc module) | code |
+| · · · `focus-emmc-fe-pics` | `0x1008c494..0x1008c49c` | 8 B | focus-view | NAM_EMMC_ART=1 | fe_pics: per framebuffer the slots that show a picture of ours, a bit each (inside the focus_emmc module) | code |
 | · · `look-a-header` | `0x1008cd00..0x1008e4e0` | 6,112 B | look-a | Look A | Look A header module (title bar, block tiles, I/O tiles; code, LUT, state words, io_row[16]); today 6112 B (0x17E0) = the whole room up to the reset stub, 0 bytes spare | code |
 | · · `look-a-reset` | `0x1008e4e0..0x1008e540` | 96 B | look-a | Look A | look_reset copy stub run from the reset code (copies the LAA1 blob parts, then jumps to the stock zeroing 0x10000145); today 64 B, room 96 B, 32 B spare | code |
 | · · `look-a-panel` | `0x1008e540..0x10091000` | 10 KB | look-a | Look A | Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10880 B (0x2A80, ends 0x10090FC0), CODE_LIMIT … | code |
@@ -734,6 +735,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `focus-cache` | `0x29910000..0x29930000` | 128 KB | focus-view | NAM_EMMC_ART=1 | One Focus View picture, S <= 256 checked: 256 sectors at most. | code |
 | · · `ram-background-cache` | `0x29940000..0x29a00000` | 768 KB | focus-view | NAM_EMMC_ART=1 | BGCACHE: one background (BGMAX 0xc0000 bytes drawn; a read is at most 1,024 sectors = 0x80000 B). | emulator |
 | · · · `focus-bgcache` | `0x29940000..0x299c0000` | 512 KB | focus-view | NAM_EMMC_ART=1 (store with an HXBG section) | One background; the read is capped at 1024 sectors (0x80000), so BGMAX 0xc0000 is never reached. | code |
+| · · · `focus-icon-scratch` | `0x299c0000..0x299d2c00` | 75 KB | focus-view | NAM_EMMC_ART=1, when a block whose picture was drawn comes … | SCRATCH: 48 rows of a frame, where fe_nopic paints a block's stock image before it copies the inside back over a picture of ours. | emulator |
 | · · `focus-icon-tbl` | `0x29a00000..0x29f00000` | 5,120 KB | focus-view | NAM_EMMC_ART=1 | Block-icon store copy: 10 header sectors + up to MAXSEC 10230 picture sectors; also read by Look A. | code |
 | · · `sharc-img` | `0x29a00000..0x29b10000` | 1,088 KB | live-tools | auto/floor_sharc.py stage/boot | floor_sharc staged LDR image (<= 0x110000). Overlaps the icon store copy TBL: hazard on NAM_EMMC_ART builds. | Floor |
 | · · · `focus-icon-capture-slots` | `0x29a00780..0x29a00880` | 256 B | focus-view | NAM_EMMC_ART=1; written by auto/floor_look.py | Capture slot table in the chain-icon store header copy: u16 picture[128] by a NAM block's Model number (header +1920; +1912 holds the NAM marker: a NAM preset id, 0 … | emulator |
@@ -765,7 +767,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `homefix-swallow` | `0x29f07c00..0x29f07ccc` | 204 B | live-tools | auto/floor_homefix.py swallow on | dm_event2.bin, hooked until off. | code |
 | · · `homefix-pre` | `0x29f08000..0x29f08058` | 88 B | live-tools | auto/floor_homefix.py pre on | fe_pre.bin, hooked until off. | code |
 | · · `sharc-task-stack` | `0x29f10000..0x29f12000` | 8,192 B | live-tools | auto/floor_sharc.py spawn | Stack of the task floor_sharc.py spawn creates; the task never ends. | code |
-| · · `focus-live-va` | `0x29f1c000..0x29f1ca5c` | 2,652 B | live-tools | NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live | Dev-mode copy of the focus module (2652 B), veneered from the installed one until power cycle. | code |
+| · · `focus-live-va` | `0x29f1c000..0x29f1cb64` | 2,916 B | live-tools | NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live | Dev-mode copy of the focus module (2916 B), veneered from the installed one until power cycle. | code |
 | · · `emmc-tool-buffer` | `0x29f20000..0x29f60000` | 256 KB | live-tools | auto/floor_emmc.py at run time (developer tools, Send to … | The eMMC tools' transfer buffer (512 sectors = 256 KB): auto/floor_emmc.py copies sectors through it. It must end below Look A's boot module. | Floor |
 | · · `look-header-live-copy` | `0x29f40000..0x29f42000` | 8,192 B | live-tools | auto/look_header_live.py | look_header_live.py read-back buffer (n <= 0x2000), during a call; never coexists with the eMMC buffer. | code |
 | · · `look-a-boot` | `0x29f60000..0x29f63370` | 12 KB | look-a | Look A | Look A boot module (code, lb_delay 0x29F6090E, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 13168 B (0x3370, ends … | code |
@@ -787,8 +789,8 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · `nam-store-sdram-afb-merge` | `0x29fe8000..0x29ff6000` | 56 KB | nam-store | NAM_STORE_CMD=1 with NAM_AFB (NAM Full, --full); unused … | AFB's merge buffer MRGBUF (the table pushed to DSP 1, 53,980 B); the layout from the range's base (the fallback range has the same one) | code |
 | · · · `nam-store-sdram-title` | `0x29ff6000..0x29ff8000` | 8,192 B | nam-store | NAM_STORE_CMD=1 (builder mixes with the store, C; NAM … | the store's name cache (nam_store.TITLE, 8 KB): one 64-byte entry per store number 1..128, a tagged word (state, a write generation) and the capture's name, filled from … | code |
 | · · `dsp-meter-module` | (moves) |  | dsp-meter | NAM_DSP_METER=1 | DSP meter + Focus View toggle, 1988 B; e.g. 0x1001f484 in the lite16_14 / Look A SPMNL mix (others 0x1001f82c, 0x1001f2dc, 0x1001f3b0); holds RAM state dm_imgs +1592 (42 … | code |
-| `screen-mirror-module` | (moves) |  | screen-mirror | NAM_SCREEN_MIRROR=1 (set in every browser-builder mix) | screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c544 in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. | Floor |
-| · · `clk-stop-module` | (moves) |  | clk-stop | NAM_CLK_STOP=1 (set in every browser-builder mix) | two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c494 in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables | Floor |
+| `screen-mirror-module` | (moves) |  | screen-mirror | NAM_SCREEN_MIRROR=1 (set in every browser-builder mix) | screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c64c in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. | Floor |
+| · · `clk-stop-module` | (moves) |  | clk-stop | NAM_CLK_STOP=1 (set in every browser-builder mix) | two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c59c in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables | Floor |
 | · · `tuner-trails-module` | (moves) |  | tuner-trails | NAM_TUNER_TRAILS=1 (set in every browser-builder mix and … | the tuner trails wrapper, 100 B, position independent, word aligned: the seg0 cave when it has room, else after segment 1 behind every other module there (above Look A's … | code |
 | · · `unbound-info-module` | (moves) |  | unbound-info | NAM_UNBOUND_INFO unset or != 0 (default on) | unbound info (cmd 0x4f): code + table, 348 to 416 B without the settings module and 472 to 496 B with it (whose settings table the reply carries). | code |
 | `block-look-module` | (moves) |  | focus-view | NAM_EMMC_ART=1, NAM_BLOCK_LOOK=1 | per-block looks (fe_choose, fe_pick, the table lookup), 292 B: seg0 cave when it fits (0x1001fc48 in the pedal + meter mixes), else after seg1 behind the other modules … | emulator |
@@ -821,6 +823,7 @@ one is fixed, the check fails until it is taken off the list in `firmware_map.js
 | `ram-art-pics` | `focus-cache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `ram-background-cache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `focus-bgcache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
+| `ram-art-pics` | `focus-icon-scratch` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `focus-icon-tbl` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `sharc-img` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `io-meter-live-stub` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
@@ -1732,7 +1735,7 @@ How our modules use the post:
 |---|---|---|---|
 | Entry | literal `0x2809372c` → `dm_paint`: stock paint, then labels | three jumps inside `dm_paint`; Home via `dm_event` | own paints in front of `dm_paint`; see below |
 | Installed | build time, in the image | build time | run time, by the boot module about 3 s after Home first shows |
-| Code lives | segment 0 cave, 1988 B | meter + `focus_emmc` at `0x1008ba38`, 2652 B | see the Memory section: `0x1008cd00..0x10091000` and SDRAM `0x29f60000..0x29fa0000` |
+| Code lives | segment 0 cave, 1988 B | meter + `focus_emmc` at `0x1008ba38`, 2916 B | see the Memory section: `0x1008cd00..0x10091000` and SDRAM `0x29f60000..0x29fa0000` |
 | Pictures | stock images | eMMC stores, RAM `0x29900000`, `0x29a00000` | reads the same RAM copies; its own fonts |
 | Cost | labels only, small | a full 288-row blank and picture per toggle | header 5-6 ms a frame (worst 8.4), tiles 2-3 ms (worst 7.2) [Floor] dev mode 2026-11-28 |
 | Status | [Floor] since 2026-11-13 | [Floor] since 2026-11-14 | [Floor] installed 2026-12-01 (one layout); builder layouts [emulator] only |
@@ -1959,7 +1962,7 @@ The settings themselves, fields of word 58 and, from 0xD8 on, of word 59 (whose 
 |---|---|---|---|---|---|---|
 | 0xCC | `dsp_meter.blocks` | DSP meter (`NAM_DSP_METER=1`) | 0, 1 | On, Off (Off) | Unbound: DSP Meter | GET_VALUE in the meter's paint code |
 | 0xCD | `dsp_meter.paths` | DSP meter | 1, 2 | Off, Meters, Numbers (Meters) | Unbound: DSP Meter | GET_VALUE (meter, Look A's header) |
-| 0xCE | `ir_filter.enabled` | IR / NAM slot filter (`NAM_IR_FILTER=1`) | 3, 1 | Off, On (On) | Unbound: IR Filter (with the NAM store: the IR blocks only) | the word, without the mutex (`ir_filter.s`) |
+| 0xCE | `ir_filter.enabled` | IR / NAM slot filter (`NAM_IR_FILTER=1`) | 3, 1 | Off, On (On) | Unbound: IR/NAM Filter (with the NAM store IR Filter: the IR blocks only) | the word, without the mutex (`ir_filter.s`) |
 | 0xCF | `look_a.model_list_view` | Look A | 4, 1 | List, Grid (Grid) | Preferences page 2, slot 5 | the word, without the mutex (`look_panel.c`) |
 | 0xD0 | `look_a.name_entry` | Look A | 5, 1 | Wheel, QWERTY (QWERTY) | Preferences page 2, slot 6 | the word, without the mutex (`look_panel.c`) |
 | 0xD1 | `metronome.on` | Metronome (`METRONOME=1`) | 6, 2 | Off, On, On No Marker (Off) | Unbound: Metronome | the word, without the mutex (`metro_core.c`) |
@@ -2897,17 +2900,17 @@ carries a tested mark [code] (the Floor builds table below).
 | Letters | Reference MD5 | Marked tested |
 |---|---|---|
 | (none) | `359efba80b8fadbfc9c8f522477b0ae1` | no |
-| M | `3db1476deeb6fd6e90d792fee6ab10f6` | no |
-| SPMN | `3f02d6c01cdf02b54669bd0e33e9373f` | no |
+| M | `288cdc8080add275204d8679a4dfa92f` | no |
+| SPMN | `44d1e769c45b12fa974a44a0251c6660` | no |
 | C | `6b05010f093a6c304807d09d886fe20d` | no |
-| SPMC | `cb6455877bd23592c886fead8af46336` | no |
+| SPMC | `af95fedfda5ed1d2234e0982675a036a` | no |
 | F | `ddc9ebf7237d97cc2774edf1e1c31244` | no |
-| SMNLF | `a66f093f8ef656bd53cf64ebd9c0e7e1` | no |
-| SPMLI | `907ab43300baf68cd9017f5d5b247bc8` | no |
-| MNLFI | `681b5f12dff58b7cb2aa392d59edf5f0` | no |
-| SPMNLV | `d93c6835a80c92eeb684613726be45ba` | no |
-| PMNLCIV | `8ab9fa9a6f0ea4c4f174b9ddc35e0c69` | no |
-| SMNLFIV | `ea0b239a045ed6de624f1098a0369245` | no |
+| SMNLF | `c7ffb4dfcc4f29f7de8d5482759cce18` | no |
+| SPMLI | `1e70db377c1caf835cf0e922d34b5fe3` | no |
+| MNLFI | `ca9ca3810b278747896c3b8896aac5f6` | no |
+| SPMNLV | `1bf9068b60d36856a15eabae7d23add2` | no |
+| PMNLCIV | `7b9b1276768356ae160832439398e38d` | no |
+| SMNLFIV | `0526d815709f1181477e147e5d0551d7` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor

@@ -1143,6 +1143,26 @@
    }
   },
   {
+   "id": "focus-icon-scratch",
+   "space": "arm",
+   "start": "0x299c0000",
+   "end": "0x299d2c00",
+   "owner": "focus-view",
+   "what": "SCRATCH: 48 rows of a frame, where fe_nopic paints a block's stock image before it copies the inside back over a picture of ours.",
+   "kind": "fixed",
+   "when": "NAM_EMMC_ART=1, when a block whose picture was drawn comes to have none",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m4/focus_emmc.s:980",
+   "evidence": "EMU",
+   "evidence_note": "test_block_icons.py",
+   "within": "ram-background-cache",
+   "code_check": {
+    "file": "helix-floor/floor/m4/focus_emmc.s",
+    "regex": "^\\.equ SCRATCH, (0x[0-9A-Fa-f]+)",
+    "field": "start"
+   }
+  },
+  {
    "id": "focus-icon-tbl",
    "space": "arm",
    "start": "0x29a00000",
@@ -1579,9 +1599,9 @@
    "id": "focus-live-va",
    "space": "arm",
    "start": "0x29f1c000",
-   "end": "0x29f1ca5c",
+   "end": "0x29f1cb64",
    "owner": "live-tools",
-   "what": "Dev-mode copy of the focus module (2652 B), veneered from the installed one until power cycle.",
+   "what": "Dev-mode copy of the focus module (2916 B), veneered from the installed one until power cycle.",
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live",
    "persist": "runtime",
@@ -2791,11 +2811,11 @@
    "id": "focus-emmc-module",
    "space": "arm",
    "start": "0x1008ba38",
-   "end": "0x1008c494",
+   "end": "0x1008c59c",
    "owner": "focus-view",
    "kind": "fixed",
    "within": "seg1-tail",
-   "what": "focus_emmc module, 2652 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00)",
+   "what": "focus_emmc module, 2916 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00, fe_pics +0xa5c)",
    "when": "NAM_EMMC_ART=1 (needs NAM_DSP_METER=1)",
    "persist": "image",
    "source": "helix-floor/floor/focus_emmc.py:17-27",
@@ -2968,11 +2988,26 @@
    "evidence_note": "offsets computed from the .org's"
   },
   {
+   "id": "focus-emmc-fe-pics",
+   "space": "arm",
+   "start": "0x1008c494",
+   "end": "0x1008c49c",
+   "owner": "focus-view",
+   "kind": "fixed",
+   "within": "focus-emmc-module",
+   "what": "fe_pics: per framebuffer the slots that show a picture of ours, a bit each (inside the focus_emmc module)",
+   "when": "NAM_EMMC_ART=1",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m4/focus_emmc.s:982-984",
+   "evidence": "CODE",
+   "evidence_note": "offset read in the assembled module"
+  },
+  {
    "id": "screen-mirror-module",
    "space": "arm",
    "owner": "screen-mirror",
    "kind": "floating",
-   "what": "screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c544 in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. fm_hash +1092 (480 B) to the end; spy fm_idx +1104, fm_ring +1108 (64 B)",
+   "what": "screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c64c in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. fm_hash +1092 (480 B) to the end; spy fm_idx +1104, fm_ring +1108 (64 B)",
    "when": "NAM_SCREEN_MIRROR=1 (set in every browser-builder mix)",
    "persist": "image",
    "source": "helix-floor/floor/stage_main.py:471-477, 494-502",
@@ -2985,7 +3020,7 @@
    "owner": "clk-stop",
    "kind": "floating",
    "within": "seg1-tail",
-   "what": "two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c494 in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables",
+   "what": "two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c59c in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables",
    "when": "NAM_CLK_STOP=1 (set in every browser-builder mix)",
    "persist": "image",
    "source": "helix-floor/floor/stage_main.py:486-493",
@@ -4134,6 +4169,12 @@
   {
    "a": "ram-art-pics",
    "b": "focus-bgcache",
+   "what": "auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. On a current build that range holds every Focus View buffer, the editor info module's manifest buffer and other tools' areas, so running it overwrites them (and it writes its jump into the meter module without checking what is there).",
+   "fix": "make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it"
+  },
+  {
+   "a": "ram-art-pics",
+   "b": "focus-icon-scratch",
    "what": "auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. On a current build that range holds every Focus View buffer, the editor info module's manifest buffer and other tools' areas, so running it overwrites them (and it writes its jump into the meter module without checking what is there).",
    "fix": "make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it"
   },
@@ -20732,12 +20773,12 @@
   },
   {
    "mix": "M",
-   "reference_md5": "3db1476deeb6fd6e90d792fee6ab10f6",
+   "reference_md5": "288cdc8080add275204d8679a4dfa92f",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "3f02d6c01cdf02b54669bd0e33e9373f",
+   "reference_md5": "44d1e769c45b12fa974a44a0251c6660",
    "tested_mark": false
   },
   {
@@ -20747,7 +20788,7 @@
   },
   {
    "mix": "SPMC",
-   "reference_md5": "cb6455877bd23592c886fead8af46336",
+   "reference_md5": "af95fedfda5ed1d2234e0982675a036a",
    "tested_mark": false
   },
   {
@@ -20757,32 +20798,32 @@
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "a66f093f8ef656bd53cf64ebd9c0e7e1",
+   "reference_md5": "c7ffb4dfcc4f29f7de8d5482759cce18",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "907ab43300baf68cd9017f5d5b247bc8",
+   "reference_md5": "1e70db377c1caf835cf0e922d34b5fe3",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "681b5f12dff58b7cb2aa392d59edf5f0",
+   "reference_md5": "ca9ca3810b278747896c3b8896aac5f6",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "d93c6835a80c92eeb684613726be45ba",
+   "reference_md5": "1bf9068b60d36856a15eabae7d23add2",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "8ab9fa9a6f0ea4c4f174b9ddc35e0c69",
+   "reference_md5": "7b9b1276768356ae160832439398e38d",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "ea0b239a045ed6de624f1098a0369245",
+   "reference_md5": "0526d815709f1181477e147e5d0551d7",
    "tested_mark": false
   }
  ],
@@ -21093,7 +21134,7 @@
      ],
      [
       "0x10088a30",
-      "0x3b78"
+      "0x3c80"
      ],
      [
       "0x28000000",
@@ -21163,17 +21204,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c544",
-      "end": "0x1008c5a8"
+      "start": "0x1008c64c",
+      "end": "0x1008c6b0"
      },
      {
       "module": "model-tables",
@@ -21182,7 +21223,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1880,
+    "before_look_a": 1616,
     "look_a_fits": true,
     "hole_free": 34148,
     "note": "builder: DSP meter + Focus View"
@@ -21220,7 +21261,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -21290,17 +21331,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -21309,7 +21350,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter"
@@ -21348,7 +21389,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -21418,17 +21459,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -21437,7 +21478,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter + real names (S, the boot picture, changes nothing here)"
@@ -21473,7 +21514,7 @@
      ],
      [
       "0x10088a30",
-      "0x3b78"
+      "0x3c80"
      ],
      [
       "0x28000000",
@@ -21543,17 +21584,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c544",
-      "end": "0x1008c5a8"
+      "start": "0x1008c64c",
+      "end": "0x1008c6b0"
      },
      {
       "module": "model-tables",
@@ -21562,7 +21603,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1880,
+    "before_look_a": 1616,
     "look_a_fits": true,
     "hole_free": 34148,
     "segments_with_look_a": [
@@ -21619,7 +21660,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -21689,17 +21730,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -21708,7 +21749,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34724,
     "segments_with_look_a": [
@@ -21799,17 +21840,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "unbound-info",
@@ -21828,9 +21869,9 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
-    "seg1_end_below_reserve": "0x1008cb68",
+    "seg1_end_below_reserve": "0x1008cc70",
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -21883,7 +21924,7 @@
      ],
      [
       "0x10088a30",
-      "0x3b78"
+      "0x3c80"
      ],
      [
       "0x28000000",
@@ -21958,17 +21999,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c544",
-      "end": "0x1008c5a8"
+      "start": "0x1008c64c",
+      "end": "0x1008c6b0"
      },
      {
       "module": "model-tables",
@@ -21977,7 +22018,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1880,
+    "before_look_a": 1616,
     "look_a_fits": true,
     "hole_free": 34092,
     "segments_with_look_a": [
@@ -22035,7 +22076,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -22110,17 +22151,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -22129,7 +22170,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -22186,7 +22227,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -22261,17 +22302,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -22280,7 +22321,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -22336,7 +22377,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c9c"
+      "0x3da4"
      ],
      [
       "0x28000000",
@@ -22406,22 +22447,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "block-look",
-      "start": "0x1008c544",
-      "end": "0x1008c668"
+      "start": "0x1008c64c",
+      "end": "0x1008c770"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c668",
-      "end": "0x1008c6cc"
+      "start": "0x1008c770",
+      "end": "0x1008c7d4"
      },
      {
       "module": "model-tables",
@@ -22430,7 +22471,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1588,
+    "before_look_a": 1324,
     "look_a_fits": true,
     "hole_free": 34148,
     "note": "builder: meter + live look"
@@ -22470,7 +22511,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -22545,17 +22586,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -22564,7 +22605,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter + live look"
@@ -22602,7 +22643,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c9c"
+      "0x3da4"
      ],
      [
       "0x28000000",
@@ -22672,22 +22713,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "block-look",
-      "start": "0x1008c544",
-      "end": "0x1008c668"
+      "start": "0x1008c64c",
+      "end": "0x1008c770"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c668",
-      "end": "0x1008c6cc"
+      "start": "0x1008c770",
+      "end": "0x1008c7d4"
      },
      {
       "module": "model-tables",
@@ -22696,7 +22737,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1588,
+    "before_look_a": 1324,
     "look_a_fits": true,
     "hole_free": 34148,
     "segments_with_look_a": [
@@ -22755,7 +22796,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -22830,17 +22871,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -22849,7 +22890,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34724,
     "segments_with_look_a": [
@@ -22947,17 +22988,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "unbound-info",
@@ -22976,9 +23017,9 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
-    "seg1_end_below_reserve": "0x1008cb68",
+    "seg1_end_below_reserve": "0x1008cc70",
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23033,7 +23074,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c9c"
+      "0x3da4"
      ],
      [
       "0x28000000",
@@ -23108,22 +23149,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "block-look",
-      "start": "0x1008c544",
-      "end": "0x1008c668"
+      "start": "0x1008c64c",
+      "end": "0x1008c770"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c668",
-      "end": "0x1008c6cc"
+      "start": "0x1008c770",
+      "end": "0x1008c7d4"
      },
      {
       "module": "model-tables",
@@ -23132,7 +23173,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1588,
+    "before_look_a": 1324,
     "look_a_fits": true,
     "hole_free": 34092,
     "segments_with_look_a": [
@@ -23192,7 +23233,7 @@
      ],
      [
       "0x10088a30",
-      "0x4138"
+      "0x4240"
      ],
      [
       "0x28000000",
@@ -23272,17 +23313,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c494"
+      "end": "0x1008c59c"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c494",
-      "end": "0x1008c544"
+      "start": "0x1008c59c",
+      "end": "0x1008c64c"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c544",
-      "end": "0x1008cb68"
+      "start": "0x1008c64c",
+      "end": "0x1008cc70"
      },
      {
       "module": "model-tables",
@@ -23291,7 +23332,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 408,
+    "before_look_a": 144,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -23320,7 +23361,7 @@
    "helix-floor/floor/m4/floor_dsp_meter.bin": 1988,
    "helix-floor/floor/m4/ir_filter.bin": 784,
    "helix-floor/floor/m4/ir_filter_lite.bin": 848,
-   "helix-floor/floor/m4/focus_emmc.bin": 2652,
+   "helix-floor/floor/m4/focus_emmc.bin": 2916,
    "helix-floor/floor/m4/unbound_info.bin": 308,
    "helix-floor/floor/m4/nam_store_cmd.bin": 6808,
    "helix-floor/floor/m4/nam_store_cmd_lite.bin": 8136,

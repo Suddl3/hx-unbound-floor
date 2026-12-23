@@ -11,7 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
 BASE, FB, VIEW, TBL, STORE = focus_emmc.VA, 0x285A3F50, 0x20004000, 0x29A00000, 0x440000
 CFG = 0x1001FE00
-STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill"}
+STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill",
+         0x2808E56C: "paint_image"}
 S, NIDS, NPIC = 6, 800, 4                 # 6 x 6 pictures (the real ones are 36 x 36), 4 pictures; ids past 768 (the Pedal)
 SPP = (S * S * 2 + 511) // 512
 HDR_SEC = 10
@@ -65,7 +66,11 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
             return
         assert mu.reg_read(UC_ARM_REG_SP) % 8 == 0, name
         st["calls"].append(name)
-        if name == "sel":
+        if name == "memset":
+            dst, val, n = (mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+            assert val == 0 and n in (0x34, 48 * 1600) and (n == 0x34) == (dst != 0x299C0000), (hex(dst), val, n)
+            mu.mem_write(dst, bytes(n))
+        elif name == "sel":
             mu.reg_write(UC_ARM_REG_R0, st["sel"])
         elif name == "obj":
             mu.reg_write(UC_ARM_REG_R0, 0x20006000)
@@ -95,8 +100,20 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
             st["params"].append(bid)
         elif name == "focus_fill":
             assert mu.reg_read(UC_ARM_REG_R4) == FB
+        elif name == "paint_image":                          # the stock's image widget draw: its opaque 48 x 48 image, by its anchor
+            fb, fb1, w = (mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+            f = struct.unpack("<9I", bytes(mu.mem_read(w, 36)))
+            assert fb == fb1 == 0x299C0000 and f[8] == 0 and f[7] >> 8 & 0xFF == 1, "off screen, without its surface, visible"
+            assert (f[5], f[6]) == (48, 48)
+            a = f[7] & 0xFF
+            x, y = f[3] - a % 3 * 24, f[4] - a // 3 * 24
+            assert (x, y) == (0, 0)
+            assert not any(mu.mem_read(fb, 48 * 1600)), "the room is blanked first"
+            for r in range(48):
+                mu.mem_write(fb + ((y + r) * 800 + x) * 2, stock_row(f[0], r))
+            st["painted"].append(w)
 
-    st["asked"] = []
+    st["asked"], st["painted"] = [], []
     st["sel"] = 0                                          # the model's selected block id (SEL_BLOCK)
     st["frames"] = []
     mu.hook_add(UC_HOOK_CODE, hook)
@@ -130,6 +147,11 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
         mu.emu_start(BASE | 1, 0x20000100)
         return bytes(mu.mem_read(FB, 800 * 480 * 2))
     return mu, st, widget, run
+
+
+def stock_row(image, r):
+    """Row r of a stock block image in this test: every pixel its own value (image, row, column), none black."""
+    return struct.pack("<48H", *(0x4000 | (image & 3) << 12 | r << 6 | c for c in range(48)))
 
 
 def box(fb, cx, cy, half):
@@ -166,6 +188,12 @@ def blank(fb, cx, cy):
     assert not any(fb[((cy - 20 + r) * 800 + cx - 20) * 2:][:40] for r in range(40))
 
 
+def none(fb, cx, cy, image=10):
+    """No picture: the square as the paint found it (black here), or the stock's own image where an earlier paint had one."""
+    got = [fb[((cy - 4 + r) * 800 + cx - 4) * 2:][:16] for r in range(8)]
+    assert not any(map(any, got)) or got == [stock_row(image, 20 + r)[40:56] for r in range(8)], (cx, cy, got)
+
+
 drawn(fb, 103, 126, 0x30)                  # picture 2
 drawn(fb, 188, 126, 0x20)                  # picture 1 (a bypassed frame: not dimmed, the outline says bypassed)
 drawn(fb, 103, 270, 0x10)                  # picture 0
@@ -182,7 +210,7 @@ fb = run()
 assert sorted(st["params"]) == [1, 2, 11, 21]
 drawn(fb, 103, 126, 0x40)                  # slot 1 -> picture 3
 drawn(fb, 188, 126, 0x20)                  # slot 5 -> picture 1 (a bypassed frame)
-assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6])           # slot 77: no picture
+none(fb, 103, 270)                         # slot 77: no picture
 # every NAM preset id (A2 Full, Light 16, the Full's engine, Lighter 14, Pedal) the same way: the icon of its Model's capture
 for pid in (383, 516, 517, 572, 768):
     st["ids"], st["knob"], st["params"], st["frames"] = {1: pid, 2: pid, 11: pid}, {1: 1, 2: 5, 11: 77}, [], []
@@ -190,7 +218,7 @@ for pid in (383, 516, 517, 572, 768):
     assert sorted(st["params"]) == [1, 2, 11], pid
     drawn(fb, 103, 126, 0x40)              # Model 1 -> picture 3
     drawn(fb, 188, 126, 0x20)              # Model 5 -> picture 1 (a bypassed frame)
-    assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6]), pid      # Model 77: no picture
+    none(fb, 103, 270)                     # Model 77: no picture
 st["ids"], st["knob"], st["params"], st["frames"] = {1: 380, 2: 380, 11: 380, 21: 380}, {1: 1, 2: 5, 11: 77, 21: 129}, [], []
 fb = run()
 # a look (floor_look.py) rewrites the slot table in the icon store's RAM copy (0x29A00000 + 1920): the next paint uses it,
@@ -202,7 +230,7 @@ drawn(fb, 103, 126, 0x10)
 drawn(fb, 188, 126, 0x20)                  # slot 5 unchanged
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", NPIC))                       # past the pictures: nothing
 fb = run()
-assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
+none(fb, 103, 126)
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
 print("block icons: a capture slot table changed in RAM shows at the next paint: OK")
 st["ids"] = {1: 3, 2: 9, 11: 7, 21: 99, 38: 7}
@@ -314,6 +342,69 @@ assert not any(fb[((126 - 3) * 800 + 188 - 3) * 2:][:6])
 assert not any(fb[((126 - 3) * 800 + 273 - 3) * 2:][:6])
 assert px(fb, 103 - 26, 126 - 8) == (0, 0, 0) and px(fb, 103, 126 - 8 - 26) == (0, 0, 0)    # no second white border
 print("block icons: block ids, 48 x 48 frames only, the lifted block's move frame, map, bypassed frames halved, blanked ring, cache, focus view, no store, bounds: OK")
+
+
+# A NAM block turned from a number with a picture to one without: the stock paint does not draw the block's image again (the same
+# image: run(keep=True)), so the picture's square gets the stock image back, in each of the two frame buffers, once; the frame
+# around it and the other blocks stay. Each anchor; a block that never had a picture is left alone.
+def stock_block(mu, fb, cx, cy, image):
+    for r in range(48):
+        mu.mem_write(fb + ((cy - 24 + r) * 800 + cx - 24) * 2, stock_row(image, r))
+
+
+FB2, REAL = FB + 0x100000, FB
+for anchor, dx, dy in ((4, 0, 0), (0, -24, -24), (8, 24, 24), (2, 24, -24)):
+    mu, st, widget, run = machine()
+    st["ids"], st["knob"] = {1: 380, 2: 380, 3: 3, 22: 572}, {1: 1, 2: 77, 22: 5}
+    for path, slot, cx, cy in ((0, 0, 103, 126), (0, 1, 188, 126), (0, 2, 273, 126), (1, 1, 188, 330)):
+        widget(path, slot, 9, cx + dx, cy + dy, anchor=anchor)       # image 9: no category colour, its frame stays as it is
+    mu.mem_write(FB2, bytes(800 * 480 * 2))
+    for FB in (REAL, FB2):
+        for cx, cy in ((103, 126), (188, 126), (273, 126), (188, 330)):
+            stock_block(mu, FB, cx, cy, 9)
+    before = {}
+    for FB in (REAL, FB2):
+        before[FB] = run(keep=True)
+        drawn(before[FB], 103, 126, 0x40)
+        drawn(before[FB], 188, 330, 0x20)
+        assert not st["painted"], "a block without a picture that never had one is not drawn"
+    st["knob"][1] = 77                                               # number 77 has no picture
+    for FB in (REAL, FB2):
+        st["painted"].clear()
+        fb = run(keep=True)
+        assert len(st["painted"]) == 1, "drawn once in this frame buffer"
+        for r in range(48):
+            at = ((126 - 24 + r) * 800 + 103 - 24) * 2
+            assert fb[at:at + 96] == stock_row(9, r), (anchor, hex(FB), r)
+        want = bytearray(before[FB])                                 # nothing else changed
+        for r in range(48):
+            at = ((126 - 24 + r) * 800 + 103 - 24) * 2
+            want[at:at + 96] = stock_row(9, r)
+        assert fb == bytes(want)
+        st["painted"].clear()
+        assert run(keep=True) == fb and not st["painted"], "once is enough"
+    st["knob"][1] = 5                                                # a picture again, and none again
+    for FB in (REAL, FB2):
+        drawn(run(keep=True), 103, 126, 0x20)
+    st["knob"][1] = 129                                              # (a Model past the table: none too)
+    for FB in (REAL, FB2):
+        assert stock_row(9, 24) in run(keep=True)[((126 * 800) + 103 - 24) * 2:][:96] and len(st["painted"]) == 1
+        st["painted"].clear()
+    st["ids"][3] = 5                                                 # a stock model without a picture after one with: the same
+    for FB in (REAL, FB2):
+        assert run(keep=True)[((126 * 800) + 273 - 24) * 2:][:96] == stock_row(9, 24) and len(st["painted"]) == 1
+        st["painted"].clear()
+    # lifted with the Action button meanwhile: left until it is put down
+    FB = REAL
+    st["knob"][22] = 77
+    widget(1, 1, 9, 188 + dx, 330 + dy, w=52, h=68, anchor=anchor)
+    run(keep=True)
+    assert not st["painted"]
+    widget(1, 1, 9, 188 + dx, 330 + dy, anchor=anchor)
+    run(keep=True)
+    assert len(st["painted"]) == 1
+FB = REAL
+print("block icons: a number without a picture after one with: the stock image back in both frame buffers, once, the frame kept: OK")
 
 
 # The NAM blocks' preset ids (floor_emmc_art.icons_build, NAM_PIDS): the icon store as a send writes it, on the code above.

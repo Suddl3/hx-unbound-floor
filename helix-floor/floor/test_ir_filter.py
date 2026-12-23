@@ -929,8 +929,10 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(code[syms["if_cls"]:], bytes(128))
         self.assertEqual(struct.unpack_from("<I", code, syms["if_on"])[0], SWITCH)
         self.assertEqual(struct.unpack_from("<6B", code, syms["if_fld"]), SWITCH_FIELD)
-        self.assertEqual(f.SETTINGS, (settings.Setting("ir_filter.enabled", ("IR", "Slot Filter"), ("Off", "On"),
+        ir = "IR" if f.STORE else "IR/NAM"                                    # (what the switch is for in the build)
+        self.assertEqual(f.SETTINGS, (settings.Setting("ir_filter.enabled", (ir, "Slot Filter"), ("Off", "On"),
                                                        default=1),))
+        self.assertEqual(f.SETTINGS_TITLE, ir + " Filter")
         p58 = settings.registry("ir_filter.enabled")                          # the words the build writes are its line's
         self.assertEqual((p58.word, p58.lsb, p58.width), (58, 3, 1))
         self.assertEqual(SWITCH, settings.RECORDS + settings.RECORD * p58.word + settings.VALUE)

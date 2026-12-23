@@ -37,14 +37,14 @@ HOME = sm.TABLES_HOME
 # without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
 # The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
-# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
+# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B), web_MN for the 2,916 B m4/focus_emmc.bin.
 MIXES = {
     "plain": ({}, "1d3afb57e71521d87463af70b1f06449"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "af4c70fbe4119edb3a41fa757e261be0"),
+                                   "NAM_NAMES": str(NAMES)}, "b2e3131da18078cf0e7eb833d87aabcc"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "e1a9237ac9ce35b320aebec2a1b85176"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "b51d8047e384ab5a41081fc0c8c885dc"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
