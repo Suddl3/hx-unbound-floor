@@ -571,6 +571,60 @@ def amp_icon(i, j):                          # the stock Amp icon, as drawn: ful
     return rgb(29, 3, 4) if (i + j) % 3 == 0 else rgb(8, 0, 0) if (i + j) % 3 == 1 else 0
 
 
+class Favorite(After):
+    """a row's icon of the Favorites list: `favs` the favorites' preset ids, `first` the view's first row"""
+
+    def __init__(self, row, favs, first=0, icon=TR.AMP_ICON, **kw):
+        self.favs, self.first = favs, first
+        super().__init__(TR.FAV_ICONS + 0x24 * row, rect=(273, 25 + 39 * row, 38, 38, 1), pic=icon, state=0, **kw)
+
+    def _count(self, uc, a, s, _):
+        if not self.steps:
+            uc.mem_map(0x280B0000, 0x10000)
+            uc.mem_write(TR.FAV_FIRST, bytes([self.first]))
+            for at, f in ((TR.FAV_STORE, lambda *_: self._ret(0x20305000)), (TR.FAV_COUNT, self._many),
+                          (TR.FAV_DESC, self._favorite)):
+                uc.hook_add(UC_HOOK_CODE, f, begin=at, end=at)
+        super()._count(uc, a, s, _)
+
+    def _many(self, uc, *_):
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        self._ret(len(self.favs))
+
+    def _favorite(self, uc, *_):
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        i, out = uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)
+        uc.mem_write(out, bytes(1) + struct.pack("<I", self.favs[i]) + bytes(47))
+        self._ret(0)
+
+
+def test_favorites_of_nam_blocks_have_nam_icons():
+    amp, stock = TR.AMP_IDS[0], 100
+    icon = After(TR.ICON_A, rect=(25, 359, 38, 38, 1), paint=amp_icon).read()
+    pedal = After(TR.ICON_A, state=TR.AMP_ICON << 16 | 3, rect=(25, 359, 38, 38, 1), paint=amp_icon).read()
+    for pid in TR.AMP_IDS:
+        assert Favorite(0, [pid], paint=amp_icon).read() == icon, pid
+    assert Favorite(1, [stock, TR.PEDAL_PID], paint=amp_icon).read() == pedal != icon
+    few = [amp if i == 3 else stock for i in range(7)]
+    many = [amp if i == 5 else stock for i in range(12)]
+    for row in range(7):                                    # up to seven: from the first, whatever the view's row says
+        a = Favorite(row, few, first=2, paint=amp_icon)
+        assert (a.read() == icon) if row == 3 else (a.read() == a.before), row
+    for row in range(8):                                    # more: from the view's first row
+        a = Favorite(row, many, first=2, paint=amp_icon)
+        assert (a.read() == icon) if row == 3 else (a.read() == a.before), row
+
+
+def test_other_favorites_as_before():
+    amp = TR.AMP_IDS[0]
+    for a in (Favorite(0, [amp], icon=0x17C, paint=amp_icon),       # greyed: no room for it
+              Favorite(0, [amp], shown=0, paint=amp_icon),
+              Favorite(1, [amp], paint=amp_icon),                   # a row past the last favorite
+              Favorite(0, [100], paint=amp_icon)):
+        assert a.read() == a.before
+    Favorite(0, [amp], canvas=0x20302000)                           # not a frame
+
+
 def test_title_amp_icon_in_nam_colour():
     a = After(TR.ICON_A, paint=amp_icon)
     want = [tc(29) if (i + j) % 3 == 0 else 0 for j in range(28) for i in range(28)]
@@ -679,7 +733,7 @@ def test_other_widgets_cost_a_few_steps(w):
     a = After(w, pids={b: 380 for b in range(1, 40)}, rect=(100, 100, 48, 48, 0), paint=stock_box(29))
     assert a.read() == a.before
     if w != FRAME0 + 2:
-        assert a.steps <= 9, a.steps                              # the head's branch, then two compares
+        assert a.steps <= 13, a.steps                              # the head's branch, then three compares
 
 
 def test_card_pictures():

@@ -84,8 +84,8 @@ Amp icon for the four amp types and a pedal outline for the Pedal; with Look A a
 picture takes the icon's place. A NAM block's chain tile, where it would show the plain amp box (a capture without a
 picture, or a build without pictures), shows an amp box with its type (Lite, Full, L16, L14) or a pedal with NAM, in
 NAM's colour and dimmed as the stock tiles are when bypassed. Look A's model list shows the same drawings for the NAM
-models and for captures without a picture ([`title_row.py`](helix-floor/floor/title_row.py)). HX Edit shows the blocks as
-before.
+models and for captures without a picture ([`title_row.py`](helix-floor/floor/title_row.py)). The Favorites list shows a
+favorite made of a NAM block with the title's icon. HX Edit shows the blocks as before.
 
 **On a PC:** you need Python 3.10+, `capstone`, and your own Line 6 stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf` (MD5 `805caa03e8a30fd6ff7892f32ed5a9f4`):
 

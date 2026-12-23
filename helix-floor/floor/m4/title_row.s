@@ -415,8 +415,8 @@ tp_out:
     pop {r4-r6, pc}
 
 @ tr_after (AAPCS; HOME + 8): r0 = the canvas, r1 = a picture widget the stock paint has just drawn (the paint hook here,
-@ or Look A's own picture hook, calls it). One compare leaves for any widget but title icon A, one more for any but
-@ the 32 block frames (HOME_VIEW + 0x64 + 0x4c0 path + 0x4c slot, as the home view paints them).
+@ or Look A's own picture hook, calls it). Title icon A, the 32 block frames (HOME_VIEW + 0x64 + 0x4c0 path +
+@ 0x4c slot, as the home view paints them), the Favorites list's eight icons; three compares leave for any other widget.
 tr_after:
     ldr r2, =ICON_A
     cmp r1, r2
@@ -425,12 +425,57 @@ tr_after:
     subs r2, r1, r2
     cmp r2, #FRAMES_LEN
     blo ta_tile
+    ldr r2, =FAV_ICONS
+    subs r2, r1, r2
+    cmp r2, #8 * 0x24
+    blo ta_fav
     bx lr
 
 @ ta_title: a NAM block's title icon, while tr_state still says so (bit 0 or 2, and icon A's picture id), shown, on a frame
 @ buffer: the Amp icon the stock drew, in NAM's colour (a pixel at half the icon's brightest or more: NAM's colour, the
 @ rest black); the Pedal's: the pedal outline (tr_art PEDAL_TITLE, its middle 36 x 36 scaled to the rect) in NAM's
 @ colour on black.
+@ ta_fav (r0 canvas, r1 widget, r2 its offset from the first icon): the icon of a favorite made of a NAM block, in the
+@ stock's Favorites list (the stock shows these widgets for that list only): the same. The Amp icon only: a greyed favorite keeps its grey.
+ta_fav:
+    push {r4-r11, lr}
+    sub sp, #12
+    mov r4, r0
+    mov r5, r1
+    ldrh r0, [r5]
+    movw r1, #AMP_ICON
+    cmp r0, r1
+    bne ta_out
+    movs r0, #0x24
+    udiv r7, r2, r0                     @ the row
+    ldr r6, =FAV_COUNT + 1
+    addw r3, r6, #FAV_STORE - FAV_COUNT
+    blx r3
+    mov r8, r0
+    blx r6
+    cmp r0, #7                          @ up to seven: the list starts at the first, else at the view's first row
+    itt hi
+    ldrhi r3, =FAV_FIRST
+    ldrbhi r3, [r3]
+    it hi
+    addhi r7, r3
+    cmp r7, r0
+    bhs ta_out
+    sub sp, #0x34
+    mov r0, r8
+    mov r1, r7
+    mov r2, sp
+    adds r6, #FAV_DESC - FAV_COUNT
+    blx r6
+    mov r0, sp
+    bl tc_type
+    add sp, #0x34
+    cmp r0, #NAMP                       @ the Pedal is the last
+    bhi ta_out
+    ite eq
+    moveq r6, #2
+    movne r6, #0
+    b ta_shown
 ta_title:
     push {r4-r11, lr}
     sub sp, #12
@@ -443,6 +488,7 @@ ta_title:
     ldrh r0, [r5]
     cmp r0, r6, lsr #16
     bne ta_out
+ta_shown:
     ldrb r0, [r5, #0x1d]
     cmp r0, #1
     bne ta_out
@@ -699,6 +745,23 @@ tm_bit:
     lsrs r0, r0, r1
     and r0, r0, #1
     bx lr
+
+@ tc_type: r0 = a block's description -> r0 = the place of its preset id in tr_ids (the Pedal's: NAMP), NWORDS for any
+@ other block; r1-r3 used
+tc_type:
+    ldr r1, [r0]
+    ldrb r2, [r0, #4]
+    lsrs r1, r1, #8
+    orr r1, r1, r2, lsl #24
+    adr.w r3, tr_ids
+    movs r0, #0
+1:  ldrh r2, [r3], #2
+    cmp r2, r1
+    beq 2f
+    adds r0, #1
+    cmp r0, #NWORDS
+    blo 1b
+2:  bx lr
 
 @ tc_colour: r0 = a strength 0..29 (29 full) -> r0 = NAM's colour (tr_colour, 0xRRGGBB) at it, RGB555; r1-r3, r12 used
 tc_colour:

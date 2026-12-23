@@ -19,12 +19,13 @@ as they were. The stock's own shortening measured the previous title 1, so this 
 
 The window also sets title icon A to the Amp icon (AMP_ICON, every stock amp's) and title 1 to NAM's colour
 (tr_colour, NAM_COLOUR). The stock picture paint (STOCK_PAINT) is hooked to tr_draw: the stock paint, then tr_after,
-which leaves at once for any widget but icon A and the home view's 32 block frames:
+which leaves at once for any widget but icon A, the home view's 32 block frames and the Favorites list's eight icons:
 - icon A, while tr_state holds a NAM title with icon A's id: the Amp icon in NAM's colour (each pixel at half the
   icon's brightest or more), or the Pedal's outline (nam_title_art.py);
 - a block frame of a NAM block whose capture has no picture in the icon store (fe_hook draws one when it has): the
   frame's 38 x 38 inside becomes its type's drawing in NAM's colour; bypassed (the frame's picture one of the
   stock's bypassed Amp tiles, TILE_PICTURES row AMP_ROW entries 3..5) at the stock tiles' dimming (11 / 29, as Delay 255 -> 99).
+- a Favorites row's Amp icon (not greyed) whose favorite is a NAM block: as icon A.
 Look A hooks the same paint at run time: stage_look gives the hook back (unhook_e0) and Look A's own hook calls
 tr_after (HOME + 8) after the stock paint; Look A's title asks tr_picture (HOME + 4) for a capture's picture and its
 model list tr_card (HOME + 12) for the NAM models' cards.
@@ -96,6 +97,8 @@ BLOCK_DESC = 0x28148CCC                           # (ctx, block id, out 13 words
 AMP_ICON, ICON_SET = 0x175, 0x280CCD78            # the Amp icon (every stock amp's title); title icon A's setter
 TILE_PICTURES, AMP_ROW = 0x280D837C, 12           # the stock home view's block-frame pictures, 6 per category (on: plain,
                                                     # selected, other row; then the same bypassed); the Amp row
+FAV_ICONS, FAV_FIRST = 0x281893EC, 0x28188F01     # the Favorites list's eight icons, 0x24 apart; its first row's favorite
+FAV_STORE, FAV_COUNT, FAV_DESC = 0x280B2DD8, 0x280B20F0, 0x280B21D0   # the favorites; (them) how many; (them, i, out 13 words)
 COLOUR1 = 0x280CD290                              # title 1's colour (0xRRGGBB)
 NAM_COLOUR = 0x7B63FF                             # NAM's colour (123, 99, 255: Look A's violet), every build
 SEL_BLOCK, PRESET_OBJ, PARAM_FN = 0x281043E8, 0x28114A1C, 0x2813AAB8   # the selected block's id; the knob reader
@@ -132,6 +135,8 @@ def preamble():
               PATH1_PID=PATH1_PID, REC_SIZE=REC_SIZE,
               METER_WORD=settings.registry("dsp_meter.blocks").word,
               NOTICE_PAINT=NOTICE_PAINT - HOME, NOTICE_END=NOTICE_END - HOME,
+              FAV_ICONS=FAV_ICONS, FAV_FIRST=FAV_FIRST, FAV_STORE=FAV_STORE,
+              FAV_COUNT=FAV_COUNT, FAV_DESC=FAV_DESC,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,

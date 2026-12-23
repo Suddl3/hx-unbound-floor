@@ -183,6 +183,32 @@ def test_a_favorite_is_named_as_the_blocks_capture(rig, site):
     assert named() and named() not in CAPS.values()
 
 
+def test_the_favorites_list_shows_nam_blocks_with_nams_icon(rig):
+    """The stock's Favorites list (a build without Look A): it sets a NAM favorite's icon to the Amp icon, as an ordinary
+    amp's; the title row's tr_after then draws the one in NAM's colour and leaves the other."""
+    import title_row as TR
+    r = rig.r
+    r.favorites([(2, 0, 1), (12, 1, 2), (12, 2, 0)])        # a distortion, an ordinary amp, a NAM block
+    r.quiet(0x280C992C, 0x28188EB8)
+    assert rig.u32(0x28188EB8 + 0x794 + 0x20) == TR.FAV_ICONS, "not the list's icons"
+    for page in range(TR.FB0 >> 12 << 12, TR.FB0 + TR.FB_SIZE, 0x1000):
+        try:
+            r.mu.mem_map(page, 0x1000)
+        except Exception:                                   # there already
+            pass
+    red, got = struct.pack("<H", 29 << 10 | 3 << 5 | 4), []
+    for i in range(4):
+        w = TR.FAV_ICONS + 0x24 * i
+        icon, shown = rig.u32(w), r.read(w + 0x1D, 1)[0]
+        r.mu.mem_write(w + 0xC, struct.pack("<4i", 273, 25 + 39 * i, 30, 30))   # the stock paint fills in the size
+        at = TR.FB0 + 2 * ((40 + 39 * i) * 800 + 273)
+        r.mu.mem_write(at, red)
+        r.quiet(TR.HOME + 8, TR.FB0, w)
+        got.append((icon == TR.AMP_ICON, shown, r.read(at, 2) != red))
+    r.favorites([])
+    assert got == [(False, 1, False), (True, 1, False), (True, 1, True), (False, 0, False)]
+
+
 def bl_target(b, at):
     hi, lo = struct.unpack("<2H", b)
     s = hi >> 10 & 1
