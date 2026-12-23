@@ -11,7 +11,8 @@
 @ if_step replaces the window 0x2814ae30 (add r1,sp,#0x4c; mov r0,sb; bl 0x28122a48: the parameter step of a knob
 @ turn, in 0x2814ad70) by a jump. It does those, then for the slot knob of an IR block (category 15: index 0, or index
 @ 6 of a Dual IR) or of a NAM block (category 12, a preset id from if_pids / if_pedal, index 0) moves the new value on,
-@ in the direction of the turn, to the next slot of the block's class; with none that way the value stays. The stock
+@ in the direction of the turn, to the next slot of the block's class; with none that way (a fast turn, past the last
+@ one) it goes back to the last slot of the class the turn jumped over; with none there either the value stays. The stock
 @ code then stores the value and loads it as before. HX Edit and preset loads set the value elsewhere: not filtered.
 @
 @ if_assign / if_assign1 replace the 8-byte stubs 0x28148a84 / 0x28148a8c (movs r3,#0 / #1; b.w 0x28148908; nop) the
@@ -30,7 +31,7 @@
 @ them) is never filtered by these classes: its Model (index 0) is a store number 1..NCAP, and its knob steps only
 @ through the numbers that hold a capture, read lock-free from the store's name cache (if_sb + T_OFF, an entry of
 @ 1 << T_SHIFT bytes per number; filled: the word's top byte T_TAG and bit 0 set, i.e. a named capture or one without a
-@ name). A turn moves on to the next filled number that way, or stays; a step of 0 (the settle) keeps a filled number
+@ name). A turn moves on to the next filled number that way, else to the last one it jumped over, or stays; a step of 0 (the settle) keeps a filled number
 @ and else takes the first filled one, or stays when there is none. Until the store's boot init has written the state
 @ block (SB_MAGIC_V) and the cache holds every number of the mount (SB_TREADY), the Full's knob steps as stock.
 @ No card access, no store call, no lock: one aligned word per number tried.
@@ -245,11 +246,23 @@ if_scan:                            @ r5 the slot tried, r4 the direction, r6 th
     adds r5, r5, r4
     b if_scan
 if_none:
-    cbz r3, if_stay                 @ a turn with none that way: the value stays
+    cbz r3, if_passed               @ a turn with none that way: the last one it jumped over
     cbz r7, if_stay                 @ settling, and no empty slot either: stays
     movs r7, #0                     @ settling with none of its class: the first empty slot (silent)
     movs r5, #1
     b if_scan
+if_passed:                          @ back from where the turn landed; at the old value: none, it stays
+    ldr r5, [sp, #SAVED + F_NEW]
+1:  subs r5, r5, r4
+    cmp r5, r6
+    beq if_found
+    subs r2, r5, #1
+    cmp r2, #128
+    bhs 1b                          @ (not a slot)
+    ldrb r1, [r0, r2]
+    cmp r1, r7
+    bne 1b
+    b if_found
 if_stay:
     mov r5, r6
 if_found:
@@ -283,18 +296,8 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     subs r2, r6, #1
     cmp r2, #NCAP
     bhs 1f                          @ (not a store number)
-.if LITE
     bl if_okn
     bne if_keep                     @ already on a number that holds a capture of its kind
-.else
-    lsls r2, r2, #T_SHIFT
-    ldr r1, [r0, r2]
-    lsrs r2, r1, #24
-    cmp r2, #T_TAG
-    bne 1f
-    lsls r1, r1, #31
-    bmi if_keep                     @ already on a number that holds a capture
-.endif
 1:  movs r5, #1                     @ from number 1 upwards to the first that holds a capture
     movs r4, #1
     b 3f
@@ -302,43 +305,47 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     movgt r4, #1                    @ the turn's direction
     mvnle r4, #0
 3:  cmp r5, #1                      @ r5 the number tried, r4 the direction, r6 the value kept when none is found
-    blt if_stay
+    blt 5f
     cmp r5, #NCAP
-    bgt if_stay
+    bgt 5f
     subs r2, r5, #1
-.if LITE
     bl if_okn
-    bne if_found                    @ a capture of the block's kind (named or without a name) in its classes
-.else
-    lsls r2, r2, #T_SHIFT
-    ldr r1, [r0, r2]
-    lsrs r2, r1, #24
-    cmp r2, #T_TAG
-    bne 4f
-    lsls r1, r1, #31
-    bmi if_found                    @ a named capture or one without a name (state bit 0)
-.endif
+    bne if_found                    @ a capture of the block's kind (named or without a name; .if LITE: in its classes)
 4:  adds r5, r5, r4
     b 3b
-.if LITE
-if_okn:                             @ r0 the name cache, r2 the entry (0-based), r7 kind - 1, r3 the class mask
-    lsls r2, r2, #T_SHIFT           @ -> NE when the entry holds a capture of that kind in a class of the mask
+5:  ldr r5, [sp, #SAVED + F_NEW]    @ none that way: back from where the turn landed to the last one it jumped over
+    cmp r5, r6
+    beq if_stay                     @ (a settle: it stays)
+6:  subs r5, r5, r4
+    cmp r5, r6
+    beq if_found                    @ at the old value: it stays
+    subs r2, r5, #1
+    cmp r2, #NCAP
+    bhs 6b                          @ (not a store number)
+    bl if_okn
+    beq 6b
+    b if_found
+if_okn:                             @ r0 the name cache, r2 the entry (0-based); .if LITE: r7 kind - 1, r3 the class mask
+    lsls r2, r2, #T_SHIFT           @ -> NE when the entry holds a capture (.if LITE: of that kind in a class of the mask)
     ldr r1, [r0, r2]
     lsrs r2, r1, #24
     cmp r2, #T_TAG
     bne 1f
     lsls r2, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)
     bpl 1f
+.if LITE
     ubfx r2, r1, #T_KSHIFT, #2
     cmp r2, r7
     bne 1f
     ubfx r2, r1, #T_CSHIFT, #2
     lsr.w r2, r3, r2                @ the class bit (class 3 reaches the mask's bit 3: never set)
     ands r1, r2, #1
+.else
+    movs r1, #1
+.endif
     bx lr
 1:  movs r1, #0
     bx lr
-.endif
 
 if_assign:                          @ replaces the stub 0x28148a84 (movs r3,#0; b.w the body): (ctx, block, model)
     movs r3, #0

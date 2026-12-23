@@ -205,6 +205,18 @@ class TestStep(unittest.TestCase):
         self.assertEqual(s(15, 0, old=0, new=1), 1)               # from unset onto an IR
         self.assertEqual(s(15, 0, old=1, new=3, delta=3), 5)      # an accelerated step lands on an empty slot
 
+    def test_fast_turn_past_the_last_one(self):
+        """Nothing from where the turn lands on: back to the last slot of the class it jumped over."""
+        s = self.m.step
+        for new in (6, 9, 60, 128):
+            self.assertEqual(s(15, 0, old=1, new=new, delta=new - 1), 5)
+            self.assertEqual(s(12, 0, old=1, new=new, delta=new - 1, pid=PEDAL_PID), 6)
+        self.assertEqual(s(12, 0, old=2, new=128, delta=31, pid=NAM_PID), 8)      # the last of several, not the next
+        self.assertEqual(s(12, 0, old=8, new=1, delta=-7, pid=NAM_PID), 2)        # (a turn down likewise)
+        self.assertEqual(s(15, 6, old=1, new=128, delta=31, sub=1), 5)            # a Dual IR's second
+        self.assertEqual(s(15, 0, old=5, new=128, delta=31), 5)                   # none jumped over: stays
+        self.assertEqual(s(15, 0, old=5, new=140, delta=31), 5)
+
     def test_nam_blocks(self):
         s = self.m.step
         self.assertEqual(s(12, 0, old=2, new=3, pid=NAM_PID), 4)
@@ -471,6 +483,20 @@ class TestFullStore(unittest.TestCase):
         self.assertEqual(m.full(1, 0, delta=-1), 1)                   # below 1: stays
         self.assertEqual(m.full(3, 4, ret=-5), 4)                     # the stock step failed: untouched
 
+    def test_fast_turn_past_the_last_one(self):
+        """Nothing from where the turn lands on: back to the last number it jumped over."""
+        m = self.m
+        m.store((1, 4, 9))
+        for new in (10, 40, 128, 129):
+            self.assertEqual(m.full(1, new, delta=new - 1), 9)
+            self.assertEqual(m.full(9, new, delta=new - 9), 9)        # none jumped over: stays
+        self.assertEqual(m.full(20, 0, delta=-20), 1)
+        m.word(m.NS.NCAP + 1, m.NS.TITLE_TAG << 24 | 1 << 8 | m.NS.TITLE_STATE["NAMED"])   # just outside the cache: never read
+        self.assertEqual(m.full(1, 131, delta=130), 9)
+        m.store((4, 9))
+        self.assertEqual(m.full(9, 1, delta=-8), 4)
+        self.assertEqual(m.full(4, 1, delta=-3), 4)
+
     def test_filled_states(self):
         """Filled: tag 0x4E and state bit 0 (NAMED, NONAME); not filled: EMPTY, not read yet (0, gen only), another
         tag, state 0 / 2 / 4."""
@@ -721,6 +747,15 @@ class TestLiteStore(unittest.TestCase):
         self.assertEqual(f.KTAB[516], (2, 0b110))
         self.assertEqual(f.KTAB[572], (2, 0b100))
 
+    def test_fast_turn_past_the_last_one(self):
+        """Back to the last number of the block's own kind and classes that the turn jumped over."""
+        for pid, want in self.WANT.items():
+            self.assertEqual(self.at(pid, want[0], 128, 31), want[-1], pid)
+            self.assertEqual(self.at(pid, want[-1], 1, -31), want[0], pid)
+            self.assertEqual(self.at(pid, want[-1], 128, 31), want[-1], pid)     # none jumped over: stays
+        self.assertEqual(self.at(self.L14, 1, 128, 31), 30)
+        self.assertEqual(self.at(self.PEDAL, 5, 40, 31), 11)
+
     def test_traps_are_nobodys(self):
         for pid in self.WANT:
             for n in (6, 13, 14, 15, 16, 17, 18, 19, 21, 29, 31, 127):
@@ -904,13 +939,18 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
     ("    add.w r0, r0, #T_OFF ", "    add.w r0, r0, #(T_OFF + 0x1000) ", "the cache at the wrong place"),
     ("    mvnle r4, #0\n3:", "    movle r4, #1\n3:", "a turn down scans up"),
     ("4:  adds r5, r5, r4", "4:  adds r5, r5, #1", "the scan always up"),
-    ("    cmp r2, #T_TAG\n    bne 4f", "    cmp r2, #T_TAG\n    nop", "a word without the tag taken"),
-    ("    lsls r1, r1, #31\n    bmi if_found", "    lsls r1, r1, #30\n    bmi if_found", "an empty number taken"),
-    ("    cmp r5, #NCAP\n    bgt if_stay\n    subs r2, r5, #1", "    cmp r5, #NCAP\n    bgt if_found\n    subs r2, r5, #1",
+    ("    cmp r2, #T_TAG\n    bne 1f", "    cmp r2, #T_TAG\n    nop", "a word without the tag taken"),
+    ("    lsls r2, r1, #31                @ state bit 0", "    lsls r2, r1, #30                @ state bit 0", "an empty number taken"),
+    ("6:  subs r5, r5, r4", "6:  adds r5, r5, r4", "a turn past the last one searches on instead of back"),
+    ("    bhs 6b                          @ (not a store number)", "    nop", "the way back reads past the last number"),
+    ("    beq if_stay                     @ (a settle: it stays)", "    nop", "a settle with none filled searches back"),
+    ("1:  subs r5, r5, r4", "1:  adds r5, r5, r4", "a turn past the last slot searches on instead of back"),
+    ("    cmp r5, #NCAP\n    bgt 5f\n    subs r2, r5, #1", "    cmp r5, #NCAP\n    bgt if_found\n    subs r2, r5, #1",
      "past the last number: lands there"),
     ("3:  cmp r5, #1                      @ r5 the number tried", "3:  cmp r5, #0                      @ r5 the number tried",
      "number 0 taken"),
-    ("    bmi if_keep                     @ already on a number that holds a capture", "    nop", "the settle leaves a filled number"),
+    ("    bne if_keep                     @ already on a number that holds a capture", "    nop                             @ already on a number that holds a capture",
+     "the settle leaves a filled number"),
     ("1:  movs r5, #1                     @ from number 1", "1:  movs r5, #2                     @ from number 1",
      "the settle skips number 1"),
     ("    ldr r1, [sp, #SAVED + F_DELTA]  @ no change: only a step of 0 (the settle) goes on\n    cmp r1, #0\n    bne if_keep\n    subs r2, r6, #1",
@@ -948,8 +988,8 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
     ("    ubfx r2, r1, #T_KSHIFT, #2", "    ubfx r2, r1, #(T_KSHIFT + 1), #2", "the kind field misplaced"),
     ("    ubfx r2, r1, #T_CSHIFT, #2", "    ubfx r2, r1, #(T_CSHIFT - 1), #2", "the class field misplaced"),
     ("    lsr.w r2, r3, r2 ", "    lsl.w r2, r3, r2 ", "the class bit shifted the wrong way"),
-    ("    ands r1, r2, #1\n    bx lr", "    ands r1, r2, #3\n    bx lr", "two mask bits tested"),
-    ("    ands r1, r2, #1\n    bx lr", "    movs r1, #1\n    bx lr", "the class never tested"),
+    ("    ands r1, r2, #1\n.else", "    ands r1, r2, #3\n.else", "two mask bits tested"),
+    ("    ands r1, r2, #1\n.else", "    movs r1, #1\n.else", "the class never tested"),
     ("    lsls r2, r2, #T_SHIFT           @ -> NE", "    lsls r2, r2, #(T_SHIFT + 1)     @ -> NE", "the entry stride wrong"),
     ("    bl if_okn\n    bne if_keep ", "    bl if_okn\n    beq if_keep ", "the settle's test inverted"),
 ]
