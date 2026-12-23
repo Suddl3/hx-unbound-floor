@@ -24,6 +24,7 @@
 .equ POST_BODY, 0x2808b671          @ it goes on here (its first 8 bytes are replayed by dm_event)
 .equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
 .equ KNOB_LAYER, 0x281737d8         @ the home screen's layer (its knob panel), bit 0: shown; the Menu, the assign pages and Tempo are others
+.equ REQUEST, 0x2808a061             @ (1, 0): a paint of the home view
 .equ PANEL_MODE, 0x281852b4         @ that layer's mode: 0, or 1..3 in the Action menu, moving a block, assigning
 .equ FOCUS_Y, 52                    @ Focus View blanks the paths: below the title bar ...
 .equ FOCUS_H, 288                   @ ... down to the bottom panel (y 340)
@@ -643,7 +644,7 @@ dm_event:
     bne de_go
     ldrb r2, [r5, #1]
     cmp r2, #2
-    bne de_go
+    bne.w line_left
     adr.w r3, dm_cfg
     ldrb r1, [r3, #3]               @ bit 0 a repaint is due, bit 1 our own Home is being posted
     tst r1, #2
@@ -653,7 +654,6 @@ dm_event:
     bhi de_rel
     bl plain_home                     @ the press: flip Focus View on the plain home screen; over it, Home only closes what is open
     bne de_go
-    nop
     ldrb r2, [r3, #2]
     eor r2, r2, #1
     strb r2, [r3, #2]
@@ -751,5 +751,21 @@ plain_home:                           @ -> eq: the plain home screen is in front
     cmp r2, #0
 ph_out:
     bx lr
+line_left:                          @ dm_event, any other key: the Action menu shows a dashed line for a new second row, and the next paint
+    ldrb r2, [r5, #4]               @ after it closes takes it away. A move that is refused (path 2 while a NAM Full holds it) asks for
+    cmp r2, #2                      @ none, as nothing was selected: at the key's release, with the line there and the menu closed, one is
+    bne ll_go                       @ asked for
+    ldr r2, =HOME_VIEW + 0x1691
+    ldrb r2, [r2]
+    cbz r2, ll_go
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    cbnz r2, ll_go
+    movs r0, #1
+    movs r1, #0
+    ldr r3, =REQUEST
+    blx r3
+ll_go:
+    b.w de_go
 .ltorg
 .org dm_track + NTRACK * 4 * 2

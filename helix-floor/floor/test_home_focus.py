@@ -13,6 +13,8 @@ import re
 import struct
 
 import pytest
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 
 import block_look
 import browse_emu as be
@@ -275,3 +277,41 @@ def test_a_blocks_dsp_number_stands_clear_of_the_chain(home, layout, rows):
         home.mu.mem_write(home.meter + CFG, kept)
         home.mu.ctl_flush_tb()
         home.costs({})
+
+
+DOWN, SELECT, ASK = 9, 0x281043EC, 0x2808A060            # the selection setter; the render task's request (view, layer)
+
+
+def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
+    """Action on an empty block, then joystick down: with a NAM Full on path 1 the selection setter does nothing for path 2.
+    A paint has to be asked for (the menu's line goes with it), and once."""
+    mu = home.mu
+    home.grid(ONE_ROW, {1: AMP, 21: AMP}, 3)
+    home.render()
+    want = chain_of(home.render())
+    asked = []
+
+    def refuse(uc, at, size, _):
+        if 20 <= uc.reg_read(UC_ARM_REG_R0) < 40:
+            uc.reg_write(UC_ARM_REG_R0, 0)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    hooks = [mu.hook_add(UC_HOOK_CODE, refuse, begin=SELECT, end=SELECT + 1),
+             mu.hook_add(UC_HOOK_CODE, lambda uc, *a: asked.append(uc.reg_read(UC_ARM_REG_R0)), begin=ASK, end=ASK + 1)]
+    mu.ctl_flush_tb()
+    try:
+        home.tap(ACTION_KEY)
+        assert home.byte(PANEL_MODE) == 1 and chain_of(home.render()) != want
+        asked.clear()
+        home.tap(DOWN)
+        assert home.byte(PANEL_MODE) == 0
+        assert asked.count(1) == 1
+        assert chain_of(home.render()) == want
+        asked.clear()
+        home.tap(DOWN)
+        assert 1 not in asked
+    finally:
+        for h in hooks:
+            mu.hook_del(h)
+        mu.ctl_flush_tb()
+        home.select(3)
