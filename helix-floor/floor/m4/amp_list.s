@@ -559,8 +559,23 @@ a_key:
     orr r0, r0, r1, lsl #24
     ldr r1, [sp, #32]
     cmp r0, r1
+    beq 4f
+    ldr r1, [sp, #92]               @ another type: from the wheel, back on the capture the block plays, nothing (its
+    cbz r1, a_go                    @ knobs and assignments stay); a pick in the list changes the type
+    str r0, [sp, #32]
+    mov r0, r5
+    mov r1, r6
+    bl al_model
+    cmp r0, #0
+    blt a_go
+    cmp r1, r4
     bne a_go
-    movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
+    ldr r0, [sp, #32]
+    bl al_find                      @ (not when the block does not play the capture of that number)
+    cbz r0, a_go
+    movs r7, #0
+    b a_ret
+4:  movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
     b a_num                         @ (no re-assign: its controllers and snapshot rows stay)
 a_type:                             @ a block type's entry (r2, its index + 1 in r3)
     ldr r0, [sp, #92]

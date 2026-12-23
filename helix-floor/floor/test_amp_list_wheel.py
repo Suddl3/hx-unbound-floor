@@ -122,14 +122,30 @@ def test_a_block_on_a_capture_of_another_type(g, pid, at, step, mode):
     assert is_on(g, at + step) if at + step >= 0 else now(g)[0] == (12, 1), now(g)
 
 
+@pytest.mark.parametrize("mode", ["click", 1000])
 @pytest.mark.parametrize("pid, at", OTHERS)
-def test_to_and_fro_on_a_capture_of_another_type(g, pid, at):
-    """That entry waits: the click loads it, the same capture with its own block type"""
-    on(g, at, "click", pid)
-    g.r.turn(1, -1).tick(2)
-    assert now(g) == (NAM, pid, ENTRIES[at][2]) and g.r.waiting() is not None
-    g.r.tap().tick(3)
-    assert is_on(g, at) and g.r.waiting() is None
+def test_to_and_fro_on_a_capture_of_another_type(g, pid, at, mode):
+    """On and back before the load: the block plays that capture already, nothing is loaded and it keeps its type"""
+    on(g, at, mode, pid)
+    g.r.turn(1, -1)
+    if mode == "click":
+        g.r.tap()
+    g.r.tick(200)
+    g.r.tick(3)
+    made = g.r.made()
+    assert now(g) == (NAM, pid, ENTRIES[at][2]) and g.r.waiting() is None and g.r.title()[1] == ENTRIES[at][0]
+    assert not {"block_assignModel", "helixCore_setBlockModel"} & set(made), made
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("pid, at", OTHERS)
+def test_back_after_a_load_is_a_load(g, pid, at, mode):
+    """Each step loaded (always so on Default): the way back loads the capture's own entry"""
+    on(g, at, mode, pid)
+    turned(g, 1, mode)
+    assert is_on(g, at + 1), now(g)
+    turned(g, -1, mode)
+    assert is_on(g, at), now(g)
 
 
 def test_a_block_on_a_capture_it_cannot_play(g):
