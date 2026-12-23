@@ -97,12 +97,20 @@ class FloorE(tvk.Floor):
             u.reg_write(tvk.UC_ARM_REG_PC, u.reg_read(tvk.UC_ARM_REG_LR))
             return
         if addr == 0x28148A8C and self.drop and not self.refuse and not self.later:   # the type change drops the rows
-            for k in range(64):
-                a = ROWS + 0x48 * k
-                rb = bytes(u.mem_read(a, 0x48))
-                if rb[0x44] != 0x40 and rb[0x28] == 0 and struct.unpack_from("<I", rb, 0x2C)[0] == r[1]:
-                    u.mem_write(a + 0x44, b"\x40")
+            self.drop_rows(r[1])
         super()._stub(u, addr, size, _)
+
+    def drop_rows(self, block):
+        for k in range(64):
+            a = ROWS + 0x48 * k
+            rb = bytes(self.u.mem_read(a, 0x48))
+            if rb[0x44] != 0x40 and rb[0x28] == 0 and struct.unpack_from("<I", rb, 0x2C)[0] == block:
+                self.u.mem_write(a + 0x44, b"\x40")
+
+    def finish(self):
+        if self.drop:
+            self.drop_rows(self.queued[0])
+        super().finish()
 
 
 EXP_BASS = (1, 0, 5, 2, F012, F084)                         # ctl, word, block, slot, min, max
@@ -152,6 +160,26 @@ class TestEntries(unittest.TestCase):
         self.assertEqual(t[3:], (1, 5, 2), "saved 1, block 5, 2 left out")
         f.draw(0, 516)
         self.assertEqual(len(f.assigned), 1, "once")
+
+    def test_kept_when_the_capture_moves_stubbed_body(self):
+        """A version that cannot play the capture: the filter moves the block to another number. The entries come back,
+        on that step and on the step back; the number is written once, not at every look."""
+        for later in (False, True):
+            with self.subTest(later=later):
+                f = version([EXP_BASS])
+                f.filter, f.later = True, later
+                for delta, pid, number in ((1, 516, 1), (-1, 380, 9)):
+                    f.turn(delta=delta)
+                    if later:
+                        f.finish()
+                    n, sets = len(f.assigned), 0
+                    for _ in range(4):
+                        f.draw(0, pid)
+                        sets += len([c for c in f.calls if c[0] == "set" and c[1] == 0])
+                    self.assertEqual((f.blocks[5], f.params[5][0][1]), (pid, number))
+                    self.assertLessEqual(sets, 1)
+                    self.assertEqual([(a[1], a[4]) for a in f.assigned[n:]], [(1, 2)], pid)
+                    self.assertEqual([r[0x10] for r in f.rows()], [1])
 
     def test_the_word_comes_back_stubbed_body(self):
         f = version([(1, 4, 5, 0, F0, F1), (2, 4, 5, 2, F012, F1)])   # factory EXP 1 / EXP 2 entries carry 4
@@ -305,11 +333,11 @@ class TestEntries(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", mod, syms["vk_emask"])[0], 0x46)
 
     def test_live_tool_knows_this_module(self):
-        """version_knob_live's V73_SYMS is this module's map (a v7.3 image's hooks and words are found by it)."""
+        """version_knob_live's V74_SYMS is this module's map (a v7.4 image's hooks and words are found by it)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto"))
         import version_knob_live as vkl
         _, syms = vk.load()
-        self.assertEqual(vkl.V73_SYMS, {k: syms[k] for k in vkl.V73_SYMS})
+        self.assertEqual(vkl.V74_SYMS, {k: syms[k] for k in vkl.V74_SYMS})
 
 
 if __name__ == "__main__":

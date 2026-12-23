@@ -69,7 +69,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import version_knob as vk  # noqa: E402
 
 TBASE, TEND = 0x28064000, 0x28066000            # the trial's module (e2-copy; amp_list_live uses 0x28060000..0x28063800;
-#                                                 v7.3: 8 KB, the module is 4232 B)
+#                                                 8 KB, the module (v7.4) is 4256 B)
 HOME_VIEW = 0x2818C21C
 V2_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 336, "vk_text7": 340, "vk_name": 460,
            "vk_on": 1996, "vk_old": 2000, "vk_anc": 2004, "vk_fld": 2024, "vk_buf": 2116}
@@ -84,8 +84,12 @@ V7_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text
 V73_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 478,
             "vk_on": 3716, "vk_old": 3720, "vk_anc": 3724, "vk_fld": 3744, "vk_buf": 4200, "vk_emask": 3932,
             "vk_ret4": 3928}
+# v7.4: a number the filter moves is kept as it settled (vk_restore), and number 128
+V74_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 354, "vk_text7": 358, "vk_name": 478,
+            "vk_on": 3740, "vk_old": 3744, "vk_anc": 3748, "vk_fld": 3768, "vk_buf": 4224, "vk_emask": 3956,
+            "vk_ret4": 3952}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
-              ("v7.3 (segment 2)", V73_SYMS))
+              ("v7.3 (segment 2)", V73_SYMS), ("v7.4 (segment 2)", V74_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
 # The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names)
 HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8"),

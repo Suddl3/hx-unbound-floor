@@ -675,7 +675,12 @@ vk_keep:
     strb r1, [r0]
     mov r0, r4                      @ now (T 14..17)
     mov r1, r5
-    mov r2, sp
+    adr r3, vk_pend                 @ the new type shows: into the pending copy, so that a number settled here is the
+    ldrb r2, [r3, #2]               @ one the late looks want; else this one's (settled for the old type: not kept)
+    cmp r2, #0
+    ite ne
+    addne r2, r3, #12
+    moveq r2, sp
     movs r3, #0x10
     bl vk_restore
 keep_ret:
@@ -700,7 +705,7 @@ keep_query:                         @ the query {-2, r9, 0} at the caller's sp+6
 @ (r0 ctx, r1 block, r2 the saved records, r3 the trace code base: 0x10 now, 0x20 late) -> r0 how many parameters
 @ were not in place (each written). Per parameter read (T b+4), if of its type and different: vk_set (T b+5: its
 @ result, the saved value, the stage reached), read back (T b+6). A number written is settled (T b+7: the adjust's
-@ result, the number after). The number as it is at the end goes to vk_idx.
+@ result, the number after) and becomes the saved one. The number as it is at the end goes to vk_idx.
 @ frame: sp+0 the query (12 B), sp+12 out (12 B), sp+24 the number written, sp+28 the count, sp+32 the base
 vk_restore:
     push {r4-r11, lr}
@@ -812,13 +817,19 @@ vk_restore:
     add r3, sp, #12
     ldr r12, =GET_PARAM
     blx r12
+    mov r2, r0
     adr r0, vk_idx
     ldr r1, [sp, #12]
     str r1, [r0]
-    ldr r1, [sp, #16]
-    str r1, [r0, #4]
+    ldr r3, [sp, #16]
+    str r3, [r0, #4]
     ldr r0, [sp, #24]
     cbz r0, 2f
+    cmp r2, #0                      @ settled: the saved number is the one it settled on (byte 7, read, stays), so the
+    blt 3f                          @ next look finds it in place (else the restore never ends and the entries go)
+    str r1, [r6]
+    strb r3, [r6, #4]
+3:
     add r0, sp, #12
     bl rec_tv
     mov r1, r7
