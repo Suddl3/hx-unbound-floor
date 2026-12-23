@@ -929,13 +929,6 @@ def _main():
     elif any(os.environ.get(k) == "1" for k in NAM_FEATURES):
         sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in NAM_FEATURES if os.environ.get(k) == "1"),
                                           where="this build has no --mix", them="them"))
-    # NAM_FULL_NOTE=1: PRE lets a NAM A2 Full replace a NAM Pedal in place (fullnam_cost.pre_x_replace), told to every
-    # stage through FULLNAM_PRE_XREP (fullnam_cost.X_REPLACE_ENV: the stages' cleaned environments drop NAM_*); never
-    # from the shell otherwise, so only the page mixes with the NAM features (nam_features) have it
-    if os.environ.get("NAM_FULL_NOTE") == "1":
-        os.environ["FULLNAM_PRE_XREP"] = "1"
-    else:
-        os.environ.pop("FULLNAM_PRE_XREP", None)
     if os.environ.get("METRONOME") == "1":   # the metronome (stage_metro.py) needs --mix: a build without it is refused
         import stage_metro
         stage_metro.check_mix(mix)
