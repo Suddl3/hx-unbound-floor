@@ -645,8 +645,10 @@ def test_the_chain_an_empty_slot_shows_in_focus_view(screen):
             assert len(set(pixels(off[-1])[100 * WIDE:250 * WIDE])) > 8
             left = [len(changed(a, b)) for a, b in zip(on, off)]
             assert not any(left), f"stop {block}: pixels that differ, paint by paint: {left}"
-        s.ends = {}
-        for block in (1, 2, 0, 10):
+        s.ends = {}                                     # (not found: no picture either)
+        for block in (0, 10):
+            assert shown(0, block)[-1] == shown(1, block)[-1], f"stop {block}"
+        for block in (1, 2):
             assert not any(shown(1, block)[-1][2 * 70 * WIDE:2 * 330 * WIDE]), f"block {block}: the scene's place"
     finally:
         s.ends = {}
@@ -752,11 +754,11 @@ def test_the_numbers_are_right_when_the_rows_change(numbered):
 
 
 def test_focus_view_shows_no_block_numbers(numbered):
-    """Four rows: the lowest row's numbers lie below the scene in Look A; none is there while the scene is, all are after"""
+    """Four rows: no number of the lowest row is there while the scene is, all are after"""
     s = numbered
-    below = lambda f: {k for k, v in enumerate(pixels(f)) if v == 0x6318 and k >= 300 * WIDE}
+    below = lambda f: {k for k, v in enumerate(pixels(f)) if v == 0x6318 and 282 * WIDE <= k < 340 * WIDE}
     before = alone(s, FOUR_ROWS, FULL_ROWS, 1)
-    assert below(before), "no number below the scene"
+    assert below(before), "no number of the lowest row"
     focus(s, 1)
     s.refresh()
     for n in range(4):

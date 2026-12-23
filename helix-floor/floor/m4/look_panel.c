@@ -3931,7 +3931,7 @@ FAR static u32 picture_of_selected(int *side)
 
 /* another screen or none: black what is still our picture (what the stock drew over it stays), and on the home view's
  * menus ask for the stock icon again */
-FAR static int empty_selected(void);
+FAR static int no_picture(void);
 
 FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen itself is drawn, under no menu */
 {
@@ -4455,14 +4455,14 @@ FAR __attribute__((used)) static int grid_text(u32 id, const volatile u32 *value
     return 0;
 }
 
-FAR static int empty_selected(void)
+FAR static int no_picture(void)          /* the selection has no Focus View picture, as the meter module has it (shown) */
 {
     u32 spare, d[13];
     for (int k = 0; k < 13; k++)
         ((volatile u32 *)d)[k] = 0;
     u32 id = SEL_BLOCK(&spare);
     if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0)
-        return 0;
+        return 1;                               /* an input, an output, a split or a merge */
     return (d[0] >> 8 | (u32)((u8 *)d)[4] << 24) == 0xffffffffu;     /* no model in it */
 }
 
@@ -4860,7 +4860,7 @@ FAR static void note_ring(void)
 }
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
- * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
+ * has no picture for an empty block or a path's end and showed black where the paths are, and the Action menu moves a block, so for
  * such a paint it reads off: the paths are drawn, and the block chosen can be seen */
 FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 {
@@ -4869,7 +4869,7 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 #endif
     u32 settings = R32(VA + 152);
     volatile u8 *focus = (volatile u8 *)(settings + 2);
-    int hidden = settings && *focus == 1 && (R8(STATE60) - 1u < 2u || empty_selected());
+    int hidden = settings && *focus == 1 && (R8(STATE60) - 1u < 2u || no_picture());
 #ifdef FULL_NOTE
     int n = R32(PAINT_FRAME) & 1;
     u16 *fb = (u16 *)(FB0 + FB_SIZE * (u32)n);

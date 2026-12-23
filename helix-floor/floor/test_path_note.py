@@ -62,7 +62,7 @@ def noted():
     s.show(0, 0)
     s.show(0, 1)
     s.mu.mem_write(LOCKED, bytes.fromhex("0148 0068 7047 00bf") + struct.pack("<I", LOCKED + 12) + bytes(4))      # ldr r0, =that; ldr r0, [r0]; bx lr
-    at = 0x1001DD00                                       # (free in the tables' hole)
+    at = 0x1001D800                                       # (free in the tables' hole, and not the place a build gives it)
     s.parts = path_note.linked(at, s.meter, LOCKED)
     assert not any(s.mu.mem_read(at, len(s.parts[at])))
     s.mu.mem_write(at, s.parts[at])

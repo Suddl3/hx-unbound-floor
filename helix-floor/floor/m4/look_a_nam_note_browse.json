@@ -2,7 +2,7 @@
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
   "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
-  "m4/look_panel.c": "abb058063ac5ffa23eb25c86256a7cdd",
+  "m4/look_panel.c": "e0cad80da6bb9d277eee99d56aa42128",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -25,7 +25,7 @@
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_nam_note_browse.bin",
-   "md5": "d2b16729462840447f851ec3ace0a9ef"
+   "md5": "e34f070cad3fbc3f02f0c276ff113f15"
   }
  },
  "places": {

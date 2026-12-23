@@ -29,6 +29,7 @@ HOME_KEY, MENU_KEY, ACTION_KEY = 2, 1, 5
 KNOB_LAYER, PANEL_MODE = 0x281737D8, 0x281852B4         # the home screen's knob panel: bit 0 shown; its mode
 DSP_MODEL, MODEL, NODES, NODE = 0x284E5758, 0x29D00000, 0x29D10000, 0x29D20000     # a DSP model of our own, in free memory
 CFG = 1712                                              # the meter module's settings bytes (+2 Focus View)
+DOWN, SELECT, ASK = 9, 0x281043EC, 0x2808A060            # the selection setter; the render task's request (view, layer)
 LOOKS = ("meter", "A")
 LOOK_A = "nam_note_violet_browse"                       # the image's Look A parts (a full mix: look_panel.VARIANTS)
 
@@ -201,23 +202,34 @@ def test_focus_view_on_an_empty_slot_shows_the_chain(home):
 
 
 def test_action_in_focus_view_shows_the_chain(home):
-    """While its menu is open and as the block is moved, as with Focus View off; the scene again after Home."""
+    """While its menu is open, as with Focus View off, and the scene again after Home: each with the one paint the key asks
+    for. (Look A smooths the 8 corner pixels of the split's curves a paint later, with Focus View off too.)"""
+    asked = []
+    hook = home.mu.hook_add(UC_HOOK_CODE, lambda uc, *a: asked.append(uc.reg_read(UC_ARM_REG_R0)), begin=ASK, end=ASK + 1)
+    home.mu.ctl_flush_tb()
+
+    def after(key, mode):
+        asked.clear()
+        home.tap(key)
+        assert home.byte(PANEL_MODE) in mode and asked.count(1) == 1
+        return paints(home)
+
     def walk(on):
         home.grid(LAYOUT, BLOCKS, 2)
         focus(home, on)
         home.refresh()
-        out = paints(home)[-1:]
-        home.tap(ACTION_KEY)
-        assert home.byte(PANEL_MODE) in (1, 2)
-        out += paints(home)[-1:]
+        out = [paints(home)[-1], after(ACTION_KEY, (1, 2))]
         assert home.flag() == on
-        home.tap(HOME_KEY)
-        assert home.byte(PANEL_MODE) == 0
-        return out + paints(home)[-1:]
-    off, on = walk(0), walk(1)
-    assert off[0] == off[2] != off[1]
-    assert on[1] == off[1], sum(a != b for a, b in zip(on[1], off[1]))
-    assert not any(on[0]) and not any(on[2])
+        return out + [after(HOME_KEY, (0,))]
+    try:
+        off, on = walk(0), walk(1)
+    finally:
+        home.mu.hook_del(hook)
+        home.mu.ctl_flush_tb()
+    late = 8 if home.look == "A" else 0
+    assert off[0] == off[2][-1] != off[1][-1] == on[1][-1]
+    assert sum(a != b for a, b in zip(on[1][0], off[1][-1])) <= late
+    assert not any(on[0]) and not any(any(p) for p in on[2])
 
 
 IO_PICTURES, SET_PICTURE = 0x280D794C, 0x2808E604
@@ -279,9 +291,6 @@ def test_a_blocks_dsp_number_stands_clear_of_the_chain(home, layout, rows):
         home.costs({})
 
 
-DOWN, SELECT, ASK = 9, 0x281043EC, 0x2808A060            # the selection setter; the render task's request (view, layer)
-
-
 def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
     """Action on an empty block, then joystick down: with a NAM Full on path 1 the selection setter does nothing for path 2.
     A paint has to be asked for (the menu's line goes with it), and once."""
@@ -315,3 +324,17 @@ def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
             mu.hook_del(h)
         mu.ctl_flush_tb()
         home.select(3)
+
+
+@pytest.mark.parametrize("chosen", [0, 9, 10, 19, 20, 29, 30 | 256, 39 | 256])
+def test_focus_view_on_an_input_output_split_or_merge(home, chosen):
+    """The same whole picture with Focus View on as with it off, or the scene: nothing between."""
+    def at(on):
+        home.grid(LAYOUT, BLOCKS, 2)
+        focus(home, on)
+        home.refresh()
+        paints(home)
+        home.select(chosen & 255, chosen >> 8)
+        return paints(home)[-1]
+    off, on = at(0), at(1)
+    assert on == off or not any(on), sum(a != b for a, b in zip(on, off))
