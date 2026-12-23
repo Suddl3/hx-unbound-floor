@@ -1063,10 +1063,15 @@ class TestKindTabs(unittest.TestCase):
                     self.assertEqual(f.picks, [], "nothing picked: the block keeps its model")
                     self.assertEqual(len(refresh), 1)
             f.call(f.places["nam_closed"])
-            f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)           # a plain block chosen: the stock's own
-            f.cur = lst[0][0x29]
-            f.call(f.places["nam_open"])
-            self.assertEqual(f.full_chosen(), n - 1)
+            self.assertEqual(pid[n - 1], 572)
+            for to in (0, next(i for i in range(n) if ours[i] and pid[i] not in (380, 516, 572))):
+                # a Lite 14 block (the Version knob's): the capture at its Model, listed as its first version; a Model of
+                # another type's: the plain block, as the stock chose
+                f.call(f.places["nam_closed"])
+                f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)
+                f.cur = lst[to][0x29]
+                f.call(f.places["nam_open"])
+                self.assertEqual(f.full_chosen(), to if pid[to] in (380, 516, 572) else n - 1)
 
     def test_the_list_view_opens_on_the_blocks_own_capture(self):
         """The grid off: the same choice in the whole list, no part of it, from the row the stock's own rule (0x280c921c) shows
