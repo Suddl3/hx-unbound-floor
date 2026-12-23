@@ -185,7 +185,8 @@ tr_param:
 @ tr_edit: r4 = a notice, r0 = the home view, r1 = 1 -> r0 = the stock's EDITED(r0, r1), r1 = the preset id of the block whose
 @ Model it names, else -1. In place of the app's own call of EDITED (FAN_SITE: another view than home is on show), and
 @ tr_param's. The Model of NAM Full's hidden block on path 2 (ENGINE_PID), which only the build itself sets (a preset with
-@ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0.
+@ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0. Only while the engine lock
+@ hides that block (fullnam_lock.py's LOCKED: Preset Spillover off, a NAM Full on path 1); else its Model can be turned.
 tr_edit:
     push {r4-r6, lr}
     sub sp, #56                         @ the block's description, 13 words
@@ -214,7 +215,19 @@ tr_edit:
     movw r1, #ENGINE_PID
     cmp r4, r1
     bne 7f
-    movs r0, #0
+    ldr r1, =SPILL
+    ldrb r1, [r1]
+    cbnz r1, 7f
+    ldr r1, =PATH1_PID
+    movw r3, #FULL_PID
+    movs r2, #16
+2:  ldr r0, [r1], #REC_SIZE
+    cmp r0, r3
+    beq 6f
+    subs r2, #1
+    bne 2b
+    b 7f
+6:  movs r0, #0
     b 9f
 8:  mov r4, #-1
 7:  mov r0, r5

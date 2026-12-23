@@ -253,13 +253,17 @@ def test_install_refuses_a_changed_window():
 
 
 def notice(pid=380, sub=0x14, param=0, home=1, panel=1, edited=0, found=0, block=7, marks=True,
-           cls=6, entry="tr_param"):
+           cls=6, entry="tr_param", path1=(100, 383), spill=0):
     """tr_param, called as the home view's handler calls the stock's EDITED -> its answer. marks: EDITED must run (once)."""
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
     uc.mem_write(TR.HOME, TR.load()[0])
-    for lo in (0x280c0000, 0x28100000, 0x28140000, 0x28180000, 0x20300000):
+    for lo in (0x280c0000, 0x28100000, 0x28140000, 0x28180000, 0x284e0000, 0x20300000):
         uc.mem_map(lo, 0x20000)
+    for k in range(32):                                # the core's block records: path 1's from the first, path 2's from 16
+        there = path1[k] if k < len(path1) else pid if k == 16 else -1
+        uc.mem_write(0x284E03E4 + 0x54 * k, struct.pack("<i", there))
+    uc.mem_write(0x2818F624, bytes([spill]))
     event, view = 0x20300800, 0x2818C21C
     uc.mem_write(event, struct.pack("<I2BH4I", 0, cls, sub, 0, block, 0, param, 0))
     uc.mem_write(view, struct.pack("<I", home))
@@ -312,13 +316,16 @@ def test_other_notices_as_the_stock(kw):
 @pytest.mark.parametrize("home", [0, 1])
 def test_the_hidden_engines_model_is_no_edit(home):
     """The build sets the Model of NAM Full's hidden block on path 2 itself, as a preset with another capture loads: the
-    preset is not edited by that. Every other notice of path 2 marks it as in the stock."""
+    preset is not edited by that. Every other notice of path 2 marks it as in the stock, and so does the Model while the
+    block can be reached (the engine lock is off): Preset Spillover on, or no NAM Full on path 1."""
     import fn1_arm_facts
     engine = fn1_arm_facts.FN6A_PIDS["engine"]
     assert notice(engine, block=21, home=home, edited=1, marks=False) == 0
     assert notice(engine, block=21, home=home, edited=1, marks=False, entry="tr_edit") == 0
+    assert notice(engine, block=21, home=home, edited=1, marks=False, path1=(100,) * 15 + (383,)) == 0
     for kw in (dict(pid=engine, param=1), dict(pid=engine, sub=0x15), dict(pid=engine, found=-1), dict(pid=100), dict(pid=380),
-               dict(pid=engine, cls=5)):
+               dict(pid=engine, cls=5), dict(pid=engine, spill=1), dict(pid=engine, path1=()),
+               dict(pid=engine, path1=(380,) * 16)):
         for entry in ("tr_param", "tr_edit"):
             assert notice(block=21, home=home, edited=1, entry=entry, **kw) == 1
             assert notice(block=21, home=0, edited=0, entry=entry, **kw) == 0

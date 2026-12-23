@@ -34,7 +34,8 @@ PARAM_SITE). That call goes to tr_param, which makes it and also answers 1 for t
 and its knob panel are on show: the tile and Focus View show the capture's picture, so they are painted again. The Model of
 NAM Full's hidden block on path 2 (ENGINE_PID) is the build's own to set (nam_afb.s, when a preset brings another
 capture; fullnam_lock.py): its notice does not mark the preset as edited, here or at the app's own call of EDITED while
-another view than home is on show (FAN_SITE: tr_edit).
+another view than home is on show (FAN_SITE: tr_edit). That holds only while the engine lock hides the block (Preset Spillover
+off, a NAM Full on path 1); otherwise its Model can be turned by hand, and marks the preset.
 
 The module lives in segment 2's unused DSP-program copy at HOME (no room is left in the seg0 cave), checked to hold the
 stock bytes before it is written; the boot loader copies it to SDRAM with the rest of segment 2.
@@ -58,6 +59,8 @@ PREFIXES = ("tr_",)
 WORDS = {380: "NAM Lite", 383: "NAM Full", 516: "NAM L16", 572: "NAM L14", 768: "NAM Pedal"}
 AMP_IDS = (380, 383, 516, 572)          # one name column for these four (a Version step swaps 380 / 516 / 572)
 PEDAL_PID = 768
+FULL_PID = 383                          # NAM A2 Full (FN6A_PIDS["full"])
+SPILL, PATH1_PID, REC_SIZE = 0x2818F624, 0x284E03E4, 0x54   # Preset Spillover (byte); the core's 16 block records of path 1: preset id
 ENGINE_PID = 517                        # NAM Full's hidden block on path 2 (fn1_arm_facts.FN6A_PIDS["engine"])
 CAT_AMP = 12
 GAP, RIGHT = 11, 800                    # the stock's gap after title 1; the name's right edge (the stock's 789 + 11)
@@ -101,7 +104,8 @@ def preamble():
     eq = dict(ICON_A=ICON_A, STOCK_CONT=STOCK_PAINT + 8, FB0=FB0, FB1=FB0 + FB_SIZE, HOME_VIEW=HOME_VIEW,
               FRAMES_LEN=FRAMES_LEN, BLOCK_DESC=BLOCK_DESC, AMP_ICON=AMP_ICON, ICON_SET=ICON_SET, AMP_OFF=TILE_PICTURES + 24 * AMP_ROW + 12, COLOUR1=COLOUR1,
               NAM_COLOUR=NAM_COLOUR, ART_SIDE=art.SIDE, ART_ROW=art.ROW, PEDAL_TITLE=art.PEDAL, SEL_BLOCK=SEL_BLOCK, PRESET_OBJ=PRESET_OBJ, PARAM_FN=PARAM_FN,
-              EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID,
+              EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID, FULL_PID=FULL_PID, SPILL=SPILL,
+              PATH1_PID=PATH1_PID, REC_SIZE=REC_SIZE,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,
