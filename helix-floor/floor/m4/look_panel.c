@@ -1203,7 +1203,8 @@ FAR static void page_letters(u16 *fb, int right, int mid, u32 marker, int erase)
 static u32 page_drawn[2] __attribute__((section(".far.data"))) = { 0 };
 static u32 page_left __attribute__((section(".far.data"))) = 0;
 
-/* "Page n of m" ending at right, its middle on row mid, over a black box from left to right + 2 and half rows each way.
+/* "Page n of m" ending at right, its middle on row mid, over a black box from left to right + 2 and half rows each way (with
+ * `wipe` one less at the top: the rail's last pill ends there).
  * With one page: with `wipe` the box left black (the model list), else (the settings' box, which the stock paints only
  * when it draws its own indicator, never for one page) the numbers drawn before taken away, in both frames as either
  * drew them (the stock copies the shown frame across); likewise when Global Settings goes (issue 100: Unbound's
@@ -1227,7 +1228,7 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
         page_drawn[n] = (u32)x << 16 | (u32)w;
         page_left = 3;
     }
-    plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
+    plain(fb + (mid - half + wipe) * 800 + left, right + 2 - left, 2 * half - wipe, 0);
     if (!one)
         page_letters(fb, right, mid, (u32)x << 16 | (u32)w, 0);
 }
@@ -2744,6 +2745,14 @@ FAR static void model_pills(u16 *fb, int first)
             /* the stock writes rows again on black, a box a letter: a row of pixels through them tells. The list draws its
              * category picture and its arrow on black too: their corners tell */
             /* in the grid's bar, just filled, the chosen type's pill is drawn every time */
+            /* a pill's own colour goes from ours() when the rail scrolls its category away: what is left of one (the
+             * right end of a row no letter or picture reaches tells) goes here */
+            u16 old = p[2 * 800 + w - 12];
+            if (grid && !side && old && old != col && !ours(old, 1))
+                for (int j = 0; j < h; j++)
+                    for (int k = 0; k < w; k++)
+                        if (p[j * 800 + k] == old)
+                            p[j * 800 + k] = 0;
             int hole = col && (holes(p + 8 * 800 + 3, w - 6) ||
                                (grid ? holes(p + (h - 9) * 800 + 3, w - 6)
                                      : side < 2 && (!p[4 * 800 + (side ? 189 : 219)] || (!side && !p[4 * 800 + 8]))));
@@ -3521,6 +3530,11 @@ FAR __attribute__((used)) static u32 lp_models(u32 frame, u32 b, u32 c, u32 d)
             strips(fb, frame != FB0, column, 1);
         else
             places(fb);
+        for (int k = 0; k < 2 && !picking; k++) {   /* the lower ends of the stock's lines between the columns, across the */
+            u32 at = R32(KEYS_VIEW + 0x60 + 0x1c * k);          /* panel's top line: as it is beside them */
+            for (u16 *p = fb + 330 * 800 + at; at - 1 < 799 && p < fb + DIAL_Y * 800; p += 800)
+                *p = p[-1];
+        }
         plain(fb + 54 * 800, 800, 2, 0);        /* and the ends of the stock's lines above the cards */
     }
     else
@@ -3907,9 +3921,16 @@ static void gone(u16 *fb, int n, int i, u32 here)
     u32 button = button_at(x + DIAL / 2, DIAL_Y + last);
     if (button)                                 /* a menu's button covers the lowest rows: its picture is not ours */
         last = (int)R32(button + 0x10) - DIAL_Y - 1;
+    /* a stock slider's track there now (it shows beside our dial's place): its rest has the ring's colour, its rows stand */
+    const volatile u16 *track = fb + (SLIDER_Y + 1) * 800 + x;
+    int from = track[-STRIP / 2] && track[DIAL + STRIP / 2] ? SLIDER_Y - DIAL_Y : last + 1;
     for (int m = 0; m < 2; m++)
-        if (m == n || DRAWN >> (8 * m + i) & 1 || (here && seen[m][i][1] == here))
-            dial(fb, x, DIAL_Y, (int)(seen[m][i][0] >> 16), (u16)seen[m][i][0], 0, last, 1);
+        if (m == n || DRAWN >> (8 * m + i) & 1 || (here && seen[m][i][1] == here)) {
+            int value = (int)(seen[m][i][0] >> 16);
+            dial(fb, x, DIAL_Y, value, (u16)seen[m][i][0], 0, from - 1, 1);
+            if (from + 4 <= last)
+                dial(fb, x, DIAL_Y, value, (u16)seen[m][i][0], from + 4, last, 1);
+        }
 }
 
 #define PRESET_OBJ ((u32 (*)(void))0x28114a1d)

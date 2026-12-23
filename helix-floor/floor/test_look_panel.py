@@ -1232,6 +1232,33 @@ def model_grid(segs, shot=None):
     mu.mem_write(cats + 0x30 * 3 + 0x18, bytes([1]))
     mu.mem_write(cats + 0x30 * 4 + 0x18, bytes([3]))
     paint()
+    foot = [px(xx, 154 + 31) for xx in range(192)]              # the last pill of the rail is as whole as the others
+    chosen = lambda i, on: mu.mem_write(cats + 0x30 * i + 0x18, bytes([1 if on else 3]))
+    look = lambda i, rgb: mu.mem_write(cats + 0x30 * i + 0x1C, struct.pack("<I", rgb))
+    chosen(3, False), look(3, 0xFFFFFF), chosen(7, True), look(7, yellow)
+    paint()
+    assert any(foot) and [px(xx, 286 + 31) for xx in range(192)] == foot, "the last pill's lower edge cut"
+    chosen(7, False), look(7, 0xFFFFFF), chosen(0, True), look(0, 0xC0C0D0)
+    paint()
+    grey = px(20, 59)
+    assert grey and grey != tint and px(180, 70) == grey
+    chosen(0, False), look(0, 0x2060F0), chosen(3, True), look(3, yellow)      # the rail scrolls that category away
+    paint()
+    left = [(xx, yy) for yy in range(55, 87) for xx in range(192) if px(xx, yy) == grey]
+    assert not left, f"the old pill of a category scrolled away stayed: {len(left)} pixels from {left[:1]}"
+    look(0, 0xFFFFFF)
+    for k, at in enumerate((248, 466)):                         # the stock's lines between the columns end on the top line
+        mu.mem_write(0x28188EB8 + 0x60 + 0x1C * k, struct.pack("<I", at))
+    for yy in (336, 337):
+        mu.mem_write(FB0 + 2 * (yy * 800), struct.pack("<H", 0x1234) * 800)
+    for yy in range(332, 345):
+        for at in (248, 466):
+            mu.mem_write(FB0 + 2 * (yy * 800 + at), struct.pack("<H", 0x2108))
+    paint()
+    ticks = [yy for yy in range(330, 345) for at in (248, 466) if px(at, yy) != (0x1234 if yy in (336, 337) else 0)]
+    assert not ticks, f"ends of the stock's lines on the panel's top line: rows {ticks}"
+    for yy in (336, 337):
+        mu.mem_write(FB0 + 2 * (yy * 800), bytes(1600))
     x, y = cell(7)
     mu.mem_write(FB0 + 2 * (343 * 800), struct.pack("<H", 0x1234) * 800)    # the panel's top line under the grid
     mu.mem_write(0x28700800 + 32 * 1, b"Red Squeeze" + bytes(5))
@@ -2534,6 +2561,37 @@ def copied_dials(segs):
     print("copied dials: a dial the stock copied into the other frame is wiped there when its slider goes")
 
 
+def stock_tracks(segs):
+    """A screen with the stock's own sliders (the Tempo menu) over the place of our dials: these are wiped, the track,
+    which has the colour of a dial's ring, has no gaps."""
+    f = Floor(segs, True)
+    mu = f.mu
+    mu.mem_write(HOME_VIEW, struct.pack("<I", 1))
+    mu.mem_write(SCREEN0, b"\x01")
+    f.call(LAYOUT)
+    for i in range(6):
+        s = SLIDERS + 0x5C * i
+        mu.mem_write(s + 0x1C, struct.pack("<I", 0xB1B1B1))
+        mu.mem_write(s + 0x30, struct.pack("<f", 0.1 * i))
+        mu.mem_write(s + 0x3D, b"\x01")
+    mu.mem_write(FB0, bytes(768000))
+    f.call(lp.VA + lp.PRESENT_AT, FB0, count=40_000_000)
+    row = lambda y: struct.unpack("<800H", mu.mem_read(FB0 + 2 * y * 800, 1600))
+    ring = max(set(row(360)) - {0}, key=row(360).count)
+    assert f.word(lp.VA + 28) & 63 == 63, "no dials"
+    for y in range(369, 373):
+        for i in range(2, 6):
+            mu.mem_write(FB0 + 2 * (y * 800 + 6 + 134 * i), struct.pack("<H", ring) * 118)
+    track = [row(y) for y in range(369, 373)]
+    mu.mem_write(0x281852B4, b"\x01")                           # a menu
+    f.call(lp.VA + lp.PRESENT_AT, FB0, count=40_000_000)
+    gaps = [(x, y) for y in range(369, 373) for x in range(6 + 268, 800) if row(y)[x] != track[y - 369][x]]
+    assert not gaps, f"gaps in the stock's tracks: {len(gaps)} pixels from {gaps[:2]}"
+    assert not any(any(row(y)[268:]) for y in (*range(345, 369), *range(373, 410))), "dials left round the tracks"
+    assert not any(any(row(y)[:268]) for y in range(345, 410)), "a dial left where no track is"
+    print("stock sliders over our dials: the dials wiped, the tracks whole")
+
+
 def settings_page_text(segs):
     """Global Settings' "Page n of m" goes when the tile has one page or the settings go, in both frames (issue 100: Unbound,
     six pages, then Displays, one: "Page 1 of 6" stayed). With one page the stock sets the marker to x 0, width 800
@@ -2666,5 +2724,6 @@ if __name__ == "__main__":
     keyboard(segs)
     dials(segs, sys.argv[2] if len(sys.argv) > 2 else None)
     copied_dials(segs)
+    stock_tracks(segs)
     settings_page_text(segs)
     print("OK")
