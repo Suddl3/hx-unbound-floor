@@ -244,3 +244,34 @@ def test_look_a_outlines_only_the_selected_input_or_output(home):
 def look_colours(name):
     r, g, b = map(int, re.search(rf"#define {name} C555\((\d+), (\d+), (\d+)\)", open(look_header.SRC).read()).groups())
     return r >> 3 << 10 | g >> 3 << 5 | b >> 3
+
+
+@pytest.mark.parametrize("layout, rows", [(LAYOUT, 2), (ONE_ROW, 1)])
+def test_a_blocks_dsp_number_stands_clear_of_the_chain(home, layout, rows):
+    """Every number is whole, on black pixels of the picture without numbers, whichever block is chosen, and goes without
+    a trace. (The settings are not read here: dm_cfg's own bytes, its first.)"""
+    grey = 0x6318
+    read = bytes(home.mu.mem_read(home.meter + 0x24, 2))                # the setting's store
+    kept = bytes(home.mu.mem_read(home.meter + CFG, 1))
+    home.mu.mem_write(home.meter + 0x24, b"\x00\xbf")
+    home.mu.ctl_flush_tb()
+    try:
+        for chosen in (1, 5, 8, 14, 21, 38):
+            seen = {}
+            for on in (0, 1, 0):
+                home.mu.mem_write(home.meter + CFG, bytes([on]))
+                home.grid(layout, BLOCKS, chosen)
+                home.costs({k: 8800 for k in range(32)})                # "88": the most pixels
+                home.render()
+                seen.setdefault(on, []).append(pixels(home.render())[62 * dc.WIDE:340 * dc.WIDE])
+            before, after = seen[0]
+            assert before == after
+            drawn = [k for k, (a, b) in enumerate(zip(before, seen[1][0])) if a != b]
+            shown = [b for b in BLOCKS if rows == 2 or (b - 1) % 20 < 10]
+            assert len(drawn) == len(shown) * 2 * 13 * 4, (chosen, len(drawn))
+            assert all(before[k] == 0 and seen[1][0][k] == grey for k in drawn), chosen
+    finally:
+        home.mu.mem_write(home.meter + 0x24, read)
+        home.mu.mem_write(home.meter + CFG, kept)
+        home.mu.ctl_flush_tb()
+        home.costs({})

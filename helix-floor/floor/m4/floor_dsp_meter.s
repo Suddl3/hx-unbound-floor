@@ -1,5 +1,5 @@
 @ floor_dsp_meter.s - Helix Floor DSP meter, ported from HXtra's dsp_meter.s (wisemandenny/hxtra, GPL-3.0).
-@ The home view shows each block's DSP cost in whole per cent under its icon, in grey, and each path's blocks' sum against
+@ The home view shows each block's DSP cost in whole per cent under its icon (beside it on a path with two rows), in grey, and each path's blocks' sum against
 @ what blocks may use on its DSP (90% less the firmware's fixed 15%) as "P1 used/75" and "P2 used/75", in white, in the
 @ title bar left of the snapshot icon (the paths' own ends move with the layout: a full path 2 lifts its output), or as
 @ "Pn" and a bar (green, yellow, red). Global Settings > Unbound > DSP Meter sets them: DSP Meter / Blocks (On/Off)
@@ -58,6 +58,9 @@
 .equ ADV, 4 * SCALE
 .equ TALL, 5 * SCALE
 .equ GAP, 6                         @ between an icon's bottom and its label (the selection frame is outside the icon)
+.equ SIDE_X, 38                     @ a label beside its icon: its centre from the icon's,
+.equ SIDE_LOW, -12                  @ its top from the icon's bottom under the line (12 px from it, as a split's circle is there)
+.equ SIDE_HIGH, -46                 @ and over it
 .equ GREY, 0x6318                   @ RGB555 (24, 24, 24)
 .equ WHITE, 0x7fff
 .equ TOTAL_WIDE, 9 * ADV - SCALE   @ "P2 999/75"
@@ -184,7 +187,7 @@ dm_item:
     ldr r0, [r8, #0x10]
     sub.w r0, r0, r1, asr #1
     add r0, r2
-    add.w r8, r0, #GAP              @ the label's top
+    bl beside                       @ the label's top, and its centre
     mov r0, r11
     bl ndigits
     lsls r0, r0, #3
@@ -705,7 +708,23 @@ dm_imgs:                            @ Focus View's pictures: index, centre x, to
 dm_seq:                             @ key, value: gear menu press and release, Home press and release
     .byte 19, 1, 19, 2, 2, 1, 2, 2
 .balign 4
-    .space 40                       @ (spare: what follows stays at its offset)
+beside:                             @ r0 an icon's bottom, r3 its centre x, r6 the slot, r8 its widget -> r8 its label's top, r3 the
+    tst r6, #8                      @ label's centre x (r1, r2 used). Under the icon; on a path with two rows the line between them
+    bne bs_low                      @ runs there (and with Look A the next row's blocks begin), so it is to the right of the icon,
+    ldr.w r1, [r8, #0x270]          @ over the first row's line or under the second's: clear of the split's and the merge's
+    ldr.w r2, [r8, #0x10]
+    subs r1, r1, r2                 @ to the second row: 72 or 61, or half of that if the path has one row
+    cmp r1, #40
+    blt bs_under
+    subs r0, #(SIDE_LOW - SIDE_HIGH)
+bs_low:
+    add.w r8, r0, #SIDE_LOW
+    adds r3, #SIDE_X
+    bx lr
+bs_under:
+    add.w r8, r0, #GAP
+    bx lr
+.org dm_seq + 50                    @ (what follows stays at its offset)
 .balign 2
 dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows of 3 bits: 0..9, '/', 'P', ' '
     .hword 0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001

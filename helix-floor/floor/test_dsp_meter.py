@@ -152,6 +152,11 @@ def under(px, x, y, text):
     return text_at(px, label_left(x, text), y + 24 + 6, GREY)
 
 
+def beside(px, x, y, text):
+    """The grey label to the right of the icon centred at (x, y) on a path with two rows: over row A's line, under B's."""
+    return text_at(px, label_left(x + 38, text), y + 12 if y == 306 else y - 22, GREY)
+
+
 def total(px, path, text):
     """'Pn used/75' right-aligned in path n's slot of the title bar."""
     right = 736 - (path == 1) * (9 * 8 - 2 + 16)
@@ -171,6 +176,9 @@ costs0 = [750, 1249, 3250, 35, 0, 999, 4000, 2345]
 for k, c in enumerate(costs0):
     widget(0, k, 103 + 85 * k, 126)
     block(k, c)
+for k in range(8):                      # the second rows' widgets: half a split's distance under an unsplit path, hidden
+    widget(0, 8 + k, 103 + 85 * k, 162, visible=0)
+    widget(1, 8 + k, 103 + 85 * k, 306, visible=0)
 widget(1, 0, 103, 234)
 block(16, 1500)
 widget(1, 1, 188, 234)
@@ -194,8 +202,8 @@ px = frame(FB0)
 want0 = ["8", "12", "33", "0", "0", "10", "40", "23"]
 for k, t in enumerate(want0):
     assert under(px, 103 + 85 * k, 126, t) == t, (k, under(px, 103 + 85 * k, 126, t))
-assert under(px, 103, 234, "15") == "15" and under(px, 188, 234, "8") == "8" and under(px, 103, 306, "33") == "33"
-assert black(px, 273 - 12, 234 + 30, 24, 10) and black(px, 358 - 12, 234 + 30, 24, 10)
+assert beside(px, 103, 234, "15") == "15" and beside(px, 188, 234, "8") == "8" and beside(px, 103, 306, "33") == "33"
+assert black(px, 273 - 12, 234 - 22, 62, 44) and black(px, 358 - 12, 234 - 22, 62, 44)
 assert total(px, 1, "P1 126/75") == "P1 126/75", total(px, 1, "P1 126/75")
 assert total(px, 2, "P2 62/75") == "P2 62/75"     # 15 + 8 + 33 + the hidden slot's 6: the sum is the DSP's
 print("FB0: block labels and totals read back")
