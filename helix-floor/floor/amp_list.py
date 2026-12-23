@@ -18,7 +18,8 @@ m4/amp_list.s (position independent, its bytes and symbols checked in like knob_
   listener that writes the list once, then calls that init;
 - the assign stub's word 0x28148a88 (the IR filter's tramp; a stock stub gets the tramp) -> al_assign;
 - the favorites' two calls of the block's name (FAVNAME_SITES) -> al_favname: a favorite made of a NAM block is named
-  as its capture, by the block type's name with no capture at its Model;
+  as its capture, by the block type's name with no capture at its Model; the footswitches' labels in Pedal Edit mode
+  (LABEL_SITE) the same;
 - the joystick wheel's calls (CALL_SITES: the next and the previous model, their search for the block's place) ->
   al_next, al_prev, al_search, and the assign stub it uses (0x28148a8c) -> al_jassign: the wheel steps through the
   captures one by one and sets each one's number. The block description (0x28148ccc) -> al_desc, which answers
@@ -93,12 +94,14 @@ ASSIGN_STUB, ASSIGN_WORD = 0x28148A84, 0x28148A88
 DESC_SITE, DESC_WORD, DESC_STOCK = 0x28148CCC, 0x28148CD0, bytes.fromhex("f0b5064697b00846")
 ASSIGN_STOCK = bytes.fromhex("0023fff73fbf00bf")              # movs r3, #0; b.w 0x28148908 (the body); nop
 # The favorites' Add New and Replace ask for the block's name here, which they give the favorite: al_favname
-BLOCK_NAME, FAVNAME_SITES = 0x28148DD0, (0x280B0EAE, 0x280B0F1A)
+# (and the footswitches' labels in Pedal Edit mode, a block a switch, LABEL_SITE)
+BLOCK_NAME, LABEL_SITE, FAVNAME_SITES = 0x28148DD0, 0x280BC13C, (0x280B0EAE, 0x280B0F1A)
 # The joystick wheel's step (0x28091f38): its calls of the next and the previous model, and the search for the block's
 # place in both, by a preset id that the captures of one type share: al_next, al_prev, al_search
 CALL_SITES = tuple((at, BLOCK_NAME, "al_favname") for at in FAVNAME_SITES) + (      # (the call, its stock target, ours)
     (0x28092252, 0x28149580, "al_next"), (0x280921DC, 0x28149E30, "al_prev"),
-    (0x281491B6, 0x281272C0, "al_search"), (0x28149BB2, 0x281272C0, "al_search"))
+    (0x281491B6, 0x281272C0, "al_search"), (0x28149BB2, 0x281272C0, "al_search"),
+    (LABEL_SITE, BLOCK_NAME, "al_favname"))
 # the assign stub the wheel (and the editor's set-model command) calls: al_jassign
 JASSIGN_STUB, JASSIGN_STOCK = 0x28148A8C, bytes.fromhex("0123fff73bbf00bf")     # movs r3, #1; b.w 0x28148908; nop
 TRAMP = bytes.fromhex("dff800f0")                              # ldr.w pc, [pc]

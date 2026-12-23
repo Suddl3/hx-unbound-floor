@@ -167,9 +167,9 @@ def rigs_desc_stock(r):
     return struct.unpack("<I", r.read(P.SCRATCH + 0x310, 4))[0]
 
 
-@pytest.mark.parametrize("site", al.FAVNAME_SITES, ids=["Add New", "Replace"])
+@pytest.mark.parametrize("site", [*al.FAVNAME_SITES, al.LABEL_SITE], ids=["Add New", "Replace", "footswitch label"])
 def test_a_block_is_named_as_its_capture(rig, site):
-    """What the favorites' Add New and Replace name a new favorite: the
+    """What the favorites' Add New and Replace name a new favorite, and the footswitches' labels in Pedal Edit mode: the
     capture at the block's Model, whatever tab is open and whichever block type that plays it; a NAM block at a number
     without a capture by its block type's name; any other block as the firmware does."""
     import ir_filter
