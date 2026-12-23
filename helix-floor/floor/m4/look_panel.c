@@ -3886,15 +3886,30 @@ static void hide_track(u16 *fb, int i)
     }
 }
 
+/* the shown menu button (a favorite's Clear, Rename, ..) that covers the pixel, or 0 */
+FAR static u32 button_at(int x, int y)
+{
+    for (u32 w = BUTTONS; w < BUTTONS + 6 * 0x24; w += 0x24) {
+        int top = (int)R32(w + 0x10);
+        if (R8(w + 0x1d) == 1 && x - (int)R32(w + 0xc) + 64 >= 0 && x - (int)R32(w + 0xc) < 64 && y >= top && y < top + 85)
+            return w;
+    }
+    return 0;
+}
+
 static u32 seen[2][6][3] __attribute__((section(".data"))) = { { { 0 } } };
 
 /* dial i left frame n: black the pixels that are still ours, from either frame's drawing (the stock may copy across).
  * here: the box's probe when it matches a drawing's (0 none): that drawing is erased too, its frame's bit set or not */
 static void gone(u16 *fb, int n, int i, u32 here)
 {
+    int x = DIAL_X(i), last = DIAL_ROWS - 1;
+    u32 button = button_at(x + DIAL / 2, DIAL_Y + last);
+    if (button)                                 /* a menu's button covers the lowest rows: its picture is not ours */
+        last = (int)R32(button + 0x10) - DIAL_Y - 1;
     for (int m = 0; m < 2; m++)
         if (m == n || DRAWN >> (8 * m + i) & 1 || (here && seen[m][i][1] == here))
-            dial(fb, DIAL_X(i), DIAL_Y, (int)(seen[m][i][0] >> 16), (u16)seen[m][i][0], 0, DIAL_ROWS - 1, 1);
+            dial(fb, x, DIAL_Y, (int)(seen[m][i][0] >> 16), (u16)seen[m][i][0], 0, last, 1);
 }
 
 #define PRESET_OBJ ((u32 (*)(void))0x28114a1d)
@@ -3996,8 +4011,13 @@ NEAR static void untitle(u16 *fb)
         volatile u16 *p = fb + DIAL_Y * 800;
         for (int j = 0; j < DIAL_ROWS; j++, p += 800)
             for (int k = from; k < to; k++)
-                if (p[k])
-                    p[k] = 0;
+                if (p[k]) {
+                    u32 button = button_at(k, DIAL_Y + j);
+                    if (button)                 /* on to its right edge */
+                        k = (int)R32(button + 0xc) + 63;
+                    else
+                        p[k] = 0;
+                }
     }
 }
 

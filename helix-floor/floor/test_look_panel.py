@@ -1900,9 +1900,34 @@ def list_dials(segs):
         mu.mem_write(FB0 + 2 * (yy * 800 + 564), struct.pack("<H", 0x2108 if yy in (369, 370) else 0) * 72)
     paint_once()
     assert box() == clean, "the meter's bar left on a dial"
+    menu_buttons(f, paint_once)
     mu.mem_write(0x28175358, bytes(4))
     event(0)
     print("model list knobs: lifted and drawn as dials while shown, stock after")
+
+
+def menu_buttons(f, present):
+    """The favorites' buttons (Clear, Rename, ..) shown under the model list, in place of the knobs: whole, as the stock
+    drew them, with what lay beside them wiped; also where a dial was."""
+    mu = f.mu
+    for i in range(6):
+        mu.mem_write(SLIDERS + 0x5C * i + 0x3D, bytes(1))
+        w = 0x281B8E28 + 0x24 * i
+        mu.mem_write(w + 0xC, struct.pack("<4i", 64 + 134 * i, 391, 128, 85))
+        mu.mem_write(w + 0x1C, bytes([1, i != 4]))              # the fifth is not shown
+    green, line = 20 << 5, struct.unpack("<800H", mu.mem_read(FB0 + 2 * 372 * 800, 1600))
+    assert any(line), "no dials before"
+    for y in range(391, 476):
+        for i in (0, 1, 2, 3, 5):
+            mu.mem_write(FB0 + 2 * (y * 800 + 134 * i), struct.pack("<H", green) * 128)
+    mu.mem_write(FB0 + 2 * (400 * 800 + 130), struct.pack("<H", 0x7FFF))    # between two buttons
+    mu.mem_write(FB0 + 2 * (400 * 800 + 600), struct.pack("<H", 0x7FFF))    # where the hidden one would be
+    present()
+    row = lambda y: struct.unpack("<800H", mu.mem_read(FB0 + 2 * y * 800, 1600))
+    want = [green if x % 134 < 128 and x // 134 != 4 else 0 for x in range(800)]
+    cut = [y for y in range(391, 410) if list(row(y)) != want]
+    assert not cut, f"the buttons cut in rows {cut[:3]}.. ({len(cut)})"
+    assert not any(any(row(y)) for y in range(345, 391)), "the dials or the title left over the buttons"
 
 
 def headers_and_buttons(segs):
