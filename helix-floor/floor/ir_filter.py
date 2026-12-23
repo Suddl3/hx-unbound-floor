@@ -80,6 +80,7 @@ STOCK = {
     CORE7: bytes.fromhex("2de9f04188b00027"),             # push.w {r4-r8, lr} ; sub sp, #0x20 ; movs r7, #0
     0x28148908: bytes.fromhex("2de9f043"),                # push.w {r4-r9, lr}: the assignment's body
     0x2814B134: bytes.fromhex("2de9f047"),                # push.w {r4-sl, lr}: the knob's parameter adjust
+    0x28148CCC: bytes.fromhex("f0b50646"),                # push {r4-r7, lr}; mov r6, r0: a block's description
 }
 
 

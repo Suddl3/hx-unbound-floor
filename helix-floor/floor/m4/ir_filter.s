@@ -18,7 +18,7 @@
 @ if_assign / if_assign1 replace the 8-byte stubs 0x28148a84 / 0x28148a8c (movs r3,#0 / #1; b.w 0x28148908; nop) the
 @ model choices go through (the model browser, the joystick on a selected block, the inspector's restore default, the
 @ editor's set-model command; not preset loads, not snapshots, not favourites' own path). After the stock
-@ assignment it adjusts knob 1 with a step of 0 through the knob's own path (0x2814b134), and if_step, seeing a step
+@ assignment it adjusts knob 1 (and a Dual IR's second IR, index 6) with a step of 0 through the knob's own path (0x2814b134), and if_step, seeing a step
 @ of 0, settles the slot: when it is not of the block's class, the first slot of the class (from 1 up); with none
 @ of the class on the unit, the first empty slot (silent: never one of the other kind, so an IR block never plays a
 @ NAM capture as an IR); with no empty slot either it stays. So a new IR block starts on the first IR and a new NAM
@@ -62,6 +62,7 @@
 .equ PEDAL_W4, 0x3f1cc000           @ 627 / 1024
 .equ ASSIGN_BODY, 0x28148909        @ the model assignment's body (the stub at 0x28148a84 enters it with r3 = 0)
 .equ CORE_ADJUST, 0x2814b135        @ the knob's parameter adjust (ctx, block, query, delta; [sp] accel)
+.equ BLOCK_DESC, 0x28148ccd         @ a block's description (ctx, block, out)
 .equ CORE_REST, 0x28147dd1          @ 0x28147dc8 after its first 8 bytes
 .equ CORE7_REST, 0x28147e9d         @ 0x28147e94 after its first 8 bytes
 .equ SAVED, 20                      @ push {r0, r4-r7} in if_step: the caller's frame is at sp + SAVED
@@ -363,24 +364,43 @@ if_settle:                          @ r0 the assignment's result; the stack: ctx
     bl if_value                     @ the switch Off: no settle, the assignment stays stock
     cmp r12, #0
     beq if_assigned
-    sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, 0: knob 1, 0}
-    movs r2, #1
-    str r2, [sp]
-    mvn r2, #1
-    str r2, [sp, #8]
     movs r2, #0
-    str r2, [sp, #12]
-    str r2, [sp, #16]
-    ldr r0, [sp, #24]               @ ctx, block (pushed)
-    ldr r1, [sp, #28]
-    add r2, sp, #8
-    movs r3, #0                     @ a step of 0: if_step settles the slot on the block's class
-    ldr r12, =CORE_ADJUST
-    blx r12                         @ as a knob turn: stored, loaded to the DSP, shown (other blocks: no change)
-    add sp, #24
+    ldrd r0, r1, [sp]               @ ctx, block (pushed)
+    bl if_adjust                    @ knob 1
+    sub sp, #56                     @ the block's description (0x34 bytes: its category at +12, its subcategory at +13)
+    ldrd r0, r1, [sp, #56]
+    mov r2, sp
+    ldr r12, =BLOCK_DESC
+    blx r12
+    ldrh r2, [sp, #12]
+    add sp, #56
+    cmp r0, #0
+    blt if_assigned
+    movw r0, #(1 << 8 | 15)
+    cmp r2, r0
+    bne if_assigned
+    movs r2, #6                     @ a Dual IR: its second IR too
+    ldrd r0, r1, [sp]
+    bl if_adjust
 if_assigned:
     mov r0, r4
     add sp, #8
+    pop {r4, pc}
+
+if_adjust:                          @ (ctx, block, parameter index): a step of 0, so that if_step settles the slot on the
+    push {r4, lr}                   @ block's class, as a knob turn: stored, loaded to the DSP, shown (other blocks: no change)
+    sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, the index, 0}
+    str r2, [sp, #12]
+    movs r3, #0
+    str r3, [sp, #16]
+    mvn r2, #1
+    str r2, [sp, #8]
+    movs r2, #1
+    str r2, [sp]
+    add r2, sp, #8
+    ldr r12, =CORE_ADJUST
+    blx r12
+    add sp, #24
     pop {r4, pc}
 
 @ The core's own assignments, which favourites, the joystick's favourites mode and the editor's parameter commands call

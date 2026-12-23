@@ -24,7 +24,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
 BASE = 0x1001F000
 NAM_PID, LITE_PID, PEDAL_PID, OTHER_AMP = 380, 516, 768, 100
 KERNEL, STEP, RET = 0x1000DFA0, 0x28122A48, f.WINDOW_RET
-BODY, ADJUST = 0x28148908, 0x2814B134
+BODY, ADJUST, BLOCK_DESC = 0x28148908, 0x2814B134, 0x28148CCC
 CORE_REST, CORE7_REST = f.CORE + 8, f.CORE7 + 8
 CTX, BLOCK, DESC = 0x20005000, 0x0A, 0x20006000
 STACK, MSG, BUF, QUERY, META = 0x20008000, 0x20001000, 0x20002000, 0x20003000, 0x20004000
@@ -54,6 +54,8 @@ class Machine:
         self.body_ret = 0
         u.hook_add(UC_HOOK_CODE, self._body, begin=BODY, end=BODY + 1)
         u.hook_add(UC_HOOK_CODE, self._adjust, begin=ADJUST, end=ADJUST + 1)
+        self.desc, self.desc_ret = (12, 0), 0             # the assigned block's category and type
+        u.hook_add(UC_HOOK_CODE, self._desc, begin=BLOCK_DESC, end=BLOCK_DESC + 1)
         u.hook_add(UC_HOOK_CODE, self._core_rest, begin=CORE_REST, end=CORE_REST + 1)
         u.hook_add(UC_HOOK_CODE, self._core_rest, begin=CORE7_REST, end=CORE7_REST + 1)
 
@@ -89,6 +91,15 @@ class Machine:
         u.reg_write(UC_ARM_REG_SP, sp + frame + 4 * n)
         u.reg_write(UC_ARM_REG_R0, self.body_ret & 0xFFFFFFFF)
         u.reg_write(UC_ARM_REG_PC, saved[-1])
+
+    def _desc(self, u, addr, size, _):
+        """The block's description (0x34 bytes): its category at +12, its type at +13."""
+        assert (u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_R1), u.reg_read(UC_ARM_REG_SP) % 8) == (CTX, BLOCK, 0)
+        out = bytearray(b"\xff" * 0x34)
+        out[12:14] = self.desc
+        u.mem_write(u.reg_read(UC_ARM_REG_R2), bytes(out))
+        u.reg_write(UC_ARM_REG_R0, self.desc_ret & 0xFFFFFFFF)
+        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
     def _adjust(self, u, addr, size, _):
         sp = u.reg_read(UC_ARM_REG_SP)
@@ -289,6 +300,17 @@ class TestSettle(unittest.TestCase):
         r0, calls = self.m.assign(ret=7)
         self.assertEqual(r0, 7)
         self.assertEqual(calls, [("body", CTX, BLOCK, DESC, 0), ("adjust", CTX, BLOCK, (-2, 0, 0), 0, 1, 0)])
+
+    def test_assign_settles_both_halves_of_a_dual_ir(self):
+        first, second = (("adjust", CTX, BLOCK, (-2, k, 0), 0, 1, 0) for k in (0, 6))
+        for entry in ("if_assign", "if_assign1", "if_core", "if_core7"):
+            for desc, ret, want in (((15, 1), 0, [first, second]), ((15, 0), 0, [first]), ((14, 1), 0, [first]),
+                                    ((12, 1), 0, [first]), ((15, 1), -3, [first])):
+                self.m.desc, self.m.desc_ret = desc, ret
+                r0, calls = self.m.assign(ret=5, entry=entry)
+                self.assertEqual((r0, calls[1:]), (5, want), (entry, desc, ret))
+        self.assertEqual(self.m.step(15, 6, old=1, new=1, delta=0, sub=1), 3)     # slot 1 is empty: the first IR
+        self.assertEqual(self.m.step(15, 0, old=1, new=1, delta=0, sub=1), 3)
 
     def test_assign1_passes_r3_1(self):
         r0, calls = self.m.assign(ret=0, entry="if_assign1")
