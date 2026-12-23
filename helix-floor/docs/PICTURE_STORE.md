@@ -65,7 +65,8 @@ A background is `rows` rows of 800 RGB555 pixels, ordered dither anchored at abs
 before it reads (magic, count, slot, rows, sectors); a bad header draws no background and the picture still shows.
 
 Assignment JSON (the input of `write --assign`): `{"scenes": [names in slot order], "default": name or null, "category":
-{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. `auto/assign_default.json` is
+{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. Every NAM block (Lite, Lite 16,
+Lite 14, Full, its engine, Pedal) is of the category `amp`. `auto/assign_default.json` is
 the default look.
 
 ## Per-preset scenes (the scene table)

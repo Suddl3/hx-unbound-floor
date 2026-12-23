@@ -81,3 +81,34 @@ except SystemExit:
 bs.use_look_a(False)
 assert (bs.CENTRE_Y, bs.PICTURE_ROWS) == (196, bs.ROWS)
 print("bg_store: dither anchored at frame coordinates, header section, assignment rules, Look A geometry: OK")
+
+
+def test_the_nam_blocks_stand_on_the_amp_scene():
+    """HX Edit's files name an input, outputs and fillers at the NAM blocks' preset ids: their scene is the amps' anyway,
+    in a send and in a look (both take categories() and resolve())."""
+    import json
+    import os
+    import tempfile
+    import art_map
+    syms = [{"symbol": f"Filler{k}"} for k in range(800)]
+    models = {"input": (147, 516), "output": (383, 517), "amp": (1,), "distortion": (2,)}
+    cat = {"categories": [{"image": f"fx_hx_category_{c}.png", "models": [{"id": f"Filler{p}", "image": "x.png"} for p in pids]}
+                          for c, pids in models.items()]}
+    old = art_map.RES
+    with tempfile.TemporaryDirectory() as d:
+        for name, what in (("Helix.sym", syms), ("HX_ModelCatalog.json", cat)):
+            with open(os.path.join(d, name), "w") as f:
+                json.dump(what, f)
+        art_map.RES = d
+        try:
+            cats, names = bs.categories()
+        finally:
+            art_map.RES = old
+    scenes, slots = bs.resolve({"scenes": ["studio", "stage", "desk", "rack"], "default": "studio",
+                                "category": {"amp": "stage", "input": "desk", "output": "rack"}}, len(names), cats, names)
+    assert {p: scenes[slots[p]] for p in (380, 383, 516, 517, 572, 768)} == dict.fromkeys((380, 383, 516, 517, 572, 768), "stage")
+    assert [scenes[slots[p]] for p in (1, 2, 3, 147)] == ["stage", "studio", "studio", "desk"]
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(bs.__file__)), "auto"))
+    import floor_emmc_art
+    assert bs.NAM_PIDS == floor_emmc_art.NAM_PIDS
