@@ -9,8 +9,8 @@
  "modules": {
   "0x100119a4 look": {
    "file": "metronome_100119a4_look.bin",
-   "md5": "151ab0ea8fa3a22a3a17a4f91e3ec3fe",
-   "inputs": "6c2780a2f1809d730e3643c3507a5673",
+   "md5": "5259f0cb8082fcd23fac1fa779d32cc4",
+   "inputs": "0f5a02da766d9d8690ee2a6b41e71af1",
    "symbols": {
     "mc_data": "0x10014150",
     "mc_init": "0x10013440",
@@ -31,8 +31,8 @@
   },
   "0x100119a4 0x1001fd7f": {
    "file": "metronome_100119a4_1001fd7f.bin",
-   "md5": "5a451e03e3e2fd78a039b4762379d4ce",
-   "inputs": "7d8d93b277190c16142b0bb02cb39d67",
+   "md5": "31f738e3b6053c640ba3799db024409b",
+   "inputs": "ed7861900964892025f660e985acedf1",
    "symbols": {
     "mc_data": "0x10014104",
     "mc_init": "0x10013440",
@@ -53,8 +53,8 @@
   },
   "0x100119a4 0x1001f9d7": {
    "file": "metronome_100119a4_1001f9d7.bin",
-   "md5": "5a451e03e3e2fd78a039b4762379d4ce",
-   "inputs": "7d8d93b277190c16142b0bb02cb39d67",
+   "md5": "31f738e3b6053c640ba3799db024409b",
+   "inputs": "ed7861900964892025f660e985acedf1",
    "symbols": {
     "mc_data": "0x10014104",
     "mc_init": "0x10013440",
@@ -75,8 +75,8 @@
   },
   "0x100119a4 0x10014361": {
    "file": "metronome_100119a4_10014361.bin",
-   "md5": "5a451e03e3e2fd78a039b4762379d4ce",
-   "inputs": "7d8d93b277190c16142b0bb02cb39d67",
+   "md5": "31f738e3b6053c640ba3799db024409b",
+   "inputs": "ed7861900964892025f660e985acedf1",
    "symbols": {
     "mc_data": "0x10014104",
     "mc_init": "0x10013440",
@@ -97,8 +97,8 @@
   },
   "0x10016000 look": {
    "file": "metronome_10016000_look.bin",
-   "md5": "14c09b59ee56a3fa0f1ec22c653ef8f0",
-   "inputs": "f14a32645dc0cda05e31c364748c7a37",
+   "md5": "8a105965471815d6813ded15a37282cb",
+   "inputs": "fc838910ac7f6c5117e7836596a8d49f",
    "symbols": {
     "mc_data": "0x100187a0",
     "mc_init": "0x10017a90",
@@ -119,8 +119,8 @@
   },
   "0x10016000 0x1001fd7f": {
    "file": "metronome_10016000_1001fd7f.bin",
-   "md5": "f9d4c773f048693e5a44916a19407b1b",
-   "inputs": "ffd99d9bbd3716a0aceeb0bf3c325515",
+   "md5": "3b845ad6c887d3a826e4049de24584f1",
+   "inputs": "36a25fd1f61736f473ba7a9f9de66594",
    "symbols": {
     "mc_data": "0x10018754",
     "mc_init": "0x10017a90",
@@ -141,8 +141,8 @@
   },
   "0x10016000 0x1001f9d7": {
    "file": "metronome_10016000_1001f9d7.bin",
-   "md5": "f9d4c773f048693e5a44916a19407b1b",
-   "inputs": "ffd99d9bbd3716a0aceeb0bf3c325515",
+   "md5": "3b845ad6c887d3a826e4049de24584f1",
+   "inputs": "36a25fd1f61736f473ba7a9f9de66594",
    "symbols": {
     "mc_data": "0x10018754",
     "mc_init": "0x10017a90",
@@ -163,8 +163,8 @@
   },
   "0x10016000 0x100189bd": {
    "file": "metronome_10016000_100189bd.bin",
-   "md5": "f9d4c773f048693e5a44916a19407b1b",
-   "inputs": "ffd99d9bbd3716a0aceeb0bf3c325515",
+   "md5": "3b845ad6c887d3a826e4049de24584f1",
+   "inputs": "36a25fd1f61736f473ba7a9f9de66594",
    "symbols": {
     "mc_data": "0x10018754",
     "mc_init": "0x10017a90",
@@ -185,8 +185,8 @@
   },
   "0x10018000 look": {
    "file": "metronome_10018000_look.bin",
-   "md5": "b8a8f9078b5ed9cf73834eab95bc8722",
-   "inputs": "7a2ee4bdfcd79e8908f1b2daf893cc52",
+   "md5": "d8fd43bd46087adb2ea4efa8f55d8e47",
+   "inputs": "9d615721b2e8826a4a9bf4d7f28e3f14",
    "symbols": {
     "mc_data": "0x1001a7a0",
     "mc_init": "0x10019a90",
@@ -207,8 +207,8 @@
   },
   "0x10018000 0x1001f9d7": {
    "file": "metronome_10018000_1001f9d7.bin",
-   "md5": "fcd95af57beda2a4b8891856ad961abc",
-   "inputs": "5dd9f543d9e20d8651b4d6b338adad43",
+   "md5": "5710476619b694970bd6d8022b153455",
+   "inputs": "c2e18d32ec0133fdaa3aca174f14c28f",
    "symbols": {
     "mc_data": "0x1001a754",
     "mc_init": "0x10019a90",
@@ -229,8 +229,8 @@
   },
   "0x10018000 0x1001a9bd": {
    "file": "metronome_10018000_1001a9bd.bin",
-   "md5": "fcd95af57beda2a4b8891856ad961abc",
-   "inputs": "5dd9f543d9e20d8651b4d6b338adad43",
+   "md5": "5710476619b694970bd6d8022b153455",
+   "inputs": "c2e18d32ec0133fdaa3aca174f14c28f",
    "symbols": {
     "mc_data": "0x1001a754",
     "mc_init": "0x10019a90",

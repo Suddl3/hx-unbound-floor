@@ -32,7 +32,7 @@
  * Strips use stock's Looper MODE-strip sequence (0x280b3fc8) with our k; a spare switch uses Looper's blank one.
  * Entry snapshots every strip and ring record; exit restores 0..10 (restore()), then runs Looper's exit pair.
  * mm_tick applies the BPM keys' steps with the tap's setter sequence (tapTempo_onTap 0x280dd8f0..0x280dd930), clamped
- * to 40..240.
+ * to 20..240 (stock's own range).
  * Only ctl +8 (accent), +12 (level) and the slots (+48) are written here, one store each. */
 typedef unsigned int u32;
 typedef int s32;
@@ -434,7 +434,7 @@ static void bpm(s32 d)                      /* the tick's: the BPM keys' steps t
     CORE_TEMPO(CUR_PRESET(), out);
     if (out[0] != 3) return;
     s32 n = (s32)f2u((u32)out[1] | (u32)out[2] << 8 | (u32)out[3] << 16 | (u32)out[4] << 24) + d;
-    n = n < 40 ? 40 : n > 240 ? 240 : n;
+    n = n < 20 ? 20 : n > 240 ? 240 : n;
     u32 s[2] = { 0, 0 };                    /* Tempo Select: u8 tag, u32 at +4 */
     u32 q[2] = { 3, u2f((u32)n) };          /* u8 3, f32 BPM at +4 */
     GET_VALUE(14, s);

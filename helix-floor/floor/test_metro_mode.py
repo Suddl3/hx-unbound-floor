@@ -164,7 +164,8 @@ def test_bpm_keys(select, sid):
     f.mu.hook_add(UC_HOOK_CODE, lambda u, a, s, _: seen.append((u.reg_read(UC_ARM_REG_R1),
                                                                  bytes(u.mem_read(u.reg_read(UC_ARM_REG_R2), 8)))),
                   begin=0x28150914, end=0x28150914)
-    for k, bpm, want in ((1, 120.0, 121), (7, 235.4, 240), (0, 40.2, 40), (6, 100.6, 91)):
+    for k, bpm, want in ((1, 120.0, 121), (7, 235.4, 240), (0, 40.2, 39), (6, 100.6, 91),
+                         (0, 28.8, 28), (1, 28.8, 30), (6, 28.8, 20), (0, 20.0, 20), (7, 20.0, 30)):     # stock's range: 20..240
         f.tempo = bpm
         n = len(seen)
         assert f.press(k) == [] and len(seen) == n                     # the event side only queues the step
