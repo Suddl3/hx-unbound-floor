@@ -13,7 +13,8 @@
  *     so it never comes back through this filter; D.replaying passes anything posted meanwhile), then the release and
  *     stock's 3 pass: stock sees 1, 2, 3 and does the switch's own job on the lift. Still down at D.hold_us: the mode
  *     opens (mm_tick sees the time; stock's own 5, or a release seen late, count as reached too) and the gesture's
- *     5 and 2 are swallowed with no action: stock never sees that press. MK's touch (0x14+k) stays stock's.
+ *     5 and 2 are swallowed with no action: stock never sees that press. MK's touch (0x14+k) stays stock's until then; the
+ *     mode's opening ends it (enter), as stock's own press does.
  *     The click is started and stopped in the mode only (START/STOP);
  *   - mode on: switches 0..10 are ours and act on press (1), except those with a press (3) and a hold (5):
  *     LEVEL (4) louder / quieter, SOUND (9, with a sound bank; else blank) next / previous entry, START/STOP (10)
@@ -64,6 +65,7 @@ typedef unsigned short u16;
 #define FSP 0x281854a0u                /* fsPerformView data */
 #define FSP_MODE (FSP + 0x40)          /* footswitch mode byte (0 stomp .. 3 looper) */
 #define FSP_BLINK (FSP + 0xbd)         /* the TAP ring blinks at tempo */
+#define FSP_TOUCH (FSP + 0x77)         /* + k: k touched and not pressed (touch 1 sets it, a press clears it) */
 #define CUR_OVERLAY 0x28185238u
 #define FSP_NODE 0x281855b8u           /* word: fsPerformView's overlay node */
 #define TUNER_NODE 0x28175340u         /* bit 0 while the tuner is shown */
@@ -494,6 +496,8 @@ static void restore(void)
 static void enter(void)
 {
     snapshot();
+    for (u32 k = 0; k <= 10; k++)           /* a finger resting on a switch: its touch is over for stock, as a press */
+        R8(FSP_TOUCH + k) = 0;              /* makes it (MK's was held back); else its long hold opens Bypass Assign */
     D.mode = 1;
     D.need = 0;
     draw_all();
