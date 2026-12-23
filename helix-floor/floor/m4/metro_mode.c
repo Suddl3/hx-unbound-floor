@@ -24,8 +24,8 @@
  *   Start/stop only sets D.run: metro_core's tick starts or stops the click (routing first). Beats, accent, level and
  *   sound edits act on the engine at once and count in D.edits (the event side's word): the tick saves the values
  *   that differ as the settings. The BPM keys only add to D.bpm_add; mm_tick applies the steps.
- * mm_tick (metro_core's tick, the scan task): MK's hold time, TAP's beat light, MK's marker, and a full redraw of ours after the perf
- *   view or tuner took the strips. mm_off: leaves the mode as EXIT does, gives TAP back, re-sends MK without the marker
+ * mm_tick (metro_core's tick, the scan task): MK's hold time, TAP's beat light, MK's marker, a full redraw of ours after the perf
+ *   view or tuner took the strips, and a redraw of any switch stock drew over in the mode (held). mm_off: leaves the mode as EXIT does, gives TAP back, re-sends MK without the marker
  *   and disables the filter (it then passes everything).
  * mm_fsp: 0x280b6238 (fsPerformView's full strip/ring redraw) jumps here (written once at boot by mc_init): returns
  *   while the mode is on, else runs the 8 bytes it replaced (FSP_H0..FSP_H3: the image's own halfwords, given by the
@@ -130,6 +130,10 @@ typedef s32 (*f_set)(u32, u32, void *, u32);
  * 0x02 text, 0x04/0x08 line 0/1, 0x10/0x20 image slot 0/1, 0x40 clear first (then only the flagged fields are drawn),
  * 0x100/0x200 inverse on/off. Line j: x, y, align, font at +0x1d+16j, text (12) at +0x21+16j. */
 #define LINE1 0x2d
+#define TEXT_AT 8
+#define LINE0_TEXT 0x21
+#define F_TEXT 0x02
+#define F_LINE0 0x04
 #define F_LINE1 0x08
 #define F_CLEAR 0x40
 #define F_FIELDS 0x3e
@@ -176,6 +180,8 @@ struct data {
     u8 touch[16];                      /* per touch code 0x14+k: 1 ours (decided at the touch, value 1) */
     u8 strips[13 * STRIP_SIZE];        /* the records at mode entry */
     u8 rings[12 * RING_SIZE];
+    u8 shown[12];                      /* in the mode, what the unit shows on strip k: the fields sent since its last
+                                        * clear (F_*), bit 0 its inverse style */
 };
 
 __attribute__((used, section(".data"))) struct data mm_data = {
@@ -275,8 +281,17 @@ static const char *fmt(char *b, const char *pre, u32 n, const char *post)   /* b
  * of this copy (stock's record is not touched); when stock uses line 1, leave it to stock. */
 __attribute__((used)) void mm_pkt(u32 dev, u8 *b, u32 len)
 {
-    if (dev != 2 || len != STRIP_SIZE || b[0] != D.k || !D.enabled || D.mode || !view()) return;
+    if (dev != 2 || len != STRIP_SIZE || !D.enabled) return;
     u32 fl = (u32)b[2] | (u32)b[3] << 8;
+    if (D.mode) {                           /* only noted, for held() */
+        if (b[0] > 10) return;
+        u32 s = D.shown[b[0]];
+        if (fl & F_CLEAR) s &= 1;
+        if (fl & F_INV) s = (s & ~1u) | (fl >> 8 & 1);
+        D.shown[b[0]] = (u8)(s | (fl & F_FIELDS));
+        return;
+    }
+    if (b[0] != D.k || !view()) return;
     if (fl & F_CLEAR) { D.mk_fields = fl & F_FIELDS; D.mk_seen = 1; D.pend = 0; }
     else D.mk_fields |= fl & F_FIELDS;
     if (fl & F_INV) D.mk_inv = fl & F_INV;
@@ -379,32 +394,58 @@ static void sound_step(s32 d)
     draw(9);
 }
 
+/* Switch k in the mode: its two texts and ring colour (0 off); no line: an unused switch. The texts are made on the
+ * caller's stack (b, t): the event side and the tick both draw. */
+struct face { const char *line, *text; u32 rgb; };
+
+static struct face face(u32 k, char *b, char *t)
+{
+    static const char step[4][4] = { "-1", "+1", "-10", "+10" };
+    switch (k) {
+    case 0: case 1: case 6: case 7: return (struct face){ step[k > 1 ? k - 4 : k], "BPM", BLUE };
+    case 4: return (struct face){ "LEVEL", fmt(b, "-", 6 + 6 * (D.level < LEVELS ? D.level : LEVELS - 1), " DB"), PURPLE };
+    case 8: return (struct face){ "ACCENT", D.accent_on ? "ON" : "OFF", D.accent_on ? ORANGE : 0 };
+    case 9:
+        if (bank_n()) return (struct face){ "SOUND", sound_name(b), CYAN };
+        return (struct face){ 0, 0, 0 };                       /* no bank: Looper's unused switch (0x280b6210) */
+    case 10: return (struct face){ D.run ? "STOP" : "START", "HOLD: EXIT", D.run ? GREEN : RED };   /* press: stop/start; hold: exit */
+    }
+    fmt(b, "", D.beats, " BEATS");
+    if (k == 5) return (struct face){ tempo_text(t), b, 0 };    /* display only */
+    return (struct face){ k == 2 ? "BEATS -" : "BEATS +", b, YELLOW };
+}
+
 static void draw(u32 k)
 {
     /* Off first, as stock's strip draws do: the selected preset's inverse style is held by the unit, not in the strip
-     * record. Exit's 0x280b5b38/0x280b6238 pair sets it again on the selected switch (0x280b3970). The texts are made
-     * on this call's stack: the event side and the tick both draw. */
+     * record. Exit's 0x280b5b38/0x280b6238 pair sets it again on the selected switch (0x280b3970). */
     char b[16], t[16];
+    struct face f = face(k, b, t);
     INVERSE(k, 0);
-    switch (k) {
-    case 0: strip(0, "-1", "BPM"); ring(0, BLUE); break;
-    case 1: strip(1, "+1", "BPM"); ring(1, BLUE); break;
-    case 6: strip(6, "-10", "BPM"); ring(6, BLUE); break;
-    case 7: strip(7, "+10", "BPM"); ring(7, BLUE); break;
-    case 2: strip(2, "BEATS -", fmt(b, "", D.beats, " BEATS")); ring(2, YELLOW); break;
-    case 3: strip(3, "BEATS +", fmt(b, "", D.beats, " BEATS")); ring(3, YELLOW); break;
-    case 4: strip(4, "LEVEL", fmt(b, "-", 6 + 6 * (D.level < LEVELS ? D.level : LEVELS - 1), " DB")); ring(4, PURPLE); break;
-    case 5: strip(5, tempo_text(t), fmt(b, "", D.beats, " BEATS")); ring(5, 0); break;   /* display only */
-    case 8: strip(8, "ACCENT", D.accent_on ? "ON" : "OFF"); ring(8, D.accent_on ? ORANGE : 0); break;
-    case 9:
-        if (bank_n()) { strip(9, "SOUND", sound_name(b)); ring(9, CYAN); }
-        else { TOGGLE40(9); RING_MODE(9, 0); }                 /* no bank: Looper's unused switch (0x280b6210) */
-        break;
-    case 10:
-        if (D.run) { strip(10, "STOP", "HOLD: EXIT"); ring(10, GREEN); }    /* press: stop/start; hold: exit */
-        else { strip(10, "START", "HOLD: EXIT"); ring(10, RED); }
-        break;
-    }
+    if (f.line) strip(k, f.line, f.text);
+    else TOGGLE40(k);
+    ring(k, f.rgb);
+}
+
+static int same(u32 at, const char *s)
+{
+    do if (R8(at++) != (u8)*s) return 0; while (*s++);
+    return 1;
+}
+
+/* Strip and ring k are still as draw(k) made them. Stock redraws single switches past mm_fsp (a block's bypass from
+ * BYPASS, MIDI or the editor: 0x280b510c), and its blank switch only clears the unit's strip: the record keeps our
+ * texts. So: what the unit shows (D.shown, from the packets sent), then the record's texts and the ring. */
+static int held(u32 k)
+{
+    char b[16], t[16];
+    u32 s = STRIPS + k * STRIP_SIZE, r = RINGS + k * RING_SIZE;
+    if (R8(STRIP_DIRTY + k)) return 1;      /* not sent yet: looked at once it is */
+    struct face f = face(k, b, t);
+    if (D.shown[k] != (f.line ? F_TEXT | F_LINE0 : 0)) return 0;
+    if (f.line && !(same(s + LINE0_TEXT, f.line) && same(s + TEXT_AT, f.text))) return 0;
+    if (R8(r + 1) != (f.rgb ? 2 : 1)) return 0;
+    return !f.rgb || (R32(r + 8) & 0xffffff) == f.rgb;
 }
 
 static void draw_all(void)
@@ -685,8 +726,10 @@ __attribute__((used, section(".text.entry"))) void mm_tick(void)
     if (!D.mode) { mark_tick(); return; }
     if (!gate()) D.need = 1;
     else if (D.need) { D.need = 0; draw_all(); }
-    else if (tempo_tenths() != D.last_bpm) {   /* BPM keys, taps, MIDI: show the new tempo */
-        draw(5);
+    else {
+        if (tempo_tenths() != D.last_bpm) draw(5);   /* BPM keys, taps, MIDI: show the new tempo */
+        for (u32 k = 0; k <= 10; k++)
+            if (!held(k)) draw(k);             /* stock drew over it */
     }
 }
 
