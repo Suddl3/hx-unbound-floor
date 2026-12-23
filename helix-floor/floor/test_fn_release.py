@@ -2306,10 +2306,14 @@ if "settings" in live:
     import ir_filter as IFS
     import settings as ST
     assert "ir_cls" in live and "settings" in rlive, "the settings module is the filter's alone in this mix"
-    IFS.ENABLED = True
-    decl = ST.collect([IFS])
-    ub = ST.unbound_pages([IFS], decl)
     for im, lv, name in ((F, live, "FN"), (N, rlive, "without FN")):
+        if im is N:                                     # the image without FN has no NAM store: the switch's other name
+            import importlib
+            os.environ["NAM_STORE_LITE"] = "0"
+            importlib.reload(IFS)
+        IFS.ENABLED = True
+        decl = ST.collect([IFS])
+        ub = ST.unbound_pages([IFS], decl)
         sb = h(lv["settings"])
         smod, ssyms = ST.build(decl, 0, ub, sb, list(ST.STOCK_COUNTS), ST.Placement([]))
         assert im.rd(sb, len(smod)) == smod, f"{name}: the settings module is not settings.build's"

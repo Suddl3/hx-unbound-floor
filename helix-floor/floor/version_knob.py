@@ -44,7 +44,7 @@ snapshot's record keeps its own number when the IR/NAM filter plays another; any
 is pending. Session 2 showed a recall plays what the records hold.
 Where the keep cannot (v8's guard, kept): a NAM A2 Lite / Lite 16 / Lite 14 block-type card from the browser (vk_keep)
 is refused as the stock refuses a change when the DSP is full (T 39, its reason). Design and Floor readings:
-KEEP-DESIGN.md in the owner's firmware-tests/snapshot-keep-20261220.
+the design notes in the owner's firmware-tests/snapshot-keep-20261220.
 
 m4/version_knob.s (position independent; bytes and symbols checked in) holds the code. Patches:
 - the word 0x280b0170 of the knob panel key listener's release table (code 12, knob 1; stock 0x280b01a3) -> vk_key;

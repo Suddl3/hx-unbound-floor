@@ -1,4 +1,4 @@
-"""Session 2 of the snapshot keep (firmware-tests\\snapshot-keep-20261220\\KEEP-DESIGN.md): write ONE non-active
+"""Session 2 of the snapshot keep (firmware-tests\\snapshot-keep-20261220): write ONE non-active
 snapshot's stored value straight into the UI's snapshot store (snapshot_store.py) and see whether the Floor plays it
 when that snapshot is recalled. No module, no hook: two plain RAM writes (floor_poke.write, a few bytes each) into
 records of snapshots that are not playing. A restart, or reloading the preset without saving, drops them; `off` puts

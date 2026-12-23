@@ -917,7 +917,7 @@ class TestVersionsOffered(unittest.TestCase):
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([m]))
 
     def test_the_units_bytes(self):
-        """The coordinator's read of the unit: place 1 (mask bit 1) is A2 Lite and is read; 100 -> A2 Lite only, 101
+        """A read of the unit: place 1 (mask bit 1) is A2 Lite and is read; 100 -> A2 Lite only, 101
         and 102 -> all three, 99 and 103 hold nothing (they refuse nothing)."""
         f = self.plain({})
         self.unit_bytes(f)

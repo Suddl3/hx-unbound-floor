@@ -83,7 +83,7 @@ def test_trial_writes_only_non_active_snapshots():
     assert ss.encode_value(2, sl.MODEL_NEW) == struct.pack("<I", 12)
 
 
-DUMPS = os.environ.get("HX_SNAP_DUMPS", "")       # recording F's folder (rec-N.bin, tab-N.bin; KEEP-DESIGN.md)
+DUMPS = os.environ.get("HX_SNAP_DUMPS", "")       # recording F's folder (rec-N.bin, tab-N.bin)
 HAVE_DUMPS = os.path.isfile(os.path.join(DUMPS, "rec-3.bin"))
 RB = 0x2818DBE8                                     # rec-N.bin starts 2 bytes before REC0
 
@@ -191,7 +191,7 @@ def test_drop_removes_in_row_order_as_recording_f():
             assert e[0] == ss.DROPPED and e[2:6] == struct.pack("<I", 100 * k + 1)
 
 
-DUMPS_G = os.environ.get("HX_SNAP_DUMPS_G", "")   # recording G's folder (G0..G6.bin; recordingG/PLAN.md, its floor/)
+DUMPS_G = os.environ.get("HX_SNAP_DUMPS_G", "")   # recording G's folder (G0..G6.bin; recordingG, its floor/)
 G_STEPS = (("G0", "G1", [("append", 1), ("append", 2), ("append", 3)]),   # drive Gain, NAM Input, drive Level
            ("G1", "G2", [("remove", 1), ("remove", 3)]),                  # the drive's type changed
            ("G2", "G3", [("append", 1)]),                                 # the new drive's Gain: row 1, index 2

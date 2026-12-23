@@ -1,5 +1,5 @@
 """The Floor's per-snapshot store as the UI keeps it (firmware 3.80.0), read from session 1 / recording F dumps
-(firmware-tests\\snapshot-keep-20261220\\floor1, floorF; KEEP-DESIGN.md) and from the disassembly of the stock's own
+(firmware-tests\\snapshot-keep-20261220\\floor1, floorF) and from the disassembly of the stock's own
 writers. Offline helpers only: no hardware.
 
 Eight snapshot records of REC bytes from REC0 (UI model 0x28180750 + 0xd49a). Record k: at +ENT_OFF a COMPACT list of
