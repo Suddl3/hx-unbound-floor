@@ -20,7 +20,7 @@ W, H = 800, 480
 FB0, FB1 = 0x285a3f50, 0x285a3f50 + 0xbb800
 VIEW, DSP, NODES, NODE0 = 0x28300000, 0x28400000, 0x28410000, 0x28420000
 STUB = dict(STOCK_PAINT=0x280d6be8, DSP_LOCK=0x2813e63c, DSP_UNLOCK=0x2813e654, WLOCK=0x2808ee38, WUNLOCK=0x2808ee44,
-            GET_VALUE=0x28150828, TEXT_REST=0x280941c8, CALLER=0x20001030)
+            GET_VALUE=0x28150828, CALLER=0x20001030)
 ADDR = {v: k for k, v in STUB.items()}
 FONT = [0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001,
         0b111100111001111, 0b111100111101111, 0b111001001001001, 0b111101111101111, 0b111101111001111,
@@ -47,8 +47,7 @@ def hook(uc, addr, size, _):
     name = ADDR.get(addr & ~1)
     if not name:
         return
-    if name != "TEXT_REST":             # (the value-text trampoline's continuation is mid-function, not a call)
-        assert r(UC_ARM_REG_SP) % 8 == 0, f"stack is not 8-byte aligned at {name}"
+    assert r(UC_ARM_REG_SP) % 8 == 0, f"stack is not 8-byte aligned at {name}"
     a0, a1 = r(UC_ARM_REG_R0), r(UC_ARM_REG_R1)
     if name == "STOCK_PAINT":
         assert a1 == VIEW and a0 in (FB0, FB1)
@@ -63,9 +62,6 @@ def hook(uc, addr, size, _):
             uc.reg_write(UC_ARM_REG_R0, 0)
         else:
             uc.reg_write(UC_ARM_REG_R0, 0xfffffffd)
-    if name == "TEXT_REST":
-        uc.emu_stop()
-        return
     if name == "CALLER":
         uc.emu_stop()
         return
@@ -271,38 +267,6 @@ settings[0xCC], settings[0xCD] = 7, 5
 call(FB0)
 assert bytes(mu.mem_read(CAVE + SYMS["dm_cfg"], 2)) == bytes([0, 2])
 print("settings: a failed read keeps the last, out of range clamps")
-
-
-def text(sid, value, size=32):
-    """dm_text (the value-text function's start) -> (result, the string) for our IDs."""
-    val, out = 0x20002000, 0x20002100
-    mu.mem_write(val, struct.pack("<Bxxxi", 2, value))
-    mu.mem_write(out, b"\xee" * 40)
-    mu.reg_write(UC_ARM_REG_R0, sid)
-    mu.reg_write(UC_ARM_REG_R1, val)
-    mu.reg_write(UC_ARM_REG_R2, out)
-    mu.reg_write(UC_ARM_REG_R3, size)
-    mu.reg_write(UC_ARM_REG_SP, 0x200F0000)
-    mu.reg_write(UC_ARM_REG_LR, STUB["CALLER"] | 1)
-    mu.emu_start((CAVE + SYMS["dm_text"]) | 1, 0, count=10_000)
-    pc = r(UC_ARM_REG_PC) & ~1
-    if pc == STUB["TEXT_REST"]:
-        return "stock", r(UC_ARM_REG_SP)
-    assert pc == STUB["CALLER"] and r(UC_ARM_REG_SP) == 0x200F0000
-    b = bytes(mu.mem_read(out, 40))
-    assert b"\0" in b[:size] and b[b.index(b"\0") + 1:] == b"\xee" * (39 - b.index(b"\0"))
-    return r(UC_ARM_REG_R0), b[:b.index(b"\0")].decode()
-
-
-assert [text(0xCC, v) for v in (0, 1, 9)] == [(0, "On"), (0, "Off"), (0, "Off")]
-assert [text(0xCD, v) for v in (0, 1, 2, 3)] == [(0, "Off"), (0, "Meters"), (0, "Numbers"), (0, "Numbers")]
-assert text(0xCD, 1, size=4) == (0, "Met")
-mu.reg_write(UC_ARM_REG_R4, 0x44444444)
-res = text(73, 0)                       # another ID: the stock function, its first 8 bytes run (7 registers, d8)
-assert res == ("stock", 0x200F0000 - 36), res
-assert struct.unpack("<7I", bytes(mu.mem_read(0x200F0000 - 28, 28)))[0] == 0x44444444
-assert r(UC_ARM_REG_R0) == 73 and r(UC_ARM_REG_R2) == 0x20002100 and r(UC_ARM_REG_R3) == 32
-print("value text: Off/On, Off/Numbers/Meters, cut to size, other IDs go on to the stock function")
 
 # no DSP model (as at boot): every label goes, no lock taken (FB1 a copy of the finished frame, as the render task makes it)
 mu.mem_write(DSP_PTR, struct.pack("<I", 0))

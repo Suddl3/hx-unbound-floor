@@ -3,7 +3,7 @@
 @ what blocks may use on its DSP (90% less the firmware's fixed 15%) as "P1 used/75" and "P2 used/75", in white, in the
 @ title bar left of the snapshot icon (the paths' own ends move with the layout: a full path 2 lifts its output), or as
 @ "Pn" and a bar (green, yellow, red). Global Settings > Unbound > DSP Meter sets them: DSP Meter / Blocks (On/Off)
-@ and DSP Meter / Paths (Off/Meters/Numbers), declared in dsp_meter.py for settings.py, read by their vids (dm_text is unused).
+@ and DSP Meter / Paths (Off/Meters/Numbers), declared in dsp_meter.py for settings.py, read by their vids.
 @ The costs are the firmware's own declared ones (hundredths of a per cent), not measured load.
 @
 @ dm_paint takes the home view's paint function pointer (the literal 0x2809372c, which the boot registers at 0x28093592):
@@ -41,7 +41,6 @@
 .equ GET_VALUE, 0x28150829          @ (id, out): a Global Setting, value at out + 4
 .equ ID_BLOCKS, 0xcc                @ the vid of Unbound "DSP Meter / Blocks" (settings.py: On / Off, default Off = 1)
 .equ ID_PATHS, 0xcd                 @ the vid of Unbound "DSP Meter / Paths" (settings.py: Off / Meters / Numbers, default Meters = 1)
-.equ TEXT_REST, 0x280941c9          @ the value-text function (id, value, out, size) after its first 8 bytes
 .equ DSP_MODEL, 0x284e5758          @ -> the DSP model: block records of 0x54 bytes at +0x14, 32 of them
 .equ DSP_LOCK, 0x2813e63d           @ (0): its lock (mutex at model + 8), as the stock lookups take it
 .equ DSP_UNLOCK, 0x2813e655
@@ -82,7 +81,8 @@
 
 .thumb_func
 dm_paint:                           @ r0 the frame, r1 the home view
-    push {r4-r11, lr}
+    b.w shown                       @ (four bytes: the push {r4-r11, lr} is there) Focus View reads off for a paint that needs the chain
+paint_body:
     sub sp, #140                    @ 0 the 32 records' costs (-1 none), 128 the stock's result, 132 the model, 136 block labels
     mov r4, r0
     mov r5, r1
@@ -597,46 +597,36 @@ fill_px:
     pop {r5, r6}
     bx lr
 
-.thumb_func
-dm_text:                            @ the value-text function's start (trampoline): our two settings' strings, else stock
-    cmp r0, #ID_BLOCKS
-    beq dt_blocks
-    cmp r0, #ID_PATHS
-    beq dt_paths
-    push.w {r4, r5, r6, r7, r8, r9, lr}  @ the 8 bytes the trampoline covers
-    vpush {d8}
-    ldr r12, =TEXT_REST             @ (r12 is free at a call)
-    bx r12
-dt_blocks:
-    adr.w r12, dt_onoff
-    ldr r0, [r1, #4]
-    cmp r0, #1
-    it hi
-    movhi r0, #1
-    b dt_copy
-dt_paths:
-    adr.w r12, dt_modes
-    ldr r0, [r1, #4]
-    cmp r0, #2
-    it hi
-    movhi r0, #2
-dt_copy:                            @ r12 + 8 value: the string (8 bytes, NUL padded) into out, at most size - 1 and a NUL
-    add.w r12, r12, r0, lsl #3
-    subs r3, #1
-    blt dt_done
-dt_char:
-    cbz r3, dt_end
-    ldrb r0, [r12], #1
-    cbz r0, dt_end
-    strb r0, [r2], #1
-    subs r3, #1
-    b dt_char
-dt_end:
-    movs r0, #0
-    strb r0, [r2]
-dt_done:
-    movs r0, #0
-    bx lr
+@ shown: Focus View has no picture for an empty block, and while the Action menu is open or a block is moved the chain has to be
+@ seen: for such a paint its flag (dm_cfg + 2) reads off, so the chain is drawn; it is put back after.
+shown:
+    push {r0, r1, r4, lr}
+    adr.w r4, dm_cfg
+    ldrb r2, [r4, #2]
+    cbz r2, sh_as_is
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    subs r2, #1
+    cmp r2, #2
+    blo sh_chain                    @ 1, 2: the Action menu, moving
+    bl focus_pid
+    cmp r0, #0
+    bge sh_as_is
+sh_chain:
+    movs r2, #0
+    strb r2, [r4, #2]
+    ldrd r0, r1, [sp]
+    bl sh_body
+    movs r2, #1
+    strb r2, [r4, #2]
+    add sp, #8
+    pop {r4, pc}
+sh_as_is:
+    pop.w {r0, r1, r4, lr}
+sh_body:
+    push.w {r4-r11, lr}
+    b.w paint_body
+.org 1362                           @ (dm_event stays where the builds' other modules call it)
 
 @ dm_event: the UI event post (0x2808b668) enters here through a trampoline over its first 8 bytes (push {r3-r7, lr};
 @ mov r5, r0; ldr r0, =A; ldr r6, =B), which are replayed. Home (key 2, value 0 on the panel, 1 from the mirror's input)
@@ -715,10 +705,7 @@ dm_imgs:                            @ Focus View's pictures: index, centre x, to
 dm_seq:                             @ key, value: gear menu press and release, Home press and release
     .byte 19, 1, 19, 2, 2, 1, 2, 2
 .balign 4
-dt_onoff:
-    .ascii "On\0\0\0\0\0\0Off\0\0\0\0\0"
-dt_modes:
-    .ascii "Off\0\0\0\0\0Meters\0\0Numbers\0"
+    .space 40                       @ (spare: what follows stays at its offset)
 .balign 2
 dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows of 3 bits: 0..9, '/', 'P', ' '
     .hword 0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001

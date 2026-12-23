@@ -4860,8 +4860,8 @@ FAR static void note_ring(u32 fb)
 }
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
- * has no picture for an empty block and showed black where the paths are, so for such a paint it reads off: the paths
- * are drawn, and the block chosen can be seen */
+ * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
+ * such a paint it reads off: the paths are drawn, and the block chosen can be seen */
 FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 {
 #ifdef NAM_RAIL
@@ -4869,7 +4869,7 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 #endif
     u32 settings = R32(VA + 152);
     volatile u8 *focus = (volatile u8 *)(settings + 2);
-    int hidden = settings && *focus == 1 && empty_selected();
+    int hidden = settings && *focus == 1 && (R8(STATE60) - 1u < 2u || empty_selected());
 #ifdef FULL_NOTE
     int n = R32(PAINT_FRAME) & 1;
     u16 *fb = (u16 *)(FB0 + FB_SIZE * (u32)n);

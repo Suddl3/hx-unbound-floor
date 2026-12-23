@@ -47,7 +47,6 @@ SETTINGS_TITLE = "DSP Meter"
 # stock IDs only. Its branch for the others (title_row.NOTICE_SITE) goes to the title row module's tr_notice instead: the
 # meter's word also asks for a paint of the view. NOTICE: the handler's lines around it, checked by their hash.
 NOTICE = (0x280d6340, 0x280d636e, "0234bda89fc1fa2f5546a9ac92d14146")
-TEXT_FN = 0x280941c0                         # the value-text function: dm_text (in the module) is no longer used
 
 # Every firmware address floor_dsp_meter.s uses, with its stock first bytes (from HXtra's Stomp addresses by masked
 # byte matching and the call graph; see docs/FINDINGS.md "DSP meter")

@@ -7,6 +7,7 @@ the modules as they are in m4 now put over the image's.
 HX_FLOOR_HXF: the stock file. BROWSE_METER_HXF: a build with the DSP meter and block pictures, without Look A.
 BROWSE_IMAGE_HXF: a build with Look A. Each look is skipped without its file. BROWSE_SHOTS=folder writes PNGs."""
 import functools
+import json
 import os
 import struct
 
@@ -26,6 +27,7 @@ KNOB_LAYER, PANEL_MODE = 0x281737D8, 0x281852B4         # the home screen's knob
 DSP_MODEL, MODEL, NODES, NODE = 0x284E5758, 0x29D00000, 0x29D10000, 0x29D20000     # a DSP model of our own, in free memory
 CFG = 1712                                              # the meter module's settings bytes (+2 Focus View)
 LOOKS = ("meter", "A")
+LOOK_A = "nam_note_violet_browse"                       # the image's Look A parts (a full mix: look_panel.VARIANTS)
 
 
 class Home(dc.Screen):
@@ -53,6 +55,15 @@ class Home(dc.Screen):
         if call != block_look.FE_PICK_SITE[1]:          # per-block looks: its module stays where the build put it
             module = block_look.patched_focus(module, focus_emmc.decode_bl(at + site, call) - block_look.load()[1]["fe_pick"])
         mu.mem_write(at, focus_emmc.with_literals(module, self.meter + CFG, fill, ret))
+        if self.get(be.DELAY_SLOT) == be.DELAY_STOCK:
+            return
+        near, far, manifest = look_panel.variant_paths(LOOK_A)
+        word = int(json.load(open(manifest))["places"]["note_locked"], 16) - look_panel.FAR_VA
+        far = bytearray(open(far, "rb").read())
+        far[word:word + 4] = struct.pack("<I", json.load(open(self.path + ".fn6c.json"))["LOCK"]["locked"] | 1)
+        for at, part in ((look_header.VA, open(look_header.BIN, "rb").read()), (look_panel.VA, open(near, "rb").read()),
+                         (look_panel.FAR_VA, bytes(far))):
+            mu.mem_write(at, part)
 
     def costs(self, blocks):
         """The DSP model's blocks: {the chain's slot (16 x path + column): cost in hundredths of a per cent}."""
@@ -158,3 +169,49 @@ def test_a_chain_of_another_height_has_whole_frames(home, start):
             if home.look == "A" and paint < 2 and len(bad) <= 8:
                 continue                                # (Look A greys the path corners' last pixels a paint later)
             assert not bad, (n, paint, len(bad), sorted(bad)[:3])
+
+
+def chain_of(picture):
+    """The paths' area."""
+    return pixels(picture)[62 * dc.WIDE:300 * dc.WIDE]
+
+
+def paints(s, n=3):
+    return [chain_of(s.render()) for _ in range(n)]
+
+
+def test_focus_view_on_an_empty_slot_shows_the_chain(home):
+    """And the picture again on the next block."""
+    home.grid(LAYOUT, BLOCKS, 3)
+    empty = paints(home)[-1]
+    home.grid(LAYOUT, BLOCKS, 2)
+    focus(home, 1)
+    home.refresh()
+    scene = paints(home)[-1]
+    assert not any(scene), "(no picture store here: the scene is black)"
+    for _ in range(2):
+        home.select(3)
+        assert [p == empty for p in paints(home)] == [home.look != "A", home.look != "A", True]
+        assert home.flag() == 1
+        home.select(2)
+        assert paints(home) == [scene] * 3
+
+
+def test_action_in_focus_view_shows_the_chain(home):
+    """While its menu is open and as the block is moved, as with Focus View off; the scene again after Home."""
+    def walk(on):
+        home.grid(LAYOUT, BLOCKS, 2)
+        focus(home, on)
+        home.refresh()
+        out = paints(home)[-1:]
+        home.tap(ACTION_KEY)
+        assert home.byte(PANEL_MODE) in (1, 2)
+        out += paints(home)[-1:]
+        assert home.flag() == on
+        home.tap(HOME_KEY)
+        assert home.byte(PANEL_MODE) == 0
+        return out + paints(home)[-1:]
+    off, on = walk(0), walk(1)
+    assert off[0] == off[2] != off[1]
+    assert on[1] == off[1], sum(a != b for a, b in zip(on[1], off[1]))
+    assert not any(on[0]) and not any(on[2])
