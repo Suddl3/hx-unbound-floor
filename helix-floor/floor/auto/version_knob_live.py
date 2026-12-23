@@ -152,6 +152,7 @@ V10_SYMS = {"vk_key": 0, "vk_turn": 132, "vk_sel": 194, "vk_text8": 260, "vk_tex
 V11_SYMS = {"vk_key": 0, "vk_turn": 128, "vk_sel": 196, "vk_text8": 294, "vk_text7": 298, "vk_on": 4032, "vk_old": 4036, "vk_anc": 4040, "vk_fld": 4060, "vk_emask": 4252, "vk_ret4": 4248, "vk_key3": 7522, "vk_slot": 7276, "vk_rst": 6278, "vk_redraw": 8260, "size": 8580}
 V12_SYMS = {"vk_key": 0, "vk_turn": 128, "vk_sel": 196, "vk_text8": 294, "vk_text7": 298, "vk_on": 4032, "vk_old": 4036, "vk_anc": 4040, "vk_fld": 4060, "vk_emask": 4252, "vk_ret4": 4248, "vk_key3": 7538, "vk_slot": 7292, "vk_rst": 6294, "vk_redraw": 8292, "size": 8628}
 V13_SYMS = {"vk_key": 0, "vk_turn": 120, "vk_sel": 188, "vk_text8": 286, "vk_text7": 290, "vk_on": 4024, "vk_old": 4028, "vk_anc": 4032, "vk_fld": 4052, "vk_emask": 4244, "vk_ret4": 4240, "vk_key3": 7530, "vk_slot": 7284, "vk_rst": 6286, "vk_redraw": 8276, "size": 8612}
+V14_SYMS = {"vk_key": 0, "vk_turn": 120, "vk_sel": 188, "vk_text8": 290, "vk_text7": 294, "vk_on": 4028, "vk_old": 4032, "vk_anc": 4036, "vk_fld": 4056, "vk_emask": 4256, "vk_ret4": 4252, "vk_key3": 7720, "vk_slot": 7340, "vk_rst": 6298, "vk_redraw": 8500, "size": 8836}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
               ("v7.3 (segment 2)", V73_SYMS), ("v8 (the snapshot guard)", V8_SYMS), ("v9 (the snapshot keep)", V9_SYMS),
               ("v9.1 (the keep in the step's draw)", V91_SYMS), ("v9.2 (entries found by row)", V92_SYMS),
@@ -159,7 +160,8 @@ IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS)
               ("v9.4 (review 4)", V94_SYMS),
               ("two knobs, step 1 (the Model lock)", V10_SYMS), ("two knobs over PR 107 (df86b62)", V11_SYMS),
               ("two knobs, step 2 (the Version knob)", V12_SYMS),
-              ("two knobs, a press may slip two detents", V13_SYMS))
+              ("two knobs, a press may slip two detents", V13_SYMS),
+              ("two knobs, one twist one step", V14_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
 # The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names, its form:
 # "tramp" the literal of an `ldr.w pc, [pc]` the image put there, "word" a table word, "bl" a bl, "bw" a b.w at that address)

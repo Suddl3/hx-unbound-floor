@@ -93,7 +93,7 @@ SYMBOLS = ("vk_key", "vk_turn", "vk_sel", "vk_text8", "vk_text7", "vk_assign", "
            "vk_erun", "vk_emask", "vk_ents", "vk_ret4", "vk_snapped", "vk_skeep", "vk_sact",
            "vk_svals", "vk_ssave", "vk_sfix", "vk_kid", "vk_same",
            "vk_frame", "vk_padnow", "vk_padblit", "vk_padhide", "vk_label", "vk_pnext", "vk_pad",
-           "vk_sig", "vk_slot", "vk_vturn", "vk_key3", "vk_vb", "vk_on2", "vk_fld2", "vk_vnames", "vk_vlabel",
+           "vk_sig", "vk_slot", "vk_vturn", "vk_key3", "vk_vb", "vk_tg", "vk_on2", "vk_fld2", "vk_vnames", "vk_vlabel",
            "vk_sig2", "vk_rst", "vk_pg", "vk_pgmark", "vk_after",
            "vk_notice", "vk_ndsp", "vk_nst", "vk_nt", "vk_nclear", "vk_nsel", "vk_slack", "vk_nall", "vk_nlk",
            "vk_needs", "vk_redraw")

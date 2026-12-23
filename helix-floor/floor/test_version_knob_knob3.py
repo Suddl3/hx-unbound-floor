@@ -31,6 +31,7 @@ class Floor3(Floor):
     """The Floor rig with the Version lock setting's word and the knob widget setters recorded."""
     def __init__(self, vlock=None, **kw):
         super().__init__(**kw)
+        self.hooked = kw.get("hooked", True)
         word = settings.PACK_WORD                           # every field at its default
         if vlock is not None:
             word |= (vlock ^ vk.VLOCK.default) << VPLACE.lsb
@@ -46,6 +47,19 @@ class Floor3(Floor):
         self.calls.append((k, r0, r1))
         u.reg_write(UC_ARM_REG_R0, 0)
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+    def turn(self, knob=0, delta=1):
+        """Knob 3: a twist of its own, enough for one step (vk_gate's rest is TestOneTwistOneStep's); else the event."""
+        if knob == 2 and self.hooked and delta in (1, -1):
+            self.u.mem_write(self.base + self.syms["vk_tg"] + 8, bytes(5))      # no counts gathered, no twist going on
+            delta *= 4
+        return super().turn(knob, delta)
+
+    def event(self, delta, after=0):
+        """Knob 3's turn event as it comes, `after` (10 us) after the last: the version it leaves."""
+        self.now += after
+        super().turn(2, delta)
+        return self.blocks[5]
 
     def vstate(self):
         b = self.base + self.syms["vk_vb"]
@@ -438,6 +452,94 @@ def stepper(**kw):
 
 def codes(f, *want):
     return [x for x in f.trace() if x[1] in want]
+
+
+@unittest.skipUnless(tvk.HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
+class TestOneTwistOneStep(unittest.TestCase):
+    """Nick on the unit, 2026-12-23: a twist ran from A2 Lite past Lite 16 to Lite 14 (every turn event was a step)."""
+    def test_a_twist_is_one_step(self):
+        for delta in (1, 2, 4, 9):                          # whatever an event carries
+            f = stepper()
+            got = [f.event(delta, 1500) for _ in range(30)]  # 0.45 s of turning, an event every 15 ms
+            self.assertEqual(got[-1], 516, delta)
+            self.assertEqual(got.index(516), -(-4 // delta) - 1, "at 4 counts, as a whole-number knob")
+            self.assertEqual(f.event(delta, 26000) if delta >= 4 else [f.event(delta, g) for g in (26000, 1500, 1500,
+                                                                                                  1500)][-1], 572)
+
+    def test_events_queued_behind_a_step(self):
+        f = stepper()
+        f.takes = 40000                                     # a type change of 0.4 s: the events behind it come at once
+        self.assertEqual([f.event(4, 0) for _ in range(6)], [516] * 6)
+
+    def test_a_knob_that_keeps_turning(self):
+        f = stepper()
+        got = [f.event(4, 2000) for _ in range(60)]         # 1.2 s
+        self.assertEqual((got[0], got[48], got[51]), (516, 516, 572))
+
+    def test_the_other_way_and_a_rest_start_again(self):
+        f = stepper(); f.event(4)
+        self.assertEqual([f.event(d, a) for d, a in ((-3, 50000), (3, 1000), (-3, 1000), (-1, 1000))],
+                         [516, 516, 516, 380])
+        f = stepper()
+        self.assertEqual([f.event(3, 0), f.event(3, 150000), f.event(1, 1000)], [380, 380, 516])
+
+    def test_a_short_rest_too_soon_after_the_step(self):
+        f = stepper()
+        f.event(4)
+        self.assertEqual([f.event(4, 27000), f.event(4, 24000), f.event(4, 26000)], [516, 516, 572])
+
+    def test_another_selection_forgets_the_counts(self):
+        f = stepper()
+        f.event(3)
+        f.store(5, 0)
+        self.assertEqual([f.event(1, 100), f.event(3, 100)], [380, 516])
+
+    def test_the_timer_wraps(self):
+        f = stepper()
+        f.now = 0xFFFFFF00
+        self.assertEqual([f.event(4, 100)] + [f.event(4, 1000) for _ in range(20)], [516] * 21)
+        self.assertEqual(f.event(4, 26000), 572)
+
+
+@unittest.skipUnless(tvk.HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
+class TestNoFlash(unittest.TestCase):
+    """The stock hides every knob for 20 ticks after a type change; after a Version step page 2's knobs stay."""
+    def stepped(self, code=0x0A):
+        f = stepper()
+        f.turn(2, 1)
+        f.msg(code)
+        return f
+
+    def test_the_knobs_stay_and_version_shows_the_new_one(self):
+        for code in (0x0A, 0x0F):
+            f = self.stepped(code)
+            self.assertEqual([f.slot(slot=s, nohide=20) for s in (0, 1)], [[], []], "Ch Vol, Polarity: left alone")
+            calls = f.slot(nohide=20)
+            self.assertEqual(drawn(calls), (b"Lite 16", 0x3F000000, b"Version"))
+            self.assertNotIn(("visible", 2, 0), calls)
+            self.assertEqual([f.slot(slot=s, nohide=20) for s in (3, 4, 5)], [[("visible", s, 0)] for s in (3, 4, 5)])
+
+    def hides(self, f):
+        self.assertEqual([f.slot(slot=s, nohide=20) for s in range(3)], [[("visible", s, 0)] for s in range(3)])
+
+    def test_every_other_reset_hides_as_the_stock(self):
+        f = stepper()
+        self.hides(f)                                       # no step
+        f = self.stepped()
+        f.select(6, 0, 516)
+        self.hides(f)                                       # another block selected
+        f = self.stepped()
+        f.store(5, 0)
+        self.hides(f)                                       # a selection
+        f = self.stepped()
+        f.now += PG_HOLD
+        f.msg(0x0F)
+        f.msg(0x0F)                                         # a reset no step owes
+        f.panel(page=1)
+        self.hides(f)
+        f = self.stepped()
+        f.panel(page=0)
+        self.hides(f)                                       # page 1
 
 
 @unittest.skipUnless(tvk.HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")

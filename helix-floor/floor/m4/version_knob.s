@@ -12,7 +12,7 @@
 @           empty (hidden): vk_slot draws it ("Version", the version's name, the slider at 0 / 0.5 / 1). A turn steps
 @           the block to the next version that way (vk_step) that every Model number of the block has (each
 @           snapshot's with snapshot control; vk_svers, from the store's RAM: vk_needs), stopping at the ends; none:
-@           nothing happens. A browser card to a version some of them lack is refused (T 39 7). A short press toggles its own lock (default: locked,
+@           nothing happens; one twist, one step (vk_gate). A browser card to a version some of them lack is refused (T 39 7). A short press toggles its own lock (default: locked,
 @           Global Settings > Unbound "Version Knob / Lock"); press-and-turn does nothing; locked, a turn does nothing
 @           and a closed padlock is drawn right of its label. RAM only, from the setting at every selection.
 @           The browser's NAM A2 Lite / Lite 16 / Lite 14 block-type cards on a block of that family (vk_assign) go
@@ -90,6 +90,7 @@
 .equ P_TURNS, 0x88                  @ turns while pressed (+k)
 .equ P_HELD, 0x90                   @ another key held
 .equ DESC, 0x34
+.equ PG_SHOW, 28                   @ vk_pg's byte: the knobs stay on screen (vk_shown)
 .equ S_AMP, 0
 .equ S_LOCKED, 1
 .equ NPARAM, 8                      @ the Lite-family blocks' parameters (version_knob.py checks Entry 4's tables)
@@ -199,6 +200,7 @@ vk_sel:                             @ (r0 the block, r1 its path): the locks sta
     strb r12, [r3, #5]
     adr r3, vk_pg                   @ and no page to put back (vk_rst)
     strb r12, [r3]
+    strb r12, [r3, #PG_SHOW]
 1:  adr r3, vk_pend                 @ T 0B: a selection store while a restore is pending (block, path, the flag);
     ldrb r3, [r3]                   @ none otherwise: the ring is written only around a version step
     cbz r3, 2f
@@ -1822,6 +1824,8 @@ vk_pg:      .byte 0, 0, 0, 0            @ the page mark (vk_pgmark): the page + 
             .word 0                     @ the last step's time (TIMER)
             .word 0                     @ the one before it (a refused step puts it back)
             .hword 0, 0                 @ the steps from page 2, the resets seen under a mark (T 42; since the start)
+            .byte 0, 0, 0, 0            @ 1: page 2's knobs stay on screen while P_NOSLOT counts (vk_shown), pad
+            .word 0                     @ the block it is for
 vk_nall:    .byte 0, 0, 0, 0            @ vk_step: the versions with a folder item; the notice's version + 1 (0 none)
 vk_nlk:     .hword 0, 0, 0, 0           @ vk_svers: per version, whose Model number lacks it (bits 0..7 snapshots 1..8,
                                         @ L_EXP1, L_EXP2, L_FS); then L_UNREAD: a number not read yet
@@ -2602,6 +2606,7 @@ vk_after:
 .equ PG_OLDT, 20
 .equ PG_STEPS, 24
 .equ PG_SEEN, 26
+.equ PG_SBLOCK, 32
 vk_pgmark:                          @ r0 the block (its first model: vk_selkind's), before its type change: the mark,
     push {r4-r6, lr}                @ when the panel shows a block's parameters off its first page; an earlier step's
     adr r4, vk_pg                   @ still good keeps its owed resets (r0-r3, r12)
@@ -2702,7 +2707,7 @@ vk_pgback:                          @ the step was refused (no reset comes): wha
 vk_rst:                             @ the class 5 case: r5 the message, r6 the selected block, r7 the panel, the
     ldr r0, [r5, #8]                @ handler's frame (its path byte at sp + 0x1e); r4 is free (the handler's result)
     cmp r0, r6
-    bne 9f
+    bne 7f
     adr r4, vk_pg
     ldrb r0, [sp, #0x1e]            @ the block's first model (as vk_selkind's)
     cmp r0, #0
@@ -2757,6 +2762,9 @@ vk_rst:                             @ the class 5 case: r5 the message, r6 the s
     strb r3, [r4]
 3:  movs r3, #P_NOSLOT_N
     str.w r3, [r7, #0x9c]           @ P_NOSLOT
+    movs r3, #1                     @ page 2's knobs stay on screen while it counts (vk_shown): only the version changed
+    strb r3, [r4, #PG_SHOW]
+    str r6, [r4, #PG_SBLOCK]
     ldr r3, =RST_F1
     blx r3
     movs r1, #0
@@ -2778,7 +2786,26 @@ vk_rst:                             @ the class 5 case: r5 the message, r6 the s
     ldr pc, =RST_DONE
 8:  movs r0, #0                     @ not the mark's block, path, preset or kind, or timed out: the mark ends
     strb r0, [r4]
-9:  ldr pc, =RST_CASE
+9:  movs r0, #0                     @ the stock's reset: its hide too
+    strb r0, [r4, #PG_SHOW]
+7:  ldr pc, =RST_CASE
+
+vk_shown:                           @ from vk_slot, page 2 of a block's parameters: r0 P_NOSLOT (not 0) -> r0 1: it counts
+    push {r4, lr}                   @ after a Version step's reset of the selected block: the knobs stay, no flash
+    adr r4, vk_pg                   @ (Nick, 2026-12-23). The count and its redraw at the end are the stock's (the
+    ldrb r0, [r4, #PG_SHOW]         @ keep's draws come as before). (r1-r3, r12)
+    cbz r0, 1f
+    sub sp, #8
+    mov r0, sp
+    ldr r3, =SEL_BLOCK
+    blx r3
+    add sp, #8
+    ldr r1, [r4, #PG_SBLOCK]
+    cmp r0, r1
+    ite eq
+    moveq r0, #1
+    movne r0, #0
+1:  pop {r4, pc}
 
 vk_pgdraw:                          @ from vk_drawstate (knob 1's draws on a block's panel): the mark ends on another
     push {r4, r5, r6, lr}           @ preset or timed out, else follows the panel's page (r0-r3, r12)
@@ -3024,7 +3051,7 @@ vk_sig:     .word (447 * 800 + 33) * 2, (463 * 800 + 34) * 2, (447 * 800 + 48) *
 vk_vcode:
 vk_slot:                            @ the page draw's hide of slot r0 (r1 0); r5 the block's descriptor, fp the knob
     cmp r0, #2                      @ colour word, sp the page draw's frame
-    bne 9f
+    bhi 9f
     push {r0-r7, lr}
     sub sp, #48
     ldr r6, =PANEL
@@ -3034,12 +3061,21 @@ vk_slot:                            @ the page draw's hide of slot r0 (r1 0); r5
     ldrb r0, [r6, #P_PAGE]
     cmp r0, #1
     bne 8f
-    ldr r0, [r6, #P_NOSLOT]
-    cmp r0, #0
-    bne 8f
-    bl vk_selkind
+    ldr r0, [r6, #P_NOSLOT]         @ every slot hidden for its count: not after a Version step (vk_shown)
+    cbnz r0, 0f
+    ldr r0, [sp, #48]
     cmp r0, #2
     bne 8f
+    b 1f
+0:  bl vk_shown
+    cmp r0, #0
+    beq 8f
+1:  bl vk_selkind
+    cmp r0, #2
+    bne 8f
+    ldr r0, [sp, #48]               @ slots 1 and 2 (Ch Vol, Polarity; hidden only by P_NOSLOT): left as they are
+    cmp r0, #2
+    bne 7f
     mov r7, r1                      @ the version: 0 A2 Lite, 1 Lite 16, 2 Lite 14
     ldr r1, [sp, #(48 + 36 + 0x60)] @ the page draw's colours, as it sets them before each knob it draws
     movs r0, #2
@@ -3093,7 +3129,7 @@ vk_slot:                            @ the page draw's hide of slot r0 (r1 0); r5
     ldr r3, =NAME_TEXT
     blx r3
     bl vk_vpadset
-    add sp, #48
+7:  add sp, #48
     pop {r0-r7, pc}
 8:  add sp, #48
     pop {r0-r7, lr}
@@ -3122,11 +3158,75 @@ vk_vturn:                           @ vk_turn for knob 3: r0 the panel, r2 the d
     cmp r0, #S_LOCKED
     beq 1f                          @ locked: nothing
     mov r0, r5
+    bl vk_gate                      @ one twist, one step
+    cbz r0, 1f
     bl vk_step                      @ the next version that way, through vk_keep
+    bl vk_gated
 1:  pop {r0-r5, r12, lr}
     bx lr
 2:  pop {r0-r5, r12, lr}
     b.w turn_stock
+
+@ One twist, one step (Nick on the unit, 2026-12-23: a twist ran from A2 Lite past Lite 16 to Lite 14). Every turn event
+@ was a step. Now a step takes TG_COUNTS counts one way, as a whole-number knob's (Model) does; counts the other way, or
+@ after TG_IDLE without a turn, start again. After a step (a refused one too) the turns are dropped until the knob has
+@ rested TG_QUIET, and TG_MIN has passed since the step; a knob that keeps turning steps again after TG_LONG.
+.equ TG_COUNTS, 4
+.equ TG_QUIET, 25000                @ 0.25 s (TIMER, 10 us)
+.equ TG_MIN, 30000                  @ 0.3 s
+.equ TG_LONG, 100000                @ 1 s
+.equ TG_IDLE, 150000                @ 1.5 s
+vk_gate:                            @ r0 the delta of a turn event -> r0 the counts gathered (their sign the way), or 0:
+    push {r4-r6, lr}                @ no step (r1-r3, r12)
+    mov r5, r0
+    adr r4, vk_tg
+    ldr r3, =TIMER
+    blx r3
+    ldr r1, [r4]                    @ since the last turn
+    str r0, [r4]
+    subs r6, r0, r1
+    ldrb r1, [r4, #12]
+    cbz r1, 2f
+    ldr r1, [r4, #4]                @ since the last step
+    subs r0, r0, r1
+    ldr r1, =TG_MIN
+    cmp r0, r1
+    blo 8f
+    ldr r1, =TG_LONG
+    cmp r0, r1
+    bhs 1f
+    ldr r1, =TG_QUIET
+    cmp r6, r1
+    blo 8f
+1:  movs r1, #0
+    strb r1, [r4, #12]
+    str r1, [r4, #8]
+2:  ldr r0, [r4, #8]
+    ldr r1, =TG_IDLE
+    cmp r6, r1
+    bhs 3f
+    eors r1, r0, r5                 @ the other way
+    bpl 4f
+3:  movs r0, #0
+4:  adds r0, r0, r5
+    str r0, [r4, #8]
+    cmp r0, #TG_COUNTS
+    bge 9f
+    cmn r0, #TG_COUNTS
+    ble 9f
+8:  movs r0, #0
+9:  pop {r4-r6, pc}
+
+vk_gated:                           @ a step was made (or refused): the time after it, which its own work took too
+    push {r4, lr}                   @ (r0-r3, r12)
+    adr r4, vk_tg
+    ldr r3, =TIMER
+    blx r3
+    str r0, [r4]
+    str r0, [r4, #4]
+    movs r0, #1
+    strb r0, [r4, #12]
+    pop {r4, pc}
 
 vk_key3:                            @ the listener's release of code 14 (knob 3): r4 the event, r5 the panel
     push {r0-r5, r12, lr}
@@ -3178,6 +3278,8 @@ vk_vsel:                            @ a selection: the Version lock starts again
     movs r0, #0
     strb r0, [r3]
     strb r0, [r3, #3]
+    adr r3, vk_tg
+    str r0, [r3, #8]                @ and no counts gathered (a step's own reselect too: vk_gated follows it)
     pop {r0}
     bx lr
 
@@ -3207,6 +3309,8 @@ vk_vb:      .byte 0, 0, 0, 0            @ the Version lock: 1 = bound, the state
             .word 0                     @ the selection word it is for
 vk_fld2:    .byte 0, 0, 0, 0, 0, 0      @ its field: lsb, mask, default - min, min, max, default (the build writes them)
     .align 2
+vk_tg:      .word 0, 0, 0               @ vk_gate: the last turn's time, the last step's, the counts gathered
+            .byte 0, 0, 0, 0            @ 1 = a step made, its twist not over; pad
 vk_vnames:  .asciz "A2 Lite"            @ the value text, 8 bytes each
             .asciz "Lite 16"
             .asciz "Lite 14"
