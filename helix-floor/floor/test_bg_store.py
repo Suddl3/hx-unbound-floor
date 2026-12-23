@@ -112,3 +112,8 @@ def test_the_nam_blocks_stand_on_the_amp_scene():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(bs.__file__)), "auto"))
     import floor_emmc_art
     assert bs.NAM_PIDS == floor_emmc_art.NAM_PIDS
+
+
+if __name__ == "__main__":
+    test_the_nam_blocks_stand_on_the_amp_scene()
+    print("bg_store: the NAM blocks on the amp scene: OK")
