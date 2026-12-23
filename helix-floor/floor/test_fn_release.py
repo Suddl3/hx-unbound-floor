@@ -193,18 +193,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "bf4436bcbf8e8d673ab72896ad4c792d"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "da2ae728d40e6204a95eadb2c8ee227a"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "5cd045860ea241b93922f2aa40400e9c"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "5be3c5cd5bd72d1157e043ea5ecdaee3"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "a4bf9149a770658440abf56e34bc2e7c"
-LITE_RELEASE_MD5 = "b62d3c2f404c4b082a87ab1b7cc251fb"
-FULL_ONLY_RELEASE_S4_MD5 = "f593c514a4d1d2763b4a4cabc29f6dd1"
-FULL_ONLY_RELEASE_MD5 = "b1c5afd6f2fe9ace92d94621cdba80c6"
+LITE_RELEASE_S4_MD5 = "7ae5d488a7f705e88e496b2b701cf0d1"
+LITE_RELEASE_MD5 = "8a5ca422aa63fb6420f3c7fe9a5cbada"
+FULL_ONLY_RELEASE_S4_MD5 = "ef9d61307ff7051b02ea5cec794d98fa"
+FULL_ONLY_RELEASE_MD5 = "4b9bba560f66e9c0450d47172b0698ed"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "eb402a8f36927b87340358dec4f9630b"
-FULL_ONLY_NOFILTER_S4_MD5 = "ee9f9c8b3feb286b3835b873cdf1edfe"
+LITE_NOFILTER_S4_MD5 = "d2f9b2efdbd4bb8eb961f886cb556609"
+FULL_ONLY_NOFILTER_S4_MD5 = "7db09703dd9941d2ed27d56985dde673"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -1277,7 +1277,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "0174d77d43d72f2013dcd22efcda977a"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "0bf081c43ca4e833d85d53d17cf9a038"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
@@ -2058,7 +2058,7 @@ def test_meter_at_prebuilt():
     == the same mix's without NAM Full (nofn_build: 0x1001F82C, dm_cfg 0x1001FEDC) relocated: each is dsp_meter's
     module with focus_emmc's patches for its own address, they differ only in the bl fe_hook (the same target), and
     the meter's sites point at its own module; look_layout.find on the image == look_a.json boot["0x1001fb34"]'s
-    layout (HOME_PAINT, FILL_AT and the Focus View reader's FE_CFG / PROBE_AT / WIPE_AT / WIPE_WORD / PICTURE_AT)."""
+    layout (HOME_PAINT, FILL_AT and the Focus View reader's FE_CFG / WIPE_AT / WIPE_WORD / PICTURE_AT)."""
     line = mix_child("NAM_DSP_METER=1")
     assert line == "BUILDS True True", line
     r = run_child(_PAD, base_env(), timeout=300)
@@ -2955,7 +2955,7 @@ LOOK_A_MIX = store_mix()
 # Pinned: FN's changes never grow segment 1, and the editor info module is in the tables' hole, so segment 1 ends with
 # the screen mirror (the release: stock + the mirror; Look A's mix: + the Focus View reader and the clock-stop wrappers
 # before it); the info module's size does not move it
-SEG1_END = {"release": 0x1008C05C, "Look A": 0x1008CB68}
+SEG1_END = {"release": 0x1008C05C, "Look A": 0x1008CBA4}
 
 
 def test_seg1_below_look_a():
@@ -3028,7 +3028,9 @@ sett = int(live["settings"], 16) if int(live.get("settings", "0"), 16) >= SL.RES
 # Look A's two switches: the shown flags stage_look sets in the settings module's table, exactly those bytes
 shown = {a: v[0] for a, v in S.mark_shown(int(live["fs_tab"], 16), [p.key for p in S.REGISTRY if p.group == "look_a"],
                                           X.rd).items()}
-grow, other, filled, marked = [], [], 0, 0
+import title_row as TR                                  # the title row's paint hook, given back to stock by stage_look
+paint = range(TR.STOCK_PAINT, TR.STOCK_PAINT + 8)
+grow, other, filled, marked, unhooked = [], [], 0, 0, 0
 for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)):
     assert dx == dy and ly >= lx, (hex(dx), hex(dy), lx, ly)
     xs, ys = bytes(X.b[px:px + lx]), bytes(Y.b[py:py + ly])
@@ -3037,6 +3039,8 @@ for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)
             continue
         if shown.get(dx + i) == ys[i]:
             marked += 1
+        elif dx + i in paint and ys[i] == TR.STOCK_PAINT_BYTES[dx + i - TR.STOCK_PAINT]:
+            unhooked += 1
         elif k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
             filled += 1
         else:
@@ -3046,7 +3050,7 @@ reserve = dict(at=hex(sett), zeros=not any(X.rd(hdr, sett - hdr)), filled=filled
 print("LOOK " + json.dumps(dict(dm_cfg=hex(dm), layout={k: hex(v) for k, v in lay.items()},
                                 prebuilt=man["boot"].get(hex(dm), {}).get("layout"), header=man["parts"]["header"]["at"],
                                 seg1_end=hex(X.segs[1][3] + X.segs[1][2]), grow=grow, other=other[:20], nother=len(other),
-                                reserve=reserve, marked=marked,
+                                reserve=reserve, marked=marked, unhooked=unhooked,
                                 entries_same=[i for i in range(1, n) if pa.get_entry_swapped(a, i) == pa.get_entry_swapped(b, i)],
                                 n=n, regall=[X.rd(U.REGALL, 8).hex(), Y.rd(U.REGALL, 8).hex()],
                                 swapped=[hex(w) for w in swaps if X.rd(w, 4) != Y.rd(w, 4)])))
@@ -3164,7 +3168,8 @@ def check_look(d, tag):
     from the header to the module, and Look A writes its parts into those zeros, segment 1 keeping its length);
     Entry 0 only grows (every segment at its address, its bytes a prefix of the new one) but at the five words stage_look
     swaps (the reset call, the system delay, the three audio-core sites), the shown flag of its two switches in the
-    settings module's table, and those zeros, the info trampoline untouched
+    settings module's table, the title row's 8 hook bytes at the stock picture paint put back to stock, and those zeros,
+    the info trampoline untouched
     (ldr.w pc, [pc, #-0]: 5ff800f0); every other entry identical."""
     assert d["dm_cfg"] == "0x1001fb34" and d["layout"] == d["prebuilt"], (tag, d["layout"], d["prebuilt"])
     if d["reserve"]:
@@ -3175,6 +3180,7 @@ def check_look(d, tag):
         assert int(d["seg1_end"], 16) <= int(d["header"], 16), (tag, d["seg1_end"])
     assert d["nother"] == 0 and len(d["swapped"]) == 5, (tag, d["other"], d["swapped"])
     assert d["marked"] == 2, (tag, d["marked"])   # (the settings table: Look A's two switches marked shown)
+    assert d["unhooked"] == 8, (tag, d["unhooked"])   # (the title row's paint hook: Look A calls tr_after itself)
     assert d["regall"][0] == d["regall"][1] and d["regall"][0].startswith("5ff800f0"), (tag, d["regall"])
     assert d["entries_same"] == list(range(1, d["n"])), (tag, d["entries_same"])
 
@@ -3319,7 +3325,7 @@ hooks = {S.LIMITS: "fs_limits", S.RESET: "fs_keep", S.TEXT: "fs_text", S.SAVED: 
 fn_sites = [(AG.TRAMP, 8), (G.PATCH_SITE, 8), (FR.SITE, 8), (SF.BOOT_SITE, 8)] + \
     [(va, len(FL.patch_bytes(0x1001))) for va, _, _ in FL.SITES] + [(U.REGALL, 8)]
 sranges = [(va, len(b)) for va, b in S.patches(sbase, ssyms, decl, placement).items()]
-words = [0x1001FB34, 0x1001FEDC, LL.PROBE_OLD]          # (dm_cfg and the meter's other word; fe_pre's PROBE0)
+words = [0x1001FB34, 0x1001FEDC]                        # (dm_cfg and the meter's other word)
 import struct
 print("ADDRS " + json.dumps(dict(
     kind=type(addrs).__name__, fields=list(type(addrs)._fields),
@@ -3434,7 +3440,7 @@ def test_hook_sites_disjoint():
     """On the Full-only release: FN's 10 hook sites (the budget check 0x28135070, the allocator call, the notice fan-out, the
     lock's six sites, the boot site) and the editor info trampoline 0x280ee594 against every range settings.patches
     writes: no byte in common. The settings module's bytes hold none of the patterns Look A's boot code finds once
-    (look_layout: FILL_OLD, WIPE_OLD, PICTURE_OLD, PROBE_OLD) nor the meter's words 0x1001FB34 / 0x1001FEDC: in seg0
+    (look_layout: FILL_OLD, WIPE_OLD, PICTURE_OLD) nor the meter's words 0x1001FB34 / 0x1001FEDC: in seg0
     now, it would be a second match."""
     res, why = build_res()
     if res is None:

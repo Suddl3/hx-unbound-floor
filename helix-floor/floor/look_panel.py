@@ -511,8 +511,8 @@ def parts(elf):
     return bytes(out[VA]), bytes(out[FAR_VA])
 
 
-AMP_LIST_PLACES = ("named", "pictured", "picture_of_name", "stored_picture")    # what amp_list.py's module calls / keeps
-NAM_PLACES = AMP_LIST_PLACES + ("lp_turn", "nam_rail", "nam_top", "nam_tab", "nam_open", "nam_win_e", "nam_win_n",
+AMP_LIST_PLACES = ("named", "pictured", "picture_of_name", "card_picture")    # what amp_list.py's module calls / keeps
+NAM_PLACES = AMP_LIST_PLACES + ("row_picture", "lp_turn", "nam_rail", "nam_top", "nam_tab", "nam_open", "nam_win_e", "nam_win_n",
                                  "nam_win_first", "nam_keep", "nam_closed")   # and what test_nam_rail.py calls / reads
 NOTE_PLACES = ("note_locked", "noted", "lp_home", "note_box")          # what full_note.py writes, test_full_note.py reads
 VIOLET_PLACES = ("violet_text", "violet_slider", "violet_slider_dim", "violet_slider_mid", "violet_rect",

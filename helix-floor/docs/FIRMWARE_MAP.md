@@ -113,7 +113,7 @@ older figure in FINDINGS (`0x298f03be`) came from reading that copy as code.
 `helix-floor/floor/stage_main.py` builds the main program. It grows segment 0 into the **seg0 cave**
 (`0x10011870..0x10020000`, 59,280 bytes) in a fixed order: the guard hook (308 bytes), the NAM model tables, the IR-name
 title, then while there is room the screen mirror, the DSP meter and the IR filter [code]. Whatever does not fit, plus
-the modules that always go there, is appended **after segment 1**, from `0x1008ba38`: the Focus View reader (2,916
+the modules that always go there, is appended **after segment 1**, from `0x1008ba38`: the Focus View reader (2,712
 bytes), the clock-stop wrappers (176 bytes), the screen mirror on pedal builds (1,572 bytes), the editor info module
 (348 to 416 bytes without the settings module, 472 to 496 with it) and the IR filter when the cave is full [code]. The
 block-look module (292 bytes, `block_look.py`, with the Focus View reader) goes in the cave when it fits (the pedal +
@@ -145,7 +145,7 @@ with three models) has the seg0 block of 2,148 bytes at `0x100119a4..0x10012208`
 `0x10012208..0x10012898`, the NAM store's tail, 14,412 bytes at `0x10012898..0x100160e4` (the 0x4f table's slot 208
 bytes, `stage_full.TABLE_SLOT`; the store title module 240), the filter's room 784 bytes (`0x1001efd4..0x1001f2e4`) and
 the info module's 484 bytes at `0x1001edf0..0x1001efd4`, 84 of them headroom (728 and 404 without the settings module)
-[emulator]. So NAM Full's segment 1 ends with the screen mirror, at `0x1008cc70` in the NAM store mix (the first table
+[emulator]. So NAM Full's segment 1 ends with the screen mirror, at `0x1008cba4` in the NAM store mix (the first table
 below), below Look A's header at `0x1008cd00` [emulator]. The other modules stay where they were, so the cave's free
 space at its end does not change [emulator].
 
@@ -200,13 +200,13 @@ allocator reserves a room of the module's built size from the hole's top, right 
 `0x1001e1f4` (`0x1001e244` in the NAM store fallback, whose longer filter texts make it 2,988 bytes) [emulator]. FN's modules are placed from the hole's start up,
 below it, and the allocator refuses a module that would reach it. Segment 1 ends with the screen mirror, and the 4 KB
 reserve above Look A's place stays free [emulator]. Without NAM Full, `stage_main.py`'s rule still holds: the cave, else
-behind segment 1 below Look A's header, else the reserve at `0x10091000`. Room left in the release: 27,068 bytes of the
-hole between FN's tail (it ends `0x10017838`) and the settings module, 108 bytes of headroom in the info module, 852
-bytes of the seg0 cave (after the tuner trails wrapper's 100), 144 bytes of segment 1 before Look A's header, and after Look A 64 bytes up to the reserve plus
+behind segment 1 below Look A's header, else the reserve at `0x10091000`. Room left in the release: 27,480 bytes of the
+hole between FN's tail (it ends `0x100176c0`) and the settings module, 108 bytes of headroom in the info module, 852
+bytes of the seg0 cave (after the tuner trails wrapper's 100), 348 bytes of segment 1 before Look A's header, and after Look A 432 bytes up to the reserve plus
 the reserve's 4,096; the FN6c 0x4f table, with its six blocks, is 211 of its 256 bytes (`unbound_info.MAX_TABLE_LITE`).
 The lite IR title names no preset id and is 12 bytes shorter, so the meter's pad after it is 344 bytes and the meter
-keeps its place. In the Full-only fallback: 33,120 bytes of the hole (FN's tail ends `0x100160e4`), 84 bytes of headroom
-in the info module, the same 852, 144, 64 and 4,096, and the 0x4f table is 180 of its 208 bytes
+keeps its place. In the Full-only fallback: 33,156 bytes of the hole (FN's tail ends `0x100160c0`), 84 bytes of headroom
+in the info module, the same 852, 348, 432 and 4,096, and the 0x4f table is 180 of its 208 bytes
 (`unbound_info.MAX_TABLE`).
 
 <!-- LITE PLACEMENTS -->
@@ -232,14 +232,14 @@ in the info module, the same 852, 144, 64 and 4,096, and the 0x4f table is 180 o
 | DSP meter | `0x1001f484..0x1001fc48` | 1,988 |
 | tuner trails wrapper | `0x1001fc48..0x1001fcac` | 100 |
 | free (seg0 cave) | `0x1001fcac..0x10020000` | 852 |
-| Focus View reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| clock-stop wrappers | `0x1008c59c..0x1008c64c` | 176 |
-| screen mirror | `0x1008c64c..0x1008cc70` | 1,572 |
-| free (before Look A) | `0x1008cc70..0x1008cd00` | 144 |
+| Focus View reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| clock-stop wrappers | `0x1008c4d0..0x1008c580` | 176 |
+| screen mirror | `0x1008c580..0x1008cba4` | 1,572 |
+| free (before Look A) | `0x1008cba4..0x1008cd00` | 348 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
-| Look A panel | `0x1008e540..0x10090fc0` | 10,880 |
-| free (after Look A) | `0x10090fc0..0x10091000` | 64 |
+| Look A panel | `0x1008e540..0x10090e50` | 10,512 |
+| free (after Look A) | `0x10090e50..0x10091000` | 432 |
 | free (reserve) | `0x10091000..0x10092000` | 4,096 |
 | model tables (Entry 2 copy) | `0x28001000..0x2800e940` | 55,616 |
 | FN SDRAM block | `0x29fc0000..0x29ff8000` | 229,376 |
@@ -270,14 +270,14 @@ The Full-only fallback:
 | DSP meter | `0x1001f484..0x1001fc48` | 1,988 |
 | tuner trails wrapper | `0x1001fc48..0x1001fcac` | 100 |
 | free (seg0 cave) | `0x1001fcac..0x10020000` | 852 |
-| Focus View reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| clock-stop wrappers | `0x1008c59c..0x1008c64c` | 176 |
-| screen mirror | `0x1008c64c..0x1008cc70` | 1,572 |
-| free (before Look A) | `0x1008cc70..0x1008cd00` | 144 |
+| Focus View reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| clock-stop wrappers | `0x1008c4d0..0x1008c580` | 176 |
+| screen mirror | `0x1008c580..0x1008cba4` | 1,572 |
+| free (before Look A) | `0x1008cba4..0x1008cd00` | 348 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
-| Look A panel | `0x1008e540..0x10090fc0` | 10,880 |
-| free (after Look A) | `0x10090fc0..0x10091000` | 64 |
+| Look A panel | `0x1008e540..0x10090e50` | 10,512 |
+| free (after Look A) | `0x10090e50..0x10091000` | 432 |
 | free (reserve) | `0x10091000..0x10092000` | 4,096 |
 | model tables (Entry 2 copy) | `0x28001000..0x2800e940` | 55,616 |
 | FN SDRAM block | `0x29fc0000..0x29ff8000` | 229,376 |
@@ -299,28 +299,28 @@ builder mix each row measures; each is measured without the boot picture and the
 | `plain` | build_floor2.py with no options (cost 3600, no mirror) | 3,576 |  | 4,460 | not asked |
 | `base` | builder: the NAM store alone, mix C (the model tables in SDRAM, the captures store in their hole) | 1,916 | 37,248 | 4,632 | not asked |
 | `P` | builder: NAM Pedal + Lite | 2,888 | 37,824 | 3,060 | not asked |
-| `M` | builder: DSP meter + Focus View | 16 | 34,148 | 1,616 | not asked |
-| `PM` | builder: pedal + meter | 852 | 34,724 | 144 | not asked |
-| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 852 | 34,724 | 144 | not asked |
-| `ML` | builder: meter + Look A | 16 | 34,148 | 1,616 | fits |
-| `PMNL` | builder: everything + Look A (the SPMNLC image) | 852 | 34,724 | 144 | fits |
-| `PMNL+tables` | builder without the store: everything + Look A (the SPMNL image: the tables' hole stays zeros) | 852 |  | 144 | fits |
-| `MLI` | builder: meter + Look A + IR/NAM filter | 16 | 34,092 | 1,616 | fits |
-| `PMNLI` | builder: everything + Look A + IR/NAM filter (the SPMNLCI image) | 852 | 34,668 | 144 | fits |
-| `PMLI` | builder: pedal + meter + Look A + IR/NAM filter, no real names | 852 | 34,668 | 144 | fits |
-| `MV` | builder: meter + live look | 16 | 34,148 | 1,324 | not asked |
-| `PMV` | builder: pedal + meter + live look | 560 | 34,724 | 144 | not asked |
-| `MLV` | builder: meter + Look A + live look | 16 | 34,148 | 1,324 | fits |
-| `PMNLV` | builder: everything + Look A + live look (the SPMNLCV image) | 560 | 34,724 | 144 | fits |
-| `PMNLV+tables` | builder without the store: everything + Look A + live look (the SPMNLV image: the tables and the bridge port share the Entry 2 copy) | 560 |  | 144 | fits |
-| `MLIV` | builder: meter + Look A + IR/NAM filter + live look | 16 | 34,092 | 1,324 | fits |
-| `PMNLIV` | builder: every option but NAM Full, with Look A (the SPMNLCIV image) | 560 | 34,668 | 144 | fits |
+| `M` | builder: DSP meter + Focus View | 16 | 34,148 | 1,820 | not asked |
+| `PM` | builder: pedal + meter | 852 | 34,724 | 348 | not asked |
+| `PMN` | builder: pedal + meter + real names (S, the boot picture, changes nothing here) | 852 | 34,724 | 348 | not asked |
+| `ML` | builder: meter + Look A | 16 | 34,148 | 1,820 | fits |
+| `PMNL` | builder: everything + Look A (the SPMNLC image) | 852 | 34,724 | 348 | fits |
+| `PMNL+tables` | builder without the store: everything + Look A (the SPMNL image: the tables' hole stays zeros) | 852 |  | 348 | fits |
+| `MLI` | builder: meter + Look A + IR/NAM filter | 16 | 34,092 | 1,820 | fits |
+| `PMNLI` | builder: everything + Look A + IR/NAM filter (the SPMNLCI image) | 852 | 34,668 | 348 | fits |
+| `PMLI` | builder: pedal + meter + Look A + IR/NAM filter, no real names | 852 | 34,668 | 348 | fits |
+| `MV` | builder: meter + live look | 16 | 34,148 | 1,528 | not asked |
+| `PMV` | builder: pedal + meter + live look | 560 | 34,724 | 348 | not asked |
+| `MLV` | builder: meter + Look A + live look | 16 | 34,148 | 1,528 | fits |
+| `PMNLV` | builder: everything + Look A + live look (the SPMNLCV image) | 560 | 34,724 | 348 | fits |
+| `PMNLV+tables` | builder without the store: everything + Look A + live look (the SPMNLV image: the tables and the bridge port share the Entry 2 copy) | 560 |  | 348 | fits |
+| `MLIV` | builder: meter + Look A + IR/NAM filter + live look | 16 | 34,092 | 1,528 | fits |
+| `PMNLIV` | builder: every option but NAM Full, with Look A (the SPMNLCIV image) | 560 | 34,668 | 348 | fits |
 <!-- END TABLE -->
 
-Every builder mix with the store and Look A leaves 144 bytes before Look A's header with NAM Pedal (segment 1 ends with
-the screen mirror at `0x1008cc70`) and 1,716 without it, with or without the IR filter and the names: the info module,
+Every builder mix with the store and Look A leaves 348 bytes before Look A's header with NAM Pedal (segment 1 ends with
+the screen mirror at `0x1008cba4`) and 1,820 without it (1,528 with the live look), with or without the IR filter and the names: the info module,
 the IR filter and the settings module are in the tables' hole [emulator]. Without the store the pedal + meter + names
-mixes with Look A leave 144 bytes too (`PMNL+tables`, `PMNLV+tables`): their info and settings modules do not fit below
+mixes with Look A leave 348 bytes too (`PMNL+tables`, `PMNLV+tables`): their info and settings modules do not fit below
 the header and are in the reserve at `0x10091000` [emulator]. Where each module landed in each mix:
 
 <details><summary>Module placements by mix</summary>
@@ -357,202 +357,202 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `P` | screen-mirror | `0x1008bae8..0x1008c10c` | 1,572 |
 | `P` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `M` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `M` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `M` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `M` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `M` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `M` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `M` | settings | `0x1001e120..0x1001ec8c` | 2,924 |
-| `M` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
+| `M` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `M` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `M` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `M` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `M` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `M` | settings | `0x1001e14c..0x1001ecb8` | 2,924 |
+| `M` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
 | `M` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `M` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `M` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `M` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `M` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `M` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
+| `M` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `M` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `M` | tuner-trails | `0x1008c580..0x1008c5e4` | 100 |
 | `M` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PM` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PM` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PM` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PM` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PM` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PM` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PM` | settings | `0x1001e360..0x1001eecc` | 2,924 |
-| `PM` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
+| `PM` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PM` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PM` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PM` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PM` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PM` | settings | `0x1001e38c..0x1001eef8` | 2,924 |
+| `PM` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
 | `PM` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PM` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PM` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PM` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PM` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PM` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PM` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PM` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PM` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PM` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMN` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMN` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMN` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMN` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMN` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMN` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMN` | settings | `0x1001e360..0x1001eecc` | 2,924 |
-| `PMN` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
+| `PMN` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMN` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMN` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMN` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMN` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMN` | settings | `0x1001e38c..0x1001eef8` | 2,924 |
+| `PMN` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
 | `PMN` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMN` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMN` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMN` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMN` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMN` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMN` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMN` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMN` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMN` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `ML` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `ML` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `ML` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `ML` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `ML` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `ML` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `ML` | settings | `0x1001e120..0x1001ec8c` | 2,924 |
-| `ML` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
+| `ML` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `ML` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `ML` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `ML` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `ML` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `ML` | settings | `0x1001e14c..0x1001ecb8` | 2,924 |
+| `ML` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
 | `ML` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `ML` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `ML` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `ML` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `ML` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `ML` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
+| `ML` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `ML` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `ML` | tuner-trails | `0x1008c580..0x1008c5e4` | 100 |
 | `ML` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNL` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMNL` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMNL` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMNL` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMNL` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMNL` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMNL` | settings | `0x1001e360..0x1001eecc` | 2,924 |
-| `PMNL` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
+| `PMNL` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMNL` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMNL` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMNL` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMNL` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMNL` | settings | `0x1001e38c..0x1001eef8` | 2,924 |
+| `PMNL` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
 | `PMNL` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNL` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNL` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNL` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNL` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNL` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNL` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNL` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNL` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNL` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMNL+tables` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNL+tables` | tables-hole | `0x100119a4..0x1001f40c` | 55,912 |
 | `PMNL+tables` | ir-title | `0x1001f40c..0x1001f484` | 120 |
 | `PMNL+tables` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNL+tables` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNL+tables` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNL+tables` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNL+tables` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNL+tables` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNL+tables` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNL+tables` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNL+tables` | unbound-info | `0x10091000..0x100911e4` | 484 |
 | `PMNL+tables` | settings | `0x100911e4..0x10091d50` | 2,924 |
 | `PMNL+tables` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MLI` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `MLI` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `MLI` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `MLI` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `MLI` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `MLI` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `MLI` | settings | `0x1001e0e8..0x1001ec8c` | 2,980 |
-| `MLI` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
-| `MLI` | ir-filter | `0x1001ee64..0x1001f1b4` | 848 |
+| `MLI` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `MLI` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `MLI` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `MLI` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `MLI` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `MLI` | settings | `0x1001e10c..0x1001ecb8` | 2,988 |
+| `MLI` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
+| `MLI` | ir-filter | `0x1001ee90..0x1001f1b4` | 804 |
 | `MLI` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLI` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLI` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `MLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `MLI` | tuner-trails | `0x1008c64c..0x1008c6b0` | 100 |
+| `MLI` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `MLI` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `MLI` | tuner-trails | `0x1008c580..0x1008c5e4` | 100 |
 | `MLI` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLI` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMNLI` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMNLI` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMNLI` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMNLI` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMNLI` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMNLI` | settings | `0x1001e328..0x1001eecc` | 2,980 |
-| `PMNLI` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
-| `PMNLI` | ir-filter | `0x1001f0bc..0x1001f40c` | 848 |
+| `PMNLI` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMNLI` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMNLI` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMNLI` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMNLI` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMNLI` | settings | `0x1001e34c..0x1001eef8` | 2,988 |
+| `PMNLI` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
+| `PMNLI` | ir-filter | `0x1001f0e8..0x1001f40c` | 804 |
 | `PMNLI` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNLI` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLI` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMNLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNLI` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNLI` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNLI` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNLI` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNLI` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMLI` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMLI` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMLI` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMLI` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMLI` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMLI` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMLI` | settings | `0x1001e328..0x1001eecc` | 2,980 |
-| `PMLI` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
-| `PMLI` | ir-filter | `0x1001f0bc..0x1001f40c` | 848 |
+| `PMLI` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMLI` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMLI` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMLI` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMLI` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMLI` | settings | `0x1001e34c..0x1001eef8` | 2,988 |
+| `PMLI` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
+| `PMLI` | ir-filter | `0x1001f0e8..0x1001f40c` | 804 |
 | `PMLI` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMLI` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMLI` | tuner-trails | `0x1001fc48..0x1001fcac` | 100 |
-| `PMLI` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMLI` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMLI` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMLI` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMLI` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMLI` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMLI` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `MV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `MV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `MV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `MV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `MV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `MV` | settings | `0x1001e120..0x1001ec8c` | 2,924 |
-| `MV` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
+| `MV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `MV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `MV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `MV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `MV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `MV` | settings | `0x1001e14c..0x1001ecb8` | 2,924 |
+| `MV` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
 | `MV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `MV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `MV` | block-look | `0x1008c64c..0x1008c770` | 292 |
-| `MV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
+| `MV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `MV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `MV` | block-look | `0x1008c580..0x1008c6a4` | 292 |
+| `MV` | tuner-trails | `0x1008c6a4..0x1008c708` | 100 |
 | `MV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMV` | settings | `0x1001e360..0x1001eecc` | 2,924 |
-| `PMV` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
+| `PMV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMV` | settings | `0x1001e38c..0x1001eef8` | 2,924 |
+| `PMV` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
 | `PMV` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMV` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MLV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `MLV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `MLV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `MLV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `MLV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `MLV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `MLV` | settings | `0x1001e120..0x1001ec8c` | 2,924 |
-| `MLV` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
+| `MLV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `MLV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `MLV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `MLV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `MLV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `MLV` | settings | `0x1001e14c..0x1001ecb8` | 2,924 |
+| `MLV` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
 | `MLV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `MLV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `MLV` | block-look | `0x1008c64c..0x1008c770` | 292 |
-| `MLV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
+| `MLV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `MLV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `MLV` | block-look | `0x1008c580..0x1008c6a4` | 292 |
+| `MLV` | tuner-trails | `0x1008c6a4..0x1008c708` | 100 |
 | `MLV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMNLV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMNLV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMNLV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMNLV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMNLV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMNLV` | settings | `0x1001e360..0x1001eecc` | 2,924 |
-| `PMNLV` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
+| `PMNLV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMNLV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMNLV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMNLV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMNLV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMNLV` | settings | `0x1001e38c..0x1001eef8` | 2,924 |
+| `PMNLV` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
 | `PMNLV` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNLV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNLV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNLV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNLV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNLV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNLV` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNLV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `PMNLV+tables` | guard-hook | `0x10011870..0x100119a4` | 308 |
 | `PMNLV+tables` | tables-hole | `0x100119a4..0x1001f40c` | 55,912 |
@@ -560,45 +560,45 @@ the header and are in the reserve at `0x10091000` [emulator]. Where each module 
 | `PMNLV+tables` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLV+tables` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLV+tables` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLV+tables` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNLV+tables` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNLV+tables` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNLV+tables` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNLV+tables` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNLV+tables` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNLV+tables` | unbound-info | `0x10091000..0x100911e8` | 488 |
 | `PMNLV+tables` | settings | `0x100911e8..0x10091d54` | 2,924 |
 | `PMNLV+tables` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 | `MLIV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `MLIV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `MLIV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `MLIV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `MLIV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `MLIV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `MLIV` | settings | `0x1001e0e8..0x1001ec8c` | 2,980 |
-| `MLIV` | unbound-info | `0x1001ec8c..0x1001ee64` | 472 |
-| `MLIV` | ir-filter | `0x1001ee64..0x1001f1b4` | 848 |
+| `MLIV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `MLIV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `MLIV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `MLIV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `MLIV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `MLIV` | settings | `0x1001e10c..0x1001ecb8` | 2,988 |
+| `MLIV` | unbound-info | `0x1001ecb8..0x1001ee90` | 472 |
+| `MLIV` | ir-filter | `0x1001ee90..0x1001f1b4` | 804 |
 | `MLIV` | ir-title | `0x1001f1b4..0x1001f1fc` | 72 |
 | `MLIV` | screen-mirror | `0x1001f1fc..0x1001f820` | 1,572 |
 | `MLIV` | dsp-meter | `0x1001f82c..0x1001fff0` | 1,988 |
-| `MLIV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `MLIV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `MLIV` | block-look | `0x1008c64c..0x1008c770` | 292 |
-| `MLIV` | tuner-trails | `0x1008c770..0x1008c7d4` | 100 |
+| `MLIV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `MLIV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `MLIV` | block-look | `0x1008c580..0x1008c6a4` | 292 |
+| `MLIV` | tuner-trails | `0x1008c6a4..0x1008c708` | 100 |
 | `MLIV` | model-tables | `0x28001000..0x2800e810` | 55,312 |
 | `PMNLIV` | guard-hook | `0x10011870..0x100119a4` | 308 |
-| `PMNLIV` | store-cmd | `0x100119a4..0x1001396c` | 8,136 |
-| `PMNLIV` | store-core | `0x1001396c..0x100148b8` | 3,916 |
-| `PMNLIV` | store-host | `0x100148b8..0x1001591c` | 4,196 |
-| `PMNLIV` | store-table | `0x1001591c..0x10015a1c` | 256 |
-| `PMNLIV` | store-title | `0x10015a1c..0x10015bbc` | 416 |
-| `PMNLIV` | settings | `0x1001e328..0x1001eecc` | 2,980 |
-| `PMNLIV` | unbound-info | `0x1001eecc..0x1001f0bc` | 496 |
-| `PMNLIV` | ir-filter | `0x1001f0bc..0x1001f40c` | 848 |
+| `PMNLIV` | store-cmd | `0x100119a4..0x10013834` | 7,824 |
+| `PMNLIV` | store-core | `0x10013834..0x10014778` | 3,908 |
+| `PMNLIV` | store-host | `0x10014778..0x100157d4` | 4,188 |
+| `PMNLIV` | store-table | `0x100157d4..0x100158d4` | 256 |
+| `PMNLIV` | store-title | `0x100158d4..0x10015a40` | 364 |
+| `PMNLIV` | settings | `0x1001e34c..0x1001eef8` | 2,988 |
+| `PMNLIV` | unbound-info | `0x1001eef8..0x1001f0e8` | 496 |
+| `PMNLIV` | ir-filter | `0x1001f0e8..0x1001f40c` | 804 |
 | `PMNLIV` | ir-title | `0x1001f40c..0x1001f454` | 72 |
 | `PMNLIV` | dsp-meter | `0x1001f484..0x1001fc48` | 1,988 |
 | `PMNLIV` | block-look | `0x1001fc48..0x1001fd6c` | 292 |
 | `PMNLIV` | tuner-trails | `0x1001fd6c..0x1001fdd0` | 100 |
-| `PMNLIV` | focus-view-reader | `0x1008ba38..0x1008c59c` | 2,916 |
-| `PMNLIV` | clk-stop | `0x1008c59c..0x1008c64c` | 176 |
-| `PMNLIV` | screen-mirror | `0x1008c64c..0x1008cc70` | 1,572 |
+| `PMNLIV` | focus-view-reader | `0x1008ba38..0x1008c4d0` | 2,712 |
+| `PMNLIV` | clk-stop | `0x1008c4d0..0x1008c580` | 176 |
+| `PMNLIV` | screen-mirror | `0x1008c580..0x1008cba4` | 1,572 |
 | `PMNLIV` | model-tables | `0x28001000..0x2800ea68` | 55,912 |
 <!-- END TABLE -->
 
@@ -648,7 +648,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `stock-seg1-kernel` | `0x10088a30..0x10089a38` | 4,104 B | stock |  | seg1: the RTOS kernel code. | stock |
 | · · `stock-seg1-buffers` | `0x10089a38..0x1008ba38` | 8,192 B | stock |  | Two 0x1000 buffers at the end of seg1 used by sysEcom/USB code (0x2810bf34). | stock |
 | · `seg1-tail` | `0x1008ba38..0x10092000` | 25 KB | shared |  | After segment 1: the 26,056 bytes of bank 2 that stock leaves alone. stage_main.py appends modules from its start (Focus View reader, clock-stop wrappers, screen mirror … | Floor |
-| · · `focus-emmc-module` | `0x1008ba38..0x1008c59c` | 2,916 B | focus-view | NAM_EMMC_ART=1 (needs NAM_DSP_METER=1) | focus_emmc module, 2916 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00, fe_pics +0xa5c) | Floor |
+| · · `focus-emmc-module` | `0x1008ba38..0x1008c4d0` | 2,712 B | focus-view | NAM_EMMC_ART=1 (needs NAM_DSP_METER=1) | focus_emmc module, 2712 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00) | Floor |
 | · · · `focus-emmc-dm-cfg-p` | `0x1008c2b8..0x1008c2bc` | 4 B | focus-view | NAM_EMMC_ART=1 | dm_cfg_p: the meter's dm_cfg address, written by the build (inside the focus_emmc module) | code |
 | · · · `focus-emmc-focus-fill-p` | `0x1008c2bc..0x1008c2c0` | 4 B | focus-view | NAM_EMMC_ART=1 | the meter's focus_fill\|1 (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fi-state` | `0x1008c2c0..0x1008c2c4` | 4 B | focus-view | NAM_EMMC_ART=1 | fi_state: icon store 0/1/2 (inside the focus_emmc module) | code |
@@ -659,11 +659,12 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · `focus-emmc-fe-cached` | `0x1008c3f0..0x1008c3f4` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_cached (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fe-bgcached` | `0x1008c3f4..0x1008c3f8` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_bgcached (inside the focus_emmc module) | code |
 | · · · `focus-emmc-fe-sbstate` | `0x1008c3f8..0x1008c3fc` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_sbstate (inside the focus_emmc module) | code |
+| · · · `focus-emmc-fe-pics` | `0x1008c408..0x1008c40c` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_pics: the frames showing a picture, a bit a slot; when one goes, fe_hook has the stock paint its frame again once (setter 0x2808e604, the frame's own id) (inside the … | code |
+| · · · `focus-emmc-fe-scene` | `0x1008c420..0x1008c424` | 4 B | focus-view | NAM_EMMC_ART=1 | fe_scene: 1 while the Focus View scene is in the frames (both: a finished frame is copied into the other), set by fe_fill, cleared by fe_pre with its one wipe (inside … | code |
 | · · · `focus-emmc-fp-ret` | `0x1008c428..0x1008c42c` | 4 B | focus-view | NAM_EMMC_ART=1 | fp_ret word (fe_pre's return into the meter) (inside the focus_emmc module) | code |
-| · · · `focus-emmc-fe-pics` | `0x1008c494..0x1008c49c` | 8 B | focus-view | NAM_EMMC_ART=1 | fe_pics: per framebuffer the slots that show a picture of ours, a bit each (inside the focus_emmc module) | code |
 | · · `look-a-header` | `0x1008cd00..0x1008e4e0` | 6,112 B | look-a | Look A | Look A header module (title bar, block tiles, I/O tiles; code, LUT, state words, io_row[16]); today 6112 B (0x17E0) = the whole room up to the reset stub, 0 bytes spare | code |
 | · · `look-a-reset` | `0x1008e4e0..0x1008e540` | 96 B | look-a | Look A | look_reset copy stub run from the reset code (copies the LAA1 blob parts, then jumps to the stock zeroing 0x10000145); today 64 B, room 96 B, 32 B spare | code |
-| · · `look-a-panel` | `0x1008e540..0x10091000` | 10 KB | look-a | Look A | Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10880 B (0x2A80, ends 0x10090FC0), CODE_LIMIT … | code |
+| · · `look-a-panel` | `0x1008e540..0x10091000` | 10 KB | look-a | Look A | Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10512 B (0x2910, ends 0x10090E50), CODE_LIMIT … | code |
 | · · `seg1-tail-reserve` | `0x10091000..0x10092000` | 4,096 B | nobody | Look A | The top 4 KB of bank 2, which Look A's build keeps free on purpose (stage_look.py stops the screen module at 0x10091000).; the settings module sits here, after the … | code |
 | `ahb-sram` | `0x20000000..0x20010000` | 64 KB | hardware |  | AHB SRAM (64 KB), the home of the Cortex-M0 audio core's program and data. | code |
 | · `seg3-stock` | `0x20000000..0x200066c4` | 25 KB | stock |  | Segment 3 as Line 6 ships it: the audio core's program. | stock |
@@ -683,6 +684,8 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · · `arm-sdram-tables` | `0x28001000..0x28010a68` | 62 KB | nam-core | NAM_TABLES_SDRAM=1 | Table 1, Table 2 and relocated browser lists (55,912 B with NAM Pedal and Lite models; 55,312 B without) placed in the unused Entry 2 copy instead of the seg0 cave. | Floor |
 | · · · · · `nam-tables-sdram-home-4models` | `0x28001000..0x2800ea68` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 NAM_PEDAL=1 NAM_LAYERS=1 | NAM_TABLES_SDRAM=1 with NAM_PEDAL=1 NAM_LAYERS=1 (4 models): Table 1 0x28001000, Table 2 0x280036c4, lists 0x2800c4e8 / 0x2800d748 / folder 0x2800e9a8 (192 B); cave hole … | code |
 | · · · · · · `nam-tables-sdram-home-plain` | `0x28001000..0x2800e810` | 54 KB | nam-core | NAM_TABLES_SDRAM=1 | NAM_TABLES_SDRAM=1, one-model (plain) mix: Table 1 0x28001000, Table 2 0x280036a0, lists 0x2800c440 / 0x2800d610 / folder 0x2800e7e0, copied from the cave (whose 55,312 … | code |
+| · · · · `title-row` | `0x28030000..0x28030c00` | 3,072 B | nam-core | every build (no switch) | The title row of a NAM block (title_row.py, m4/title_row.s), in every build: the module (the title window's code: the type word, the name column, the Amp icon 0x175 and … | emulator |
+| · · · · `title-row-cards` | `0x28031000..0x28034CC0` | 15 KB | nam-core | Look A builds | Look A's NAM model cards: the five NAM types' drawings as 36 x 36 RGB555 pictures (5 x 2,592 B), then the Pedal's again with four plain rows left out, for the list … | emulator |
 | · · · · `nam-block` | `0x28040000..0x28050000` | 64 KB | nam-core | NAM_AMP_LIST=1 (the lists), NAM_VERSION_KNOB=1 (the module) | The NAM block: 64 KB of the unused DSP-program copy right below Browsing. NAM amp list ITEMS (128 x 48 B) at 0x28040000 and NAMES (128 x 26 B) at 0x28041800, zeroed by … | emulator |
 | · · · · · `amp-list-items` | `0x28040000..0x28041800` | 6,144 B | amp-list | NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, … | NAM amp list: the folder's entries, 128 x 48 B (6,144 B, zeroed by the build), at the NAM block's start. | emulator |
 | · · · · · `amp-list-names` | `0x28041800..0x28042500` | 3,328 B | amp-list | NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, … | NAM amp list: NAMES, 128 x 26 B (3,328 B, zeroed by the build), right after ITEMS: each entry's name cut to 25 for Look A (the grid's cards, the preview), written by … | emulator |
@@ -735,7 +738,6 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `focus-cache` | `0x29910000..0x29930000` | 128 KB | focus-view | NAM_EMMC_ART=1 | One Focus View picture, S <= 256 checked: 256 sectors at most. | code |
 | · · `ram-background-cache` | `0x29940000..0x29a00000` | 768 KB | focus-view | NAM_EMMC_ART=1 | BGCACHE: one background (BGMAX 0xc0000 bytes drawn; a read is at most 1,024 sectors = 0x80000 B). | emulator |
 | · · · `focus-bgcache` | `0x29940000..0x299c0000` | 512 KB | focus-view | NAM_EMMC_ART=1 (store with an HXBG section) | One background; the read is capped at 1024 sectors (0x80000), so BGMAX 0xc0000 is never reached. | code |
-| · · · `focus-icon-scratch` | `0x299c0000..0x299d2c00` | 75 KB | focus-view | NAM_EMMC_ART=1, when a block whose picture was drawn comes … | SCRATCH: 48 rows of a frame, where fe_nopic paints a block's stock image before it copies the inside back over a picture of ours. | emulator |
 | · · `focus-icon-tbl` | `0x29a00000..0x29f00000` | 5,120 KB | focus-view | NAM_EMMC_ART=1 | Block-icon store copy: 10 header sectors + up to MAXSEC 10230 picture sectors; also read by Look A. | code |
 | · · `sharc-img` | `0x29a00000..0x29b10000` | 1,088 KB | live-tools | auto/floor_sharc.py stage/boot | floor_sharc staged LDR image (<= 0x110000). Overlaps the icon store copy TBL: hazard on NAM_EMMC_ART builds. | Floor |
 | · · · `focus-icon-capture-slots` | `0x29a00780..0x29a00880` | 256 B | focus-view | NAM_EMMC_ART=1; written by auto/floor_look.py | Capture slot table in the chain-icon store header copy: u16 picture[128] by a NAM block's Model number (header +1920; +1912 holds the NAM marker: a NAM preset id, 0 … | emulator |
@@ -767,11 +769,11 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `homefix-swallow` | `0x29f07c00..0x29f07ccc` | 204 B | live-tools | auto/floor_homefix.py swallow on | dm_event2.bin, hooked until off. | code |
 | · · `homefix-pre` | `0x29f08000..0x29f08058` | 88 B | live-tools | auto/floor_homefix.py pre on | fe_pre.bin, hooked until off. | code |
 | · · `sharc-task-stack` | `0x29f10000..0x29f12000` | 8,192 B | live-tools | auto/floor_sharc.py spawn | Stack of the task floor_sharc.py spawn creates; the task never ends. | code |
-| · · `focus-live-va` | `0x29f1c000..0x29f1cb64` | 2,916 B | live-tools | NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live | Dev-mode copy of the focus module (2916 B), veneered from the installed one until power cycle. | code |
+| · · `focus-live-va` | `0x29f1c000..0x29f1ca98` | 2,712 B | live-tools | NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live | Dev-mode copy of the focus module (2712 B), veneered from the installed one until power cycle. | code |
 | · · `emmc-tool-buffer` | `0x29f20000..0x29f60000` | 256 KB | live-tools | auto/floor_emmc.py at run time (developer tools, Send to … | The eMMC tools' transfer buffer (512 sectors = 256 KB): auto/floor_emmc.py copies sectors through it. It must end below Look A's boot module. | Floor |
 | · · `look-header-live-copy` | `0x29f40000..0x29f42000` | 8,192 B | live-tools | auto/look_header_live.py | look_header_live.py read-back buffer (n <= 0x2000), during a call; never coexists with the eMMC buffer. | code |
-| · · `look-a-boot` | `0x29f60000..0x29f63370` | 12 KB | look-a | Look A | Look A boot module (code, lb_delay 0x29F6090E, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 13168 B (0x3370, ends … | code |
-| · · · `look-a-boot-status` | `0x29f60f58..0x29f60f64` | 12 B | look-a | Look A | Boot module words lb_status (0x29F60F58; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F60F5C), lb_background … | code |
+| · · `look-a-boot` | `0x29f60000..0x29f63328` | 12 KB | look-a | Look A | Look A boot module (code, lb_delay 0x29F608CA, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 13096 B (0x3328, ends … | code |
+| · · · `look-a-boot-status` | `0x29f60f10..0x29f60f1c` | 12 B | look-a | Look A | Boot module words lb_status (0x29F60F10; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F60F14), lb_background … | code |
 | · · `look-a-meters` | `0x29f70000..0x29f72000` | 8,192 B | look-a | Look A | Look A level meter module (io_meter: +0 b.w im_present, +4 old present, +8 b.w im_delay, +12 old delay, code and data); today 4272 B (0x10B0, ends 0x29F710B0), LIMIT … | code |
 | · · · `look-a-meters-data` | `0x29f71020..0x29f710b0` | 144 B | look-a | Look A | Meter variables: place[9] 0x29F71020 (12 B each), peak[2] 0x29F7108C, shown[2] 0x29F71094, red[2] 0x29F7109C, last_count 0x29F710A4, quiet 0x29F710A8, phase 0x29F710AC | code |
 | · · `look-a-font` | `0x29f80000..0x29f8f000` | 60 KB | look-a | Look A | Look A header font "LAF5" (8 atlases + I/O name table, 4-bit alpha); today 56096 B (0xDB20, ends 0x29F8DB20), FONT_LIMIT 0xF000, 5344 B spare | code |
@@ -823,7 +825,6 @@ one is fixed, the check fails until it is taken off the list in `firmware_map.js
 | `ram-art-pics` | `focus-cache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `ram-background-cache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `focus-bgcache` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
-| `ram-art-pics` | `focus-icon-scratch` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `focus-icon-tbl` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `sharc-img` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
 | `ram-art-pics` | `io-meter-live-stub` | auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. | make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it |
@@ -901,7 +902,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | Site | Bytes | Owner | Stock has | Becomes | Put in at | Sure | Stock checked |
 |---|---|---|---|---|---|---|---|
 | `0x10000118` | 4 | look-a | bl 0x10000144 (reset code's call of its zeroing routine, r0/r1 range) | bl 0x1008E4E0 (look_reset); with METRONOME=1 and no Look A: bl to the prebuilt look_reset.bin (64 B, position independent) in the metronome module's tail, which copies … | build | stock | hash |
-| `0x1001f684` | 8 | focus-view | our meter code at meter+512: ldr.w r3,[pc,#x]; blx r3; str r0,[sp,#0x80] (the call of stock paint 0x280d6be8) | ldr.w pc,[pc]; .word fe_pre\|1 (double-Home exit fix; fe_pre returns to meter+520 via fp_ret) | build | code | — |
+| `0x1001f684` | 8 | focus-view | our meter code at meter+512: ldr.w r3,[pc,#x]; blx r3; str r0,[sp,#0x80] (the call of stock paint 0x280d6be8) | ldr.w pc,[pc]; .word fe_pre\|1 (double-Home exit fix: with Focus View off and fe_scene set, the paths' area is blanked once and view+0x5f set before the stock paint; … | build | code | — |
 | `0x1001f6a0` | 12 | focus-view | our meter code at meter+540: adr.w r3,dm_cfg; ldrb r3,[r3,#2]; cbz; bl focus_fill | mov r0,r5; mov r1,r4; bl fe_hook; nop; nop | build | code | — |
 | `0x1001f8ae` | 4 | look-a | meter module's black fill movw r3,#288 (40f22013; Focus rows 52..339) at FILL_AT+2, FILL_AT 0x1001F8AC in layout dm_cfg 0x1001FB34; written as two words at FILL_AT … | movw r3,#248 (40f2f803) | runtime | code | — |
 | `0x1001f8be` | 10 | focus-view | our meter code at meter+1082 focus_img (10 B at 2 mod 4, nop first): push {r5-r7,lr}; sub sp,#0x28 | nop; ldr.w pc,[pc]; .word fe_img\|1 | build | code | — |
@@ -913,7 +914,6 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x1008c2dc` | 8 | live-tools | dimming words for state 3 (FE_CFG + 0x24) | (1, 0x3def) | runtime | code | — |
 | `0x1008c42c` | 4 | look-a | WIPE_WORD: spare zero word before fe_pre | 248*1600 | runtime | code | — |
 | `0x1008c460` | 4 | look-a | WIPE_AT: fe_pre mov.w r2,#288*1600 (cleanup on leaving Focus View; 4ff4e122) | ldr.w r2,[pc,#-0x38] (5ff83820, reads WIPE_WORD) | runtime | code | — |
-| `0x1008c484` | 4 | look-a | PROBE_AT: fe_pre's PROBE0 = 180*1600+300 (Focus View leftover probe) | same value written (PROBE_NEW = PROBE_OLD); check 9 refuses otherwise | runtime | code | — |
 | `0x1008e558` | 4 | live-tools | look_panel's onward present target | io_meter present entry | runtime | code | — |
 | `0x200009a6` | 4 | look-a | movs r0,#1; add sp,#12 (audio core start-up's last two instructions) | bl 0x20006728 (boot: calls idle, then returns as the start-up would) | build | stock | hash |
 | `0x200009b8` | 4 | look-a | literal 0x200045C9 (I2S stop pointer the start-up hands the USB audio context) | 0x200066F5 (idle\|1) | build | stock | hash |
@@ -937,6 +937,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x2808e008` | 8 | look-a | text widget setter (widget, x, y), first 8 B 30b5044687b004ad | ldr.w pc,[pc]; .word 0x1008E541 (hook_text, screen module VA+0, thumb) | runtime | stock | hash |
 | `0x2808e080` | 8 | look-a | text widget colour setter (widget, colour: +0x1c): push {r3, r4, r5, lr}; mov r4, r0; mov r5, r1; bl WLOCK (its first 10 B checked) | ldr.w pc,[pc]; .word violet_text\|1 (Look A's far part): violet_colour (Amp's red and IR's pink to violet for a NAM block's knob panel widget), then the setter's first … | runtime | Floor | hash |
 | `0x2808e56c` | 8 | look-a | picture widget paint (canvas, clip, widget), first 8 B 70b5144686b00546 | ldr.w pc,[pc]; .word 0x1008E579 (lp_picture, screen module VA+56, thumb) | runtime | stock | hash |
+| `0x2808e56c` | 8 | nam-core | picture widget paint (canvas, clip, widget), first 8 B 70b5144686b00546 | ldr.w pc,[pc]; .word 0x28030000+tr_draw\|1 (title_row.s: the 8 stock bytes replayed, the paint, then tr_after: for title icon A while a NAM block's title holds it, the … | build | emulator | hash |
 | `0x2808e678` | 8 | look-a | image widget setter, first 8 B 30b5044687b004ad | ldr.w pc,[pc]; .word 0x1008E545 (hook_image, screen module VA+4, thumb) | runtime | stock | hash |
 | `0x2808ea84` | 8 | look-a | rect widget colour setter (+0): push {r3, r4, r5, lr}; mov r4, r0; mov r5, r1; bl WLOCK (its first 10 B checked) | ldr.w pc,[pc]; .word violet_rect\|1 (Look A's far part): violet_colour (Amp's red and IR's pink to violet for a NAM block's knob panel widget), then the setter's first … | runtime | Floor | hash |
 | `0x2808eab4` | 8 | look-a | rect widget position setter, first 8 B 30b5044687b004ad | ldr.w pc,[pc]; .word 0x1008E549 (hook_rect, screen module VA+8, thumb) | runtime | stock | hash |
@@ -993,6 +994,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x280941c4` | 4 | look-a | literal of the value-text trampoline at 0x280941C0, the settings module's fs_text (stock prologue 2de9f0432ded028b); check 13 requires a trampoline to local code | lp_text (its two vids); the old target kept and called for other IDs | runtime | stock | hash |
 | `0x280abe2c` | 4 | browse | `push.w {r4, r5, r6, r7, r8, sb, sl, fp, lr}` | b.w br_wheel_title: a block's title in the panel's texts: the waiting model's while one waits | build | emulator | hash |
 | `0x280ac164` | 8 | nam-core | SITE_A block title: ldrb r3,[r6,#12]; cmp r3,#15; beq.w 0x280ac374 | ldr.w pc, [pc, #0]; .word caveA\|1 | build | emulator | hash |
+| `0x280ac1b8` | 8 | nam-core | bl 0x280cd34c; bl 0x280cd398 (the block title's place calls after title 2 is set), bytes 21f0c8f821f0ecf8 | ldr.w pc,[pc]; .word 0x28030000+tr_entry\|1 (title_row.s: the same two calls, then a NAM block's word, the fixed name column and the name's shortening; back to … | build | emulator | hash |
 | `0x280ad37c` | 6 | nam-core | SITE_B knob changed: ldrb r3,[r5,#12]; cmp r3,#15; beq 0x280ad38e | b.w 0x28135078 (relay) + nop | build | emulator | hash |
 | `0x280ad38e` |  | nam-core | redraw path of the block title | IR-title hook (redraws only for knob 0, or knob 6 of subcategory 1); length and current presence not given in these sources | build | code |  |
 | `0x280ae6d8` | 4 | browse | `push.w {r4, r5, r6, r7, r8, lr}` | b.w br_pick_panel_knob: the block inspector's knobs: likewise | build | emulator | hash |
@@ -1115,6 +1117,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x280d5bbe` | 4 | browse | `ldrb.w r3, [r2, #0x9a1]` | bl br_home_pending: home's title: is another preset waiting (two ways in) | build | emulator | hash |
 | `0x280d5c6e` | 4 | browse | `bl 0x281043e8` | bl br_chain_at: where a move on the chain starts: the highlighted block | build | emulator | hash |
 | `0x280d5cc6` | 4 | browse | `strb.w r3, [r1, #0x9a1]` | bl br_home_move: home, the preset knob moved: starts the countdown of the chosen setting | build | emulator | hash |
+| `0x280d63a0` | 4 | nam-core | the home view handler's call of 0x280d5d14 (view, 1) for a parameter notice (class 6): 1 when the preset becomes edited, and the handler then asks for a paint of the view | bl 0x28030000+tr_param (title_row.s: the stock call, then 1 also for parameter 0, the Model, of a NAM block while the home view with its title and knob panel is on show) | build | emulator | hash |
 | `0x280dd7c8` | 8 | metronome | the tap-tempo handler's first 8 bytes (two replayable instructions, then a bl that mc_init decodes) | ldr.w pc, [pc]; .word metro_tap: written by mc_init at boot with PRIMASK set; metro_tap replays the 8 bytes and rejoins (inert while Metronome is Off) | runtime | code | hash |
 | `0x280e01dc` | 4 | nam-core | TAB2_CNT_INSN movw ip, #823 | movw ip, #824+n | build | stock | hash |
 | `0x280e027c` | 4 | nam-core | literal word TAB2_BASE_PTR = stock Table 2 base 0x280e0280 | new Table 2 address | build | stock | hash |
@@ -1180,7 +1183,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x281567b4` | 4 | ir-filter | word of the DSP send veneer at 0x281567b0 (ldr.w pc,[pc,#-0]; .word 0x1000dfa1) | if_send\|1 (first 4 B of the veneer kept) | build | stock | hash |
 | `0x28156874` | 4 | look-a | literal of the frame present trampoline at 0x28156870 (stock ldr.w pc,[pc], literal 0x100032F9); check 8 only requires the preceding ldr.w pc,[pc] and a local thumb … | lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old; the version knob leaves it alone (its padlock's step is on the paint … | runtime | stock | hash |
 | `0x28156a44` | 4 | metronome | the strip/ring send veneer's literal | mm_send while the metronome is On (one word store, from the class-3 tick); back to the image's word when Off | runtime | code | hash |
-| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F609AF (lb_delay) | build | stock | hash |
+| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F608CB (lb_delay) | build | stock | hash |
 | `0x28156af4` | 4 | live-tools | system delay branch target 0x1008971d | io_meter tick entry | runtime | code | hash |
 | `0x2817535c` | 4 | look-a | model list paint 0x280CB84D (check 16 refuses if not the stock target) | lp_models (VA+76) | runtime | code | — |
 | `0x28175360` | 4 | look-a | model list show/hide 0x280CBA0D (check 16 refuses if not the stock target) | lp_ml (VA+116) | runtime | code | — |
@@ -1502,10 +1505,11 @@ calls that node's paint with the frame to draw, and then swaps buffers [Floor] (
 `{state, paint, handler, data, prev, next}`, made by the view registrar `0x2808a974(paint, handler, object)`; the
 boot registers eight views from `0x28093592` [code].
 
-**Double buffering.** The two frames are drawn in turn, and the stock paints only the widgets marked as changed, so
-our drawing is tracked per frame: Look A's "drawn" bits, the meter's `dm_track`, Focus View's `fe_rows` [code]. A
-drawing made in one frame only leaves a stale copy in the other [code]. What happens to the second buffer on a view
-change is not stated in the notes.
+**Double buffering.** The two frames are drawn in turn. After each paint the render task starts a DMA copy of the whole
+finished frame into the next one (lists `0x281729cc` and `0x28172cec`, set up at `0x2808aae2`) [code], and the stock
+paints a widget marked as changed once, not once per frame. So what is drawn or wiped in one frame is in the other too,
+and a wipe repeated at the next paint takes away what the stock has just drawn there: the meter keeps one list of labels
+for both (`dm_track`) and wipes each once.
 
 **Asking for a redraw.** Four ways are known:
 
@@ -1514,7 +1518,7 @@ change is not stated in the notes.
 | Mark one widget | `0x2808ee29` DIRTY(surface) | the widget is drawn again at the next paint | [code]; recorded in [emulator] tests |
 | Redraw one layer | `0x2808a060(b, a)` (Look A calls `0x2808a061` with (1, 0), as the stock keys do) | wakes the render task | [Floor] dev mode 2026-11-16 |
 | Redraw everything | `0x2808a0ac` (request bytes `0x281752f0` / `0x28175304`) | full repaint; outline lost | [Floor] dev mode 2026-11-16 |
-| Full home repaint | byte home view `+0x5f` = 1 | the home paint redraws every item into both buffers | [Floor] (Focus View fix, 2026-11-16) |
+| Both paths | byte home view `+0x5f` = 1 | the next home paint goes through both paths; it draws only the items that are marked | [CODE, emulator] |
 
 There is no known "repaint now" call that keeps the selection outline and the parameter panel intact [Floor] (Focus
 View work, 2026-11-16).
@@ -1582,7 +1586,7 @@ drawn" byte at `+0x24` [code]. Image widget layouts disagree between notes; see 
 | `0x2808e22d` | GROUP_TEXT_CLEAR | function | clears a group of texts | look-a | code |
 | `0x2808e27d` | GROUP_TEXT_DRAW | function | draws a group of texts (EMU checks calls with groups +0x50C/+0xBD4) | look-a | code |
 | `0x2808e4e0` | image_widget_erase | function | Image widget erase | dsp-meter | code |
-| `0x2808e56c` | PICTURE_PAINT | function | picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture); notes also give 0x2808E575 as the address … | dsp-meter, focus-view, look-a | emulator |
+| `0x2808e56c` | PICTURE_PAINT | function | picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture, which then calls the title row's tr_after; in … | dsp-meter, focus-view, look-a | emulator |
 | `0x2808e679` | SETTER_IMAGE | function | image widget position (centre x/y at +0xC/+0x10), surface +0x20 | look-a | emulator |
 | `0x2808e7bd` | GROUP_PICTURE_CLEAR | function | clears a group of picture widgets | look-a | code |
 | `0x2808e811` | GROUP_PICTURE_DRAW | function | draws a group of pictures | look-a | code |
@@ -1676,12 +1680,12 @@ lines when called out of turn in a 2026-11-16 dev-mode probe [Floor]: do not cal
 | Home title bar (header) | paint called with view == HOME_VIEW; font magic; W_NUMBER/W_NAME shown (+0x2A == 1) and Bypass/Controller Assign not shown | home node paint -> lh_paint (after old paint) | rows 0..60: black bar, 3 rounded cards: preset number + name (+ edited dot), snapshot number square + name in a yellow outline (if shown), DSP card "DSP" P1/P2 bars and … | EMU (pixel-exact test); FLOOR (dev mode 2026-11-28) |
 | Home block tiles | 32 block widgets 48x48 visible, image < 1024, colour from ICONS+2304 non-zero; not in Focus View (DM_CFG+2) | lh_paint | dark tile round each 36x36 picture, category underline (row 43) and dot (grey if bypassed); selected (SEL_BLOCK and pictured) a 54x54 ring | EMU; FLOOR (dev 2026-11-28) |
 | Home I/O tiles | IO_FIRST widgets; IO_PICTURES table index; shared pictures resolved by IN_TYPE/OUT_TYPE; arrow -> "From 1" | lh_paint | IN/OUT tile, drawing, name; white border when selected | emulator |
-| Home rows and knob panel | home widgets y 62..339 -> closer rows (90->88, 162->149, 234->211, 306->272); panel widgets 340..440 lifted (LIFT 24, top line 50, title 56); sliders 425->369, values … | 5 setter hooks; lp_handler flips LIFTED on show/hide | dials (72x72) per shown slider in lp_present on home only; slider colour (^1); selected block's picture at (8, 303) over the title icon | emulator |
+| Home rows and knob panel | home widgets y 62..339 -> closer rows (90->88, 162->149, 234->211, 306->272); panel widgets 340..440 lifted (LIFT 24, top line 50, title 56); sliders 425->369, values … | 5 setter hooks; lp_handler flips LIFTED on show/hide | dials (72x72) per shown slider in lp_present on home only; slider colour (^1); selected block's picture at (8, 303) over the title icon (a NAM block: its capture's, none … | emulator |
 | Colours | rect routine colours 0xB1B1B1, 0x979797, 0x6B6B6B, 0x4D4D4D, 0x808080, 0xFFFFFF remapped | hook_fill | separators dark, paths 0x4A4E59, slider purple | emulator |
 | Menu buttons | BUTTONS widgets 128x85, shown, anchor 1, surface +0x24 == 1 | lp_picture after stock picture | rounded dark card with border | emulator |
 | Path corners | home picture widgets with image id 563..568 | lp_picture | greys to the line colour | emulator |
 | Move mode | STATE60 && HOME_VIEW == 1; lifted block 52x68 | lp_present (bridge) | lines under lifted block, outline sides, title-bar corners | emulator |
-| Model list (list) | MODELS_NODE bit 0; GRID == 0 | lp_models (paint), lp_ml (handler, ML_ON), hook_fill | pills for categories/types, cards for models, picture at left of each card (from ICONS by name lookup in MODEL_TABLE), names moved to x 524 | emulator |
+| Model list (list) | MODELS_NODE bit 0; GRID == 0 | lp_models (paint), lp_ml (handler, ML_ON), hook_fill | pills for categories/types, cards for models, picture at left of each card (from ICONS by name lookup in MODEL_TABLE; a NAM block type, or a capture or favorite without … | emulator |
 | Model list (grid) | GRID (vid 0xCF) != 0 | same + lp_keys | title bar with mark, type buttons in the bar, categories rail, 8 cards (2x4) with picture x2 and name in the small face; joystick to on-screen neighbour; preview of a … | emulator |
 | Split / Input / Output pickers | KEYS_VIEW+0x43 = 3 / 4 / 5 with grid | lp_models, lp_post (knob mapping) | channel strips: type strip + 5 setting strips (fader / switch / arc / list), rows bar, "Page n of m" | emulator |
 | Merge | home view, title text "Merge", joystick press (key 19) | lp_hkeys, lp_post, draw | the same strips over home ("Mixer") until another key / Home | emulator |
@@ -1735,7 +1739,7 @@ How our modules use the post:
 |---|---|---|---|
 | Entry | literal `0x2809372c` → `dm_paint`: stock paint, then labels | three jumps inside `dm_paint`; Home via `dm_event` | own paints in front of `dm_paint`; see below |
 | Installed | build time, in the image | build time | run time, by the boot module about 3 s after Home first shows |
-| Code lives | segment 0 cave, 1988 B | meter + `focus_emmc` at `0x1008ba38`, 2916 B | see the Memory section: `0x1008cd00..0x10091000` and SDRAM `0x29f60000..0x29fa0000` |
+| Code lives | segment 0 cave, 1988 B | meter + `focus_emmc` at `0x1008ba38`, 2712 B | see the Memory section: `0x1008cd00..0x10091000` and SDRAM `0x29f60000..0x29fa0000` |
 | Pictures | stock images | eMMC stores, RAM `0x29900000`, `0x29a00000` | reads the same RAM copies; its own fonts |
 | Cost | labels only, small | a full 288-row blank and picture per toggle | header 5-6 ms a frame (worst 8.4), tiles 2-3 ms (worst 7.2) [Floor] dev mode 2026-11-28 |
 | Status | [Floor] since 2026-11-13 | [Floor] since 2026-11-14 | [Floor] installed 2026-12-01 (one layout); builder layouts [emulator] only |
@@ -1761,7 +1765,6 @@ layout.
 | `0x1008c2dc` | 8 | look-a | FE_CFG+0x24: focus_emmc picture module's dimming (shift, mask) for state 3 (bypassed) | {1, 0x3DEF} = half bright | runtime | code | — |
 | `0x1008c42c` | 4 | look-a | WIPE_WORD: spare zero word before fe_pre | 248*1600 | runtime | code | — |
 | `0x1008c460` | 4 | look-a | WIPE_AT: fe_pre mov.w r2,#288*1600 (cleanup on leaving Focus View; 4ff4e122) | ldr.w r2,[pc,#-0x38] (5ff83820, reads WIPE_WORD) | runtime | code | — |
-| `0x1008c484` | 4 | look-a | PROBE_AT: fe_pre's PROBE0 = 180*1600+300 (Focus View leftover probe) | same value written (PROBE_NEW = PROBE_OLD); check 9 refuses otherwise | runtime | code | — |
 | `0x200009a6` | 4 | look-a | movs r0,#1; add sp,#12 (audio core start-up's last two instructions) | bl 0x20006728 (boot: calls idle, then returns as the start-up would) | build | stock | hash |
 | `0x200009b8` | 4 | look-a | literal 0x200045C9 (I2S stop pointer the start-up hands the USB audio context) | 0x200066F5 (idle\|1) | build | stock | hash |
 | `0x200034b4` | 4 | look-a | bl 0x200007A8 (stream start's mutex take) | bl 0x200066D0 (pre) | build | stock | hash |
@@ -1783,7 +1786,7 @@ layout.
 | `0x280c3ea2` | 2 | look-a | u16 382 (empty Preferences page 2 slot) | vid 0xD0 (written last) | runtime | stock | hash |
 | `0x280d0c78` | 8 | look-a | preset list routine that sets the first preset shown (view+0x5C) and fills the eight, first 8 B 2de9f04700f59756 | ldr.w pc,[pc]; .word 0x1008E5ED (lp_window, screen module VA+172, thumb) | runtime | stock | hash |
 | `0x28156874` | 4 | look-a | literal of the frame present trampoline at 0x28156870 (stock ldr.w pc,[pc], literal 0x100032F9); check 8 only requires the preceding ldr.w pc,[pc] and a local thumb … | lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old; the version knob leaves it alone (its padlock's step is on the paint … | runtime | stock | hash |
-| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F609AF (lb_delay) | build | stock | hash |
+| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F608CB (lb_delay) | build | stock | hash |
 | `0x2817535c` | 4 | look-a | model list paint 0x280CB84D (check 16 refuses if not the stock target) | lp_models (VA+76) | runtime | code | — |
 | `0x28175360` | 4 | look-a | model list show/hide 0x280CBA0D (check 16 refuses if not the stock target) | lp_ml (VA+116) | runtime | code | — |
 | `0x28175374` | 4 | look-a | preset list paint 0x280D12B9 (check 16 refuses if not the stock target) | lp_presets (VA+60) | runtime | code | — |
@@ -1813,7 +1816,7 @@ layout.
 ### Look A in more detail
 
 Parts (addresses and room in the Memory section): header module (title bar, block tiles, I/O tiles) at `0x1008cd00`
-with **0 bytes** spare; reset copy `0x1008e4e0`; screen module near part `0x1008e540` (52 B spare) and far part
+with **0 bytes** spare; reset copy `0x1008e4e0`; screen module near part `0x1008e540` (16 B spare in the largest variant) and far part
 `0x29f90000`; level meters `0x29f70000`; header font `0x29f80000`; boot module `0x29f60000`; audio-core hooks
 `0x200066d0` [code]. Sources: `helix-floor/floor/m4/look_*.c`, `io_meter.c`, `m0_idle.s`; staged by
 `helix-floor/floor/stage_look.py` from the prebuilt parts listed in `m4/look_a.json`.
@@ -2592,7 +2595,7 @@ All rows [stock] for sizes, [code] for the stage mapping. Entries 3, 6, 7 and 10
 | Entry | What | Processor | Stock size | Changed by |
 |---|---|---|---|---|
 | 0 | Main program, LPC43xx image (magic 0x230b0c5e), 4 load segments | ARM Cortex-M4 (+ M0 image in seg 3) | 0x171cc0 | stage_main (cave, tail, every hook; header size, image CRC, segment headers); optional stage_look (Look A) |
-| 1 | Byte-identical copy of Entry 0 | ARM Cortex-M4 | 0x171cc0 | nothing: stage_main asserts it stays stock (stage_main.py:918, 939) |
+| 1 | Byte-identical copy of Entry 0 | ARM Cortex-M4 | 0x171cc0 | nothing: stage_main asserts it stays stock (stage_main.py:924, 945) |
 | 2 | SHARC ADSP-21469 LDR boot stream, booted by both SHARCs from sector 0x8007 | SHARC x2 | 0x7bdc0 | stage_slots / stage_slots2 (heaps a/b), stage_model (Blob 0 size, Heap 6), stage_kernel (kernel + primitive record); stage_dsp_opt in build_floor2/web (not read). |
 | 3 | Small program for another MCU (mcu/ui/src/app/app.c) | other MCU | 0x7444 | nothing |
 | 4 | Model DB (magic 0x4023245e, 863 models, 4,244 strings) | data (M4) | 0xcc3f4 | stage_model (model records 863..868) |
@@ -2644,14 +2647,14 @@ KernelCheck takes about 4-5 minutes, the browser's first load about a minute.
 | 3 | helix-floor/floor/stage_slots2.py | 2, 5 | Normal slot sizes for each path graph's last big slot; heaps a/b shrink | heap ends match nam_floor2 regions (stage_slots2.py:32-33) | yes |
 | 4 | helix-floor/floor/stage_model.py | 2, 4, 5 | Add NAM model(s) to model DB and graph library; grow Blob 0, move Heap 6 | Blob 0 relocation check, models parse back, no stock model changed (stage_model.py:692-702) | yes |
 | 5 | helix-floor/floor/stage_kernel.py | 2, 5 | Assemble the NAM kernel into the SHARC boot stream and its tables; repoint primitive 0x128 | KernelCheck simulator (skipped with NAM_DIAG, so never in the builder); section placement; Entry 2 <= 0x400 sectors (stage_kernel.py:260-296) | yes |
-| 6 | helix-floor/floor/stage_main.py | 0 | Seg0 cave: guards, Tables 1/2, browser lists, optional modules (mirror, meter, clk stop, info, IR filter, Focus View, names, TABLES_SDRAM); writes live.json | verify() read-back (stage_main.py:765-878); stock bytes at hooked sites; Entry 1 stock (stage_main.py:939) | yes |
+| 6 | helix-floor/floor/stage_main.py | 0 | Seg0 cave: guards, Tables 1/2, browser lists, optional modules (mirror, meter, clk stop, info, IR filter, Focus View, names, TABLES_SDRAM); writes live.json | verify() read-back (stage_main.py:771-884); stock bytes at hooked sites; Entry 1 stock (stage_main.py:945) | yes |
 | 7 | tools/l6ia_verify.py |  | All checksums | must print ALL OK | yes |
 | 8 | build_floor.py slots() |  | Entries 0-5 against PART_SECTORS | assert (build_floor.py:42-53) | no |
 | 9 | test_arm_guards.py, test_ir_title.py |  | Guard rule and IR-title tests | exit code | no |
 | 10 | helix-floor/floor/stage_art.py (NAM_ART) | 8, 9 | Add pictures to the image store (map mode: Entry 9 only) | 1093 items in map mode (stage_art.py:100) | no |
 | 11 | helix-floor/floor/stage_dsp_opt.py (NAM_DSP_OPT=1; builder: every mix) | 2 | nocaseguy's 24 DSP rewrite groups | stock bytes hashed per group; Entry 2 length unchanged | yes |
 | 12 | helix-floor/floor/stage_splash.py (NAM_SPLASH; builder S) | 9 | Overwrite boot image 372 | stock pixel MD5, read-back (stage_splash.py:51-54, 65-69) | yes |
-| 13 | helix-floor/floor/stage_look.py (builder L; build_floor2.py --mix ...L) | 0 | Look A: grows seg1 header module, SDRAM parts in seg2, hooks in seg3; needs M | other entries unchanged (stage_look.py:287-288); seg1 end <= 0x1008cd00 (:157-159); live.json hxf_md5 (:240-243) | yes |
+| 13 | helix-floor/floor/stage_look.py (builder L; build_floor2.py --mix ...L) | 0 | Look A: grows seg1 header module, SDRAM parts in seg2, hooks in seg3; needs M | other entries unchanged (stage_look.py:290-291); seg1 end <= 0x1008cd00 (:157-159); live.json hxf_md5 (:240-243) | yes |
 | 14 | helix-floor/floor/stage_metro.py (METRONOME=1: every --mix and web build) | 0 | The metronome: click engine appended to seg3 after Look A's audio hooks, the sound bank as one more part of Look A's reset-copy blob in seg2; without Look A the shared … | check_mix refuses a build without --mix (stage_metro.py:73-76); the placed module == m4(at, this image's stock bytes); the boot loader's segment checks; other entries … | yes |
 | 15 | helix-floor/floor/stage_browse.py (BROWSE=1: every --mix and web build) | 0 | Browsing settings: the module in the unused DSP-program copy and a branch at each hook's site, after Look A and the metronome | the module's place holds the stock bytes; every site holds its stock bytes, has no branch into it and is none the metronome writes at run time; the boot loader's segment … | yes |
 | 16 | build_floor2.py bf.report |  | CHANGES_NAM2.txt |  | no |
@@ -2690,7 +2693,7 @@ Memory section's table of measured sizes. Groups:
 | `NAM_PAIR` | everyday | off (builder on) | Pair rings: one 48-word TCB per far tap window | NAM_NOSENT | helix-floor/floor/nam_floor5.py:911 | test_nam_pedal.py, test_nam_layers.py (sim) | PROFILE PAIR 2026-11-11 (FINDINGS.md:826); d73199886666 installed 2026-11-12 (FINDINGS.md:881); every builder flash since 2026-11-27 |
 | `NAM_NOSENT` | everyday | off (builder on) | No sentinel TCBs on DMA channel 0 |  | helix-floor/floor/nam_floor5.py:852 | KernelCheck bit-exact (FINDINGS.md:813) | with NAM_PAIR, as above |
 | `NAM_LB_B0` | everyday | unset (builder 2) | Kernel buffer placement (1: LB to Block 0; 2: stallmap search placement) |  | helix-floor/floor/nam_floor5.py:657 | KernelCheck PASS (FINDINGS.md:763,768) | 2: PRODUCTION v2 on the Floor 2026-11-09, 4c4dac9a (FINDINGS.md:771) |
-| `NAM_DSP_COST` | everyday | 3600 (builder 3250) | NAM A2 Lite Table 1 DSP cost |  | helix-floor/floor/stage_main.py:74 | tests/test_floor_tables_sdram.py | 3250 installed 2026-11-12 (FINDINGS.md:881); 0x4f [380,3250] on the test Floor 2026-11-28 |
+| `NAM_DSP_COST` | everyday | 3600 (builder 3250) | NAM A2 Lite Table 1 DSP cost |  | helix-floor/floor/stage_main.py:75 | tests/test_floor_tables_sdram.py | 3250 installed 2026-11-12 (FINDINGS.md:881); 0x4f [380,3250] on the test Floor 2026-11-28 |
 | `NAM_COST_UNSAFE` | experimental | unset | Builds a NAM cost below what the block measures, with a warning (for overload experiments) | NAM_DSP_COST | helix-floor/floor/nam_cost.py:110 | tests/test_nam_cost_guard.py |  |
 | `NAM_PR1` | everyday | on unless '0' | DMA abort fix (PR #1); 0 rebuilds the old NOMASK_C3600 kernel |  | helix-floor/floor/nam_floor5.py:622 | tests/test_floor_web_build.py::test_dma_abort_fix_stays_on | PR1=0 807b4dbb dropped off USB after 75 min on savedadodo's Floor; PR1 on d7d321b2 2 h soak passed, installed on the test Floor 2026-11-27 (git 09c84fe) |
 | `NAM_SCREEN_MIRROR` | everyday | off (builder on) | Editor command 0x52: screen mirror, peek/poke |  | helix-floor/floor/screen_mirror.py:26 | test_screen_mirror.py, test_screen_mirror_host.py | 2026-11-13 boots, screenshots right (git 2c7454e); later repairs offline only (REVIEW-2026-11-12.md:36) |
@@ -2700,16 +2703,16 @@ Memory section's table of measured sizes. Groups:
 | `NAM_UNBOUND_INFO` | everyday | on unless '0' | Editor identify command 0x4f (blocks, feat, ver, mf) |  | helix-floor/floor/unbound_info.py:66 | test_unbound_info.py; test_floor_emulator.py::test_info_module_fits_before_look_a | 0x4f answered on the test Floor 2026-11-28; ver/mf form not run on a Floor (git 36fce8c) |
 | `NAM_SPLASH` | everyday | unset | PNG overwrites boot image 372 (800x350) in Entry 9 |  | helix-floor/floor/build_floor2.py:1160 | test_stage_splash.py | boot screen on the test Floor 2026-11-27 (git 09c84fe) |
 | `NAM_PEDAL` | everyday | off (builder P) | NAM Pedal block, preset id 768 | NAM_PAIR, NAM_NOSENT | helix-floor/floor/nam_pedal.py:9 | test_nam_pedal.py | FOCUS28_NAMPEDAL 2026-11-17 on savedadodo's Floor (helix-floor/README.md:240) |
-| `NAM_PEDAL_COST` | everyday | 750 | NAM Pedal Table 1 cost | NAM_PEDAL | helix-floor/floor/stage_main.py:101 |  | measured 2026-11-18 (stage_main.py:98-99) |
-| `NAM_LAYERS` | everyday | off (builder P) | Layer skipping + NAM Lite 16 (516) / Lite 14 (572) | NAM_PEDAL | helix-floor/floor/stage_main.py:112 | test_nam_layers.py | 39bac283 2026-11-28, 594067fd 2026-11-29 on the test Floor |
-| `NAM_LITE16_COST` | everyday | 2800 | NAM Lite 16 cost | NAM_LAYERS | helix-floor/floor/stage_main.py:113 |  | measured with meter image 88762000; c4cdd52b flashed 2026-11-29 |
-| `NAM_LITE14_COST` | everyday | 2575 | NAM Lite 14 cost | NAM_LAYERS | helix-floor/floor/stage_main.py:114 |  | as NAM_LITE16_COST |
+| `NAM_PEDAL_COST` | everyday | 750 | NAM Pedal Table 1 cost | NAM_PEDAL | helix-floor/floor/stage_main.py:102 |  | measured 2026-11-18 (stage_main.py:99-100) |
+| `NAM_LAYERS` | everyday | off (builder P) | Layer skipping + NAM Lite 16 (516) / Lite 14 (572) | NAM_PEDAL | helix-floor/floor/stage_main.py:113 | test_nam_layers.py | 39bac283 2026-11-28, 594067fd 2026-11-29 on the test Floor |
+| `NAM_LITE16_COST` | everyday | 2800 | NAM Lite 16 cost | NAM_LAYERS | helix-floor/floor/stage_main.py:114 |  | measured with meter image 88762000; c4cdd52b flashed 2026-11-29 |
+| `NAM_LITE14_COST` | everyday | 2575 | NAM Lite 14 cost | NAM_LAYERS | helix-floor/floor/stage_main.py:115 |  | as NAM_LITE16_COST |
 | `NAM_DSP_METER` | everyday | off (builder M) | Home view DSP meter and its page in Global Settings > Unbound |  | helix-floor/floor/dsp_meter.py:31 | test_dsp_meter.py | 2026-11-13 settings kept over a restart, bars drawn (git 0dc1b83) |
 | `NAM_FOCUS_VIEW` | everyday | off (builder M); implied by NAM_EMMC_ART | Home enters Focus View (hooks the UI event post) | NAM_DSP_METER | helix-floor/floor/dsp_meter.py:35 | tests/test_floor_emulator.py | only with NAM_EMMC_ART (FOCUS builds); alone: no record |
 | `NAM_EMMC_ART` | everyday | off (builder M) | Focus View / block icons from the eMMC picture store | NAM_DSP_METER | helix-floor/floor/focus_emmc.py:17 | test_focus_emmc.py, test_block_icons.py | FOCUS16 2026-11-15 cold boot onward (FINDINGS.md:963) |
-| `NAM_NAMES` | everyday | unset (builder N: helix-floor/names/real_names.csv) | Real-gear names in Table 2 and browser items |  | helix-floor/floor/stage_main.py:921 | test_draft_names.py; tests/test_floor_tables_sdram.py | PAIR_NAMES 2026-11-11 (FINDINGS.md:857); c4cdd52b on the test Floor 2026-11-29 |
+| `NAM_NAMES` | everyday | unset (builder N: helix-floor/names/real_names.csv) | Real-gear names in Table 2 and browser items |  | helix-floor/floor/stage_main.py:927 | test_draft_names.py; tests/test_floor_tables_sdram.py | PAIR_NAMES 2026-11-11 (FINDINGS.md:857); c4cdd52b on the test Floor 2026-11-29 |
 | `NAM_IR_FILTER` | experimental | off | Knob 1 steps only through slots of the block's kind (with NAM Full and the store title, the Full's Model knob only through the store numbers that hold a capture) |  | helix-floor/floor/ir_filter.py:53 | test_ir_filter.py | RAM and installed first version on headnoodle's Floor (git 99a3439) |
-| `NAM_TABLES_SDRAM` | everyday | on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); --full sets it (NAM Full needs it); off in other PC builds | NAM tables to 0x28001000 in seg2's unused Entry 2 copy; the cave keeps their range as zeros (the tables' hole), which NAM Full's modules (stage_full) or, without NAM … |  | helix-floor/floor/stage_main.py:67 | tests/test_floor_tables_sdram.py | checked on the unit 2026-12-03, without Look A (git c204993) |
+| `NAM_TABLES_SDRAM` | everyday | on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); --full sets it (NAM Full needs it); off in other PC builds | NAM tables to 0x28001000 in seg2's unused Entry 2 copy; the cave keeps their range as zeros (the tables' hole), which NAM Full's modules (stage_full) or, without NAM … |  | helix-floor/floor/stage_main.py:68 | tests/test_floor_tables_sdram.py | checked on the unit 2026-12-03, without Look A (git c204993) |
 | `NAM_ART` | experimental | unset | Folder of PNGs (or 'map') added to the image store |  | helix-floor/floor/build_floor2.py:1144 |  | FOCUS6-14 (FINDINGS.md:924-931), FOCUS17 map 44 px (FINDINGS.md:979), FOCUS26/27 |
 | `NAM_ART_SIZE` | experimental | 128 | Picture size for stage_art | NAM_ART | helix-floor/floor/build_floor2.py:1151 |  | 44 in FOCUS26/27 |
 | `NAM_ART_SIZES` | experimental | unset | Comma list of sizes per picture (folder mode) | NAM_ART | helix-floor/floor/stage_art.py:154 |  |  |
@@ -2723,10 +2726,10 @@ Memory section's table of measured sizes. Groups:
 | `NAM_MID_PUMP` | experimental | 0 | Pump between pair-loop chunks |  | helix-floor/floor/nam_floor5.py:649 | sim, worse (FINDINGS.md:692,822) |  |
 | `NAM_KEEP_LATCH` | experimental | off | Never clear the P9I latch (freeze test) |  | helix-floor/floor/nam_floor5.py:531 |  | NAM2_KEEPLATCH froze 2026-11-06 (FINDINGS.md:664-674) |
 | `NAM_P9_MODE` | experimental | nomask | 'share' rebuilds the old P9I-masking images |  | helix-floor/floor/nam_floor5.py:597 |  | share froze; nomask fixed the freeze 2026-11-06 (FINDINGS.md:684) |
-| `NAM_COST_LABELS` | experimental | off | Model names end with (NN%) |  | helix-floor/floor/stage_main.py:426 |  | catalog titles broken, removed 2026-11-11 (FINDINGS.md:857) |
+| `NAM_COST_LABELS` | experimental | off | Model names end with (NN%) |  | helix-floor/floor/stage_main.py:427 |  | catalog titles broken, removed 2026-11-11 (FINDINGS.md:857) |
 | `NAM_GR_METER` | experimental | off | Gain-reduction meter chain on the NAM block |  | helix-floor/floor/stage_model.py:79 |  | GRTEST: no meter visible (FINDINGS.md:868) |
-| `NAM_555` | experimental | off (--e555) | Preset id 555 experiment in build/EXPERIMENT-555 |  | helix-floor/floor/stage_main.py:119 |  | hybrid failed 2026-11-07 (stage_main.py:121-122); amp/fx no record |
-| `NAM_555_VARIANT` | experimental | hybrid (--variant=) | hybrid / amp / fx | NAM_555 | helix-floor/floor/stage_main.py:125 |  | hybrid failed (stage_main.py:121-122) |
+| `NAM_555` | experimental | off (--e555) | Preset id 555 experiment in build/EXPERIMENT-555 |  | helix-floor/floor/stage_main.py:120 |  | hybrid failed 2026-11-07 (stage_main.py:122-123); amp/fx no record |
+| `NAM_555_VARIANT` | experimental | hybrid (--variant=) | hybrid / amp / fx | NAM_555 | helix-floor/floor/stage_main.py:126 |  | hybrid failed (stage_main.py:122-123) |
 | `NAM_MIRROR_SPY` | experimental | off | Log UI events through the mirror | NAM_SCREEN_MIRROR | helix-floor/floor/screen_mirror.py:27 |  | key codes found with the spy (FINDINGS.md:914); whether as installed image unknown |
 | `NAM_DSP_OPT_ONLY` | experimental | unset | --only group list for stage_dsp_opt | NAM_DSP_OPT | helix-floor/floor/build_floor2.py:1151-1153 |  |  |
 | `NAM_DSP_OPT_WITHOUT` | experimental | unset | --without group list for stage_dsp_opt | NAM_DSP_OPT | helix-floor/floor/build_floor2.py:1151-1153 |  |  |
@@ -2744,11 +2747,11 @@ Memory section's table of measured sizes. Groups:
 | `--profile2` | test-image | off | build_floor2 test image: nam_floor5q |  | helix-floor/floor/build_floor2.py:1041 |  | PROFILE 2 2026-11-08 c1fb07a6 (FINDINGS.md:757) |
 | `--cal` | test-image | off | build_floor2 test image: nam_floor5c |  | helix-floor/floor/build_floor2.py:1042 |  | 2026-11-10 (FINDINGS.md:801) |
 | `--ch1` | test-image | off | build_floor2: weights on EP DMA channel 1 (exp_ch1_nomask / exp_ch1_meter) |  | helix-floor/floor/build_floor2.py:1043 |  | CH1_METER hangs the Floor 2026-11-06 (FINDINGS.md:687) |
-| `--e555` | test-image | off | build_floor2: 555 experiment (sets NAM_555, --variant=) |  | helix-floor/floor/build_floor2.py:1023 |  | hybrid failed 2026-11-07 (stage_main.py:121-122) |
+| `--e555` | test-image | off | build_floor2: 555 experiment (sets NAM_555, --variant=) |  | helix-floor/floor/build_floor2.py:1023 |  | hybrid failed 2026-11-07 (stage_main.py:122-123) |
 | `--keep-preopt` | tool | off | build_floor2 --full with NAM_DSP_OPT=1: keep the s4 the DSP rewrites went on beside the output as <s4>.preopt (the tests read it; without it no second copy of s4 is … | NAM_DSP_OPT | helix-floor/floor/build_floor2.py:1156 | test_fn_release.py (test_store_dsp_opt) |  |
 | `LOOK_COMPILE` | tool | off | Compile Look A parts fresh (zig, LOOK_FONT) | LOOK_FONT | helix-floor/floor/stage_look.py:196 |  |  |
 | `LOOK_FONT` | tool | %LOCALAPPDATA% Roboto-Bold.ttf (look_header) | Font for Look A prebuild |  | helix-floor/floor/stage_look.py:109 | test_floor_web_build.py::test_look_a_parts_not_stale |  |
-| `HX_LIVE_JSON` | tool | <base>.live.json | The build's live.json for stage_look and the live tools |  | helix-floor/floor/stage_look.py:307 | test_look_boot.py |  |
+| `HX_LIVE_JSON` | tool | <base>.live.json | The build's live.json for stage_look and the live tools |  | helix-floor/floor/stage_look.py:310 | test_look_boot.py |  |
 | `HX_EDIT_RES` | tool | C:\Program Files (x86)\Line6\HX Edit\res | HX Edit pictures for NAM_ART=map |  | helix-floor/floor/art_map.py:18 |  |  |
 | `HX_ART_DIR` | tool | unset | Replacement picture set for art_map |  | helix-floor/floor/art_map.py:28 |  |  |
 | `HX_VK_TRIAL` | tool | the v2 test image under firmware-tests | The version knob image a RAM trial runs on (test_version_knob_live.py) |  | helix-floor/floor/test_version_knob_live.py:28 |  |  |
@@ -2761,7 +2764,7 @@ Memory section's table of measured sizes. Groups:
 | `HX_SNAP_DUMPS_G` | tool |  | Recording G's Floor dumps (G0..G6.bin: the controller table .. SNAP_NOW) that test_snapshot_store replays snapshot_store's compact-list model against |  | helix-floor/floor/test_snapshot_store.py:194 |  |  |
 | `HX_FLOOR_REFS` | tool |  | builder_references' output folder: test_version_knob_refs reads vk_sb (the Lite store's state block exactly when the build had NAM_STORE_LITE) and the frame present's … |  | helix-floor/floor/test_version_knob_refs.py:19 |  |  |
 | `HX_CB_IMAGE` | tool | the v6 version knob image under firmware-tests | The image a notifier-log RAM trial runs on (test_cb_log_live.py) |  | helix-floor/floor/test_cb_log_live.py:28 |  |  |
-| `HX_FLOOR_HXF` | tool | unset | Stock file for firmware tests |  | tests/test_floor_tables_sdram.py:103 |  |  |
+| `HX_FLOOR_HXF` | tool | unset | Stock file for firmware tests |  | tests/test_floor_tables_sdram.py:105 |  |  |
 | `HX_STORE_OFF_IMAGE` | tool | unset | An SPMNL build (the builder's mix without the store) for test_store_off.py (else build_floor2.py --mix SPMNL builds one from HX_FLOOR_HXF) |  | helix-floor/floor/test_store_off.py:92 |  |  |
 | `HX_FN_IMAGE` | tool | unset (built from HX_FLOOR_HXF) | Release FN6c image the FN unit tests run on |  | helix-floor/floor/fn_release_image.py:211 |  |  |
 | `HX_FN_IMAGE_FULL_ONLY` | tool | unset (the FN unit tests' image must be the release's lite form) | Set to 1: HX_FN_IMAGE is a Full-only fallback image (NAM_FN_FULL_ONLY=1), which fn_release_image.lite() then takes, refusing a lite one; unset, a NAM store image fails … |  | helix-floor/floor/fn_release_image.py:285 | tests/test_fn_release_image.py |  |
@@ -2782,7 +2785,7 @@ Memory section's table of measured sizes. Groups:
 | `NAM_BLOCK_LOOK` | experimental | off unless '1' (with NAM_EMMC_ART) | Per-block looks on Focus View: the block table (block_look.py); identify reply "blk" in feat. The builder's "Live look (preview)" toggle, with NAM_BRIDGE_PORT | NAM_EMMC_ART | helix-floor/floor/block_look.py:34 | test_block_look.py | block-look-20261212-SPMNL.hxf (027b603, before fe_pick's range check) on the owner's Floor 2026-12-12 |
 | `NAM_BRIDGE_PORT` | experimental | off | Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md). The builder's "Live look (preview)" toggle, with NAM_BLOCK_LOOK |  | helix-floor/floor/bridge_port.py:27 | helix-floor/floor/test_bridge_port.py; tests/test_bridge_port_firmware.py | passed live 2026-12-07 on the owner's Floor (SPMNL + the flag): state words 1 0 0x15, step 1 PASS plain and pipelined |
 | `HX_LINK_NUDGE` | tool | 0.25 | hx_ctl on the link bridge: seconds a reply may stall part way before one window update goes out; 0 turns it off (bridge_stress.py --no-nudge) |  | helix-floor/floor/auto/hx/hx_ctl.py:468 | test_floor_link.py |  |
-| `NAM_FULL` | experimental | off; build_floor2.py --full sets it | NAM Full's part of stage_main (loads stage_full.py): the Full block on both paths; its seg0 block (the record-reset guard, PRE, the route block) at the start of the … | NAM_TABLES_SDRAM | helix-floor/floor/stage_main.py:78 | test_fn6c_main.py, test_fn_release.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
+| `NAM_FULL` | experimental | off; build_floor2.py --full sets it | NAM Full's part of stage_main (loads stage_full.py): the Full block on both paths; its seg0 block (the record-reset guard, PRE, the route block) at the start of the … | NAM_TABLES_SDRAM | helix-floor/floor/stage_main.py:79 | test_fn6c_main.py, test_fn_release.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_FULL_COST` | experimental | off; --full sets it | The budget pre-hook PRE in the cave (fullnam_cost.py): the Full block's real cost of 100; on the browser and the editor insert (never on preset load, move or paste … | NAM_FULL | helix-floor/floor/stage_full.py:65 | test_fn6c_main.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_FN6A` | experimental | off; --full sets it | NAM Full's models on one host composite and the island dispatcher: the NAM A2 Lite, the Full and the engine, and with every NAM block (FN_ALL_BLOCKS, the release) also … | NAM_FULL, NAM_FULL_COST | helix-floor/floor/stage_full.py:66 | test_fn6c_main.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `FN_ALL_BLOCKS` | experimental | True: a module constant (fn1_arm_facts.FN_ALL_BLOCKS), not an environment variable | NAM Full with every NAM block: NAM Pedal (preset id 768), NAM Lite 16 (516) and NAM Lite 14 (572) on NAM Full's composite beside the NAM A2 Lite, the Full and the … | NAM_FULL, NAM_LITE_POOL | helix-floor/floor/fn1_arm_facts.py:226 | test_fn_all_blocks.py, test_fn_six_models.py, tests/test_fn6c_table_room.py | the six-model build has not run on a Floor |
@@ -2793,7 +2796,7 @@ Memory section's table of measured sizes. Groups:
 | `NAM_FLOOD_RIDE` | experimental | off; --full sets it | The F1 flood ride-out (the hold out) | NAM_FN6C | helix-floor/floor/nam_full2_floor.py:150 | test_fn6c_main.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_POLARITY` | experimental | off; --full sets it | The Full block's Polarity knob | NAM_FLOOD_RIDE | helix-floor/floor/nam_full2_floor.py:150 | test_fn6c_main.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_AFB` | experimental | off; --full sets it | AFB: the ARM merges a stored capture into the built-in Full table and pushes it to DSP 1; its IDLE and OFF ticks call the store's store_idle (the read-only mount with no … | NAM_FN6C | helix-floor/floor/nam_afb.py:52 | test_afb.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
-| `NAM_STORE_CMD` | experimental | on in builder mixes with the store (C: MIX_STORE); --full sets it | The 0x13 command module and the store core (nam_store); store_idle (SB_FN_IDLE): the read-only mount with no host. | NAM_TABLES_SDRAM | helix-floor/floor/stage_main.py:138 (without NAM Full); helix-floor/floor/stage_full.py:471 | test_store_cmd.py, test_store_tick.py, tests/test_floor_store_builds.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
+| `NAM_STORE_CMD` | experimental | on in builder mixes with the store (C: MIX_STORE); --full sets it | The 0x13 command module and the store core (nam_store); store_idle (SB_FN_IDLE): the read-only mount with no host. | NAM_TABLES_SDRAM | helix-floor/floor/stage_main.py:139 (without NAM Full); helix-floor/floor/stage_full.py:471 | test_store_cmd.py, test_store_tick.py, tests/test_floor_store_builds.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_STORE_EMMC` | experimental | on in builder mixes with the store (C: MIX_STORE); --full sets it | The store on the Floor's eMMC (nam_store_emmc module) | NAM_STORE_CMD | helix-floor/floor/stage_full.py:471 | test_store_emmc.py, test_store_tick.py | the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release … |
 | `NAM_STORE_DEBUG` | diagnostic | off; build_floor2.py sets it in the debug twin only (fn_profile: NAM_FN_OVERLAY set): --full, or a single --mix with C (its default name ends _DEBUG); never in a builder … | The store's debug commands (feature bit 2): 0x40..0x44, 0x49, 0x4A, CLEAR_OLD 0x4B (armed: clears an FN6c format-1 store, file 0 last) and SELECT (9); without it each … | NAM_STORE_CMD | helix-floor/floor/stage_full.py:471 | test_store_cmd.py, test_fn6c_main.py |  |
 | `NAM_LITE_POOL` | experimental | on in builder mixes with the store: with C build_floor2.py --mix's store_mix_env (floor-worker.js's store toggle), with NAM Full --full's profile (fn_profile.switches(), … | The Lite kernels (image L, F0L 13 / 14 with NAM Full; without it NAM A2 Lite and, with NAM Pedal and the Lite blocks, NAM Pedal and NAM Lite 16 / 14) read their capture … | NAM_STORE_LITE | helix-floor/floor/nam_floor.py:63 | lite_pool_proof.py --all; test_lite_pool_wiring.py; test_lite_feed.py; test_store_foreign_lite.py | the three-model lite release (the release profile, both switches on) ran on a Floor on 2026-12-12: boot health, the Full following the knob with the Lite store feeding, … |
@@ -2899,18 +2902,18 @@ carries a tested mark [code] (the Floor builds table below).
 <!-- TABLE: builder-mixes -->
 | Letters | Reference MD5 | Marked tested |
 |---|---|---|
-| (none) | `359efba80b8fadbfc9c8f522477b0ae1` | no |
-| M | `288cdc8080add275204d8679a4dfa92f` | no |
-| SPMN | `44d1e769c45b12fa974a44a0251c6660` | no |
-| C | `6b05010f093a6c304807d09d886fe20d` | no |
-| SPMC | `af95fedfda5ed1d2234e0982675a036a` | no |
-| F | `ddc9ebf7237d97cc2774edf1e1c31244` | no |
-| SMNLF | `c7ffb4dfcc4f29f7de8d5482759cce18` | no |
-| SPMLI | `1e70db377c1caf835cf0e922d34b5fe3` | no |
-| MNLFI | `ca9ca3810b278747896c3b8896aac5f6` | no |
-| SPMNLV | `1bf9068b60d36856a15eabae7d23add2` | no |
-| PMNLCIV | `7b9b1276768356ae160832439398e38d` | no |
-| SMNLFIV | `0526d815709f1181477e147e5d0551d7` | no |
+| (none) | `a241a8fac7804900700c83bf309ed871` | no |
+| M | `2361cc59b9f3302e152c7426674d60b5` | no |
+| SPMN | `7811d2d3825ac81a3447e34a9515f9c7` | no |
+| C | `2d98af47f49b502f8824291a28ed4a72` | no |
+| SPMC | `138007bf2af8a29a7cd60f30d5f51036` | no |
+| F | `009afd8873db16f9b997b8b0d021ec36` | no |
+| SMNLF | `16c1d91f00ca67fbf446cf8f749c38f0` | no |
+| SPMLI | `96aaba4c934a75ed53783baf6151766c` | no |
+| MNLFI | `09b87c72cacf02bf862327423e0ee9ca` | no |
+| SPMNLV | `fb5688c0d0920930a67fd6a223caf3a0` | no |
+| PMNLCIV | `e5d8b026efac16fee4ac8a09ca21be92` | no |
+| SMNLFIV | `d0183b5ba5d391c5d67198edbcb862fd` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
@@ -2952,7 +2955,7 @@ reading after that [guess]. The owner's Floor ran its first HX Unbound image on 
 | NOMASK_C3600 (pinned "setup page" build) | nam_floor5, MAX_BLOCKS 16, PR1=0 | f4338695c5fa965f9100a0d82e632b7e | 2026-11-07 → | savedadodo's | 2 h soak passed, 0 freezes (FINDINGS.md:723) | an earlier investigation (not in the repository) |
 | NOMASK_C3600_LBB0v2 | + LB_B0=2 | 4c4dac9ae64bf0dc72eca3b5e7ade4a6 | 2026-11-09 | savedadodo's | "PRODUCTION v2 ON THE FLOOR" | FINDINGS.md:771 |
 | PAIR + names, cost 3250 | PAIR NOSENT LB_B0=2 NAMES DSP_COST=3250 | d73199886666f12ebb7c02a5440a67db | 2026-11-12 | savedadodo's ("test unit") | installed | FINDINGS.md:881 |
-| FOCUS16 → FOCUS24_HOMEFIX | EMMC_ART + meter/mirror (+ CLK_STOP from FOCUS20) | e.g. FOCUS20 487c3cf3…, FOCUS24 944728064fc66660ee6ef4377b9d7315 | 2026-11-15/16 | savedadodo's | installed, cold boot verified | FINDINGS.md:963-1040 |
+| FOCUS16 → FOCUS24_HOMEFIX | EMMC_ART + meter/mirror (+ CLK_STOP from FOCUS20) | e.g. FOCUS20 487c3cf3…, FOCUS24 944728064fc66660ee6ef4377b9d7315 | 2026-11-15/16 | savedadodo's | installed, cold boot verified | FINDINGS.md:963-1042 |
 | FOCUS26_BYPASS | KERNEL=nam_floor5 MAX_BLOCKS=16 PAIR NOSENT LB_B0=2 DSP_COST=3250 SCREEN_MIRROR DSP_METER EMMC_ART ART=map ART_SIZE=44 ART_STORE=splash CLK_STOP (+ his private NAM_NAMES) | his: 501d157c26388cdf055966c7e66fc6e5 | 2026-11-16 | savedadodo's | running | project notes |
 | FOCUS27 | FOCUS26 flags + PR #9 | his: d3feb966a42761c1a2757e2cd174ff82; our rebuild 39e255de… matches entries 01-15 | 2026-11-17 | savedadodo's | running | project notes |
 | FOCUS28_NAMPEDAL | FOCUS27 + NAM_PEDAL | not given | 2026-11-17 | savedadodo's | NAM unchanged, pedal plays, refusals both ways, 30 s steady | helix-floor/README.md:240 |
@@ -3090,7 +3093,7 @@ screens section has the subset the drawing code uses. Addresses with bit 0 set a
 | `0x2808e22d` | GROUP_TEXT_CLEAR | function | clears a group of texts | look-a | code |
 | `0x2808e27d` | GROUP_TEXT_DRAW | function | draws a group of texts (EMU checks calls with groups +0x50C/+0xBD4) | look-a | code |
 | `0x2808e4e0` | image_widget_erase | function | Image widget erase | dsp-meter | code |
-| `0x2808e56c` | PICTURE_PAINT | function | picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture); notes also give 0x2808E575 as the address … | dsp-meter, focus-view, look-a | emulator |
+| `0x2808e56c` | PICTURE_PAINT | function | picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture, which then calls the title row's tr_after; in … | dsp-meter, focus-view, look-a | emulator |
 | `0x2808e679` | SETTER_IMAGE | function | image widget position (centre x/y at +0xC/+0x10), surface +0x20 | look-a | emulator |
 | `0x2808e7bd` | GROUP_PICTURE_CLEAR | function | clears a group of picture widgets | look-a | code |
 | `0x2808e811` | GROUP_PICTURE_DRAW | function | draws a group of pictures | look-a | code |

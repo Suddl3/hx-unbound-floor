@@ -37,14 +37,16 @@ HOME = sm.TABLES_HOME
 # without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
 # The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
-# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B), web_MN for the 2,916 B m4/focus_emmc.bin.
+# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
+# the stock Entry 2 copy's MD5 without the title row's 3 KB at 0x28030000 (title_row.HOME..HOME_END)
+E2_COPY_BUT_TITLE_ROW_MD5 = "4688638c31f784414cde312eb6645bad"
 MIXES = {
-    "plain": ({}, "1d3afb57e71521d87463af70b1f06449"),
+    "plain": ({}, "46ef39303712fd8a9c66d14e3c518dd0"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "b2e3131da18078cf0e7eb833d87aabcc"),
+                                   "NAM_NAMES": str(NAMES)}, "d8b674bfdcaa37bb507583e943c9d5a9"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "b51d8047e384ab5a41081fc0c8c885dc"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "9f7979a01d5cb97b9f4b204e3ffebcd5"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
@@ -174,8 +176,12 @@ def test_flag_on_differs_only_where_it_should(builds, mix):
         assert im_off.u32(p) - lo == want - HOME, hex(p)            # the same layout, moved
     assert im_on.rd(HOME, n) == im_off.rd(lo, n)                      # the tables' bytes, as the cave held them
     assert not any(im_on.rd(lo, n))                                   # the hole: zeros
-    stock_copy = hashlib.md5(im_off.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])).hexdigest()
-    assert stock_copy == sm.E2_COPY_MD5                               # flag off: the copy untouched
+    import title_row                                                  # flag off: the copy untouched but for the
+    off_copy = im_off.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])   # title row (every build, title_row.py)
+    tr = title_row.HOME - sm.E2_COPY[0]
+    n_tr = title_row.HOME_END - title_row.HOME
+    assert off_copy[tr:tr + n_tr] == title_row.blob()
+    assert hashlib.md5(off_copy[:tr] + off_copy[tr + n_tr:]).hexdigest() == E2_COPY_BUT_TITLE_ROW_MD5
     copy = im_on.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])
     at = HOME - sm.E2_COPY[0]
     assert copy[:at] + im_off.rd(HOME, n) + copy[at + n:] == im_off.rd(sm.E2_COPY[0], len(copy))

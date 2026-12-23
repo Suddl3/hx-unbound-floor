@@ -3,29 +3,29 @@
   "module": {
    "file": "browse.bin",
    "at": "0x28050000",
-   "md5": "acfa8cb41cb5337a2a26577ed28c0437"
+   "md5": "b0959af43b1255c3fd06d1333176f41b"
   },
   "panel": {
    "file": "look_panel_browse.bin",
    "at": "0x1008e540",
-   "md5": "eb0e5fff12e93073357cef83b22e3565"
+   "md5": "6edc1798440466d50061a166c2fa9021"
   },
   "far": {
    "file": "look_panel_far_browse.bin",
    "at": "0x29f90000",
-   "md5": "a34c40aaac9b31c87311c3cdfcdb86c5"
+   "md5": "494b7538960b3304ded21ea381ab4e61"
   }
  },
  "zig": "0.17.1",
  "symbols": {
   "br_at_edit_load": "0x28050c80",
   "br_at_load": "0x28050c68",
-  "br_chain_after": "0x2805289a",
-  "br_chain_at": "0x28052e56",
-  "br_chain_before": "0x280527aa",
-  "br_chain_key": "0x28052f3c",
-  "br_chain_press": "0x2805320e",
-  "br_chain_to": "0x28052f42",
+  "br_chain_after": "0x280528be",
+  "br_chain_at": "0x28052eec",
+  "br_chain_before": "0x280527ce",
+  "br_chain_key": "0x28052fd2",
+  "br_chain_press": "0x280532a2",
+  "br_chain_to": "0x28052fd8",
   "br_draw_picker": "0x280507ea",
   "br_draw_presets": "0x280506b0",
   "br_head": "0x28050000",
@@ -50,66 +50,66 @@
   "br_pick_favorite": "0x28051654",
   "br_pick_input": "0x2805169a",
   "br_pick_model": "0x28051610",
-  "br_pick_notice": "0x28051c88",
+  "br_pick_notice": "0x28051c24",
   "br_pick_output": "0x2805173e",
-  "br_pick_own": "0x28051bf8",
-  "br_pick_panel_key": "0x28051ce4",
-  "br_pick_panel_knob": "0x28051d72",
-  "br_pick_press": "0x28051c66",
-  "br_pick_show": "0x280519ac",
+  "br_pick_own": "0x28051b94",
+  "br_pick_panel_key": "0x28051c80",
+  "br_pick_panel_knob": "0x28051d0e",
+  "br_pick_press": "0x28051c02",
+  "br_pick_show": "0x28051948",
   "br_rename_preset": "0x28050c4c",
-  "br_wheel": "0x280521a0",
-  "br_wheel_assign": "0x28052120",
-  "br_wheel_byte_in": "0x28051e2e",
-  "br_wheel_byte_out": "0x28051e4c",
-  "br_wheel_clear": "0x28052100",
-  "br_wheel_desc_of": "0x28051ecc",
-  "br_wheel_element_of": "0x28051f0c",
-  "br_wheel_favorite_of": "0x28051eac",
-  "br_wheel_full": "0x28051e8c",
-  "br_wheel_ids_of": "0x28051eec",
-  "br_wheel_key": "0x2805244a",
-  "br_wheel_mark": "0x280520c0",
-  "br_wheel_place": "0x28052080",
-  "br_wheel_place_looper": "0x280520a0",
-  "br_wheel_press": "0x28052450",
-  "br_wheel_select": "0x280520e0",
-  "br_wheel_set_input": "0x28052000",
-  "br_wheel_set_output": "0x28052020",
-  "br_wheel_set_split": "0x28052040",
-  "br_wheel_split_of": "0x28051e6c",
-  "br_wheel_split_on": "0x28052060",
-  "br_wheel_title": "0x280524c0",
-  "br_wheel_unassign": "0x28052160",
-  "br_wheel_unassign_bypass": "0x28052180",
-  "br_wheel_unassign_switch": "0x28052140"
+  "br_wheel": "0x2805213c",
+  "br_wheel_assign": "0x280520bc",
+  "br_wheel_byte_in": "0x28051dca",
+  "br_wheel_byte_out": "0x28051de8",
+  "br_wheel_clear": "0x2805209c",
+  "br_wheel_desc_of": "0x28051e68",
+  "br_wheel_element_of": "0x28051ea8",
+  "br_wheel_favorite_of": "0x28051e48",
+  "br_wheel_full": "0x28051e28",
+  "br_wheel_ids_of": "0x28051e88",
+  "br_wheel_key": "0x280523e6",
+  "br_wheel_mark": "0x2805205c",
+  "br_wheel_place": "0x2805201c",
+  "br_wheel_place_looper": "0x2805203c",
+  "br_wheel_press": "0x280523ec",
+  "br_wheel_select": "0x2805207c",
+  "br_wheel_set_input": "0x28051f9c",
+  "br_wheel_set_output": "0x28051fbc",
+  "br_wheel_set_split": "0x28051fdc",
+  "br_wheel_split_of": "0x28051e08",
+  "br_wheel_split_on": "0x28051ffc",
+  "br_wheel_title": "0x2805245c",
+  "br_wheel_unassign": "0x280520fc",
+  "br_wheel_unassign_bypass": "0x2805211c",
+  "br_wheel_unassign_switch": "0x280520dc"
  },
  "inputs": {
   "module": {
    "sources": {
     "m4/browse.c": "888fa701b22cc3bd02e90435be51137f",
-    "m4/browse.h": "3a549c87461a7fe92e563e7c8c37ae2e",
+    "m4/browse.h": "de46912b1f04ef8694bc948ae6a75f89",
     "m4/browse_chain.c": "6f93a318d75e8abdc402ce3713512cd0",
     "m4/browse_core.c": "a862df6ad248294018ec52bb77c04860",
     "m4/browse_draw.c": "db02f6c8564c4b9754260283b885c736",
-    "m4/browse_draw_chain.c": "75111681eca1f9007b0c2e51fc8da05f",
+    "m4/browse_draw_chain.c": "fcc920f272404b0568759334f5999c9c",
     "m4/browse_meter.c": "b1d9c84c90ed55caade61fa90f7e894d",
-    "m4/browse_picker.c": "377be0a245bf00c2707107c8c912b5fb",
+    "m4/browse_picker.c": "7484487f942a14e3da7af4c715a94972",
     "m4/browse_presets.c": "1b6e050ea69800769cd3affa21a78220",
     "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
-    "m4/browse_wheel.c": "56acaae07fa419c85ece29dec326b60d"
+    "m4/browse_wheel.c": "613000e05ce31d9157d4a62103569879"
    },
    "command": "08c59c295d0ae39e56821b2771daf1e8"
   },
   "looks": {
    "sources": {
-    "look_panel.py": "95fa228d2926848f1aaac0a1a17e8617",
-    "m4/look_panel_far.bin": "6142399d9a8f950b4f966be106b52727",
-    "m4/browse.h": "3a549c87461a7fe92e563e7c8c37ae2e",
+    "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
+    "m4/look_panel_far.bin": "981bc552091e307aa7a43e9904ec5f46",
+    "m4/browse.h": "de46912b1f04ef8694bc948ae6a75f89",
     "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
-    "m4/look_panel.c": "d12ee135e6dc2fc3d4efe231d0d9a144"
+    "m4/look_panel.c": "06d17ccd34f166ed95aaf8da219b7d34"
    },
-   "command": "b7de40e9eb6bb3bd307c1d50b8710145"
+   "command": "9c43efa14094e5061727ca03bbad494d"
   }
  }
 }

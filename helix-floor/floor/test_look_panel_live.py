@@ -78,7 +78,7 @@ def main(path):
     f.mu.mem_write(live.SETTINGS_SLOT - 4, struct.pack("<4I", 0, live.SETTINGS_PAINT, 0x280C4131, live.SETTINGS_VIEW))
     f.mu.mem_write(live.GS_SLOT, struct.pack("<I", live.GS_STOCK))
     f.mu.mem_write(live.MODELS_SLOT - 4, struct.pack("<4I", 0, live.MODELS_PAINT, 0x280CBA0D, live.MODELS_VIEW))
-    watched = [(live.POST_LITERAL, 4), (node + 4, 4), (node + 8, 4), (live.PRESETS_SLOT, 4), (live.SETTINGS_SLOT, 4), (live.MODELS_SLOT, 4), (live.GS_SLOT, 4), (live.PL_SLOT, 4), (live.ML_SLOT, 4), (live.KEYS_SLOT, 4), (live.PKEYS_SLOT, 4)] + [(at, 8) for at, _ in lp.HOOKS.values()] + [(live.PRESENT_LITERAL, 4), (live.PROBE_AT, 4),
+    watched = [(live.POST_LITERAL, 4), (node + 4, 4), (node + 8, 4), (live.PRESETS_SLOT, 4), (live.SETTINGS_SLOT, 4), (live.MODELS_SLOT, 4), (live.GS_SLOT, 4), (live.PL_SLOT, 4), (live.ML_SLOT, 4), (live.KEYS_SLOT, 4), (live.PKEYS_SLOT, 4)] + [(at, 8) for at, _ in lp.HOOKS.values()] + [(live.PRESENT_LITERAL, 4),
                                                           (live.WIPE_AT, 4), (live.WIPE_WORD, 4), (live.PICTURE_AT, 4)]
     entry = [(at, 2) for _, at in live.ENTRIES]         # the two switches' Preferences slots (the settings module's vids)
     watched += entry + [(live.TEXT_LITERAL, 4)]
@@ -120,7 +120,6 @@ def main(path):
         assert pk.read(at, 8) == live.hook(n), n
     assert f.word(live.PRESENT_LITERAL) == (lp.VA + lp.PRESENT_AT) | 1
     assert f.word(lp.VA + 24) == struct.unpack("<I", before[watched.index((live.PRESENT_LITERAL, 4))])[0], "the old present was not kept"
-    assert f.word(live.PROBE_AT) == live.PROBE_NEW
     order = [a for a, _ in p.patched]
     assert f.word(node + 4) == (lp.VA + lp.HOME_AT) | 1 and f.word(lp.VA + lp.OLD_HOME_AT) == (lh.VA | 1)
     assert f.word(lp.VA + lp.SETTINGS_BYTES_AT) == floor_poke.live()["dm_cfg"]

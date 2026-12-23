@@ -105,7 +105,7 @@
     "data_sector": "0x4004",
     "size_sectors": "0x4001"
    },
-   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:918, 939)"
+   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:924, 945)"
   },
   {
    "entry": 2,
@@ -641,7 +641,7 @@
    "start": "0x1008e540",
    "end": "0x10091000",
    "owner": "look-a",
-   "what": "Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10880 B (0x2A80, ends 0x10090FC0), CODE_LIMIT 0x2AC0, 64 B spare",
+   "what": "Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10512 B (0x2910, ends 0x10090E50), CODE_LIMIT 0x2AC0, 432 B spare (380 B in the largest variant)",
    "kind": "fixed",
    "when": "Look A",
    "persist": "image",
@@ -658,13 +658,13 @@
    "id": "look-a-boot",
    "space": "arm",
    "start": "0x29f60000",
-   "end": "0x29f63370",
+   "end": "0x29f63328",
    "owner": "look-a",
-   "what": "Look A boot module (code, lb_delay 0x29F6090E, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 13168 B (0x3370, ends 0x29F63370), LIMIT 0x8000, 19600 B spare; copied from the blob at reset",
+   "what": "Look A boot module (code, lb_delay 0x29F608CA, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 13096 B (0x3328, ends 0x29F63328), LIMIT 0x8000, 19672 B spare; copied from the blob at reset",
    "kind": "fixed",
    "when": "Look A",
    "persist": "image",
-   "source": "helix-floor/floor/m4/look_a.json:64-105; helix-floor/floor/look_boot.py:34-35,184; helix-floor/floor/m4/look_boot.c:38-43",
+   "source": "helix-floor/floor/m4/look_a.json:64-103; helix-floor/floor/look_boot.py:34-35,184; helix-floor/floor/m4/look_boot.c:38-43",
    "evidence": "CODE",
    "code_check": {
     "file": "helix-floor/floor/look_boot.py",
@@ -676,15 +676,15 @@
   {
    "id": "look-a-boot-status",
    "space": "arm",
-   "start": "0x29f60f58",
-   "end": "0x29f60f64",
+   "start": "0x29f60f10",
+   "end": "0x29f60f1c",
    "owner": "look-a",
-   "what": "Boot module words lb_status (0x29F60F58; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F60F5C), lb_background (0x29F60F60); auto/floor_emmc_art.py reads lb_status to know whether Look A runs",
+   "what": "Boot module words lb_status (0x29F60F10; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F60F14), lb_background (0x29F60F18); auto/floor_emmc_art.py reads lb_status to know whether Look A runs",
    "kind": "fixed",
    "within": "look-a-boot",
    "when": "Look A",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/look_a.json:64-105; helix-floor/floor/m4/look_boot.c:36-37; helix-floor/floor/auto/floor_emmc_art.py:554-569",
+   "source": "helix-floor/floor/m4/look_a.json:64-103; helix-floor/floor/m4/look_boot.c:36-37; helix-floor/floor/auto/floor_emmc_art.py:554-569",
    "evidence": "CODE"
   },
   {
@@ -760,11 +760,11 @@
    "start": "0x29f90000",
    "end": "0x29fa0000",
    "owner": "look-a",
-   "what": "Look A screen module far part (FAR menu-screen functions, dial_q quadrant table, art run-length drawings, corner tables, name_font atlas, SLOW data: strip state, keyboard state, kb_row); today 53248 B (0xD000, ends 0x29FA0000), FAR_LIMIT 0x10000, 12288 B spare",
+   "what": "Look A screen module far part (FAR menu-screen functions, dial_q quadrant table, art run-length drawings, corner tables, name_font atlas, SLOW data: strip state, keyboard state, kb_row); today 54676 B (0xD594, ends 0x29F9D594), FAR_LIMIT 0x10000, 10860 B spare (848 B in the largest variant)",
    "kind": "fixed",
    "when": "Look A",
    "persist": "image",
-   "source": "helix-floor/floor/look_panel.py:27-28,90-99,445-480; helix-floor/floor/m4/look_panel.c:108,2650-2655,3939,3964-3969",
+   "source": "helix-floor/floor/look_panel.py:27-28,90-99,445-480; helix-floor/floor/m4/look_panel.c:109,2736-2741,4067,4092-4097",
    "evidence": "CODE",
    "code_check": {
     "file": "helix-floor/floor/look_panel.py",
@@ -783,7 +783,7 @@
    "kind": "fixed",
    "when": "Look A",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1286,1375",
+   "source": "helix-floor/floor/m4/look_panel.c:1315,1404",
    "evidence": "CODE",
    "within": "sdram-top"
   },
@@ -958,7 +958,7 @@
    "kind": "fixed",
    "when": "Look A",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/look_panel_live.py:78; helix-floor/floor/m4/look_boot.c:179-186",
+   "source": "helix-floor/floor/auto/look_panel_live.py:76; helix-floor/floor/m4/look_boot.c:178-185",
    "evidence": "CODE",
    "evidence_note": "EMU for the patch (test_look_boot.py background())",
    "within": "focus-bg-hdr"
@@ -1012,7 +1012,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1; written by auto/floor_look.py",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:59-62,106-115; helix-floor/floor/m4/focus_emmc.s:20, 539-585",
+   "source": "helix-floor/floor/auto/floor_look.py:59-62,106-115; helix-floor/floor/m4/focus_emmc.s:20,543-590",
    "evidence": "EMU",
    "evidence_note": "tests/test_capture_set.py, helix-floor/floor/test_floor_look.py (PR #48, #50); not run on a Floor",
    "code_check": [
@@ -1041,7 +1041,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/look_panel_live.py:78",
+   "source": "helix-floor/floor/auto/look_panel_live.py:76",
    "evidence": "CODE",
    "within": "focus-hdr"
   },
@@ -1143,26 +1143,6 @@
    }
   },
   {
-   "id": "focus-icon-scratch",
-   "space": "arm",
-   "start": "0x299c0000",
-   "end": "0x299d2c00",
-   "owner": "focus-view",
-   "what": "SCRATCH: 48 rows of a frame, where fe_nopic paints a block's stock image before it copies the inside back over a picture of ours.",
-   "kind": "fixed",
-   "when": "NAM_EMMC_ART=1, when a block whose picture was drawn comes to have none",
-   "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:980",
-   "evidence": "EMU",
-   "evidence_note": "test_block_icons.py",
-   "within": "ram-background-cache",
-   "code_check": {
-    "file": "helix-floor/floor/m4/focus_emmc.s",
-    "regex": "^\\.equ SCRATCH, (0x[0-9A-Fa-f]+)",
-    "field": "start"
-   }
-  },
-  {
    "id": "focus-icon-tbl",
    "space": "arm",
    "start": "0x29a00000",
@@ -1192,7 +1172,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1; written by auto/floor_look.py",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:59-62,114-115; helix-floor/floor/m4/focus_emmc.s:54, 539-585",
+   "source": "helix-floor/floor/auto/floor_look.py:59-62,114-115; helix-floor/floor/m4/focus_emmc.s:54,543-590",
    "evidence": "EMU",
    "evidence_note": "tests/test_capture_set.py, helix-floor/floor/test_block_icons.py (PR #48, #50); not run on a Floor",
    "code_check": [
@@ -1322,7 +1302,7 @@
    "kind": "fixed",
    "when": "auto/look_panel_live.py",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/look_panel_live.py:64",
+   "source": "helix-floor/floor/auto/look_panel_live.py:62",
    "evidence": "CODE",
    "within": "sdram-top"
   },
@@ -1599,9 +1579,9 @@
    "id": "focus-live-va",
    "space": "arm",
    "start": "0x29f1c000",
-   "end": "0x29f1cb64",
+   "end": "0x29f1ca98",
    "owner": "live-tools",
-   "what": "Dev-mode copy of the focus module (2916 B), veneered from the installed one until power cycle.",
+   "what": "Dev-mode copy of the focus module (2712 B), veneered from the installed one until power cycle.",
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live",
    "persist": "runtime",
@@ -2066,7 +2046,7 @@
    "within": "emmc-store",
    "when": "NAM_EMMC_ART=1 firmware reads it",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:25-41; helix-floor/floor/auto/floor_emmc_art.py:67-68, 157-167, 204; helix-floor/floor/m4/focus_emmc.s:19, 28, 599-616",
+   "source": "helix-floor/docs/PICTURE_STORE.md:25-41; helix-floor/floor/auto/floor_emmc_art.py:67-68,157-167,204; helix-floor/floor/m4/focus_emmc.s:19,28,604-621",
    "evidence": "FLOOR",
    "evidence_note": "store read from a cold boot since FOCUS16 (2026-11-15, FINDINGS:957); 12-sector layout EMU test_focus_emmc.py, test_picture_store_doc.py",
    "code_check": {
@@ -2086,7 +2066,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:23, 43-44; helix-floor/floor/auto/floor_emmc_art.py:177-178, 193-195; helix-floor/floor/m4/focus_emmc.s:690-712",
+   "source": "helix-floor/docs/PICTURE_STORE.md:23, 43-44; helix-floor/floor/auto/floor_emmc_art.py:177-178,193-195; helix-floor/floor/m4/focus_emmc.s:695-717",
    "evidence": "FLOOR",
    "evidence_note": "256 px store 2026-11-15 (FINDINGS:956); 240 px cut-out send 2026-12-02 per project notes",
    "code_check": {
@@ -2106,7 +2086,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:130-145; helix-floor/floor/auto/floor_emmc_art.py:213, 258, 346-352, 377; helix-floor/floor/m4/focus_emmc.s:53-61, 78-111",
+   "source": "helix-floor/docs/PICTURE_STORE.md:130-145; helix-floor/floor/auto/floor_emmc_art.py:213,258,346-352,377; helix-floor/floor/m4/focus_emmc.s:53-64,81-114",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS17 cold boot shows block icons, 2026-11-15 (FINDINGS:973)",
    "code_check": {
@@ -2126,7 +2106,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/floor/m4/focus_emmc.s:57, 95-129; helix-floor/floor/auto/floor_emmc_art.py:306-307, 353-361",
+   "source": "helix-floor/floor/m4/focus_emmc.s:57,98-132; helix-floor/floor/auto/floor_emmc_art.py:306-307,353-361",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS17, 2026-11-15; bounds EMU test_block_icons.py",
    "code_check": {
@@ -2201,7 +2181,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:71-87; helix-floor/floor/bg_store.py:167-186; helix-floor/floor/m4/focus_emmc.s:35-39, 826-865",
+   "source": "helix-floor/docs/PICTURE_STORE.md:71-87; helix-floor/floor/bg_store.py:167-186; helix-floor/floor/m4/focus_emmc.s:35-39,831-870",
    "evidence": "EMU",
    "evidence_note": "test_stored_scenes.py, test_focus_emmc.py; written in the 2026-12-02 send per project notes",
    "code_check": {
@@ -2221,7 +2201,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:21-24, 50-65; helix-floor/floor/bg_store.py:39-40, 58-65; helix-floor/floor/m4/focus_emmc.s:745-821; helix-floor/floor/auto/floor_emmc_art.py:180-184",
+   "source": "helix-floor/docs/PICTURE_STORE.md:21-24, 50-65; helix-floor/floor/bg_store.py:39-40,58-65; helix-floor/floor/m4/focus_emmc.s:750-826; helix-floor/floor/auto/floor_emmc_art.py:180-184",
    "evidence": "FLOOR",
    "evidence_note": "two scenes in dev mode 2026-11-15 (FINDINGS:1010); 25 scenes in the 2026-12-02 send per project notes",
    "code_check": {
@@ -2241,7 +2221,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/floor/m4/focus_emmc.s:769-773; helix-floor/floor/auto/floor_emmc.py:50",
+   "source": "helix-floor/floor/m4/focus_emmc.s:774-778; helix-floor/floor/auto/floor_emmc.py:50",
    "evidence": "CODE"
   },
   {
@@ -2254,7 +2234,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:26-27, 781-808",
+   "source": "helix-floor/floor/m4/focus_emmc.s:26-27,786-813",
    "evidence": "EMU",
    "evidence_note": "test_focus_emmc.py",
    "code_check": {
@@ -2274,7 +2254,7 @@
    "kind": "fixed",
    "when": "auto/floor_emmc.py at run time",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_emmc.py:17, 20-30, 260-305",
+   "source": "helix-floor/floor/auto/floor_emmc.py:17,20-30,260-305",
    "evidence": "EMU",
    "evidence_note": "tests/test_floor_emmc_buffer.py",
    "code_check": {
@@ -2803,7 +2783,7 @@
    "what": "DSP meter + Focus View toggle, 1988 B; e.g. 0x1001f484 in the lite16_14 / Look A SPMNL mix (others 0x1001f82c, 0x1001f2dc, 0x1001f3b0); holds RAM state dm_imgs +1592 (42 B), dm_seq +1634 (8), dm_cfg +1712 (4), dm_track +1716 (272)",
    "when": "NAM_DSP_METER=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:482-485",
+   "source": "helix-floor/floor/stage_main.py:483-486",
    "evidence": "CODE",
    "evidence_note": "m4/floor_dsp_meter.bin size; bases from project notes live.json"
   },
@@ -2811,11 +2791,11 @@
    "id": "focus-emmc-module",
    "space": "arm",
    "start": "0x1008ba38",
-   "end": "0x1008c59c",
+   "end": "0x1008c4d0",
    "owner": "focus-view",
    "kind": "fixed",
    "within": "seg1-tail",
-   "what": "focus_emmc module, 2916 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00, fe_pics +0xa5c)",
+   "what": "focus_emmc module, 2712 B at the fixed address after seg1 (fe_hook +0, nam_slot +0x4c4, fe_img +0x540, literals +0x880, fp_ret +0x9f0, fe_pre +0xa00)",
    "when": "NAM_EMMC_ART=1 (needs NAM_DSP_METER=1)",
    "persist": "image",
    "source": "helix-floor/floor/focus_emmc.py:17-27",
@@ -2833,7 +2813,7 @@
    "what": "dm_cfg_p: the meter's dm_cfg address, written by the build (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2848,7 +2828,7 @@
    "what": "the meter's focus_fill|1 (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2863,7 +2843,7 @@
    "what": "fi_state: icon store 0/1/2 (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2878,7 +2858,7 @@
    "what": "dim table 4 x {shift, mask}, poked live to tune (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2893,7 +2873,7 @@
    "what": "fe_fbs: 2 framebuffers seen (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2908,7 +2888,7 @@
    "what": "fe_rows: per framebuffer 32 words 'border drawn at' (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2923,7 +2903,7 @@
    "what": "fe_state: picture store 0/1/2 (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2938,7 +2918,7 @@
    "what": "fe_cached (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2953,7 +2933,7 @@
    "what": "fe_bgcached (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2968,7 +2948,7 @@
    "what": "fe_sbstate (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
@@ -2983,24 +2963,39 @@
    "what": "fp_ret word (fe_pre's return into the meter) (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:896-937",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
    "evidence_note": "offsets computed from the .org's"
   },
   {
    "id": "focus-emmc-fe-pics",
    "space": "arm",
-   "start": "0x1008c494",
-   "end": "0x1008c49c",
+   "start": "0x1008c408",
+   "end": "0x1008c40c",
    "owner": "focus-view",
    "kind": "fixed",
    "within": "focus-emmc-module",
-   "what": "fe_pics: per framebuffer the slots that show a picture of ours, a bit each (inside the focus_emmc module)",
+   "what": "fe_pics: the frames showing a picture, a bit a slot; when one goes, fe_hook has the stock paint its frame again once (setter 0x2808e604, the frame's own id) (inside the focus_emmc module)",
    "when": "NAM_EMMC_ART=1",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/focus_emmc.s:982-984",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
    "evidence": "CODE",
-   "evidence_note": "offset read in the assembled module"
+   "evidence_note": "offsets computed from the .org's"
+  },
+  {
+   "id": "focus-emmc-fe-scene",
+   "space": "arm",
+   "start": "0x1008c420",
+   "end": "0x1008c424",
+   "owner": "focus-view",
+   "kind": "fixed",
+   "within": "focus-emmc-module",
+   "what": "fe_scene: 1 while the Focus View scene is in the frames (both: a finished frame is copied into the other), set by fe_fill, cleared by fe_pre with its one wipe (inside the focus_emmc module)",
+   "when": "NAM_EMMC_ART=1",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m4/focus_emmc.s:899-956",
+   "evidence": "CODE",
+   "evidence_note": "offsets computed from the .org's"
   },
   {
    "id": "screen-mirror-module",
@@ -3010,7 +3005,7 @@
    "what": "screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c64c in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. fm_hash +1092 (480 B) to the end; spy fm_idx +1104, fm_ring +1108 (64 B)",
    "when": "NAM_SCREEN_MIRROR=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:471-477, 494-502",
+   "source": "helix-floor/floor/stage_main.py:472-478,495-503",
    "evidence": "FLOOR",
    "evidence_note": "0x1001f208 FOCUS15_LIVE poke on unit (FIND:929); size CODE"
   },
@@ -3023,7 +3018,7 @@
    "what": "two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c59c in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables",
    "when": "NAM_CLK_STOP=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:486-493",
+   "source": "helix-floor/floor/stage_main.py:487-494",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS20 at 0x1008c0ac (FIND:990)"
   },
@@ -3036,7 +3031,7 @@
    "what": "the tuner trails wrapper, 100 B, position independent, word aligned: the seg0 cave when it has room, else after segment 1 behind every other module there (above Look A's place, in the reserve, when it would run into it); no RAM variables",
    "when": "NAM_TUNER_TRAILS=1 (set in every browser-builder mix and the release)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:599-608",
+   "source": "helix-floor/floor/stage_main.py:600-609",
    "evidence": "CODE",
    "evidence_note": "the first, 92-byte wrapper live-tested in RAM at 0x1001e000 on a Floor 2026-12-19 (FIND tuner trails); the Trails and null checks added after review are emulator-tested"
   },
@@ -3049,7 +3044,7 @@
    "what": "unbound info (cmd 0x4f): code + table, 348 to 416 B without the settings module and 472 to 496 B with it (whose settings table the reply carries). In the store's builds in the tables' hole; without the store after segment 1, below Look A's header at 0x1008cd00 when it fits, else in the reserve at 0x10091000 with the settings module right after it (the meter mixes among the +tables rows). With NAM Full (--full) not here: in its room in the tables' hole below the IR filter's room (fullnam_route.info_place, info_room). With the settings module that room is 508 B at 0x1001edc4..0x1001efc0 in the release (six blocks; the lite filter's 804 B room above it) and 484 B at 0x1001edf0..0x1001efd4 in the Full-only fallback; without it 428 and 404 B (filter rooms 752 and 728 B)",
    "when": "NAM_UNBOUND_INFO unset or != 0 (default on)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:506-524",
+   "source": "helix-floor/floor/stage_main.py:507-525",
    "evidence": "CODE",
    "evidence_note": "tests/test_floor_emulator.py:146-152"
   },
@@ -3073,7 +3068,7 @@
    "what": "IR / NAM slot filter, the form without NAM_STORE_LITE: 784 B (if_cls class table 128 B at +656; if_on, the value address of the switch's pack word, at +620 and its field, if_fld, at +624; if_full / if_sb, the Full's id and the store's state block, at +634 / +652: 0 unless the FN6c step writes them); seg0 cave if it fits, else after seg1 behind unbound info; with NAM Full (--full) the NAM A2 Lite's id only, in the last 784 B of the tables' cave hole (0x1001efd4..0x1001f2e4 in --full's hole, 0x100119a4..0x1001f2e4, its tables' three models), never after seg1; with the store title too the FN6c step writes if_full / if_sb (stage_full.filter_full_words): the Full's Model knob steps only through the store numbers whose name cache entry holds a capture; the switch (vid 0xCE) Off leaves that knob stock too. With NAM_STORE_LITE (both FN6c profiles; not the Full-only fallback) the lite form (m4/ir_filter_lite.bin, 848 B, the same place; stage_full.lite_filter_build): if_ktab (+676, up to 7 entries of {pid, kind, class mask}: the Full, the A2 Lite, Lite 16 / 14, Pedal; the FN6c step writes it with if_sb at +708, if_on is at +664 and if_cls at +720) replaces if_full / if_pids, and every NAM block the store serves steps only through the numbers of its own kind and layer class, read lock-free from the state byte of the name cache (bits 2..5), so the Full's knob no longer steps onto Lite numbers; the switch does not reach these blocks (2026-12-22): it is the IR blocks' there; a turn with no held number that way stays, a number not read yet counts as not held",
    "when": "NAM_IR_FILTER=1 (the builder's IR/NAM filter option, letter I)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:528-546",
+   "source": "helix-floor/floor/stage_main.py:529-547",
    "evidence": "CODE",
    "evidence_note": "m4/ir_filter.bin"
   },
@@ -3121,9 +3116,9 @@
    "alt_group": "nam-tables-sdram-home",
    "when": "NAM_TABLES_SDRAM=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:373-389",
+   "source": "helix-floor/floor/stage_main.py:374-390",
    "evidence": "CODE",
-   "evidence_note": "layout S6 and tests/test_floor_tables_sdram.py:46-48; the flag itself ran on the unit 2026-12-03 (FLOOR, FINDINGS.md:72) but which mix that build was is not recorded",
+   "evidence_note": "layout S6 and tests/test_floor_tables_sdram.py:48-50; the flag itself ran on the unit 2026-12-03 (FLOOR, FINDINGS.md:72) but which mix that build was is not recorded",
    "code_check": {
     "file": "helix-floor/floor/stage_main.py",
     "regex": "^TABLES_HOME, E2_COPY, E2_COPY_MD5 = (0x[0-9A-Fa-f]+),",
@@ -3142,7 +3137,7 @@
    "alt_group": "nam-tables-sdram-home",
    "when": "NAM_TABLES_SDRAM=1 NAM_PEDAL=1 NAM_LAYERS=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:373-389",
+   "source": "helix-floor/floor/stage_main.py:374-390",
    "evidence": "CODE",
    "evidence_note": "S6 build webSPM_1 (stage_main on s2p); not recorded on a unit",
    "code_check": {
@@ -3182,7 +3177,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:442-446",
+   "source": "helix-floor/floor/stage_main.py:443-447",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 layout (stage_main on s2)"
   },
@@ -3197,7 +3192,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:442-446",
+   "source": "helix-floor/floor/stage_main.py:443-447",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 / webSPM layouts"
   },
@@ -3212,7 +3207,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:245-292",
+   "source": "helix-floor/floor/stage_main.py:246-293",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 / webSPM layouts"
   },
@@ -3466,7 +3461,7 @@
    "kind": "stock",
    "when": "",
    "persist": "runtime",
-   "source": "helix-floor/docs/FINDINGS.md:1044",
+   "source": "helix-floor/docs/FINDINGS.md:1046",
    "evidence": "FLOOR",
    "evidence_note": "struct compared byte for byte on the unit 2026-11-16",
    "within": "sdram-bss"
@@ -3931,7 +3926,7 @@
    "what": "NAM amp list: 2,500 B (code, al_data: the list's and NAMES' addresses, the build's folder array and its anchors, the init it chains to, the assign stub's and the block description's old targets, Look A's stored_picture, named[], pictured[] and picture_of_name (the NAM_RAIL far part's), the run-time state and the UI tick listener); added after Look A in the tables' hole, 1,024 B below the lowest module at the hole's top (room kept for the parked knob lock). Its lists are in the NAM block (nam-block)",
    "when": "NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, F and L)",
    "persist": "image",
-   "source": "helix-floor/floor/amp_list.py:422",
+   "source": "helix-floor/floor/amp_list.py:423",
    "evidence": "EMU",
    "evidence_note": "placed and read back by amp_list.apply_e0 in a build (2026-12-17); run in the emulator (test_amp_list.py, test_nam_rail.py); on a Floor in the NAM_VIOLET images (2026-12-17/18)"
   },
@@ -3943,7 +3938,7 @@
    "what": "NAM amp list: the folder's entries, 128 x 48 B (6,144 B, zeroed by the build), at the NAM block's start. al_fill writes them once (+0xe the name cut to 16, which is what the stock's rows copy; +0x27 the entry's kind group with the kind table; +0x29 the store number, +0x2a/+0x2b the tag 0xa1 0x5e), then the NAM folder's pointer word 0x281342e8 and its count word 0x28134418 last; the build's own folder array (the boot scan's anchors) is never written. With NAM_AMP_LIST's Look A tabs, while the joystick is on NAM's models in the grid, Look A sets those two words to one tab's part of ITEMS (count first, then pointer; the whole list's pointer, count and the part's first entry kept in its far data, nam_win_e / nam_win_n / nam_win_first) and puts them back when the joystick leaves the models or the list closes; al_assign and al_row take an entry within ITEMS from the pointer as it is. In 0x28000000..0x29000000, where Look A's grid takes a list address",
    "when": "NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, F and L)",
    "persist": "image",
-   "source": "helix-floor/floor/amp_list.py:66-69; helix-floor/floor/m4/look_panel.c",
+   "source": "helix-floor/floor/amp_list.py:67-70; helix-floor/floor/m4/look_panel.c",
    "evidence": "EMU",
    "evidence_note": "placed and read back by amp_list.apply_e0 in a build (2026-12-17); run in the emulator (test_amp_list.py, test_nam_rail.py: the tabs' parts); the first version (25-character names) ran as a RAM trial on a Floor 2026-12-16; the tab windows on a Floor 2026-12-18 (snapshot and preset changes with a tab open)",
    "start": "0x28040000",
@@ -3958,7 +3953,7 @@
    "what": "NAM amp list: NAMES, 128 x 26 B (3,328 B, zeroed by the build), right after ITEMS: each entry's name cut to 25 for Look A (the grid's cards, the preview), written by al_fill before the folder's words",
    "when": "NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, F and L)",
    "persist": "image",
-   "source": "helix-floor/floor/amp_list.py:66-69",
+   "source": "helix-floor/floor/amp_list.py:67-70",
    "evidence": "EMU",
    "evidence_note": "placed and read back by amp_list.apply_e0 in a build (2026-12-17); run in the emulator (test_amp_list.py)",
    "start": "0x28041800",
@@ -3976,7 +3971,7 @@
    "what": "NAM amp list with Look A: four `ldr.w pc` veneers (al_pic_r4, al_pic_r3, al_row, al_pname), a fifth part of Look A's reset copy. With NAM_AMP_LIST=1 the build's Look A far part is the NAM_RAIL one (m4/look_panel_far_nam.bin, 55,212 B; NAM as a row of the grid's rail), which calls the veneers itself (AL_ON: the first veneer word); with the pinned far part (the RAM trial): the two calls of stored_picture (0x29f91992 the model grid, 0x29f934d8 picture_of_name), row_name's first word (0x29f932f8, a b.w) and the preview's add.w r0, r4, #0xe (0x29f91ac4, a bl) reach them. In the free SDRAM after Look A's graphic-EQ state, below the store's fallback range 0x29fa8000",
    "when": "NAM_AMP_LIST=1 with Look A (L)",
    "persist": "image",
-   "source": "helix-floor/floor/amp_list.py:104",
+   "source": "helix-floor/floor/amp_list.py:105",
    "evidence": "EMU",
    "evidence_note": "placed and read back by amp_list.apply_l6ia in a build (2026-12-16); run in the emulator (test_amp_list.py), not yet on a Floor"
   },
@@ -4041,6 +4036,48 @@
    ],
    "evidence": "EMU",
    "evidence_note": "EMU: test_browse_presets.py / test_browse_draw.py run the stock code with the hooks as a build writes them; test_browse_boot.py on built images; not run on a Floor"
+  },
+  {
+   "id": "title-row",
+   "space": "arm",
+   "owner": "nam-core",
+   "kind": "fixed",
+   "start": "0x28030000",
+   "end": "0x28030c00",
+   "within": "tables-sdram-zone",
+   "what": "The title row of a NAM block (title_row.py, m4/title_row.s), in every build: the module (the title window's code: the type word, the name column, the Amp icon 0x175 and NAM's colour on title 1; the capture picture lookup and the card drawings Look A calls; the picture paint's after-step tr_after: a NAM block's title icon in NAM's colour, the Pedal's outline, and a NAM block's chain tile drawing; tr_param: a paint of the home view when a NAM block's Model changes) and the drawings (nam_title_art.py: m4/title_art.bin, 1,140 B), in 3 KB of the unused DSP-program copy. The build checks the 3 KB still hold the stock copy (title_row.HOME_MD5) before writing. Its head: +0 the state (a NAM block's title, the Pedal's, the title picture's id), written by the title window and cleared by Browsing's waiting title (m4/browse_wheel.c bw_title); +4 tr_picture, +8 tr_after, +12 tr_card (branches); +16 NAM's colour (0xRRGGBB).",
+   "when": "every build (no switch)",
+   "persist": "image",
+   "source": "helix-floor/floor/title_row.py",
+   "code_check": [
+    {
+     "file": "helix-floor/floor/title_row.py",
+     "regex": "^HOME, HOME_END = (0x[0-9A-Fa-f]+),",
+     "field": "start"
+    },
+    {
+     "file": "helix-floor/floor/title_row.py",
+     "regex": "^HOME, HOME_END = 0x[0-9A-Fa-f]+, (0x[0-9A-Fa-f]+)",
+     "field": "end"
+    }
+   ],
+   "evidence": "EMU",
+   "evidence_note": "EMU: test_title_row.py runs the module; the range is inside 0x28011000..0x28050000, which held the image's bytes in all eight 12-18 full SDRAM dumps; no module on main or in the open pull requests names it (2026-12-21); not yet run from this place on a Floor"
+  },
+  {
+   "id": "title-row-cards",
+   "space": "arm",
+   "owner": "nam-core",
+   "kind": "fixed",
+   "start": "0x28031000",
+   "end": "0x28034CC0",
+   "within": "tables-sdram-zone",
+   "what": "Look A's NAM model cards: the five NAM types' drawings as 36 x 36 RGB555 pictures (5 x 2,592 B), then the Pedal's again with four plain rows left out, for the list view's 32-row pictures (2,592 B), made once at their first use by Look A's nam_card through the title row's tr_card. Not written by the build (the stock DSP-program copy stays there until then).",
+   "when": "Look A builds",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m4/look_panel.c",
+   "evidence": "EMU",
+   "evidence_note": "test_look_panel.py list_pictures: the NAM model's card"
   },
   {
    "id": "metro-status",
@@ -4169,12 +4206,6 @@
   {
    "a": "ram-art-pics",
    "b": "focus-bgcache",
-   "what": "auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. On a current build that range holds every Focus View buffer, the editor info module's manifest buffer and other tools' areas, so running it overwrites them (and it writes its jump into the meter module without checking what is there).",
-   "fix": "make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it"
-  },
-  {
-   "a": "ram-art-pics",
-   "b": "focus-icon-scratch",
    "what": "auto/floor_ram_art.py, the pictures-in-RAM tool of 2026-11-14, fills 0x29900000..0x29eff800 with its pictures. On a current build that range holds every Focus View buffer, the editor info module's manifest buffer and other tools' areas, so running it overwrites them (and it writes its jump into the meter module without checking what is there).",
    "fix": "make floor_ram_art.py refuse on a build that has the Focus View module (the build's .live.json says so), or retire the tool: the eMMC picture store replaced it"
   },
@@ -4316,7 +4347,7 @@
    "addr": "0x28156af4",
    "len": 4,
    "stock": "literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D",
-   "becomes": "0x29F609AF (lb_delay)",
+   "becomes": "0x29F608CB (lb_delay)",
    "owner": "look-a",
    "when": "Look A",
    "installed": "build",
@@ -4385,7 +4416,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_boot.c:210,233; helix-floor/floor/dsp_meter.py:37",
+   "source": "helix-floor/floor/m4/look_boot.c:209,231; helix-floor/floor/dsp_meter.py:37",
    "evidence": "EMU",
    "evidence_note": "CODE, EMU",
    "where": "*0x2818DBD8 + 4"
@@ -4400,7 +4431,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_boot.c:232",
+   "source": "helix-floor/floor/m4/look_boot.c:230",
    "evidence": "EMU",
    "evidence_note": "CODE, EMU",
    "where": "*0x2818DBD8 + 8"
@@ -4416,7 +4447,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": false,
-   "source": "helix-floor/floor/auto/look_header_live.py:29-31; helix-floor/floor/m4/look_boot.c:211-214",
+   "source": "helix-floor/floor/auto/look_header_live.py:29-31; helix-floor/floor/m4/look_boot.c:210-213",
    "evidence": "CODE",
    "shares_site_with": [
     "look-header-live-dim"
@@ -4434,26 +4465,11 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": false,
-   "source": "helix-floor/floor/auto/look_header_live.py:29-31; helix-floor/floor/m4/look_boot.c:211-214",
+   "source": "helix-floor/floor/auto/look_header_live.py:29-31; helix-floor/floor/m4/look_boot.c:210-213",
    "evidence": "CODE",
    "shares_site_with": [
     "look-header-live-dim3"
    ],
-   "not_in_stock_image": true
-  },
-  {
-   "id": "look-a-probe",
-   "space": "arm",
-   "addr": "0x1008c484",
-   "len": 4,
-   "stock": "PROBE_AT: fe_pre's PROBE0 = 180*1600+300 (Focus View leftover probe)",
-   "becomes": "same value written (PROBE_NEW = PROBE_OLD); check 9 refuses otherwise",
-   "owner": "look-a",
-   "when": "Look A",
-   "installed": "runtime",
-   "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:62-63",
-   "evidence": "CODE",
    "not_in_stock_image": true
   },
   {
@@ -4565,7 +4581,61 @@
    "asserts_stock": true,
    "source": "helix-floor/floor/look_panel.py:57; helix-floor/floor/auto/look_panel_live.py:31-35",
    "evidence": "STOCK",
-   "evidence_note": "stock_check.py: 8 B match; check 7 refuses if a hooked setter's first 8 B differ",
+   "evidence_note": "stock_check.py: 8 B match; check 7 refuses if a hooked setter's first 8 B differ; in Look A builds the title row's build-time hook here (title-row-picture) is put back to stock by stage_look before Look A is added (title_row.unhook_e0), and lp_picture calls the title row's tr_after after the stock paint",
+   "stock_sha": "b50fd9082450e51b",
+   "shares_site_with": [
+    "title-row-picture"
+   ]
+  },
+  {
+   "id": "title-row-window",
+   "space": "arm",
+   "addr": "0x280ac1b8",
+   "len": 8,
+   "stock": "bl 0x280cd34c; bl 0x280cd398 (the block title's place calls after title 2 is set), bytes 21f0c8f821f0ecf8",
+   "becomes": "ldr.w pc,[pc]; .word 0x28030000+tr_entry|1 (title_row.s: the same two calls, then a NAM block's word, the fixed name column and the name's shortening; back to 0x280ac1c0)",
+   "owner": "nam-core",
+   "when": "every build (no switch)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/title_row.py",
+   "evidence": "EMU",
+   "evidence_note": "test_title_row.py: unicorn with the title calls modelled; install refuses unless the 8 B and the return's 4 B (0x280ac1c0, 9df81030) are stock",
+   "stock_sha": "48c2bed373d6d75d"
+  },
+  {
+   "id": "title-row-parameter",
+   "space": "arm",
+   "addr": "0x280d63a0",
+   "len": 4,
+   "stock": "the home view handler's call of 0x280d5d14 (view, 1) for a parameter notice (class 6): 1 when the preset becomes edited, and the handler then asks for a paint of the view",
+   "becomes": "bl 0x28030000+tr_param (title_row.s: the stock call, then 1 also for parameter 0, the Model, of a NAM block while the home view with its title and knob panel is on show)",
+   "owner": "nam-core",
+   "when": "every build (no switch)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/title_row.py",
+   "evidence": "EMU",
+   "evidence_note": "test_title_row.py: unicorn, every refusal; test_nam_follow.py: a built image's own notice fan-out, handler, chain paint and render task; not yet run on a Floor",
+   "stock_sha": "bf79a3d4c96e8590"
+  },
+  {
+   "id": "title-row-picture",
+   "space": "arm",
+   "addr": "0x2808e56c",
+   "len": 8,
+   "stock": "picture widget paint (canvas, clip, widget), first 8 B 70b5144686b00546",
+   "becomes": "ldr.w pc,[pc]; .word 0x28030000+tr_draw|1 (title_row.s: the 8 stock bytes replayed, the paint, then tr_after: for title icon A while a NAM block's title holds it, the Amp icon in NAM's colour or the Pedal's outline; for the 32 block frames (0x2818c21c + 0x64 + 0x4c0 path + 0x4c slot) of a NAM block whose capture has no picture, the type's drawing in NAM's colour, at the stock tiles' dimming (11 / 29) when bypassed (the frame's picture one of the stock's bypassed Amp tiles, 0x280d837c row 12 entries 3..5; the tint at +8 stays none); one compare for any other widget, two for any but the frames)",
+   "owner": "nam-core",
+   "when": "every build without Look A (Look A builds: back to stock at build time; lp_picture calls tr_after)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/title_row.py",
+   "evidence": "EMU",
+   "evidence_note": "test_title_row.py: unicorn tests of tr_after (title, Pedal, tiles, dimming, every refusal, the step count); the frames' path through this paint shown by running the stock home paint 0x280d6be8 in unicorn; install runs after dsp_meter.apply, whose build check reads these stock bytes",
+   "shares_site_with": [
+    "look-a-setter-picture"
+   ],
    "stock_sha": "b50fd9082450e51b"
   },
   {
@@ -4595,7 +4665,7 @@
    "when": "NAM_VIOLET=1 with Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:4447-4458,4476,4485-4505",
+   "source": "helix-floor/floor/m4/look_panel.c:4585-4596,4614,4623-4643",
    "evidence": "FLOOR",
    "evidence_note": "patched by violet_hooks at the first home or list paint only where the stock's words are (else left alone); EMU test_nam_violet.py test_stock_setters; the panel violet on a Floor 2026-12-17 (eb75e2d1)",
    "stock_sha": "b9d6bf6ccead1df1"
@@ -4611,7 +4681,7 @@
    "when": "NAM_VIOLET=1 with Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:4447-4458,4477,4485-4505",
+   "source": "helix-floor/floor/m4/look_panel.c:4585-4596,4615,4623-4643",
    "evidence": "FLOOR",
    "evidence_note": "patched by violet_hooks at the first home or list paint only where the stock's words are (else left alone); EMU test_nam_violet.py test_stock_setters; the panel violet on a Floor 2026-12-17 (eb75e2d1)",
    "stock_sha": "907b7d1165bd2329"
@@ -4627,7 +4697,7 @@
    "when": "NAM_VIOLET=1 with Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:4447-4458,4478,4485-4505",
+   "source": "helix-floor/floor/m4/look_panel.c:4585-4596,4616,4623-4643",
    "evidence": "FLOOR",
    "evidence_note": "patched by violet_hooks at the first home or list paint only where the stock's words are (else left alone); EMU test_nam_violet.py test_stock_setters; the panel violet on a Floor 2026-12-17 (eb75e2d1)",
    "stock_sha": "907b7d1165bd2329"
@@ -4643,7 +4713,7 @@
    "when": "NAM_VIOLET=1 with Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:4447-4458,4479,4485-4505",
+   "source": "helix-floor/floor/m4/look_panel.c:4585-4596,4617,4623-4643",
    "evidence": "FLOOR",
    "evidence_note": "patched by violet_hooks at the first home or list paint only where the stock's words are (else left alone); EMU test_nam_violet.py test_stock_setters; the panel violet on a Floor 2026-12-17 (eb75e2d1)",
    "stock_sha": "907b7d1165bd2329"
@@ -4659,7 +4729,7 @@
    "when": "NAM_VIOLET=1 with Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:4447-4458,4480,4485-4505",
+   "source": "helix-floor/floor/m4/look_panel.c:4585-4596,4618,4623-4643",
    "evidence": "FLOOR",
    "evidence_note": "patched by violet_hooks at the first home or list paint only where the stock's words are (else left alone); EMU test_nam_violet.py test_stock_setters; the panel violet on a Floor 2026-12-17 (eb75e2d1)",
    "stock_sha": "b9d6bf6ccead1df1"
@@ -4675,7 +4745,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": false,
-   "source": "helix-floor/floor/auto/look_panel_live.py:36; helix-floor/floor/m4/look_boot.c:220,231,251-254",
+   "source": "helix-floor/floor/auto/look_panel_live.py:36; helix-floor/floor/m4/look_boot.c:219,229,249-252",
    "evidence": "STOCK",
    "evidence_note": "stock_check.py: trampoline + literal 0x100032F9 in stock",
    "stock_sha": "ec37052943b5d422"
@@ -4854,7 +4924,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:84-86",
+   "source": "helix-floor/floor/auto/look_panel_live.py:82-84",
    "evidence": "EMU",
    "evidence_note": "CODE; EMU test_floor_look.py:26-30; check 10",
    "not_in_stock_image": true
@@ -4870,7 +4940,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:79-83",
+   "source": "helix-floor/floor/auto/look_panel_live.py:77-81",
    "evidence": "CODE",
    "evidence_note": "check 10 accepts 0 or 248*1600",
    "not_in_stock_image": true
@@ -4886,7 +4956,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:79-83",
+   "source": "helix-floor/floor/auto/look_panel_live.py:77-81",
    "evidence": "CODE",
    "evidence_note": "check 10",
    "not_in_stock_image": true
@@ -4902,7 +4972,7 @@
    "when": "Look A, layout dm_cfg 0x1001FB34",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:74-77; helix-floor/floor/look_layout.py:23; helix-floor/floor/m4/look_boot.c:173,247-249",
+   "source": "helix-floor/floor/auto/look_panel_live.py:72-75; helix-floor/floor/look_layout.py:23; helix-floor/floor/m4/look_boot.c:172,245-247",
    "evidence": "CODE",
    "evidence_note": "check 18",
    "alt_group": "look-a-layout",
@@ -4919,7 +4989,7 @@
    "when": "Look A, layout dm_cfg 0x1001FEDC",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/auto/look_panel_live.py:74-77; helix-floor/floor/look_layout.py:23; helix-floor/floor/m4/look_boot.c:173,247-249",
+   "source": "helix-floor/floor/auto/look_panel_live.py:72-75; helix-floor/floor/look_layout.py:23; helix-floor/floor/m4/look_boot.c:172,245-247",
    "evidence": "CODE",
    "evidence_note": "check 18",
    "alt_group": "look-a-layout",
@@ -4936,7 +5006,7 @@
    "when": "Look A",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_boot.c:179-186",
+   "source": "helix-floor/floor/m4/look_boot.c:178-185",
    "evidence": "EMU",
    "evidence_note": "CODE, EMU",
    "not_in_stock_image": true
@@ -4964,7 +5034,7 @@
    "when": "Look A, model list shown and slot still stock",
    "installed": "runtime",
    "asserts_stock": true,
-   "source": "helix-floor/floor/m4/look_panel.c:634-648",
+   "source": "helix-floor/floor/m4/look_panel.c:648-662",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -4978,7 +5048,7 @@
    "owner": "look-a",
    "when": "Look A, home shown",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:634-648",
+   "source": "helix-floor/floor/m4/look_panel.c:648-662",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -4992,7 +5062,7 @@
    "owner": "look-a",
    "when": "Look A, preset list shown",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:634-648",
+   "source": "helix-floor/floor/m4/look_panel.c:648-662",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5006,7 +5076,7 @@
    "owner": "look-a",
    "when": "Look A, name editor shown",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:634-648",
+   "source": "helix-floor/floor/m4/look_panel.c:648-662",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5019,7 +5089,7 @@
    "owner": "look-a",
    "when": "Look A, while as stock builds them",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1214-1224",
+   "source": "helix-floor/floor/m4/look_panel.c:1243-1253",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5032,7 +5102,7 @@
    "owner": "look-a",
    "when": "Look A, while as stock builds them",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1214-1224",
+   "source": "helix-floor/floor/m4/look_panel.c:1243-1253",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5045,7 +5115,7 @@
    "owner": "look-a",
    "when": "Look A, while as stock builds them",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1214-1224",
+   "source": "helix-floor/floor/m4/look_panel.c:1243-1253",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5058,7 +5128,7 @@
    "owner": "look-a",
    "when": "Look A, while as stock builds them",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1214-1224",
+   "source": "helix-floor/floor/m4/look_panel.c:1243-1253",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5071,7 +5141,7 @@
    "owner": "look-a",
    "when": "Look A, while as stock builds them",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:1214-1224",
+   "source": "helix-floor/floor/m4/look_panel.c:1243-1253",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5084,7 +5154,7 @@
    "owner": "look-a",
    "when": "Look A, Global Settings shown",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:362-374",
+   "source": "helix-floor/floor/m4/look_panel.c:376-388",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5097,7 +5167,7 @@
    "owner": "look-a",
    "when": "Look A, Global Settings shown",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:362-374",
+   "source": "helix-floor/floor/m4/look_panel.c:376-388",
    "evidence": "CODE",
    "not_in_stock_image": true
   },
@@ -5109,7 +5179,7 @@
    "owner": "look-a",
    "when": "Look A, keyboard on (vid 0xD0)",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:3972-3985,4065-4069",
+   "source": "helix-floor/floor/m4/look_panel.c:4100-4113,4193-4197",
    "evidence": "CODE",
    "where": "arm: name editor (EDIT_VIEW 0x2818A380) widget shown flags: 16 letter texts, 6 wheel "
   },
@@ -5121,7 +5191,7 @@
    "owner": "look-a",
    "when": "Look A",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:3398-3411",
+   "source": "helix-floor/floor/m4/look_panel.c:3511-3524",
    "evidence": "CODE",
    "where": "arm: picture widget surfaces (erase area) of preset list icons/arrow and model arrows"
   },
@@ -5134,7 +5204,7 @@
    "owner": "look-a",
    "when": "Look A",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:4685-4723,3330-3339",
+   "source": "helix-floor/floor/m4/look_panel.c:4844-4884,3443-3452",
    "evidence": "CODE",
    "where": "DM_CFG + 2"
   },
@@ -5402,7 +5472,7 @@
    "addr": "0x1001f684",
    "len": 8,
    "stock": "our meter code at meter+512: ldr.w r3,[pc,#x]; blx r3; str r0,[sp,#0x80] (the call of stock paint 0x280d6be8)",
-   "becomes": "ldr.w pc,[pc]; .word fe_pre|1 (double-Home exit fix; fe_pre returns to meter+520 via fp_ret)",
+   "becomes": "ldr.w pc,[pc]; .word fe_pre|1 (double-Home exit fix: with Focus View off and fe_scene set, the paths' area is blanked once and view+0x5f set before the stock paint; fe_pre returns to meter+520 via fp_ret)",
    "owner": "focus-view",
    "when": "NAM_EMMC_ART=1 (needs NAM_DSP_METER=1)",
    "installed": "build",
@@ -5441,7 +5511,7 @@
    "when": "NAM_UNBOUND_INFO unset or != 0 (default on)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/unbound_info.py:69, 109",
+   "source": "helix-floor/floor/unbound_info.py:69,109",
    "evidence": "EMU",
    "evidence_note": "13 stock entries asserted (STOCK, check passed); EMU test_unbound_info.py:153-162, 209-216; 0x4f answered on a Floor 2026-11-28 (see the flag NAM_UNBOUND_INFO) [Floor]",
    "shares_site_with": [
@@ -6095,7 +6165,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:51, :154",
+   "source": "helix-floor/floor/stage_main.py:52, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6111,7 +6181,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:51, :154",
+   "source": "helix-floor/floor/stage_main.py:52, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6127,7 +6197,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:51, :154",
+   "source": "helix-floor/floor/stage_main.py:52, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6143,7 +6213,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:51, :154",
+   "source": "helix-floor/floor/stage_main.py:52, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6159,7 +6229,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:51, :154",
+   "source": "helix-floor/floor/stage_main.py:52, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6175,7 +6245,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:52, :156",
+   "source": "helix-floor/floor/stage_main.py:53, :156",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "57663afb8d8ca761"
@@ -6191,7 +6261,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:53, :155-156",
+   "source": "helix-floor/floor/stage_main.py:54, :155-156",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "a8abde65e4ebfa80"
@@ -6207,7 +6277,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:54, :157-158",
+   "source": "helix-floor/floor/stage_main.py:55, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "f902a21b2e42d80a"
@@ -6223,7 +6293,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:54, :157-158",
+   "source": "helix-floor/floor/stage_main.py:55, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "4f3b33e4db97753d"
@@ -6239,7 +6309,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:54, :157-158",
+   "source": "helix-floor/floor/stage_main.py:55, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "4f3b33e4db97753d"
@@ -6255,7 +6325,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:55",
+   "source": "helix-floor/floor/stage_main.py:56",
    "evidence": "STOCK",
    "evidence_note": "S3 (read, no value assert); S7 diff",
    "stock_sha": "d4c7ea3c1bc82572"
@@ -6271,7 +6341,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:55, :183-184",
+   "source": "helix-floor/floor/stage_main.py:56, :183-184",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "2845911c9bc77861"
@@ -6287,7 +6357,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:56, :208",
+   "source": "helix-floor/floor/stage_main.py:57, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff; read only, no assert",
    "stock_sha": "dc452ee23c073a73"
@@ -6303,7 +6373,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:56, :208",
+   "source": "helix-floor/floor/stage_main.py:57, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff; read only, no assert",
    "stock_sha": "0eacba1cc72a2312"
@@ -6319,7 +6389,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:56, :208",
+   "source": "helix-floor/floor/stage_main.py:57, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "df3f619804a92fdb"
@@ -6335,7 +6405,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:56",
+   "source": "helix-floor/floor/stage_main.py:57",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "3c3351dc1dedcd62"
@@ -6351,7 +6421,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:56",
+   "source": "helix-floor/floor/stage_main.py:57",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "3c3351dc1dedcd62"
@@ -6367,7 +6437,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:56",
+   "source": "helix-floor/floor/stage_main.py:57",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "df3f619804a92fdb"
@@ -6383,7 +6453,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :250",
+   "source": "helix-floor/floor/stage_main.py:58, :250",
    "evidence": "STOCK",
    "evidence_note": "S3 (cat 12 = 2); S7 diff; asserted < 4",
    "stock_sha": "26b25d457597a7b0"
@@ -6399,7 +6469,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :253",
+   "source": "helix-floor/floor/stage_main.py:58, :253",
    "evidence": "CODE",
    "evidence_note": "S7 diff; asserted all zero",
    "stock_sha": "659d36ca563ba462"
@@ -6415,7 +6485,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/arm_guards.py:5-8, 33; helix-floor/floor/stage_main.py:641",
+   "source": "helix-floor/floor/arm_guards.py:5-8,33; helix-floor/floor/stage_main.py:642",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); behaviour EMU test_arm_guards; only the first 4 B are asserted",
    "stock_sha": "9fbaf819e7cfcc7d"
@@ -6447,7 +6517,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:37, 214; helix-floor/floor/stage_main.py:648",
+   "source": "helix-floor/floor/ir_title.py:37,214; helix-floor/floor/stage_main.py:649",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title; all 8 B asserted",
    "stock_sha": "500cbe6c53529c63"
@@ -6463,7 +6533,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:646-647",
+   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:647-648",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title",
    "stock_sha": "b81e9403414f2d6e"
@@ -9565,7 +9635,7 @@
    "when": "NAM_AMP_LIST=1 (every builder mix with NAM Full and Look A, F and L)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/amp_list.py:76; helix-floor/floor/m4/amp_list.s:451,503-522",
+   "source": "helix-floor/floor/amp_list.py:77; helix-floor/floor/m4/amp_list.s:451,503-522",
    "evidence": "EMU",
    "evidence_note": "stock bytes asserted (STOCK, or the IR filter's tramp); run in the emulator (test_amp_list.py, test_nam_rail.py's same-type walk); on a Floor 2026-12-18 a same-type walk kept the snapshot controller and the EXP entry (edit buffers differ in the Model only)",
    "shares_site_with": [
@@ -9584,7 +9654,7 @@
    "when": "NAM_AMP_LIST=1 with BROWSE=1",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/amp_list.py:80; helix-floor/floor/m4/amp_list.s",
+   "source": "helix-floor/floor/amp_list.py:81; helix-floor/floor/m4/amp_list.s",
    "evidence": "EMU",
    "evidence_note": "EMU: test_amp_list_picker.py (Browsing's picker on a built image, Click and a 1 s delay: the waiting card's loaded highlight and the cursor after the load); not yet run on a Floor",
    "stock_sha": "97e29cec98ede489"
@@ -9600,7 +9670,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:186-187; helix-floor/floor/look_panel.py:57",
+   "source": "helix-floor/floor/m4/look_panel.c:200-201; helix-floor/floor/look_panel.py:57",
    "evidence": "EMU"
   },
   {
@@ -9612,7 +9682,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:186-187",
+   "source": "helix-floor/floor/m4/look_panel.c:200-201",
    "evidence": "EMU"
   },
   {
@@ -9624,7 +9694,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:186-187",
+   "source": "helix-floor/floor/m4/look_panel.c:200-201",
    "evidence": "EMU"
   },
   {
@@ -9636,7 +9706,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:279-284,724",
+   "source": "helix-floor/floor/m4/look_panel.c:293-298,738",
    "evidence": "EMU"
   },
   {
@@ -9648,7 +9718,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:186-187",
+   "source": "helix-floor/floor/m4/look_panel.c:200-201",
    "evidence": "EMU"
   },
   {
@@ -9660,7 +9730,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:18-19,885-930",
+   "source": "helix-floor/floor/m4/look_panel.c:18-19,916-961",
    "evidence": "EMU"
   },
   {
@@ -9668,13 +9738,13 @@
    "name": "PICTURE_PAINT",
    "kind": "function",
    "signature": "(canvas, clip, widget)",
-   "what": "picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture); notes also give 0x2808E575 as the address called",
+   "what": "picture widget paint (stock_picture); does nothing visible if +0x1D shown = 0 except clearing its area; hooked (lp_picture, which then calls the title row's tr_after; in builds without Look A the title row's tr_draw hooks it); notes also give 0x2808E575 as the address called",
    "used_by": [
     "dsp-meter",
     "focus-view",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:3500-3504,3569-3597; helix-floor/floor/dsp_meter.py:58",
+   "source": "helix-floor/floor/m4/look_panel.c:3613-3617,3682-3711; helix-floor/floor/dsp_meter.py:58",
    "evidence": "EMU",
    "also_called_at": "0x2808e575",
    "also_called": [
@@ -9722,7 +9792,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2631",
+   "source": "helix-floor/floor/m4/look_panel.c:2745",
    "evidence": "CODE"
   },
   {
@@ -9734,7 +9804,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2632",
+   "source": "helix-floor/floor/m4/look_panel.c:2746",
    "evidence": "CODE"
   },
   {
@@ -9746,7 +9816,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2633",
+   "source": "helix-floor/floor/m4/look_panel.c:2747",
    "evidence": "CODE"
   },
   {
@@ -9758,7 +9828,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2634; helix-floor/floor/test_look_panel.py:1238-1240",
+   "source": "helix-floor/floor/m4/look_panel.c:2748; helix-floor/floor/test_look_panel.py:1362-1364",
    "evidence": "CODE"
   },
   {
@@ -9804,7 +9874,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_header.c:56; helix-floor/floor/m4/look_panel.c:2584,2689,3815",
+   "source": "helix-floor/floor/m4/look_header.c:56; helix-floor/floor/m4/look_panel.c:2697,2802,3942",
    "evidence": "CODE"
   },
   {
@@ -9828,7 +9898,7 @@
     "live-tools",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2676",
+   "source": "helix-floor/floor/m4/look_panel.c:2789",
    "evidence": "EMU",
    "also_called": [
     "invalidate_layer"
@@ -9847,7 +9917,7 @@
     "look-a",
     "screen-mirror"
    ],
-   "source": "helix-floor/floor/m4/look_boot.c:32; helix-floor/floor/m4/look_panel.c:3234-3238",
+   "source": "helix-floor/floor/m4/look_boot.c:32; helix-floor/floor/m4/look_panel.c:3347-3351",
    "evidence": "EMU",
    "also_called": [
     "UI_EVENT_POST",
@@ -9875,7 +9945,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/test_look_panel.py:2182-2187",
+   "source": "helix-floor/floor/test_look_panel.py:2309-2314",
    "evidence": "EMU"
   },
   {
@@ -9887,7 +9957,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:595-614",
+   "source": "helix-floor/floor/m4/look_panel.c:609-628",
    "evidence": "EMU",
    "also_called_at": "0x280d0c81"
   },
@@ -9900,7 +9970,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:4739-4743",
+   "source": "helix-floor/floor/m4/look_panel.c:4900-4904",
    "evidence": "STOCK"
   },
   {
@@ -9912,7 +9982,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:4739-4743",
+   "source": "helix-floor/floor/m4/look_panel.c:4900-4904",
    "evidence": "STOCK"
   },
   {
@@ -10040,7 +10110,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:429-437,625",
+   "source": "helix-floor/floor/m4/look_panel.c:443-451,639",
    "evidence": "EMU"
   },
   {
@@ -10052,7 +10122,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:429-437,625",
+   "source": "helix-floor/floor/m4/look_panel.c:443-451,639",
    "evidence": "EMU"
   },
   {
@@ -10064,7 +10134,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:429-437,625",
+   "source": "helix-floor/floor/m4/look_panel.c:443-451,639",
    "evidence": "EMU"
   },
   {
@@ -10076,7 +10146,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:429-437,625",
+   "source": "helix-floor/floor/m4/look_panel.c:443-451,639",
    "evidence": "EMU"
   },
   {
@@ -10088,7 +10158,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:3940",
+   "source": "helix-floor/floor/m4/look_panel.c:4068",
    "evidence": "CODE"
   },
   {
@@ -10100,7 +10170,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:3941",
+   "source": "helix-floor/floor/m4/look_panel.c:4069",
    "evidence": "CODE"
   },
   {
@@ -10247,7 +10317,7 @@
     "live-tools",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_header.c:70; helix-floor/floor/m4/look_panel.c:440,506-507,1751",
+   "source": "helix-floor/floor/m4/look_header.c:70; helix-floor/floor/m4/look_panel.c:454,520-521,1874",
    "evidence": "CODE",
    "also_called": [
     "selected_block_id"
@@ -10324,7 +10394,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:442",
+   "source": "helix-floor/floor/m4/look_panel.c:456",
    "evidence": "CODE"
   },
   {
@@ -10336,7 +10406,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:443,2400",
+   "source": "helix-floor/floor/m4/look_panel.c:457,2524",
    "evidence": "CODE"
   },
   {
@@ -10348,7 +10418,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:443",
+   "source": "helix-floor/floor/m4/look_panel.c:457",
    "evidence": "CODE"
   },
   {
@@ -10360,7 +10430,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1775-1776",
+   "source": "helix-floor/floor/m4/look_panel.c:1898-1899",
    "evidence": "CODE"
   },
   {
@@ -10405,7 +10475,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_boot.c:313-321; helix-floor/floor/look_boot.py:42",
+   "source": "helix-floor/floor/m4/look_boot.c:311-319; helix-floor/floor/look_boot.py:42",
    "evidence": "EMU"
   },
   {
@@ -10416,7 +10486,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_boot.c:313-321; helix-floor/floor/look_boot.py:42",
+   "source": "helix-floor/floor/m4/look_boot.c:311-319; helix-floor/floor/look_boot.py:42",
    "evidence": "EMU"
   },
   {
@@ -10487,7 +10557,7 @@
     "look-a",
     "screen-mirror"
    ],
-   "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:133-134",
+   "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:147-148",
    "evidence": "CODE",
    "size": "0xbb800",
    "runtime": true,
@@ -10507,7 +10577,7 @@
     "look-a",
     "screen-mirror"
    ],
-   "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:133-134",
+   "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:147-148",
    "evidence": "CODE",
    "size": "0xbb800",
    "runtime": true,
@@ -10531,14 +10601,14 @@
    "addr": "0x2818c21c",
    "name": "HOME_VIEW",
    "kind": "data",
-   "what": "home view object: +0 u32 1 while shown; widgets to +0x16C0 (HOME_SIZE) are the signal chain; title widgets from +0x16C0; block 0x1A00 B; +0x64+0x4C0*path+0x4C*slot block image widgets (32: +0 image index, +0xC x, +0x10 y, +0x14 w, +0x18 h, +0x1C anchor, +0x1D visible); +0x5F byte 1 = full repaint; +0x9E4 IO_FIRST eight I/O picture widgets 0x4C apart; +0xF94+0x110*p+0x44*k path line rects; +0x1908 ARROW (rows A, B 0x24 apart, stock y 186); +0x16C0/+0x16F0/+0x1720/+0x1750 W_NUMBER/W_NAME/W_BYPASS/W_CONTROL texts; +0x1820/+0x1870/+0x18BC I_EDITED/I_SNAPCAM/I_SNAPNUM",
+   "what": "home view object: +0 u32 1 while shown; widgets to +0x16C0 (HOME_SIZE) are the signal chain; title widgets from +0x16C0; block 0x1A00 B; +0x64+0x4C0*path+0x4C*slot block image widgets (32: +0 image index, +0xC x, +0x10 y, +0x14 w, +0x18 h, +0x1C anchor, +0x1D visible); +0x5F byte 1 = the paint goes through both paths (it draws only items marked to be drawn); +0x9E4 IO_FIRST eight I/O picture widgets 0x4C apart; +0xF94+0x110*p+0x44*k path line rects; +0x1908 ARROW (rows A, B 0x24 apart, stock y 186); +0x16C0/+0x16F0/+0x1720/+0x1750 W_NUMBER/W_NAME/W_BYPASS/W_CONTROL texts; +0x1820/+0x1870/+0x18BC I_EDITED/I_SNAPCAM/I_SNAPNUM",
    "used_by": [
     "dsp-meter",
     "focus-view",
     "live-tools",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_header.c:35-42,270-278,471,548-551; helix-floor/floor/m4/look_panel.c:122-124,2705; helix-floor/floor/auto/look_panel_live.py:69-71",
+   "source": "helix-floor/floor/m4/look_header.c:35-42,270-278,471,548-551; helix-floor/floor/m4/look_panel.c:124-126,2818; helix-floor/floor/auto/look_panel_live.py:67-69",
    "evidence": "CODE",
    "runtime": true,
    "also_called": [
@@ -10553,7 +10623,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:428-429",
+   "source": "helix-floor/floor/m4/look_panel.c:442-443",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10613,7 +10683,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2663",
+   "source": "helix-floor/floor/m4/look_panel.c:2776",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10625,7 +10695,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:127-128",
+   "source": "helix-floor/floor/m4/look_panel.c:141-142",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10637,7 +10707,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:160",
+   "source": "helix-floor/floor/m4/look_panel.c:174",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10649,7 +10719,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1139",
+   "source": "helix-floor/floor/m4/look_panel.c:1168",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10661,7 +10731,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:129",
+   "source": "helix-floor/floor/m4/look_panel.c:143",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10673,7 +10743,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:130; helix-floor/floor/auto/look_panel_live.py:66",
+   "source": "helix-floor/floor/m4/look_panel.c:144; helix-floor/floor/auto/look_panel_live.py:64",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10685,7 +10755,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2642",
+   "source": "helix-floor/floor/m4/look_panel.c:2756",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10697,7 +10767,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:3445-3446",
+   "source": "helix-floor/floor/m4/look_panel.c:3558-3559",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10709,7 +10779,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:131",
+   "source": "helix-floor/floor/m4/look_panel.c:145",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10721,7 +10791,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:132",
+   "source": "helix-floor/floor/m4/look_panel.c:146",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10733,7 +10803,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/auto/look_panel_live.py:66",
+   "source": "helix-floor/floor/auto/look_panel_live.py:64",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10745,7 +10815,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:3444",
+   "source": "helix-floor/floor/m4/look_panel.c:3557",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10757,7 +10827,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:622,1208",
+   "source": "helix-floor/floor/m4/look_panel.c:636,1237",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10769,7 +10839,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1242",
+   "source": "helix-floor/floor/m4/look_panel.c:1271",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10781,7 +10851,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:616; helix-floor/floor/auto/look_panel_live.py:46-47",
+   "source": "helix-floor/floor/m4/look_panel.c:630; helix-floor/floor/auto/look_panel_live.py:46-47",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10793,7 +10863,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:617; helix-floor/floor/auto/look_panel_live.py:41,45",
+   "source": "helix-floor/floor/m4/look_panel.c:631; helix-floor/floor/auto/look_panel_live.py:41,45",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10805,7 +10875,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1206",
+   "source": "helix-floor/floor/m4/look_panel.c:1235",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10817,7 +10887,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1207",
+   "source": "helix-floor/floor/m4/look_panel.c:1236",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10829,7 +10899,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:150; helix-floor/floor/auto/look_panel_live.py:43-44",
+   "source": "helix-floor/floor/m4/look_panel.c:164; helix-floor/floor/auto/look_panel_live.py:43-44",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10841,7 +10911,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:152-153",
+   "source": "helix-floor/floor/m4/look_panel.c:166-167",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10853,7 +10923,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1285",
+   "source": "helix-floor/floor/m4/look_panel.c:1314",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10865,7 +10935,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1211",
+   "source": "helix-floor/floor/m4/look_panel.c:1240",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10877,7 +10947,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:335-336",
+   "source": "helix-floor/floor/m4/look_panel.c:349-350",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10889,7 +10959,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:335-336",
+   "source": "helix-floor/floor/m4/look_panel.c:349-350",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10901,7 +10971,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:337-338,754-755",
+   "source": "helix-floor/floor/m4/look_panel.c:351-352,768-769",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10913,7 +10983,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:337-338,754-755",
+   "source": "helix-floor/floor/m4/look_panel.c:351-352,768-769",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10926,7 +10996,7 @@
     "live-tools",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:435,470-473,2629",
+   "source": "helix-floor/floor/m4/look_panel.c:449,484-487,2743",
    "evidence": "CODE",
    "runtime": true,
    "also_called": [
@@ -10941,7 +11011,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:433-434",
+   "source": "helix-floor/floor/m4/look_panel.c:447-448",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10953,7 +11023,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2559",
+   "source": "helix-floor/floor/m4/look_panel.c:2672",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10965,7 +11035,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2558",
+   "source": "helix-floor/floor/m4/look_panel.c:2671",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10977,7 +11047,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2560",
+   "source": "helix-floor/floor/m4/look_panel.c:2673",
    "evidence": "CODE",
    "runtime": true
   },
@@ -10989,7 +11059,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:777-779,1624",
+   "source": "helix-floor/floor/m4/look_panel.c:791-793,1704",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11001,7 +11071,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:777-779,1624",
+   "source": "helix-floor/floor/m4/look_panel.c:791-793,1704",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11013,7 +11083,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:777-779,1624",
+   "source": "helix-floor/floor/m4/look_panel.c:791-793,1704",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11025,7 +11095,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:623-625,3974",
+   "source": "helix-floor/floor/m4/look_panel.c:637-639,4102",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11037,7 +11107,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:623-648",
+   "source": "helix-floor/floor/m4/look_panel.c:637-662",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11049,7 +11119,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1211",
+   "source": "helix-floor/floor/m4/look_panel.c:1240",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11062,7 +11132,7 @@
     "live-tools",
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:568-569,597-613",
+   "source": "helix-floor/floor/m4/look_panel.c:582-583,611-627",
    "evidence": "CODE",
    "runtime": true,
    "also_called": [
@@ -11077,7 +11147,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:436-437",
+   "source": "helix-floor/floor/m4/look_panel.c:450-451",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11089,7 +11159,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:693",
+   "source": "helix-floor/floor/m4/look_panel.c:707",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11101,7 +11171,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:677-692; helix-floor/floor/auto/look_panel_live.py:93-95",
+   "source": "helix-floor/floor/m4/look_panel.c:691-706; helix-floor/floor/auto/look_panel_live.py:91-93",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11113,7 +11183,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:677-692; helix-floor/floor/auto/look_panel_live.py:93-95",
+   "source": "helix-floor/floor/m4/look_panel.c:691-706; helix-floor/floor/auto/look_panel_live.py:91-93",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11125,7 +11195,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:677-692; helix-floor/floor/auto/look_panel_live.py:93-95",
+   "source": "helix-floor/floor/m4/look_panel.c:691-706; helix-floor/floor/auto/look_panel_live.py:91-93",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11137,7 +11207,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:677-692; helix-floor/floor/auto/look_panel_live.py:93-95",
+   "source": "helix-floor/floor/m4/look_panel.c:691-706; helix-floor/floor/auto/look_panel_live.py:91-93",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11149,7 +11219,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:694-696",
+   "source": "helix-floor/floor/m4/look_panel.c:708-710",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11161,7 +11231,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:694-696",
+   "source": "helix-floor/floor/m4/look_panel.c:708-710",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11173,7 +11243,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:694-696",
+   "source": "helix-floor/floor/m4/look_panel.c:708-710",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11185,7 +11255,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:697; helix-floor/floor/test_look_boot.py:155",
+   "source": "helix-floor/floor/m4/look_panel.c:711; helix-floor/floor/test_look_boot.py:159",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11197,7 +11267,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1211",
+   "source": "helix-floor/floor/m4/look_panel.c:1240",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11209,7 +11279,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1209",
+   "source": "helix-floor/floor/m4/look_panel.c:1238",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11221,7 +11291,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1243-1244",
+   "source": "helix-floor/floor/m4/look_panel.c:1272-1273",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11267,7 +11337,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+   "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11279,7 +11349,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1747",
+   "source": "helix-floor/floor/m4/look_panel.c:1870",
    "evidence": "CODE",
    "runtime": true
   },
@@ -11310,7 +11380,7 @@
     "look-a",
     "nam-core"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1493-1494,1777",
+   "source": "helix-floor/floor/m4/look_panel.c:1522-1523,1900",
    "evidence": "CODE",
    "also_called": [
     "BLIST_PTR_TAB"
@@ -11325,7 +11395,7 @@
     "look-a",
     "nam-core"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1493-1494,1777",
+   "source": "helix-floor/floor/m4/look_panel.c:1522-1523,1900",
    "evidence": "CODE",
    "also_called": [
     "BLIST_CNT_TAB"
@@ -11340,7 +11410,7 @@
     "look-a",
     "nam-core"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1741-1742; helix-floor/floor/test_look_panel.py:1175-1176",
+   "source": "helix-floor/floor/m4/look_panel.c:1864-1865; helix-floor/floor/test_look_panel.py:1299-1300",
    "evidence": "EMU",
    "also_called": [
     "SUBCAT_NAMES"
@@ -11355,7 +11425,7 @@
     "look-a",
     "nam-core"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:1741-1742; helix-floor/floor/test_look_panel.py:1175-1176",
+   "source": "helix-floor/floor/m4/look_panel.c:1864-1865; helix-floor/floor/test_look_panel.py:1299-1300",
    "evidence": "EMU",
    "also_called": [
     "SUBCAT_CNT"
@@ -11369,7 +11439,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2640-2641",
+   "source": "helix-floor/floor/m4/look_panel.c:2754-2755",
    "evidence": "CODE"
   },
   {
@@ -11380,7 +11450,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:2640-2641",
+   "source": "helix-floor/floor/m4/look_panel.c:2754-2755",
    "evidence": "CODE"
   },
   {
@@ -11431,7 +11501,7 @@
     "look-a",
     "settings"
    ],
-   "source": "helix-floor/floor/settings.py (RESERVED_SLOTS); helix-floor/floor/auto/look_panel_live.py:109-110",
+   "source": "helix-floor/floor/settings.py (RESERVED_SLOTS); helix-floor/floor/auto/look_panel_live.py:107-108",
    "evidence": "STOCK"
   },
   {
@@ -11580,7 +11650,7 @@
    "used_by": [
     "focus-view"
    ],
-   "source": "helix-floor/floor/m4/focus_emmc.s:38, 856-857",
+   "source": "helix-floor/floor/m4/focus_emmc.s:38,861-862",
    "evidence": "CODE",
    "runtime": true,
    "also_called": [
@@ -11717,7 +11787,7 @@
     "live-tools",
     "nam-core"
    ],
-   "source": "helix-floor/floor/m4/focus_emmc.s:62",
+   "source": "helix-floor/floor/m4/focus_emmc.s:65",
    "evidence": "CODE"
   },
   {
@@ -12528,7 +12598,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:192",
+   "source": "helix-floor/floor/stage_main.py:193",
    "evidence": "STOCK",
    "also_called": [
     "table1_models"
@@ -12542,7 +12612,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:222",
+   "source": "helix-floor/floor/stage_main.py:223",
    "evidence": "STOCK",
    "also_called": [
     "table2_models"
@@ -12600,7 +12670,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:266-267, 287-289",
+   "source": "helix-floor/floor/stage_main.py:267-268,288-290",
    "evidence": "STOCK"
   },
   {
@@ -13230,7 +13300,7 @@
     "dsp-meter",
     "focus-view"
    ],
-   "source": "helix-floor/docs/FINDINGS.md:891; helix-floor/docs/FINDINGS.md:1041",
+   "source": "helix-floor/docs/FINDINGS.md:891; helix-floor/docs/FINDINGS.md:1043",
    "evidence": "FLOOR"
   },
   {
@@ -13281,7 +13351,7 @@
    "used_by": [
     "dsp-meter"
    ],
-   "source": "helix-floor/docs/FINDINGS.md:890; helix-floor/docs/FINDINGS.md:1041",
+   "source": "helix-floor/docs/FINDINGS.md:890; helix-floor/docs/FINDINGS.md:1043",
    "evidence": "CODE"
   },
   {
@@ -13293,7 +13363,7 @@
    "used_by": [
     "focus-view"
    ],
-   "source": "helix-floor/docs/FINDINGS.md:1041",
+   "source": "helix-floor/docs/FINDINGS.md:1043",
    "evidence": "FLOOR",
    "runtime": true
   },
@@ -13306,7 +13376,7 @@
    "used_by": [
     "focus-view"
    ],
-   "source": "helix-floor/docs/FINDINGS.md:1046",
+   "source": "helix-floor/docs/FINDINGS.md:1048",
    "evidence": "FLOOR",
    "runtime": true
   },
@@ -13892,12 +13962,12 @@
   "stride_bytes": 1600,
   "stride_pixels": 800,
   "buffering": "double: two frames; modules keep per-frame state (header DRAWN bit 1/2, dials DRAWN 8 bits per frame, seen[2], carded[2], kb_drawn[2]); the stock paints only what it changed",
-  "redraw_trigger": "each view's layer node has a paint (frame, ...) and show/hide handler; widgets carry a surface (+0..15 area to repaint w,h,x,y; +16..31 widget's area now; +0x24 byte to be drawn); setters grow the area; DIRTY(surface) marks it; the paint draws marked widgets; then the present (r0 = frame) shows it. Look A triggers with DIRTY(surface), REPAINT(1,0), HOME_VIEW+0x5F = 1 (everything), and posting Home press/release twice",
+  "redraw_trigger": "each view's layer node has a paint (frame, ...) and show/hide handler; widgets carry a surface (+0..15 area to repaint w,h,x,y; +16..31 widget's area now; +0x24 byte to be drawn); setters grow the area; DIRTY(surface) marks it; the paint draws marked widgets; then the present (r0 = frame) shows it. Look A triggers with DIRTY(surface), REPAINT(1,0), HOME_VIEW+0x5F = 1 (both paths, their marked items), and posting Home press/release twice",
   "where_look_a_draws": "(a) inside wrapped paints (lh_paint after dm_paint; lp_models/presets/settings after the stock paint); (b) in lp_present on the finished frame before the stock present; (c) in the rectangle and picture hooks; (d) io_meter in the present chain and every 33 ms from the 1 ms tick",
   "pixel_aspect": "1.07 (a pixel is wider than tall) - FLOOR, no date (look_panel.py:51)",
   "timing": "title bar 5-6 ms a frame (worst 8.4), tiles 2-3 ms (worst 7.2) - FLOOR, RAM dev mode 2026-11-28 (commit 090dd5d)",
   "font_format": "LAF5 at 0x29F80000: +0 u32 magic 0x3546414C, +4 u32 size, +8 s8 digit[8], +16 u8 centre[8], +24 u32 at[9] (offsets of 8 atlases: preset 46px, snapshot 30, digit 34, label 17, small 18, IO name 14, IO tag 11, IO drawings; and the I/O name table); atlas: u16 height, u16 0, 95 x {u8 advance, u8 inked width, u8 first inked row, u8 inked rows, u32 pixel offset} for ASCII 32..126; pixels 4-bit alpha, 8 per little-endian word (low nibble first), each row starts a new word, uninked rows/columns left out, atlases may be PACKED; I/O table 31 x 10 B (drawing char J/M/U/R/D/X + name <= 8); drawn through a 16-entry LUT (bg->ink); the screen module adds a 23-px name_font atlas in the far part laid out the same way; stock font format not covered",
-  "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:133-134; helix-floor/floor/m4/look_header.c:78,90,103-109,332-380; helix-floor/floor/m4/focus_emmc.s:23; helix-floor/floor/look_header.py:5-9,153-183",
+  "source": "helix-floor/floor/m4/io_meter.c:25-26; helix-floor/floor/m4/look_panel.c:147-148; helix-floor/floor/m4/look_header.c:78,90,103-109,332-380; helix-floor/floor/m4/focus_emmc.s:23; helix-floor/floor/look_header.py:5-9,153-183",
   "evidence": "CODE",
   "evidence_note": "CODE for all facts except pixel aspect and timing (FLOOR as noted); pixel format also EMU (pixel compares)"
  },
@@ -13930,9 +14000,9 @@
    "screen": "Home rows and knob panel",
    "stock_identity": "home widgets y 62..339 -> closer rows (90->88, 162->149, 234->211, 306->272); panel widgets 340..440 lifted (LIFT 24, top line 50, title 56); sliders 425->369, values 398->411",
    "hook": "5 setter hooks; lp_handler flips LIFTED on show/hide",
-   "what_is_drawn": "dials (72x72) per shown slider in lp_present on home only; slider colour (^1); selected block's picture at (8, 303) over the title icon",
+   "what_is_drawn": "dials (72x72) per shown slider in lp_present on home only; slider colour (^1); selected block's picture at (8, 303) over the title icon (a NAM block: its capture's, none without one, through the title row's tr_picture)",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:1-17,179-263,3820-3838,4172-4293"
+   "source": "helix-floor/floor/m4/look_panel.c:1-17,193-277,3947-3966,4300-4421"
   },
   {
    "screen": "Colours",
@@ -13940,7 +14010,7 @@
    "hook": "hook_fill",
    "what_is_drawn": "separators dark, paths 0x4A4E59, slider purple",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:663-675"
+   "source": "helix-floor/floor/m4/look_panel.c:677-689"
   },
   {
    "screen": "Menu buttons",
@@ -13948,7 +14018,7 @@
    "hook": "lp_picture after stock picture",
    "what_is_drawn": "rounded dark card with border",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:3467-3498,3583-3596"
+   "source": "helix-floor/floor/m4/look_panel.c:3580-3611,3696-3710"
   },
   {
    "screen": "Path corners",
@@ -13956,7 +14026,7 @@
    "hook": "lp_picture",
    "what_is_drawn": "greys to the line colour",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:3590-3591"
+   "source": "helix-floor/floor/m4/look_panel.c:3704-3705"
   },
   {
    "screen": "Move mode",
@@ -13964,15 +14034,15 @@
    "hook": "lp_present (bridge)",
    "what_is_drawn": "lines under lifted block, outline sides, title-bar corners",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:3528-3565"
+   "source": "helix-floor/floor/m4/look_panel.c:3641-3678"
   },
   {
    "screen": "Model list (list)",
    "stock_identity": "MODELS_NODE bit 0; GRID == 0",
    "hook": "lp_models (paint), lp_ml (handler, ML_ON), hook_fill",
-   "what_is_drawn": "pills for categories/types, cards for models, picture at left of each card (from ICONS by name lookup in MODEL_TABLE), names moved to x 524",
+   "what_is_drawn": "pills for categories/types, cards for models, picture at left of each card (from ICONS by name lookup in MODEL_TABLE; a NAM block type, or a capture or favorite without a picture: its type's drawing, made once by the title row's tr_card into 0x28031000), names moved to x 524",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:56-65,1493-1738"
+   "source": "helix-floor/floor/m4/look_panel.c:56-65,1522-1861"
   },
   {
    "screen": "Model list (grid)",
@@ -13980,7 +14050,7 @@
    "hook": "same + lp_keys",
    "what_is_drawn": "title bar with mark, type buttons in the bar, categories rail, 8 cards (2x4) with picture x2 and name in the small face; joystick to on-screen neighbour; preview of a category's first eight when the stock removes models",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:470-565,2365-2620,3350-3395"
+   "source": "helix-floor/floor/m4/look_panel.c:484-579,2486-2734,3463-3508"
   },
   {
    "screen": "Split / Input / Output pickers",
@@ -13988,7 +14058,7 @@
    "hook": "lp_models, lp_post (knob mapping)",
    "what_is_drawn": "channel strips: type strip + 5 setting strips (fader / switch / arc / list), rows bar, \"Page n of m\"",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:2638-3221,3234-3305"
+   "source": "helix-floor/floor/m4/look_panel.c:2752-3334,3347-3418"
   },
   {
    "screen": "Merge",
@@ -13996,7 +14066,7 @@
    "hook": "lp_hkeys, lp_post, draw",
    "what_is_drawn": "the same strips over home (\"Mixer\") until another key / Home",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:3223-3232,3313-3346,4196-4216"
+   "source": "helix-floor/floor/m4/look_panel.c:3336-3345,3426-3459,4324-4344"
   },
   {
    "screen": "Preset list",
@@ -14004,7 +14074,7 @@
    "hook": "lp_pl, lp_presets, hook_fill, lp_window, lp_pkeys",
    "what_is_drawn": "header bar 40 rows with the panel title moved into it, setlists rail (pill for chosen), 8 preset cards in rows of two (chosen purple), folder icons hidden",
    "evidence": "EMU; FLOOR? (preset list in rows tried from RAM, commit fedd7b1 \"Tried on a Floor from RAM\", 2026-12-01)",
-   "source": "helix-floor/floor/m4/look_panel.c:31-37,677-751,3406-3442"
+   "source": "helix-floor/floor/m4/look_panel.c:31-37,691-765,3519-3555"
   },
   {
    "screen": "Global Settings",
@@ -14012,7 +14082,7 @@
    "hook": "lp_gs, lp_settings, hook_fill",
    "what_is_drawn": "six category cards 248x104 (radius 9, 2-px edge; CHOSEN with purple edge when the name's colour is 0xFFFFFF), black 68x56 picture box, picture at (16+260*(i%3)+46, 68+116*(i/3)+52), name at (+166, +40); title 30 px style 1 at (44,12), version 23 px at (788,16); 55-row title bar with chevron; \"Page n of m\" from MARKER at (660..788, row 319); stock clears inside a card get the card colour; widgets restored on hide (place_gs(0))",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:39-48,335-393,754-766,884-892,919-920,1114-1134"
+   "source": "helix-floor/floor/m4/look_panel.c:39-48,349-407,768-780,915-923,950-951,1143-1163"
   },
   {
    "screen": "Command Center",
@@ -14020,7 +14090,7 @@
    "hook": "draw -> titled",
    "what_is_drawn": "home header with \"Command Center\" in the preset's place (via LH+88), cards behind its 24 pictures (ids 347..356; pedals tall)",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:1226-1240,1426-1465"
+   "source": "helix-floor/floor/m4/look_panel.c:1255-1269,1455-1494"
   },
   {
    "screen": "Bypass / Controller Assign",
@@ -14028,7 +14098,7 @@
    "hook": "titled, draw",
    "what_is_drawn": "home header with their title; panel lifted, purple dials",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:67-68,4221-4223"
+   "source": "helix-floor/floor/m4/look_panel.c:67-68,4349-4351"
   },
   {
    "screen": "Global EQ, Rename",
@@ -14036,7 +14106,7 @@
    "hook": "titled",
    "what_is_drawn": "Global Settings-style title bar; GEQ: estimated curve 764 columns over the rack picture (hidden), dots per band",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:1281-1417"
+   "source": "helix-floor/floor/m4/look_panel.c:1310-1446"
   },
   {
    "screen": "Tuner",
@@ -14044,7 +14114,7 @@
    "hook": "titled",
    "what_is_drawn": "rounded bar segments, card behind the note",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:1242-1279"
+   "source": "helix-floor/floor/m4/look_panel.c:1271-1308"
   },
   {
    "screen": "Rename and Save keyboard",
@@ -14052,15 +14122,15 @@
    "hook": "draw (keyboard), lp_ekeys",
    "what_is_drawn": "name in 16 cells with cursor; 5 rows, 49 keys (QWERTY, Shift, Caps, Back, < space >); stock wheel/letters hidden",
    "evidence": "EMU",
-   "source": "helix-floor/floor/m4/look_panel.c:3937-4170"
+   "source": "helix-floor/floor/m4/look_panel.c:4065-4298"
   },
   {
    "screen": "Focus View interplay",
    "stock_identity": "DM_CFG+2 = Focus on",
    "hook": "header skips tiles; boot shortens Focus View; lp_home",
-   "what_is_drawn": "header skips tiles; boot shortens Focus View to rows 52..299 (248) and centres the picture on row 177; lp_home turns Focus off for a paint with an empty block; merge leaves Focus as it was; tile underline row 43 to keep clear of fe_pre's row-180 probe",
+   "what_is_drawn": "header skips tiles; boot shortens Focus View to rows 52..299 (248) and centres the picture on row 177; lp_home turns Focus off for a paint with an empty block; merge leaves Focus as it was; tile underline row 43; lp_home notes the selected block's ring in fe_rows, so fe_old wipes it for a block without a picture too",
    "evidence": "EMU (test_floor_look.py, test_look_boot.py)",
-   "source": "helix-floor/floor/m4/look_header.c:235-236,266; helix-floor/floor/auto/look_panel_live.py:74-87; helix-floor/floor/m4/look_panel.c:4682-4723"
+   "source": "helix-floor/floor/m4/look_header.c:235-236,266; helix-floor/floor/auto/look_panel_live.py:72-85; helix-floor/floor/m4/look_panel.c:4841-4884"
   },
   {
    "screen": "Level meters",
@@ -14908,13 +14978,13 @@
     "values": "an older build's plain value of ir_filter.enabled (vid 0xCE), copied into its pack word once at an install (fs_keep); never read otherwise, never reused as a setting"
    },
    {
+    "evidence": "CODE",
     "id": 62,
+    "name": "pack word 62",
     "owner": "settings",
+    "source": "helix-floor/floor/settings.py",
     "status": "main",
     "stored": "main store, value u32 at 0x284e8a68",
-    "source": "helix-floor/floor/settings.py",
-    "evidence": "CODE",
-    "name": "pack word 62",
     "values": "as pack word 59; bit 0: version_knob.version_lock (vid 0xE1, Unbound \"NAM Knobs\" slot 2 \"Version Knob / Lock\", default On), the rest free (the next ones in settings.PACK_WORDS' order). Carried over an install as it is"
    },
    {
@@ -16042,7 +16112,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16053,7 +16123,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16064,7 +16134,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16075,7 +16145,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16086,7 +16156,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16097,7 +16167,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16108,7 +16178,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16119,7 +16189,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16130,7 +16200,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16141,7 +16211,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16152,7 +16222,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16163,7 +16233,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -16184,7 +16254,7 @@
     "read_only_by_look_a": true,
     "stored": "GEQ_VALUES 0x284E6998, 0x2C B per record, float at +8 (Look A indexes GEQ_VALUES + 0x2C*k)",
     "values": "float (0xCB: on)",
-    "source": "helix-floor/floor/m4/look_panel.c:1281-1284,1382",
+    "source": "helix-floor/floor/m4/look_panel.c:1310-1313,1411",
     "evidence": "CODE"
    },
    {
@@ -18556,7 +18626,7 @@
     "floor_poke.py bulk",
     "asm_live.py"
    ],
-   "source": "helix-floor/floor/m4/live_bulk.s:2, 68",
+   "source": "helix-floor/floor/m4/live_bulk.s:2,68",
    "evidence": "FLOOR",
    "evidence_note": "~157 KB/s (FIND:951)"
   },
@@ -18572,7 +18642,7 @@
    "used_by": [
     "ir-filter (if_cls classification)"
    ],
-   "source": "helix-floor/floor/m4/ir_filter.s:6-8, 92-126",
+   "source": "helix-floor/floor/m4/ir_filter.s:6-8,92-126",
    "evidence": "EMU",
    "evidence_note": "test_ir_filter.py"
   },
@@ -18660,7 +18730,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:74",
+   "read_at": "helix-floor/floor/stage_main.py:75",
    "offline_evidence": "tests/test_floor_tables_sdram.py",
    "floor_evidence": "3250 installed 2026-11-12 (FINDINGS.md:881); 0x4f [380,3250] on the test Floor 2026-11-28"
   },
@@ -18781,9 +18851,9 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:101",
+   "read_at": "helix-floor/floor/stage_main.py:102",
    "offline_evidence": "",
-   "floor_evidence": "measured 2026-11-18 (stage_main.py:98-99)"
+   "floor_evidence": "measured 2026-11-18 (stage_main.py:99-100)"
   },
   {
    "name": "NAM_LAYERS",
@@ -18797,7 +18867,7 @@
     "NAM_555"
    ],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:112",
+   "read_at": "helix-floor/floor/stage_main.py:113",
    "offline_evidence": "test_nam_layers.py",
    "floor_evidence": "39bac283 2026-11-28, 594067fd 2026-11-29 on the test Floor"
   },
@@ -18810,7 +18880,7 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:113",
+   "read_at": "helix-floor/floor/stage_main.py:114",
    "offline_evidence": "",
    "floor_evidence": "measured with meter image 88762000; c4cdd52b flashed 2026-11-29"
   },
@@ -18823,7 +18893,7 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:114",
+   "read_at": "helix-floor/floor/stage_main.py:115",
    "offline_evidence": "",
    "floor_evidence": "as NAM_LITE16_COST"
   },
@@ -18871,7 +18941,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:921",
+   "read_at": "helix-floor/floor/stage_main.py:927",
    "offline_evidence": "test_draft_names.py; tests/test_floor_tables_sdram.py",
    "floor_evidence": "PAIR_NAMES 2026-11-11 (FINDINGS.md:857); c4cdd52b on the test Floor 2026-11-29"
   },
@@ -18895,7 +18965,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:67",
+   "read_at": "helix-floor/floor/stage_main.py:68",
    "offline_evidence": "tests/test_floor_tables_sdram.py",
    "floor_evidence": "checked on the unit 2026-12-03, without Look A (git c204993)"
   },
@@ -19067,7 +19137,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:426",
+   "read_at": "helix-floor/floor/stage_main.py:427",
    "offline_evidence": "",
    "floor_evidence": "catalog titles broken, removed 2026-11-11 (FINDINGS.md:857)"
   },
@@ -19096,9 +19166,9 @@
     "NAM_IR_FILTER"
    ],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:119",
+   "read_at": "helix-floor/floor/stage_main.py:120",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:121-122); amp/fx no record"
+   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:122-123); amp/fx no record"
   },
   {
    "name": "NAM_555_VARIANT",
@@ -19109,9 +19179,9 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:125",
+   "read_at": "helix-floor/floor/stage_main.py:126",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed (stage_main.py:121-122)"
+   "floor_evidence": "hybrid failed (stage_main.py:122-123)"
   },
   {
    "name": "NAM_MIRROR_SPY",
@@ -19328,7 +19398,7 @@
    "group": "test-image",
    "read_at": "helix-floor/floor/build_floor2.py:1023",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:121-122)",
+   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:122-123)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
   },
   {
@@ -19376,7 +19446,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/stage_look.py:307",
+   "read_at": "helix-floor/floor/stage_look.py:310",
    "offline_evidence": "test_look_boot.py",
    "floor_evidence": ""
   },
@@ -19519,10 +19589,10 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "tests/test_floor_tables_sdram.py:103",
+   "read_at": "tests/test_floor_tables_sdram.py:105",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read only in tests/test_floor_tables_sdram.py:103 (outside the scanned folders)"
+   "set_by": "read only in tests/test_floor_tables_sdram.py:105 (outside the scanned folders)"
   },
   {
    "name": "HX_STORE_OFF_IMAGE",
@@ -19762,7 +19832,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:78",
+   "read_at": "helix-floor/floor/stage_main.py:79",
    "offline_evidence": "test_fn6c_main.py, test_fn_release.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor"
   },
@@ -19912,7 +19982,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:138 (without NAM Full); helix-floor/floor/stage_full.py:471",
+   "read_at": "helix-floor/floor/stage_main.py:139 (without NAM Full); helix-floor/floor/stage_full.py:471",
    "offline_evidence": "test_store_cmd.py, test_store_tick.py, tests/test_floor_store_builds.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
    "set_by": "read as env.get(k) over stage_full.FN6C_SWITCHES at stage_full.py:471 (NAM Full) and nam_store.switches"
@@ -20389,7 +20459,7 @@
     0
    ],
    "what": "Seg0 cave: guards, Tables 1/2, browser lists, optional modules (mirror, meter, clk stop, info, IR filter, Focus View, names, TABLES_SDRAM); writes live.json",
-   "self_checks": "verify() read-back (stage_main.py:765-878); stock bytes at hooked sites; Entry 1 stock (stage_main.py:939)",
+   "self_checks": "verify() read-back (stage_main.py:771-884); stock bytes at hooked sites; Entry 1 stock (stage_main.py:945)",
    "in_builder": true
   },
   {
@@ -20454,7 +20524,7 @@
     0
    ],
    "what": "Look A: grows seg1 header module, SDRAM parts in seg2, hooks in seg3; needs M",
-   "self_checks": "other entries unchanged (stage_look.py:287-288); seg1 end <= 0x1008cd00 (:157-159); live.json hxf_md5 (:240-243)",
+   "self_checks": "other entries unchanged (stage_look.py:290-291); seg1 end <= 0x1008cd00 (:157-159); live.json hxf_md5 (:240-243)",
    "in_builder": true
   },
   {
@@ -20555,7 +20625,7 @@
    "date": "2026-11-15/16",
    "whose_floor": "savedadodo's",
    "outcome": "installed, cold boot verified",
-   "source": "FINDINGS.md:963-1040"
+   "source": "FINDINGS.md:963-1042"
   },
   {
    "name": "FOCUS26_BYPASS",
@@ -20768,62 +20838,62 @@
  "builder_mixes": [
   {
    "mix": "",
-   "reference_md5": "359efba80b8fadbfc9c8f522477b0ae1",
+   "reference_md5": "a241a8fac7804900700c83bf309ed871",
    "tested_mark": false
   },
   {
    "mix": "M",
-   "reference_md5": "288cdc8080add275204d8679a4dfa92f",
+   "reference_md5": "2361cc59b9f3302e152c7426674d60b5",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "44d1e769c45b12fa974a44a0251c6660",
+   "reference_md5": "7811d2d3825ac81a3447e34a9515f9c7",
    "tested_mark": false
   },
   {
    "mix": "C",
-   "reference_md5": "6b05010f093a6c304807d09d886fe20d",
+   "reference_md5": "2d98af47f49b502f8824291a28ed4a72",
    "tested_mark": false
   },
   {
    "mix": "SPMC",
-   "reference_md5": "af95fedfda5ed1d2234e0982675a036a",
+   "reference_md5": "138007bf2af8a29a7cd60f30d5f51036",
    "tested_mark": false
   },
   {
    "mix": "F",
-   "reference_md5": "ddc9ebf7237d97cc2774edf1e1c31244",
+   "reference_md5": "009afd8873db16f9b997b8b0d021ec36",
    "tested_mark": false
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "c7ffb4dfcc4f29f7de8d5482759cce18",
+   "reference_md5": "16c1d91f00ca67fbf446cf8f749c38f0",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "1e70db377c1caf835cf0e922d34b5fe3",
+   "reference_md5": "96aaba4c934a75ed53783baf6151766c",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "ca9ca3810b278747896c3b8896aac5f6",
+   "reference_md5": "09b87c72cacf02bf862327423e0ee9ca",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "1bf9068b60d36856a15eabae7d23add2",
+   "reference_md5": "fb5688c0d0920930a67fd6a223caf3a0",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "7b9b1276768356ae160832439398e38d",
+   "reference_md5": "e5d8b026efac16fee4ac8a09ca21be92",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "0526d815709f1181477e147e5d0551d7",
+   "reference_md5": "d0183b5ba5d391c5d67198edbcb862fd",
    "tested_mark": false
   }
  ],
@@ -21134,7 +21204,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c80"
+      "0x3bb4"
      ],
      [
       "0x28000000",
@@ -21154,37 +21224,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e14c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-title",
@@ -21204,17 +21274,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c64c",
-      "end": "0x1008c6b0"
+      "start": "0x1008c580",
+      "end": "0x1008c5e4"
      },
      {
       "module": "model-tables",
@@ -21223,7 +21293,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1616,
+    "before_look_a": 1820,
     "look_a_fits": true,
     "hole_free": 34148,
     "note": "builder: DSP meter + Focus View"
@@ -21261,7 +21331,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -21281,37 +21351,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e38c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-title",
@@ -21331,17 +21401,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -21350,7 +21420,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter"
@@ -21389,7 +21459,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -21409,37 +21479,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e38c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-title",
@@ -21459,17 +21529,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -21478,7 +21548,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter + real names (S, the boot picture, changes nothing here)"
@@ -21514,7 +21584,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c80"
+      "0x3bb4"
      ],
      [
       "0x28000000",
@@ -21534,37 +21604,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e14c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-title",
@@ -21584,17 +21654,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c64c",
-      "end": "0x1008c6b0"
+      "start": "0x1008c580",
+      "end": "0x1008c5e4"
      },
      {
       "module": "model-tables",
@@ -21603,7 +21673,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1616,
+    "before_look_a": 1820,
     "look_a_fits": true,
     "hole_free": 34148,
     "segments_with_look_a": [
@@ -21613,11 +21683,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -21660,7 +21730,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -21680,37 +21750,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e38c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-title",
@@ -21730,17 +21800,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -21749,7 +21819,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34724,
     "segments_with_look_a": [
@@ -21759,11 +21829,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -21840,17 +21910,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "unbound-info",
@@ -21869,9 +21939,9 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
-    "seg1_end_below_reserve": "0x1008cc70",
+    "seg1_end_below_reserve": "0x1008cba4",
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -21883,7 +21953,7 @@
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -21924,7 +21994,7 @@
      ],
      [
       "0x10088a30",
-      "0x3c80"
+      "0x3bb4"
      ],
      [
       "0x28000000",
@@ -21944,41 +22014,41 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e0e8",
-      "end": "0x1001ec8c"
+      "start": "0x1001e10c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001ee64",
+      "start": "0x1001ee90",
       "end": "0x1001f1b4"
      },
      {
@@ -21999,17 +22069,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c64c",
-      "end": "0x1008c6b0"
+      "start": "0x1008c580",
+      "end": "0x1008c5e4"
      },
      {
       "module": "model-tables",
@@ -22018,7 +22088,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1616,
+    "before_look_a": 1820,
     "look_a_fits": true,
     "hole_free": 34092,
     "segments_with_look_a": [
@@ -22028,11 +22098,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -22076,7 +22146,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -22096,41 +22166,41 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e34c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f0e8",
       "end": "0x1001f40c"
      },
      {
@@ -22151,17 +22221,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -22170,7 +22240,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -22180,11 +22250,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -22227,7 +22297,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -22247,41 +22317,41 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e34c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f0e8",
       "end": "0x1001f40c"
      },
      {
@@ -22302,17 +22372,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -22321,7 +22391,7 @@
      }
     ],
     "cave_free": 852,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -22331,11 +22401,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -22377,7 +22447,7 @@
      ],
      [
       "0x10088a30",
-      "0x3da4"
+      "0x3cd8"
      ],
      [
       "0x28000000",
@@ -22397,37 +22467,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e14c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-title",
@@ -22447,22 +22517,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "block-look",
-      "start": "0x1008c64c",
-      "end": "0x1008c770"
+      "start": "0x1008c580",
+      "end": "0x1008c6a4"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c770",
-      "end": "0x1008c7d4"
+      "start": "0x1008c6a4",
+      "end": "0x1008c708"
      },
      {
       "module": "model-tables",
@@ -22471,7 +22541,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1324,
+    "before_look_a": 1528,
     "look_a_fits": true,
     "hole_free": 34148,
     "note": "builder: meter + live look"
@@ -22511,7 +22581,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -22531,37 +22601,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e38c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-title",
@@ -22586,17 +22656,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -22605,7 +22675,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34724,
     "note": "builder: pedal + meter + live look"
@@ -22643,7 +22713,7 @@
      ],
      [
       "0x10088a30",
-      "0x3da4"
+      "0x3cd8"
      ],
      [
       "0x28000000",
@@ -22663,37 +22733,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e14c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-title",
@@ -22713,22 +22783,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "block-look",
-      "start": "0x1008c64c",
-      "end": "0x1008c770"
+      "start": "0x1008c580",
+      "end": "0x1008c6a4"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c770",
-      "end": "0x1008c7d4"
+      "start": "0x1008c6a4",
+      "end": "0x1008c708"
      },
      {
       "module": "model-tables",
@@ -22737,7 +22807,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1324,
+    "before_look_a": 1528,
     "look_a_fits": true,
     "hole_free": 34148,
     "segments_with_look_a": [
@@ -22747,11 +22817,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -22796,7 +22866,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -22816,37 +22886,37 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e38c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-title",
@@ -22871,17 +22941,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -22890,7 +22960,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34724,
     "segments_with_look_a": [
@@ -22900,11 +22970,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -22988,17 +23058,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "unbound-info",
@@ -23017,9 +23087,9 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
-    "seg1_end_below_reserve": "0x1008cc70",
+    "seg1_end_below_reserve": "0x1008cba4",
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23031,7 +23101,7 @@
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -23074,7 +23144,7 @@
      ],
      [
       "0x10088a30",
-      "0x3da4"
+      "0x3cd8"
      ],
      [
       "0x28000000",
@@ -23094,41 +23164,41 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e0e8",
-      "end": "0x1001ec8c"
+      "start": "0x1001e10c",
+      "end": "0x1001ecb8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ecb8",
+      "end": "0x1001ee90"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001ee64",
+      "start": "0x1001ee90",
       "end": "0x1001f1b4"
      },
      {
@@ -23149,22 +23219,22 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "block-look",
-      "start": "0x1008c64c",
-      "end": "0x1008c770"
+      "start": "0x1008c580",
+      "end": "0x1008c6a4"
      },
      {
       "module": "tuner-trails",
-      "start": "0x1008c770",
-      "end": "0x1008c7d4"
+      "start": "0x1008c6a4",
+      "end": "0x1008c708"
      },
      {
       "module": "model-tables",
@@ -23173,7 +23243,7 @@
      }
     ],
     "cave_free": 16,
-    "before_look_a": 1324,
+    "before_look_a": 1528,
     "look_a_fits": true,
     "hole_free": 34092,
     "segments_with_look_a": [
@@ -23183,11 +23253,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -23233,7 +23303,7 @@
      ],
      [
       "0x10088a30",
-      "0x4240"
+      "0x4174"
      ],
      [
       "0x28000000",
@@ -23253,41 +23323,41 @@
      {
       "module": "store-cmd",
       "start": "0x100119a4",
-      "end": "0x1001396c"
+      "end": "0x10013834"
      },
      {
       "module": "store-core",
-      "start": "0x1001396c",
-      "end": "0x100148b8"
+      "start": "0x10013834",
+      "end": "0x10014778"
      },
      {
       "module": "store-host",
-      "start": "0x100148b8",
-      "end": "0x1001591c"
+      "start": "0x10014778",
+      "end": "0x100157d4"
      },
      {
       "module": "store-table",
-      "start": "0x1001591c",
-      "end": "0x10015a1c"
+      "start": "0x100157d4",
+      "end": "0x100158d4"
      },
      {
       "module": "store-title",
-      "start": "0x10015a1c",
-      "end": "0x10015bbc"
+      "start": "0x100158d4",
+      "end": "0x10015a40"
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e34c",
+      "end": "0x1001eef8"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001eef8",
+      "end": "0x1001f0e8"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f0e8",
       "end": "0x1001f40c"
      },
      {
@@ -23313,17 +23383,17 @@
      {
       "module": "focus-view-reader",
       "start": "0x1008ba38",
-      "end": "0x1008c59c"
+      "end": "0x1008c4d0"
      },
      {
       "module": "clk-stop",
-      "start": "0x1008c59c",
-      "end": "0x1008c64c"
+      "start": "0x1008c4d0",
+      "end": "0x1008c580"
      },
      {
       "module": "screen-mirror",
-      "start": "0x1008c64c",
-      "end": "0x1008cc70"
+      "start": "0x1008c580",
+      "end": "0x1008cba4"
      },
      {
       "module": "model-tables",
@@ -23332,7 +23402,7 @@
      }
     ],
     "cave_free": 560,
-    "before_look_a": 144,
+    "before_look_a": 348,
     "look_a_fits": true,
     "hole_free": 34668,
     "segments_with_look_a": [
@@ -23342,11 +23412,11 @@
      ],
      [
       "0x10088a30",
-      "0x8590"
+      "0x8420"
      ],
      [
       "0x28000000",
-      "0x175c88"
+      "0x17621c"
      ],
      [
       "0x20000000",
@@ -23361,7 +23431,7 @@
    "helix-floor/floor/m4/floor_dsp_meter.bin": 1988,
    "helix-floor/floor/m4/ir_filter.bin": 784,
    "helix-floor/floor/m4/ir_filter_lite.bin": 848,
-   "helix-floor/floor/m4/focus_emmc.bin": 2916,
+   "helix-floor/floor/m4/focus_emmc.bin": 2712,
    "helix-floor/floor/m4/unbound_info.bin": 308,
    "helix-floor/floor/m4/nam_store_cmd.bin": 6808,
    "helix-floor/floor/m4/nam_store_cmd_lite.bin": 8136,

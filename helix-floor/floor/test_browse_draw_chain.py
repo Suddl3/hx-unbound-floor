@@ -8,9 +8,11 @@ Look A. BROWSE_IMAGE_HXF: a build with Look A. Each look is skipped without its 
 
 The frame's copy into the other one is made here (the stock's is a DMA: from the finished frame to the next). The block
 pictures' store is made up: one picture for every block. The lower panel's layer is not painted."""
+import collections
 import functools
 import json
 import os
+import re
 import struct
 import tempfile
 
@@ -33,6 +35,7 @@ REQUESTS, REQUEST_LOCK, LAYER_REQUEST, FRAME_LOCK = 0x28175304, 0x281752F4, 0x28
 IMAGE_INFO, IMAGE_LOOKUP, BLIT, BLIT_MASKED = 0x2808AF3C, 0x2808AF14, 0x2808CBEC, 0x2808CCCC
 CARD_READ, ICON_STORE, BLOCK_DESC = 0x1000504C, 0x440000, 0x28148CCC
 IN_TYPE, OUT_TYPE = 0x28139A24, 0x28139BB0              # of a path's end, by its position
+HOME_NODE = 0x2818DBD8                                  # -> the render task's node of the home view: +4 its paint
 HOME, GRID, MODE = be.HOME, be.GRID, 0x2809307C         # MODE: a literal; its word + 0x60 is the app's mode (1, 2: move)
 WHITE = 19                                              # of 31, a stop without a colour: 60 % white (browse.h)
 MOST = 110_000                                          # instructions a frame, for any stop
@@ -97,6 +100,7 @@ class Screen(be.Rig):
         self.store = icons()
         super().__init__(os.environ[IMAGES[look]])
         self.present = False                            # frames are handed over in render()
+        self.ids = {}                                   # a block's preset id, where it is not its category's number
         self.syms = None
         if feature:
             code, self.syms = module()
@@ -142,12 +146,16 @@ class Screen(be.Rig):
         def desc(u, *_):                                # a block has the model with its category's number
             block, out = u.reg_read(UC_ARM_REG_R1), u.reg_read(UC_ARM_REG_R2)
             c = self.category(block)
-            if c is None:
-                self._back(u, 0xFFFFFFFF)
+            if c is None:                               # a path's end, a split or a join: not found, or as a test says
+                pid = getattr(self, "ends", {}).get(block)
+                if pid is not None:
+                    u.mem_write(out, struct.pack("<BI", 0, pid))
+                self._back(u, 0xFFFFFFFF if pid is None else 0)
                 return
             if not self.core:                           # nothing else fills the rest, and the firmware takes the category from it
                 u.mem_write(out + 5, be.NO_BLOCK[5:be.SIDE_A] + bytes([c]) + be.NO_BLOCK[be.SIDE_A + 1:])
-            u.mem_write(out, struct.pack("<I", (c << 8) & 0xFFFFFFFF if c else 0xFFFFFF00) + (b"\0" if c else b"\xff"))
+            pid = getattr(self, "ids", {}).get(block, c) if c else 0xFFFFFFFF
+            u.mem_write(out, struct.pack("<BI", 0, pid))
             self._back(u)
 
         def multi(u, *_):
@@ -253,18 +261,32 @@ def screens(request):
     have(request.param)
     out = pair(request.param)
     for s in out:
-        s.home()
-        s.mark(None)
-        s.mu.mem_write(s.get(MODE) + 0x60, b"\0")
-        focus(s, 0)
-        s.grid(LAYOUT, BLOCKS, 1, off=OFF)
-        s.mu.mem_write(FRAMES, bytes(2 * SIZE))
-        s.mu.mem_write(HOME + 0x5F, b"\1")
-        s.render()
-        s.render()
+        fresh(s)
     assert out[0].render() == out[1].render()
     out[0].look = request.param
     return out
+
+
+@pytest.fixture(params=list(IMAGES))
+def screen(request):
+    """The image as it is built, with Browsing or without: the same chain, both frames drawn."""
+    have(request.param)
+    s = Screen(request.param, False)
+    fresh(s)
+    return s
+
+
+def fresh(s):
+    s.ids = {}
+    s.home()
+    s.mark(None)
+    s.mu.mem_write(s.get(MODE) + 0x60, b"\0")
+    focus(s, 0)
+    s.grid(LAYOUT, BLOCKS, 1, off=OFF)
+    s.mu.mem_write(FRAMES, bytes(2 * SIZE))
+    s.mu.mem_write(HOME + 0x5F, b"\1")
+    s.render()
+    s.render()
 
 
 def focus(s, on):
@@ -274,6 +296,11 @@ def focus(s, on):
         return False
     s.mu.mem_write((paint & ~1) + 1712 + 2, bytes([on]))
     return True
+
+
+def look_a(s):
+    """The home view is painted by Look A, not by what the DSP meter registered."""
+    return s.get(s.get(HOME_NODE) + 4) != s.get(0x2809372C)
 
 
 def pixels(picture):
@@ -354,6 +381,83 @@ def pieces(points):
             left -= near
             todo += near
     return n
+
+
+NAM_IDS, VIOLET = (380, 383, 516, 517, 572, 768), (15, 12, 31)
+
+
+def test_a_nam_blocks_highlight_is_violet(screens):
+    """Every NAM type, on and bypassed, on both paths: NAM's colour at the strength of the other categories; the stock amp
+    beside it stays red."""
+    with_, _ = screens
+    colour = lambda item: (with_.call(with_.syms["br_chain_colour"], item), bytes(with_.mu.mem_read(browse.MARKS + 20, 4)))[1]
+    red = colour(1)
+    assert red[0] > 200 and red[1] < 40 and red[3]
+    for block in (1, 21):
+        for pid in NAM_IDS:
+            with_.ids = {block: pid}
+            assert tuple(v >> 3 for v in colour(block)[:3]) == VIOLET and colour(block)[3], (block, pid)
+            assert colour(22 - block) == red, "the stock amp"
+    dim = lambda c: tuple((v * browse_strength() + 50) // 100 for v in c)
+    for pid, off, want in ((None, (), dim(tuple(v >> 3 for v in red[:3]))), (380, (), dim(VIOLET)), (768, (1,), dim(VIOLET))):
+        with_.ids = {1: pid} if pid else {}
+        with_.grid(LAYOUT, BLOCKS, 14, off=off)
+        with_.mark(None)
+        with_.render()
+        plain = with_.render()
+        with_.mark(1)
+        with_.render()
+        inks = collections.Counter(rgb(v) for v in changed(with_.render(), plain).values())
+        assert inks.most_common(1)[0][0] == want, (pid, off, inks.most_common(3))
+
+
+def test_a_nam_blocks_outline_follows_its_model():
+    """The block pictures without Look A: round a capture's picture the outline is violet, as the firmware's own paints go:
+    another Model by the knob, one without a picture, a stock amp and back, bypassed, selected, moved; every path."""
+    have("meter")
+    s = Screen("meter", False)
+    model = {"n": 1}
+
+    def knob(u, *_):
+        u.mem_write(u.reg_read(UC_ARM_REG_R3), struct.pack("<I", model["n"] << 8 & 0xFFFFFFFF) + b"\0")
+        s._back(u, 0)
+    s._at(be.PARAM_READ, knob)
+    fresh(s)
+    table = 0x29A00000 + 1920
+    s.mu.mem_write(table, struct.pack("<4H", 0, 0, 0, 0xFFFF))          # Model 4 has no picture
+    red = rgb(json.load(open(os.path.join(lb.M4, "stock_blocks.json")))["colours"][s.get(0x280D837C + 24 * AMP)])
+    grey = (16, 16, 16)
+    part = lambda c: tuple((12 * v + 16) // 32 for v in c)
+
+    def outline(block, off=(), start=2, at=None):
+        at = at or block
+        s.grid(LAYOUT, {**{2: DIST}, at: AMP}, start, off=off)
+        for _ in range(3):
+            p = pixels(s.render())
+        x, y = s.centre(at)
+        return rgb(p[y * WIDE + 400 * 0 + x - 23]), rgb(p[(y - 23) * WIDE + x])
+
+    for block in (1, 14, 21, 31):
+        s.ids, model["n"] = {}, 1
+        assert outline(block) == (red, red), block
+        for pid in NAM_IDS:
+            s.ids = {block: pid}
+            assert outline(block) == (VIOLET, VIOLET), (block, pid)
+        model["n"] = 4
+        assert outline(block) == (grey, grey), (block, "no picture")
+        model["n"] = 2
+        assert outline(block) == (VIOLET, VIOLET), block
+        assert outline(block, off=(block,)) == (part(VIOLET),) * 2, (block, "bypassed")
+        assert outline(block, start=block) == (VIOLET, VIOLET), (block, "selected")
+        s.ids = {}
+        assert outline(block) == (red, red), (block, "a stock amp again")
+        s.ids = {block + 2: 380}
+        assert outline(block, at=block + 2) == (VIOLET, VIOLET), (block, "moved")
+
+
+def browse_strength():
+    text = open(os.path.join(lb.M4, "browse.h"), encoding="utf-8").read()
+    return int(re.search(r"#define BR_STRENGTH (\d+)", text).group(1))
 
 
 def test_the_outline_is_dashes_and_the_gaps_keep_the_picture(screens):
@@ -491,6 +595,205 @@ def test_focus_view_draws_none(screens):
     for s in screens:
         focus(s, 0)
     assert [with_.render() for _ in range(3)] == [without.render() for _ in range(3)]
+
+
+def test_the_chain_is_whole_after_focus_view(screen):
+    """The stock's own paint with its frame copy: a scene in both frames, Focus View off, the view rebuilt (as the round trip
+    does): each paint from the first on is the one the same rebuild gives without Focus View, from either buffer and after
+    any number of Focus View paints."""
+    s = screen
+    if not focus(s, 0):
+        pytest.skip("no Focus View in this look")
+    for _ in range(4):
+        s.render()                                  # settled: Look A rounds a few line corners at a later paint
+    s.refresh()
+    whole = [s.render() for _ in range(4)]
+    assert all(len(set(pixels(w)[100 * WIDE:250 * WIDE])) > 8 for w in whole)       # (a chain is there to compare with)
+    for paints in range(1, 5):
+        focus(s, 1)
+        for _ in range(paints):
+            s.render()
+        for k in range(2):
+            s.mu.mem_write(FRAMES + SIZE * k + 100 * 2 * WIDE, b"\x55\x15" * (WIDE * 150))
+        focus(s, 0)
+        s.refresh()
+        for k in range(4):
+            left = changed(s.render(), whole[k])
+            assert not left, f"{paints} Focus View paints, paint {k + 1} after: {len(left)} pixels differ: {sorted(left)[:8]}"
+
+
+def test_the_chain_an_empty_slot_shows_in_focus_view(screen):
+    """Look A paints the chain in Focus View while an empty slot is selected: the picture it has with Focus View off, NAM's
+    violet, the bypassed blocks' grey and every outline included. Any stop without a model counts as empty; a block has the
+    scene, with nothing of the chain on it."""
+    s = screen
+    if not focus(s, 0) or not look_a(s):
+        pytest.skip("no Look A with Focus View")
+    s.ids = {1: 383, 2: 768, 4: 516, 21: 572}           # NAM blocks, one of them bypassed
+
+    def shown(on, block, half=0):
+        s.select(block, half)
+        s.mu.mem_write(FRAMES, bytes(2 * SIZE))
+        focus(s, on)
+        s.mu.mem_write(HOME + 0x5F, b"\1")
+        s.refresh()
+        return [s.render() for _ in range(3)]
+    s.ends = {0: 0xFFFFFFFF, 9: 0xFFFFFFFF, 10: 0xFFFFFFFF, 19: 0xFFFFFFFF}
+    try:
+        for block in (3, 16, 36, 0, 9, 10, 19):
+            off, on = shown(0, block), shown(1, block)
+            assert len(set(pixels(off[-1])[100 * WIDE:250 * WIDE])) > 8
+            left = [len(changed(a, b)) for a, b in zip(on, off)]
+            assert not any(left), f"stop {block}: pixels that differ, paint by paint: {left}"
+        s.ends = {}
+        for block in (1, 2, 0, 10):
+            assert not any(shown(1, block)[-1][2 * 70 * WIDE:2 * 330 * WIDE]), f"block {block}: the scene's place"
+    finally:
+        s.ends = {}
+        focus(s, 0)
+
+
+# ---- the DSP meter's block numbers (floor_dsp_meter.s) as the chain's rows change ----
+DSP_MODEL, DSP_FAKE, DSP_NODES = 0x284E5758, 0x29C00000, 0x29C08000
+TWO_ROWS, FOUR_ROWS = ((0, None, None, 0, 0),) * 2, ((1, 2, 6, 0, 0), (1, 2, 6, 0, 0))
+FULL_ROWS = {20 * p + o + k: DYN for p in (0, 1) for o in (1, 11) for k in range(8)}
+FEW, ONE_PATH = {1: AMP, 2: DIST, 22: AMP}, {2: AMP}
+
+
+def numbers(s, blocks):
+    """Block numbers on, a cost for each block: one digit and two in turn."""
+    mu = s.mu
+    s.setting("dsp_meter.blocks", 0)
+    s.put(DSP_MODEL, DSP_FAKE)
+    s.put(DSP_FAKE + 0x5060, DSP_NODES)
+    columns = {s.column(b) for b in blocks}
+    for i in range(32):
+        node = DSP_NODES + 0x1000 + 0x100 * i
+        s.put(DSP_FAKE + 0x14 + 0x54 * i, i if i in columns else 0xFFFFFFFF)
+        s.put(DSP_NODES + 0x24 + 4 * i, node)
+        mu.mem_write(node, bytes(0x100))
+        mu.mem_write(node + 5, b"\1")
+        s.put(node + 0x44, 3300 if i % 2 else 800)
+
+
+def show(s, layout, blocks, start):
+    numbers(s, blocks)
+    s.grid(layout, blocks, start)
+
+
+def alone(s, layout, blocks, start, on=0):
+    """That chain on frames that never had another."""
+    focus(s, on)
+    show(s, layout, blocks, start)
+    s.mu.mem_write(FRAMES, bytes(2 * SIZE))
+    track = (s.get(0x2809372C) & ~1) + 1716
+    s.mu.mem_write(track, bytes(34 * 4 * 2))
+    s.mu.mem_write(HOME + 0x5F, b"\1")
+    s.refresh()
+    return [s.render() for _ in range(4)][-1]
+
+
+def lines_at(s, picture, blocks):
+    """The pixels of both paths' lines, away from the tiles."""
+    px, out = pixels(picture), []
+    for p in (0, 1):
+        y = s.centre(20 * p + 1)[1]
+        taken = [s.centre(b)[0] for b in blocks if b // 20 == p]
+        out.append([px[(y + dy) * WIDE + x] for dy in (-1, 0, 1) for x in range(70, 730) if all(abs(x - c) > 30 for c in taken)])
+    return out
+
+
+@pytest.fixture(params=["meter", "A"])
+def numbered(request):
+    have(request.param)
+    s = Screen(request.param, False)
+    fresh(s)
+    s.look = request.param
+    return s
+
+
+@pytest.mark.parametrize("focused", [0, 1])
+@pytest.mark.parametrize("blocks", [FEW, ONE_PATH])
+def test_the_lines_are_whole_when_the_numbers_of_four_rows_go(numbered, blocks, focused):
+    """Four rows with a number under every block, then two rows, whose lines run where those numbers were: every paint
+    after the change has them whole, with or without a visit to Focus View before."""
+    s, start = numbered, min(blocks)
+    alone(s, TWO_ROWS, blocks, start)
+    want = lines_at(s, alone(s, TWO_ROWS, blocks, start), blocks)
+    assert all(sum(v != 0 for v in line) > 200 for line in want), "no line to look at"
+    show(s, FOUR_ROWS, FULL_ROWS, 1)
+    four = [s.render() for _ in range(3)][-1]
+    assert pixels(four).count(0x6318) > 500, "no numbers"
+    if focused:
+        for on in (1, 0):
+            focus(s, on)
+            s.mu.mem_write(HOME + 0x5F, b"\1")
+            s.refresh()
+            for _ in range(3):
+                s.render()
+    show(s, TWO_ROWS, blocks, start)
+    for n in range(5):
+        assert lines_at(s, s.render(), blocks) == want, ("paint", n)
+
+
+def test_the_numbers_are_right_when_the_rows_change(numbered):
+    """Two rows, four, two: the numbers under the blocks are those of a chain that was there from the start, none left over"""
+    s = numbered
+    grey = lambda f: {k for k, v in enumerate(pixels(f)) if v == 0x6318}
+    want = {}
+    for name, layout, blocks, start in (("two", TWO_ROWS, FEW, 1), ("four", FOUR_ROWS, FULL_ROWS, 1)):
+        want[name] = (layout, blocks, start, grey(alone(s, layout, blocks, start)))
+    assert want["two"][3] and want["four"][3] and want["two"][3] != want["four"][3]
+    for name in ("two", "four", "two", "four"):
+        layout, blocks, start, points = want[name]
+        show(s, layout, blocks, start)
+        for n in range(4):
+            assert grey(s.render()) == points, (name, "paint", n)
+
+
+def test_focus_view_shows_no_block_numbers(numbered):
+    """Four rows: the lowest row's numbers lie below the scene in Look A; none is there while the scene is, all are after"""
+    s = numbered
+    below = lambda f: {k for k, v in enumerate(pixels(f)) if v == 0x6318 and k >= 300 * WIDE}
+    before = alone(s, FOUR_ROWS, FULL_ROWS, 1)
+    assert below(before), "no number below the scene"
+    focus(s, 1)
+    s.refresh()
+    for n in range(4):
+        assert not below(s.render()), ("paint", n)
+    focus(s, 0)
+    s.mu.mem_write(HOME + 0x5F, b"\1")
+    s.refresh()
+    for n in range(4):
+        assert below(s.render()) == below(before), ("paint", n)
+
+
+def test_the_line_is_whole_after_the_nam_full_label(screen):
+    """"Used by NAM Full" on path 2's line, then a preset without NAM Full: the chain it has in black frames, from the first
+    paint on. (The lock reads the DSP's block records: filled here as the core does.)"""
+    import test_full_note as fn
+    s, one = screen, ((0, 0, 0, 0, 0), (0, 0, 0, 0, 0))
+
+    def preset(blocks, start, records=()):
+        for k in range(32):
+            s.put(fn.REC0 + fn.REC_SIZE * k + fn.REC_PID, dict(records).get(k, 0xFFFFFFFF))
+        s.mu.mem_write(fn.SPILL, b"\0")
+        s.grid(one, blocks, start)
+        s.mu.mem_write(HOME + 0x5F, b"\1")
+        return [s.render() for _ in range(3)]
+    plain = preset({4: AMP}, 4)[-1]
+    if not changed(preset({4: AMP}, 4, ((3, fn.FULL_PID), (16, fn.ENGINE_PID)))[-1], plain):
+        pytest.skip("no label in this build")
+    try:
+        for blocks, start in (({4: AMP}, 4), ({1: AMP, 22: AMP}, 22), ({1: AMP, 24: AMP, 25: DIST}, 1)):
+            preset({4: AMP}, 4, ((3, fn.FULL_PID), (16, fn.ENGINE_PID)))
+            now = preset(blocks, start)
+            preset({4: AMP}, 4)
+            want = preset(blocks, start)
+            left = [sorted(changed(a, b)) for a, b in zip(now, want)]
+            assert not any(left), (start, [(len(v), v[:2], v[-1:]) for v in left])
+    finally:
+        preset({}, 1)
 
 
 def test_blanked_frames_get_nothing_put_back(screens):

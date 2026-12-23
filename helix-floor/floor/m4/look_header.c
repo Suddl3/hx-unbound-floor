@@ -232,8 +232,8 @@ static void tile(u16 *fb, int x, int y, int sel, u16 c, u16 mark)
         }
         if (full) span(row + 12, n - 24, sel ? (m < 4 ? c : 0) : (m ? 0 : TILE_EDGE));
     }
-    /* the underline, 36 x 3 with soft ends. Row 43, not 42: the installed build takes any lit pixel on screen row 180
-     * (x 150 .. 700, every 50th) for a leftover of Focus View and blanks the paths, and a row B frame's row 42 is there */
+    /* the underline, 36 x 3 with soft ends, on the frame's rows 43 .. 45: a black row between it and the picture (rows
+     * 6 .. 41), and one between it and the edge */
     for (int j = 0; j < 3; j++) {
         u16 *row = fb + (y + 43 + j) * W + x + 6;
         for (int i = 0; i < 2; i++) {

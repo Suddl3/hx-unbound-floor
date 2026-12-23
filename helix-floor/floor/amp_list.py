@@ -10,7 +10,8 @@ read, the card busy for KBOUND ticks) or with every byte 0: the Lite captures, t
 Each entry of ours carries its group at +0x27 (KIND_AT, the name field's last byte; 0 without a table), which Look
 A's NAM tabs read (Amps, Amp+Cab, Pedals, Other; without: Amps, Pedals, Blocks). Picking an entry inserts its block (A2 Lite 380, Lite 16
 516, Lite 14 572, Pedal 768, by the file's kind and layer class) and sets the Model to the entry's store number. With
-no capture the folder is as before. Look A shows each entry's picture by its store number.
+no capture the folder is as before. Look A shows each entry's picture by its store number, or its type's drawing
+(look_panel.c card_picture) when the store has none for it.
 
 m4/amp_list.s (position independent, its bytes and symbols checked in like knob_lock's) holds the code. Patches:
 - the boot stub's last init word (stage_full's: afb_init, or nc_init) -> al_init, which registers the UI tick
@@ -323,7 +324,7 @@ def picker_return(env=os.environ):
 
 # Browsing's prebuilt module (browse_prebuilt.py, at browse.BASE) -> picker_return_in's answer for it, for a build without
 # capstone (the web builder's Pyodide). tests/test_floor_web_build.py test_amp_list_picker_pin holds it equal to the scan.
-PICK_RET_PINNED = {"acfa8cb41cb5337a2a26577ed28c0437": 0x28050EC3}
+PICK_RET_PINNED = {"b0959af43b1255c3fd06d1333176f41b": 0x28050EC3}
 
 
 def veneers(base, syms):
@@ -521,7 +522,7 @@ def apply_e0(e0, code=None, syms=None):
         else:
             look = nam[got]
         far = far[0]
-    spic = (look["stored_picture"] | 1) if far else 0
+    spic = (look.get("card_picture") or look["stored_picture"]) | 1 if far else 0      # a capture without a picture: its type's drawing
     ret4, ret4_from = picker_return()
     desc_patch, olddesc = {}, 0
     if ret4:                                     # Browsing's picker: its calls of the block description through al_desc

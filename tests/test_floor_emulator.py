@@ -23,7 +23,7 @@ HOST_SCRIPTS = [
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
 # helix-floor/floor as the working directory, just like the standalone checks above.
-PYTEST_MODULES = ["test_draft_names", "test_screen_mirror_host", "test_snapshot_store"]
+PYTEST_MODULES = ["test_draft_names", "test_screen_mirror_host", "test_snapshot_store", "test_title_row"]
 SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 
 # These checks need files which cannot be committed. The firmware tests below document the exact inputs and skip when
@@ -71,7 +71,7 @@ METRONOME_MODULES = [
 # image, test_browse_boot).
 BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_copy", "test_browse_core", "test_browse_draw",
                   "test_browse_draw_chain", "test_browse_lock", "test_browse_picker", "test_browse_presets",
-                  "test_browse_stock", "test_browse_wheel", "test_stage_browse"]
+                  "test_browse_stock", "test_browse_wheel", "test_nam_follow", "test_stage_browse"]
 
 
 def run(*args, timeout=300):

@@ -337,7 +337,7 @@ instead of a send.
   - A slot that `nam.slots` does not list stays as it is: a look changes only the slots it lists. (HX Edit Unbound lists the slots it remembers; one renamed on the Floor and not read back yet must not lose its picture.) `"<slot>": null` takes a slot's picture off.
   - A store sent before the capture set (no `captures` in the record) keeps its slots, and the rest of the look goes on (editors from before the set list every slot in every look). A changed slot is named in `missing_captures`: it needs a send.
 - **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
-- Look A only reads the icon header's NAM preset id (1912), never the slot tables.
+- Look A reads the icon header's NAM preset id (1912) itself; for a NAM block's title it reads the slot table through the title row's `tr_picture` (below).
 
 **Cost.** A Focus View picture at 240 px (Look A) is 225 sectors (115,200 bytes). A 36 px chain icon is 6 sectors (3,072 bytes).
 - Today's 17 capture pictures take 2.0 MB, about 1 minute at 36 KB/s.
@@ -396,7 +396,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - The Model number is a capture number of `nam.slots`: on a store build the store's Model number, on a store-off build
   the User IR slot. The card holds one table, written for the build the editor finds: after switching between a store
   build and a store-off build, one look update from the editor (Apply, or the live look) makes the NAM pictures match.
-- A number with no picture (`0xffff`) shows the stock frame. There are no pictures per NAM type.
+- A number with no picture (`0xffff`) shows its NAM type's drawing (the title row's, in NAM's colour). The store holds no
+  pictures per NAM type.
 - So the stores hold no picture at these ids (`floor_emmc_art.NAM_PIDS`): `0xffff` in set A's and set B's `map` of the
   picture header, and `0xfffe` (`floor_emmc_art.ICON_NAM_NONE`) in the icon header's `map`. Look A treats an icon map
   entry other than `0xffff` as a block the picture module draws (a NAM block gets its capture's icon from the slot
@@ -419,6 +420,12 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - `nam_slot` (shared by the three below): a block whose preset id is a NAM block's (`nam_ids`: 380, 383, 516, 517, 572,
   768), with the header's NAM marker set, gives its Model number: knob 0, read with the block title's parameter reader, as
   the title reads it (the store Model number in a build with the NAM store, the User IR slot in a build without).
+- `tr_picture` (the title row, `m4/title_row.s`, called by Look A): the title of a selected NAM block (380, 383, 516,
+  572, 768) gets `nam[Model - 1]`, with Model read as `nam_slot` reads it, when the header is there, its side is 1..38,
+  the NAM marker is set and the entry is a stored picture; else none, and the title keeps its icon (the Amp icon in
+  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. Builds without Look A show the
+  icon. The chain tile of a NAM block whose capture has no picture shows its type's drawing (tr_after), so a picture
+  in the slot table always wins on the tile (fe_hook draws it).
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
   1). A NAM block at Model 1..128 takes `nam[Model - 1]` (picture header 1792) when that is not `0xffff`, else
   `map[preset id]`. A Model outside 1..128, or a marker of 0: `map[preset id]`, as for any model. The background comes
@@ -427,8 +434,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   picture (above). A NAM block at Model 1..128 is looked up as `0x8000 | Model` first, then by its preset id.
 - `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store: `map[preset id]`, or for a NAM
   block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
-  bypassed frame, with a category-coloured outline. When a block whose picture was drawn comes to have none, the stock
-  image's inside is put back over it, once in each frame buffer (the stock draws it again only when the image changes).
+  bypassed frame, with an outline in the category's colour, or in NAM's (RGB555 15, 12, 31) round a picture from `nam[]`;
+  12/32 of it on a bypassed frame.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors
