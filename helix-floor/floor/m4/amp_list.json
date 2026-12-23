@@ -1,16 +1,16 @@
 {
  "al_assign": 886,
- "al_cap": 2290,
+ "al_cap": 2306,
  "al_cutlen": 1318,
- "al_data": 2308,
+ "al_data": 2324,
  "al_desc": 1844,
- "al_desc_rest": 2150,
- "al_end": 2548,
+ "al_desc_rest": 2168,
+ "al_end": 2564,
  "al_fill": 94,
  "al_fillnow": 1826,
  "al_init": 0,
  "al_kinds": 746,
- "al_lname": 2280,
+ "al_lname": 2296,
  "al_pic": 1200,
  "al_pic_r3": 1198,
  "al_pic_r4": 1194,
@@ -20,5 +20,5 @@
  "al_rowitem": 1410,
  "al_stock_assign": 1188,
  "al_tick": 68,
- "al_trim": 2298
+ "al_trim": 2314
 }
