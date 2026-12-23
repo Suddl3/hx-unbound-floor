@@ -54,7 +54,7 @@
 .equ STORE_SET, 0x28120ea5          @ (engine + 0x505c, id, 0, index; flag, &record, 1): the store's set (0x2814ad70's)
 .equ REC_IN, 0x281439b5             @ (outer {type, value at +1}, out): the store's form {u8 type, pad, u32 at +4}
 .equ MODEL_MIN, 1                   @ the Model numbers vk_set stores: Entry 4's Index range for the three Lite types is
-.equ MODEL_MAX, 127                 @ 1..128 (version_knob.check_params); 128 is left out: version slot 128 is never used
+.equ MODEL_MAX, 128                 @ 1..128 (version_knob.check_params), the store's numbers
 .equ SEL_WORD, 0x281f2030           @ the selection the store writes: the block (word), its path (byte at +4)
 .equ PANEL, 0x28185254              @ the knob panel's state (the listener's r5, the draw's panel)
 .equ FOLDER_PTR, 0x281342e8         @ the NAM folder's list pointer (amp_list.s), its count at +0x130

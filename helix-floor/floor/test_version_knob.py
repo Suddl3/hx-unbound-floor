@@ -568,6 +568,16 @@ class TestVersionStep(unittest.TestCase):
         f.turn(delta=-1)
         self.assertEqual((f.blocks[5], f.params[5][0][1]), (380, 4), "a number changed by hand starts the memory again")
 
+    def test_number_128_comes_back_stubbed_body(self):
+        """The store's last number is a capture as any other."""
+        f = self.version(380)
+        f.filter, f.a2only = True, (128,)
+        f.params[5][0] = (2, 128)
+        f.turn(delta=1)
+        self.assertEqual((f.blocks[5], f.params[5][0][1]), (516, 1), "Lite 16 cannot play 128")
+        f.turn(delta=-1)
+        self.assertEqual((f.blocks[5], f.params[5][0][1]), (380, 128))
+
     def test_number_memory_ends_with_the_selection_stubbed_body(self):
         f = self.version(380)
         f.filter = True
@@ -689,7 +699,7 @@ class TestVersionStep(unittest.TestCase):
         self.assertEqual(len(rc), len(r9))
 
     def test_set_never_stores_a_model_out_of_range_stubbed_body(self):
-        for bad in (0, 128, 0x80000000):
+        for bad in (0, 129, 0x80000000):
             self._model_refused(bad)
 
     def _model_refused(self, bad):

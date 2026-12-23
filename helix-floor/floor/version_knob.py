@@ -310,7 +310,7 @@ def check_params(e4):
     first = names["HD2_AmpNAMLite"]
     assert len(first) == NPARAM and all(v == first for v in names.values()), f"version knob: the parameters differ {names}"
     for m in names:                                     # the Model (Index, an int stored as its float's bits): 1..128,
-        p0 = sm.pa.find_model(info, m)["params"][0]     # vk_set's guard (MODEL_MIN..MODEL_MAX, 128 left out) inside it
+        p0 = sm.pa.find_model(info, m)["params"][0]     # vk_set's guard (MODEL_MIN..MODEL_MAX)
         lo, hi = (struct.unpack("<I", struct.pack("<f", p0[k]))[0] for k in ("min", "max"))
         assert (p0["name"], p0["type"], lo, hi) == ("Index", 2, 1, 128), f"version knob: {m}'s Model range {lo}..{hi}"
     return [n for n, _ in first]
