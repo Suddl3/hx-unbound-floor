@@ -198,6 +198,7 @@ def test_regs_kept(pid):
 
 
 def test_assembled_matches_source():
+    pytest.importorskip("ziglang")
     TR.assemble(check=True)
 
 
