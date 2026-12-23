@@ -9,8 +9,7 @@ undoes it.
 Each setter's first 8 bytes become `ldr.w pc, [pc]; .word hook`, written with interrupts masked (floor_poke.patch_atomic).
 A task suspended exactly between those first instructions would resume into the new bytes and crash the Floor: a window
 of three instructions, so switch it with the screen idle; a power cycle recovers. The Floor's processor (LPC43xx) has no
-instruction cache over this memory. The installed picture module's Focus View leftover check moves from screen row 180 to
-187, the gap between the closer rows. The stock sets most panel positions once, so `on` sets them again through the stock setters, from the stock
+instruction cache over this memory. The stock sets most panel positions once, so `on` sets them again through the stock setters, from the stock
 positions it saved beside this tool (`off` puts those back). After either, press Home twice to repaint. Needs the stock-name addresses of the build on the unit (HX_LIVE_JSON) and HX Edit
 closed.
 """
@@ -27,6 +26,7 @@ import floor_peek  # noqa: E402
 import floor_poke  # noqa: E402
 import look_header_live as header_live  # noqa: E402
 import look_panel as lp  # noqa: E402
+import title_row  # noqa: E402
 
 LDR_PC = bytes.fromhex("5ff800f0")                      # ldr.w pc, [pc]
 STOCK = {"text": "30b5044687b004ad", "image": "30b5044687b004ad", "rect": "30b5044687b004ad",
@@ -59,8 +59,6 @@ POST_LITERAL = 0x2808B66C                               # the UI event post's tr
 HKEYS_SLOT, HKEYS_STOCK = 0x2818C248, 0x280D5215        # the home view's key routine
 KEY_SLOTS = ((KEYS_SLOT, KEYS_STOCK, lp.KEYS_AT), (PKEYS_SLOT, PKEYS_STOCK, lp.PKEYS_AT),
              (HKEYS_SLOT, HKEYS_STOCK, lp.HKEYS_AT), (lp.EDIT_KEYS_SLOT, lp.EDIT_KEYS_STOCK, lp.EKEYS_AT))
-PROBE_AT = 0x1008C484                                   # fe_pre's PROBE0 in the installed build (aee26983)
-PROBE_OLD = PROBE_NEW = 180 * 1600 + 300           # 180 lies between these closer rows too
 RELAY = 0x29F02300                                      # the repositioning stub, free SDRAM
 # the panel's widgets: (first address, stride, count, setter, offset of x in the widget; y follows)
 PANEL = ((0x281B899C, 0x24, 4, "image", 0xC), (0x281B8ACC, 0x30, 9, "text", 8), (0x281B8E28, 0x24, 6, "image", 0xC),
@@ -110,6 +108,16 @@ SLOT_AT, NO_SETTING = 0x280C3EA0, struct.pack("<H", 382)
 ENTRIES = ((lp.GRID_ID, SLOT_AT), (lp.KB_ID, SLOT_AT + 2))
 KEPT = 24                                               # the module's words from here change while it runs (+24..+39)
 SEEN = 96 + 64 * 4 + 72                                 # and its tables (drawn dials, known widgets) and two words
+
+
+def resting(pk):
+    """{setter: its first 8 bytes when the module is off}: the stock's, but the picture paint's in a build with the title
+    row (title_row.py, its code at HOME) is the title row's hook, which off puts back."""
+    rest = {n: bytes.fromhex(h) for n, h in STOCK.items()}
+    code = title_row.load()[0]
+    if pk.read(title_row.HOME + 4, 60) == code[4:64]:
+        rest["picture"] = title_row.paint_patch()[title_row.STOCK_PAINT]
+    return rest
 
 
 def hook(name):
@@ -318,8 +326,8 @@ def switch(p, pk, mode, code, read_local, saved=None):
     """The whole of on / off over an open session: every check first, then the writes."""
     ours = (lp.VA + lp.PRESENT_AT) | 1
     heads = {n: pk.read(at, 8) for n, (at, _) in lp.HOOKS.items()}
+    rest = resting(pk)
     present = word(pk, PRESENT_LITERAL)
-    probe = struct.unpack("<I", read_local(p, pk, PROBE_AT, 4))[0]
     assert pk.read(PRESENT_LITERAL - 4, 4) == LDR_PC, "the present's entry is not the expected trampoline"
     slot = handler_slot(pk)
     handler, mine = word(pk, slot), (lp.VA + lp.HANDLER_AT) | 1
@@ -334,9 +342,8 @@ def switch(p, pk, mode, code, read_local, saved=None):
         if present == ours or handler == mine or any(heads[n] == hook(n) for n in heads):
             sys.exit("already on (or half on: use off)")
         for n, h in heads.items():
-            assert h.hex() == STOCK[n], f"the {n} setter's first bytes are not the stock ones: {h.hex()}"
+            assert h == rest[n], f"the {n} setter's first bytes are not the stock ones: {h.hex()}"
         assert 0x10000000 <= present < 0x10100000 and present & 1, f"unexpected present target {present:#x}"
-        assert probe == PROBE_OLD, f"not the picture module expected: probe {probe:#x}"
         wipe_check(p, pk, read_local)
         setting_check(p, pk)
         text = text_check(p, pk)
@@ -371,7 +378,6 @@ def switch(p, pk, mode, code, read_local, saved=None):
         with open(saved or SAVED, "w") as f:
             json.dump(moves, f)
         pk.screen()
-        p.patch_atomic(PROBE_AT, struct.pack("<I", PROBE_NEW))
         for n in ORDER:
             p.patch_atomic(lp.HOOKS[n][0], hook(n))
         p.patch_atomic(PRESENT_LITERAL, struct.pack("<I", ours))
@@ -388,15 +394,14 @@ def switch(p, pk, mode, code, read_local, saved=None):
             print(note)
         return
     for n, h in heads.items():
-        assert h in (hook(n), bytes.fromhex(STOCK[n])), f"the {n} setter holds something else: {h.hex()}"
+        assert h in (hook(n), rest[n]), f"the {n} setter holds something else: {h.hex()}"
     old = None
     if present == ours:
         old = struct.unpack("<I", read_local(p, pk, lp.VA + 24, 4))[0]
         assert 0x10000000 <= old < 0x10100000 and old & 1, f"the saved present is not sane: {old:#x}"
-    elif handler != mine and all(heads[n].hex() == STOCK[n] for n in heads):
+    elif handler != mine and all(heads[n] == rest[n] for n in heads):
         sys.exit("not on")
     assert handler in (mine, HANDLER_STOCK), f"the home view handler holds something else: {handler:#x}"
-    assert probe in (PROBE_OLD, PROBE_NEW), f"unexpected probe {probe:#x}"
     wipe_check(p, pk, read_local)
     old_paint = None
     if paint == painting:
@@ -423,8 +428,7 @@ def switch(p, pk, mode, code, read_local, saved=None):
         p.patch_atomic(PRESENT_LITERAL, struct.pack("<I", old))
     for n in reversed(ORDER):
         if heads[n] == hook(n):
-            p.patch_atomic(lp.HOOKS[n][0], bytes.fromhex(STOCK[n]))
-    p.patch_atomic(PROBE_AT, struct.pack("<I", PROBE_OLD))
+            p.patch_atomic(lp.HOOKS[n][0], rest[n])
     for at, stock, mine_at in KEY_SLOTS:                # after the present: nothing takes them again
         if word(pk, at) == (lp.VA + mine_at) | 1:
             pk.screen()
@@ -461,9 +465,10 @@ def main():
                 print(focus_height(p, pk, header_live.read_local, True) or "Focus View stops above the title")
                 return
             if mode == "state":
+                rest = resting(pk)
                 for n, (at, _) in lp.HOOKS.items():
                     h = pk.read(at, 8)
-                    print(n, "hooked" if h == hook(n) else "stock" if h.hex() == STOCK[n] else h.hex())
+                    print(n, "hooked" if h == hook(n) else "off" if h == rest[n] else h.hex())
                 print("present", hex(word(pk, PRESENT_LITERAL)))
                 have = read_code(p, pk, header_live.read_local, lp.VA, len(code))
                 last, longest = struct.unpack_from("<2I", have, 32)

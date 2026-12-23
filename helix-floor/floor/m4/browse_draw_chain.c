@@ -30,6 +30,8 @@
 #define CH_ONE_PATH F(0x28091eac, u32 (*)(void))        /* one path is shown, and which */
 #define CH_PATH F(0x28091e88, u32 (*)(void))
 #define CH_REDRAW F(0x2808a060, void (*)(u32, u32))
+#define CH_PRESET F(0x28114a1c, u32 (*)(void))
+#define CH_DESC F(0x28148ccc, int (*)(u32, u32, void *))   /* a block's model: + 1 its preset id, unaligned; 52 bytes */
 #define CH_TILE_EDGE (8 << 10 | 9 << 5 | 11)            /* Look A's input and output tiles */
 #define CH_MOST 640                                     /* the most pixels an outline has: 54 x 54, 4 thick, with its gaps */
 
@@ -254,6 +256,9 @@ __attribute__((used)) void br_chain_colour(u32 item)
     if (id < 40 && k < 8)
         c = CH_CATEGORY(id / 20, k + (id % 20 > 10 ? 8 : 0));
     c = c < 19 ? colours[c] : 0;
+    u8 desc[52] __attribute__((aligned(4)));
+    if (c && CH_DESC(CH_PRESET(), id, desc) >= 0 && br_is_nam(desc + 1))
+        c = (BR_NAM_COLOUR >> 19 & 31) << 10 | (BR_NAM_COLOUR >> 11 & 31) << 5 | (BR_NAM_COLOUR >> 3 & 31);
     br_marks.chain_rgb[0] = (u8)(c >> 10 << 3);
     br_marks.chain_rgb[1] = (u8)((c >> 5 & 31) << 3);
     br_marks.chain_rgb[2] = (u8)((c & 31) << 3);

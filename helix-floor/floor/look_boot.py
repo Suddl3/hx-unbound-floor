@@ -95,7 +95,7 @@ def config(dm_cfg, built):
     array("DIM_AT", [hl.DIM[k] for k in sorted(hl.DIM)])
     # the screens
     assert pl.HOME_VIEW == hl.OBJECT and pl.HANDLER_STOCK == hl.HANDLER and pl.NODE_AT == hl.NODE_PTR
-    for name in ("PRESENT_LITERAL", "PROBE_AT", "PROBE_OLD", "PROBE_NEW", "PICTURE_AT", "WIPE_AT", "WIPE_WORD", "SLOT_AT",
+    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD", "SLOT_AT",
                  "VALUE_FN", "TEXT_FN", "TEXT_LITERAL", "POST_LITERAL", "FILL_AT", "BG_AT", "ARROW", "HOME_SIZE"):
         d(name, getattr(pl, name))
     for name, v in (("PICTURE_OLD", pl.PICTURE_OLD), ("PICTURE_NEW", pl.PICTURE_NEW), ("WIPE_OLD", pl.WIPE_OLD),

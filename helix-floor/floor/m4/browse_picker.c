@@ -356,6 +356,17 @@ static void bp_remember(void)
     }
 }
 
+/* The models' cursors to the block's own, in the lists they are in. The firmware's own way there (BP_SYNC) takes the first with
+ * the model's id: NAM captures share theirs. */
+static void bp_own_rows(void)
+{
+    struct br_desc d;
+    if (!br_block_desc(bp_block(), &d)) return;
+    for (u32 i = 0; i <= bp_half(); i++)
+        if (R8(BP + 0x4fu + i) == d.half[i].cat && R8(BP + 0x51u + i) == d.half[i].type)
+            R32(BP + 0x54u + 4u * i) = d.half[i].n;
+}
+
 static const struct br_source bp_sources[7];
 
 static int bp_waiting(void)
@@ -447,9 +458,11 @@ static void bp_home(void)
         bp_draw();
     } else if (column == BP_MODELS || column == BP_FAVORITES) {
         BP_SYNC(BP);
+        bp_own_rows();
         BP_ENTER(BP, R8(BP + 0x4bu + bp_half()) ? BP_MODELS : BP_CATEGORIES);   /* (the block's own list: loads nothing) */
         bp_marks();
-        if (column == BP_FAVORITES) BP_RESHOW_VIEW();
+        /* (0xff: not in the tab shown, amp_list.s al_desc: Look A opens the list on its own tab again) */
+        if (column == BP_FAVORITES || R32(BP + 0x54u + 4u * bp_half()) == 0xffu) BP_RESHOW_VIEW();
         else BP_LAYOUT(BP);
         BP_RESHOW_LAYER();
         BP_RENDER(1, 0);
@@ -567,10 +580,7 @@ static int bp_enter(u32 view, u32 column)
         }
     } else if (column == BP_MODELS) {
         bp_remember();
-        if (full)
-            for (u32 i = 0; i <= bp_half(); i++)
-                if (R8(BP + 0x4fu + i) == d.half[i].cat && R8(BP + 0x51u + i) == d.half[i].type)
-                    R32(BP + 0x54u + 4u * i) = d.half[i].n;
+        bp_own_rows();
     } else if (column == BP_FAVORITES) {
         n = bp_favorites_loaded();
         R32(BP + 0x54u) = n != BR_NO_FAVORITE ? n : 0;  /* (0: where none fits the firmware leaves another list's place) */

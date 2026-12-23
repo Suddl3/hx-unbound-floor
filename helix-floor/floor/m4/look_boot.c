@@ -155,7 +155,6 @@ static int check(void)
         if (R32(HOOK_AT[ORDER[n]]) != HOOK_STOCK[ORDER[n]][0] || R32(HOOK_AT[ORDER[n]] + 4) != HOOK_STOCK[ORDER[n]][1])
             return 7;
     if (R32(PRESENT_LITERAL - 4) != LDR_PC || !local_code(R32(PRESENT_LITERAL))) return 8;
-    if (R32(PROBE_AT) != PROBE_OLD) return 9;
     if (R32(PICTURE_AT) != PICTURE_OLD || R32(WIPE_AT) != WIPE_OLD || (R32(WIPE_WORD) && R32(WIPE_WORD) != WIPE_SIZE))
         return 10;
     for (int e = 0; e < 2; e++) {
@@ -223,7 +222,6 @@ static void switch_on(void)
     for (u32 n = 0; n < PAINTS; n++)
         R32(PANEL_VA + PAINT[n][4]) = R32(PAINT[n][0]);
     __asm__ volatile("dsb\n isb" ::: "memory");
-    patch1(PROBE_AT, PROBE_NEW);
     for (u32 n = 0; n < HOOKS; n++) {
         w[0] = LDR_PC, w[1] = (PANEL_VA + HOOK_OFF[ORDER[n]]) | 1;
         patch(HOOK_AT[ORDER[n]], w, 2);

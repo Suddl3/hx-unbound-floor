@@ -220,6 +220,12 @@ assert total(px2, 1, "P1 93/75") == "P1 93/75"
 assert black(px2, 650 - 70, 24, 6, 10)        # the old total's first glyph ("P" of P1 126/75) is gone
 assert frame(FB1) == px, "FB1 changed by FB0's paint"
 print("FB0 after a block went: its label wiped, the rest and FB1 unchanged")
+# the render task copies the finished frame into the other one, and the stock draws the line once: the next paint, into
+# FB1, wipes nothing more, so the line stays whole there
+mu.mem_write(FB1, bytes(mu.mem_read(FB0, W * H * 2)))
+call(FB1)
+assert frame(FB1) == px2, "the second paint wiped what the stock had drawn over the old label"
+print("FB1, a copy of it: unchanged")
 
 # meters: "Pn" and a 50 x 10 bar filled to used/75 (P1's 93 stops at 75: red, full; P2's 62: yellow, 39 of 48)
 cfg(1, 1)
@@ -298,11 +304,12 @@ assert struct.unpack("<7I", bytes(mu.mem_read(0x200F0000 - 28, 28)))[0] == 0x444
 assert r(UC_ARM_REG_R0) == 73 and r(UC_ARM_REG_R2) == 0x20002100 and r(UC_ARM_REG_R3) == 32
 print("value text: Off/On, Off/Numbers/Meters, cut to size, other IDs go on to the stock function")
 
-# no DSP model (as at boot): every label goes, no lock taken
+# no DSP model (as at boot): every label goes, no lock taken (FB1 a copy of the finished frame, as the render task makes it)
 mu.mem_write(DSP_PTR, struct.pack("<I", 0))
+mu.mem_write(FB1, bytes(mu.mem_read(FB0, W * H * 2)))
 call(FB1)
 assert "DSP_LOCK" not in log
-assert all(v == 0 for v in frame(FB1)), "labels left without a DSP model"
+assert not any(v and i // W != 160 for i, v in enumerate(frame(FB1))), "labels left without a DSP model"     # (row 160: the mock stock line)
 print("no DSP model: FB1 wiped, no DSP lock")
 
 if len(sys.argv) > 1:

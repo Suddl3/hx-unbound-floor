@@ -1,16 +1,23 @@
 # Gear pictures on the Floor
 
-The firmware draws gear pictures in three places:
+The firmware draws gear pictures in four places:
 
 - **Focus View:** a large picture of the selected block on its category's background scene.
 - **Look A's block tiles:** the small pictures in the signal chain.
 - **Look A's model list grid.**
+- **A NAM block's title** (with Look A): its capture's picture, the one its tile shows, beside the block's name on the knob panel.
 
-All three read a **picture store** kept on the Floor's internal storage (eMMC), past the firmware's partitions. The pictures are **not part of the firmware file.** They are much too big for it, and the builder only ever makes firmware from your own stock file.
+All four read a **picture store** kept on the Floor's internal storage (eMMC), past the firmware's partitions. The pictures are **not part of the firmware file.** They are much too big for it, and the builder only ever makes firmware from your own stock file.
 
 The store is loaded once, from a PC. Without it:
 
 - Look A shows the stock block icons and a plain model list.
+- A NAM block's title shows the Amp icon (the Pedal: a pedal outline), and its chain tile and Look A's NAM model
+  cards a drawing of its type, all in NAM's colour (as does a capture with no picture).
+
+NAM's violet also marks a NAM block where other blocks have their category's colour: the outline round a block picture,
+the chain's dashed highlight, a waiting model's title, and the chosen row in Look A's list view. Rows in Favorites keep the
+Favorites' colour.
 - Focus View shows no picture.
 
 **Reflashing firmware leaves the store alone.** The Updater writes only the partitions, and the store sits past them. You only load it again to change the pictures.

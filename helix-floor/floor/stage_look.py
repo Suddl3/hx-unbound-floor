@@ -279,6 +279,9 @@ def add(e0, live, p=None):
 def with_look(data, live):
     """An unpacked image (l6ia bytes) -> the same with Look A in Entry 0, every other entry unchanged."""
     e0 = pa.get_entry_swapped(data, 0)
+    import title_row                            # Look A hooks the stock picture paint at run time and calls the title
+    e0, line = title_row.unhook_e0(e0)          # row's tr_after itself: the title row's hook gives the paint back first
+    print(line)
     new, info = add(e0, live)
     img, _, _ = l6ia.rebuild_archive(data, {0: new})
     assert pa.get_entry_swapped(img, 0) == new and pa.get_entry_swapped(img, 1) == pa.get_entry_swapped(data, 1)
