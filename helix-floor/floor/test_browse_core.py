@@ -249,8 +249,10 @@ class Core:
         assert mu.reg_read(UC_ARM_REG_PC) == me.RET and mu.reg_read(UC_ARM_REG_SP) == me.SP
         return mu.reg_read(UC_ARM_REG_R0)
 
-    def tick(self, n=1):
+    def tick(self, n=1, us=10_000):
+        """n ticks, `us` microseconds apart (10 ms; longer when what the tick's listeners do takes long)."""
         for _ in range(n):
+            self.put(me.TIMER, self.get(me.TIMER) + us & 0xFFFFFFFF)
             self.mu.mem_write(me.EV, struct.pack("<BBHi", 3, 0, 0, 0))
             self.call(me.POST, me.EV)
 
@@ -341,6 +343,19 @@ def test_delay_loads_once_after_last_move(core, ms):
     assert core.take() == [("load", 0, 102)] and core.loading_seen == [1] and core.call("br_loading") == 0
     core.tick(2 * ms // 10)
     assert core.calls == [] and core.waiting(PRESETS) is None
+
+
+@pytest.mark.parametrize("start", [0x10000000, 0xFFFFFFFF - 300_000], ids=["", "the counter starts again"])
+@pytest.mark.parametrize("us", [10_000, 12_500, 25_000])
+def test_delay_is_the_time_set_however_long_a_tick_takes(core, us, start):
+    core.put(me.TIMER, start)
+    core.set(presets=1000, chain=1000, blocks="click", back=3000)
+    for s, ms in ((core.s[0], 1000), (core.s[2], 1000), (core.s[1], 3000)):     # Goes Back's time too
+        assert s.move(101) == 1
+        core.tick(ms * 1000 // us - 1, us)
+        assert core.calls == []
+        core.tick(1, us)
+        assert len(core.take()) == 1 and core.waiting(s.place) is None
 
 
 @pytest.mark.parametrize("mode", ["click", 2000])
@@ -585,7 +600,7 @@ def test_a_wait_dropped_while_it_is_looked_at(core, place, during, how):
     load and nothing to put back; the place then works as before."""
     core.set(**{("presets", "blocks", "chain")[place]: 500})
     s = PresetSource(core) if place == PRESETS else core.s[place]
-    wait = build(API + ("br_waits",))[1]["br_waits"] + 28 * place
+    wait = build(API + ("br_waits",))[1]["br_waits"] + 32 * place
     s.move(201)
     assert core.get(wait) == s.addr and core.get(wait + 4) == 201
     core.tick(49)
@@ -639,16 +654,19 @@ def test_setting_changed_while_waiting(core):
     s.move(101)
     core.tick(400)
     core.set(presets=500)
+    core.tick()                                             # (the tick that sees it)
     core.tick(50)
     assert core.take() == [("load", 0, 101)]
     s.move(102)                                             # delay -> click: Goes Back's time, no load
     core.set(presets="click")
+    core.tick()
     core.tick(299)
     assert core.calls == []
     core.tick()
     assert core.take() == [("home", 0)]
     s.move(102)                                             # click -> delay
     core.set(presets=1000)
+    core.tick()
     core.tick(100)
     assert core.take() == [("load", 0, 102)]
     core.set(presets="click")

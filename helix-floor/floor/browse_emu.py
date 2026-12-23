@@ -707,6 +707,8 @@ class Rig(me.Floor):
 
     # ---- input ----
     def post(self, cls, code, value=0, scan=True):
+        if cls == 3:                             # a tick: 10 ms after the last one
+            self.now = self.now + 10_000 & 0xFFFFFFFF
         self.mu.mem_write(me.EV, bytes([cls, code, 0, 0]) + struct.pack("<i", value))
         self.call(me.POST, me.EV, count=40_000_000)
 
