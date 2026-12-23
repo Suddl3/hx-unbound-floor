@@ -17,6 +17,8 @@ m4/amp_list.s (position independent, its bytes and symbols checked in like knob_
 - the boot stub's last init word (stage_full's: afb_init, or nc_init) -> al_init, which registers the UI tick
   listener that writes the list once, then calls that init;
 - the assign stub's word 0x28148a88 (the IR filter's tramp; a stock stub gets the tramp) -> al_assign;
+- the favorites' two calls of the block's name (FAVNAME_SITES) -> al_favname: a favorite made of a NAM block is named
+  as its capture;
 - with Look A: a 32-byte SDRAM part AL_VENEER in Look A's reset copy (four `ldr.w pc` veneers), and in Look A's far
   part: the two calls of stored_picture (model grid, picture_of_name) -> al_pic_r4 / al_pic_r3; row_name's first
   word -> a branch to al_row (a row of ours: its 25-character name and its number's picture); the preview's
@@ -48,8 +50,8 @@ BIN = os.path.join(HERE, "m4", "amp_list.bin")
 SYMS = os.path.join(HERE, "m4", "amp_list.json")
 SYMBOLS = ("al_init", "al_tick", "al_fill", "al_kinds", "al_assign", "al_stock_assign", "al_pic_r4", "al_pic_r3", "al_pic",
            "al_cutlen", "al_putname", "al_rowitem", "al_row", "al_pname",
-           "al_fillnow", "al_desc", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
-CODE_SYMBOLS = 17                       # the first 17: code (Thumb, even offsets)
+           "al_fillnow", "al_desc", "al_model", "al_find", "al_favname", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
+CODE_SYMBOLS = 20                       # the first 20: code (Thumb, even offsets)
 D = dict(ITEMS=0, ANCHOR=4, NTYPES=8, OLDINIT=12, OLDASSIGN=16, SPIC=20, ANC=24, STATE=40, COUNT=44, LSN=48, NAMES=76,
          NAMED=80, PICTURED=84, PON=88, KSTATE=92, KBUSY=96, KMODE=100, KINDS=104, RET4=232, OLDDESC=236)
 # the kind table (m4/amp_list.s al_kinds): the icon store header's sectors 0..4 read into KBUF (free SDRAM between the
@@ -69,7 +71,8 @@ BLOCK, BLOCK_END = 0x28040000, 0x28050000
 BLOCK_MD5 = "ee30963209b65e4104e6b0e44bd87815"          # 3.80.0's bytes at BLOCK..BLOCK_END
 ITEMS_AT = BLOCK                                        # MAXE x ISIZE = 6,384 B
 NAMES_AT = ITEMS_AT + MAXE * ISIZE                      # MAXE x (ROOM + 1) = 3,458 B, to 0x28042672
-LISTS_END = 0x28043000                                  # (then the version knob's home)
+CALLS_AT = 0x28042F80                                   # 8-byte jumps to the module, for the stock's calls of it (the
+LISTS_END = 0x28043000                                  # module is out of their bl range); then the version knob's home
 BLOCK_FREE = 0x28048000
 
 FOLDER = (12, 2)
@@ -81,6 +84,9 @@ ASSIGN_STUB, ASSIGN_WORD = 0x28148A84, 0x28148A88
 # entry is fullnam_lock's 8-byte jump already (G3) or the stock's first four instructions (al_desc_rest replays them).
 DESC_SITE, DESC_WORD, DESC_STOCK = 0x28148CCC, 0x28148CD0, bytes.fromhex("f0b5064697b00846")
 ASSIGN_STOCK = bytes.fromhex("0023fff73fbf00bf")              # movs r3, #0; b.w 0x28148908 (the body); nop
+# The favorites' Add New and Replace ask for the block's name here, which they give the favorite: al_favname
+BLOCK_NAME, FAVNAME_SITES = 0x28148DD0, (0x280B0EAE, 0x280B0F1A)
+CALL_SITES = tuple((at, BLOCK_NAME, "al_favname") for at in FAVNAME_SITES)     # (the call, its stock target, ours)
 TRAMP = bytes.fromhex("dff800f0")                              # ldr.w pc, [pc]
 RETS = (0x280CA499, 0x280CAAB3, 0x280CAB8F)                    # the browser's three calls of the stub return here
 # model symbol -> preset id, the NAM blocks (Table 1 is asserted to agree); the engine (517) is never an entry
@@ -446,7 +452,7 @@ def place(im, size):
     base = (top - size) & ~7
     assert lo <= base - 256, "amp list: no room in the tables' hole"
     assert not any(im.rd(base - 256, top - (base - 256))), f"amp list: {base - 256:#x}..{top:#x} is not zeros"
-    assert NAMES_AT + MAXE * (ROOM + 1) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
+    assert NAMES_AT + MAXE * (ROOM + 1) <= CALLS_AT and CALLS_AT + 8 * len(CALL_SITES) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
     if hashlib.md5(im.rd(BLOCK, BLOCK_END - BLOCK)).hexdigest() != BLOCK_MD5:
         raise SystemExit(f"amp list: {BLOCK:#x}..{BLOCK_END:#x}, the NAM block, no longer holds the stock bytes: "
                          "something else in this build is there")
@@ -536,9 +542,14 @@ def apply_e0(e0, code=None, syms=None):
             assert w == DESC_STOCK, f"amp list: the block description's entry {w.hex()}"
             olddesc = (base + syms["al_desc_rest"]) | 1
             desc_patch = {DESC_SITE: TRAMP + struct.pack("<I", (base + syms["al_desc"]) | 1)}
+    calls = {}
+    for k, (at, stock, to) in enumerate(CALL_SITES):
+        assert im.rd(at, 4) == bl(at, stock), f"amp list: {at:#x} is not the stock's call of {stock:#x}"
+        jump = CALLS_AT + 8 * k
+        calls[at], calls[jump] = bl(at, jump), TRAMP + struct.pack("<I", (base + syms[to]) | 1)
     mod = with_data(code, syms, base, items, arr, hide[1], inits[-1][1], oldassign, spic, anc, names, look, ret4,
                     olddesc)
-    patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch,
+    patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch, **calls,
                items: bytes(MAXE * ISIZE), names: bytes(MAXE * (ROOM + 1))}      # (the lists start as zeros)
     for va, b in patches.items():
         im.wr(va, b)
@@ -550,7 +561,8 @@ def apply_e0(e0, code=None, syms=None):
            f"anchors {', '.join(f'{p}@{a:#x}' for p, a in zip(ANCHOR_PIDS, anc))}; folder {arr:#x}, {hide[1]} types; "
            f"a fourth caller of the stub: {ret4:#x} ({ret4_from}); "
            + (f"the block description {DESC_SITE:#x} -> al_desc for Browsing's calls (then {olddesc:#x})" if ret4
-              else "the block description as it is (no Browsing picker)")]
+              else "the block description as it is (no Browsing picker)")
+           + f"; the stock's calls {', '.join(f'{a:#x} -> {t}' for a, _, t in CALL_SITES)} by jumps at {CALLS_AT:#x}"]
     segdata = [bytearray(im.b[p:p + l]) for _, p, l, _, _ in im.segs]
     if far:
         a, wn, q = far
@@ -577,7 +589,7 @@ def apply_e0(e0, code=None, syms=None):
     info = dict(base=base, items=items, names=names, syms=syms, pool_word=pool_word, assign=assign_patch, far=bool(far),
                 nam_rail=look is not LOOK_PLAIN,
                 anchors=anc, folder=arr, ntypes=hide[1], oldinit=inits[-1][1], oldassign=oldassign, size=len(code), ret4=ret4,
-                desc=desc_patch, olddesc=olddesc)
+                desc=desc_patch, olddesc=olddesc, calls=calls)
     return out, info, log
 
 
@@ -588,7 +600,7 @@ def verify_e0(new, old, info):
     a, b = sm.Image(new), sm.Image(old)
     allowed = [(info["base"], info["size"]), (info["pool_word"], 4), (info["items"], MAXE * ISIZE),
                (info["names"], MAXE * (ROOM + 1))] + [(va, len(p)) for va, p in info["assign"].items()] \
-        + [(va, len(p)) for va, p in info.get("desc", {}).items()]
+        + [(va, len(p)) for va, p in {**info.get("desc", {}), **info.get("calls", {})}.items()]
     if info["far"]:
         blob = look_blob(b)
         _, p2, _, d2, _ = b.segs[2]

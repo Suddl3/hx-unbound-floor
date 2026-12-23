@@ -154,6 +154,39 @@ def rigs_desc_stock(r):
     return struct.unpack("<I", r.read(P.SCRATCH + 0x310, 4))[0]
 
 
+@pytest.mark.parametrize("site", al.FAVNAME_SITES, ids=["Add New", "Replace"])
+def test_a_favorite_is_named_as_the_blocks_capture(rig, site):
+    """What the favorites' Add New and Replace name it: the capture at the block's Model, whatever tab is open; a NAM block
+    at a number without a capture, and any other block, as the firmware does."""
+    r, code, out = rig.r, P.SCRATCH + 0x380, P.SCRATCH + 0x3C0
+
+    def named():
+        target = bl_target(r.read(site, 4), site)
+        # push {r4, lr}; sub sp, #8; movs r4, #0x11; str r4, [sp]; ldr r4, [pc, #4]; blx r4; add sp, #8; pop {r4, pc}
+        r.mu.mem_write(code, bytes.fromhex("10b5 82b0 1124 0094 014c a047 02b0 10bd") + struct.pack("<I", target | 1))
+        r.mu.mem_write(out, b"\xee" * 0x20)
+        assert r.quiet(code, r.quiet(0x28114A1C), 1, 1, out) == 0
+        got = r.read(out, 0x20)
+        assert got[0x11:] == b"\xee" * 0xF, "past the name's room"
+        return got.split(b"\0")[0].decode()
+    holding_brit50(rig)
+    assert named() == "BRIT50 Plexi"
+    r.open(1).tick(3)
+    r.press(P.UP)                                       # another tab: the list is a part that hasn't it
+    r.tick(1)
+    assert named() == "BRIT50 Plexi"
+    r.assign(1, 12, 0, 3)                               # an ordinary amp
+    assert named() and named() not in CAPS.values()
+
+
+def bl_target(b, at):
+    hi, lo = struct.unpack("<2H", b)
+    s = hi >> 10 & 1
+    i1, i2 = 1 - ((lo >> 13 & 1) ^ s), 1 - ((lo >> 11 & 1) ^ s)
+    off = (s << 24 | i1 << 23 | i2 << 22 | (hi & 0x3FF) << 12 | (lo & 0x7FF) << 1) - (s << 25)
+    return at + 4 + off
+
+
 def test_another_tab_or_window(rig):
     """The list as a tab's part: the capture's place in it; a part without it (the Blocks tab): no place, not the
     plain block's entry; a Model with no capture stored: the plain block's entry"""

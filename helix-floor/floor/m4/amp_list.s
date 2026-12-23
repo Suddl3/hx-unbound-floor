@@ -46,6 +46,9 @@
 @   the picture of its number: so the grid draws the whole name, and two captures of one name their own pictures.
 @ al_pname: Look A's preview (the joystick on the categories) takes an item's name at 0x29f91a78 (add.w r0, r4,
 @   #0xe, now a bl here): our entry's 25-character name, any other item's own.
+@ al_favname: a favorite's name when it is made (Add New, Replace): in place of these two calls of the block's name
+@   (BLOCK_NAME: by its preset id, so the first entry's). A NAM block with a capture of the list at its Model: that
+@   entry's 16-character name; every other block, and before the list is written: BLOCK_NAME, as it came.
 .syntax unified
 .thumb
 
@@ -63,6 +66,7 @@
 .equ BODY, 0x28148909               @ the assignment body (ctx, block, key, r3)
 .equ GET_PARAM, 0x2813AAB9          @ (ctx, block, query, out): out byte 0 the type, bytes 1..4 the value
 .equ BLOCK_DESC, 0x28148CCD         @ (ctx, block, out 52 B) -> < 0 none: out bytes 1..4 the model's preset id
+.equ BLOCK_NAME, 0x28148DD1         @ (ctx, block, 1, out; [sp] room 0x11): the name of the block's model
 .equ CORE_ADJUST, 0x2814B135        @ (ctx, block, query, delta; [sp] accel): a knob turn
 .equ AL_RET1, 0x280CA499            @ the browser's three calls of the stub (their return addresses)
 .equ AL_RET2, 0x280CAAB3
@@ -853,7 +857,6 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     ldr.w pc, [r12, #D_OLDDESC]
 2:  pop {r0, r1}
     push.w {r4, r5, r6, r7, r8, lr}
-    sub sp, #24                     @ sp+0 the query (12 B), sp+12 get_param's out (12 B)
     mov r4, r0
     mov r5, r1
     mov r6, r2
@@ -884,25 +887,11 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     subs r3, r0, r1
     cmp r3, #ISPAN
     bhs d_ret
-    mvn r0, #1                      @ the block's Model: {-2, 0, 0}
-    str r0, [sp]
-    movs r0, #0
-    str r0, [sp, #4]
-    str r0, [sp, #8]
-    str r0, [sp, #12]
-    str r0, [sp, #16]
     mov r0, r4
     mov r1, r5
-    mov r2, sp
-    add r3, sp, #12
-    ldr r12, =GET_PARAM
-    blx r12
+    bl al_model                     @ r1 the block's Model
     cmp r0, #0
     blt d_ret
-    ldr r1, [sp, #12]               @ the value: bytes 1..4
-    lsrs r1, r1, #8
-    ldrb r0, [sp, #16]
-    orr r1, r1, r0, lsl #24
     ldr r12, =FOLDER_PTR
     ldr r0, [r12]
     ldr r2, [r12, #CNT_OFF]
@@ -930,33 +919,105 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
 5:  adds r0, #ISIZE
     adds r3, #1
     b 3b
-6:  adr.w r12, al_data              @ not in this list: is it in the whole one (another tab shows it)?
-    ldr r0, [r12, #D_ITEMS]
-    ldr r2, [r12, #D_COUNT]
-7:  subs r2, #1
-    bmi 9f
-    ldrh r12, [r0, #0xc]
-    cmp r12, r8
-    bne 8f
-    ldrb r12, [r0, #0x2a]
-    cmp r12, #TAG0
-    bne 8f
-    ldrb r12, [r0, #0x2b]
-    cmp r12, #TAG1
-    bne 8f
-    ldrb r12, [r0, #0x29]
-    cmp r12, r1
-    beq 10f                         @ yes: none of this list's places is the loaded one
-8:  adds r0, #ISIZE
-    b 7b
-9:  cmp lr, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
+6:  mov r4, lr                      @ (the plain block's entry)
+    mov r0, r8                      @ not in this list: is it in the whole one (another tab shows it)?
+    bl al_find
+    mov lr, r4
+    cbnz r0, 10f                    @ yes: none of this list's places is the loaded one
+    cmp lr, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
     bge 11f                         @ (nam_open); not in this list either: none of its places
 10: mov lr, #0xff
 11: str lr, [r6, #0x10]
 d_ret:
     mov r0, r7
-    add sp, #24
     pop.w {r4, r5, r6, r7, r8, pc}
+
+al_model:                           @ (ctx, block) -> r0 < 0 none, r1 the block's Model (parameter 0)
+    push {lr}
+    sub sp, #28                     @ sp+0 the query {-2, 0, 0}, sp+12 get_param's out (12 B)
+    mvn r2, #1
+    str r2, [sp]
+    movs r2, #0
+    str r2, [sp, #4]
+    str r2, [sp, #8]
+    str r2, [sp, #12]
+    str r2, [sp, #16]
+    mov r2, sp
+    add r3, sp, #12
+    ldr r12, =GET_PARAM
+    blx r12
+    ldr r1, [sp, #13]               @ the value: bytes 1..4
+    add sp, #28
+    pop {pc}
+
+al_find:                            @ (preset id, number) -> the whole list's entry of that capture, 0 none (r1 kept)
+    push {r4, lr}
+    adr.w r12, al_data
+    ldr r2, [r12, #D_ITEMS]
+    ldr r3, [r12, #D_COUNT]         @ (0: the list is not written)
+1:  subs r3, #1
+    bmi 3f
+    ldrh r4, [r2, #0xc]
+    cmp r4, r0
+    bne 2f
+    ldrb r4, [r2, #0x2a]
+    cmp r4, #TAG0
+    bne 2f
+    ldrb r4, [r2, #0x2b]
+    cmp r4, #TAG1
+    bne 2f
+    ldrb r4, [r2, #0x29]
+    cmp r4, r1
+    beq 4f
+2:  adds r2, #ISIZE
+    b 1b
+3:  movs r2, #0
+4:  mov r0, r2
+    pop {r4, pc}
+
+al_favname:                         @ (ctx, block, 1, out; [sp] room): BLOCK_NAME's arguments
+    push {r0, r1, r2, r3, r4, lr}
+    sub sp, #56                     @ the block's description (52 B)
+    movs r2, #0
+    movs r3, #0
+1:  str r2, [sp, r3]
+    adds r3, #4
+    cmp r3, #56
+    blo 1b
+    mov r2, sp
+    ldr r12, =BLOCK_DESC
+    blx r12
+    cmp r0, #0
+    blt 3f
+    ldrb r0, [sp]                   @ one model, of Amp > NAM's list
+    cbnz r0, 3f
+    ldrh r0, [sp, #0xc]             @ (category 12, type 2)
+    movw r1, #0x020C
+    cmp r0, r1
+    bne 3f
+    ldrd r0, r1, [sp, #56]
+    bl al_model
+    cmp r0, #0
+    blt 3f
+    ldrh r0, [sp, #1]               @ its preset id
+    bl al_find
+    cbz r0, 3f
+    ldr r1, [sp, #68]
+    movs r3, #0
+    strb r3, [r1, #SROOM]
+2:  add r2, r0, r3
+    ldrb r2, [r2, #0xe]
+    strb r2, [r1, r3]
+    adds r3, #1
+    cmp r3, #SROOM
+    blo 2b
+    add sp, #56
+    pop {r0, r1, r2, r3, r4, lr}
+    movs r0, #0
+    bx lr
+3:  add sp, #56
+    pop {r0, r1, r2, r3, r4, lr}
+    ldr pc, =BLOCK_NAME
 
 al_desc_rest:                       @ the old target where the entry had its stock bytes: those four instructions, on
     push {r4, r5, r6, r7, lr}
