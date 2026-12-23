@@ -19,6 +19,8 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_R11, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nam_shown_emu  # noqa: E402
+import nam_store as NS  # noqa: E402
 import title_row as TR  # noqa: E402
 
 BLK, NAME, STACK = 0x20300000, 0x20301000, 0x20310000
@@ -368,7 +370,7 @@ class Pick:
     """tr_picture (Look A calls it at HOME + 4) with the icon store at ICONS; SEL_BLOCK, PRESET_OBJ and PARAM_FN are
     stubs giving the selected block and its Model. pic: the picture's address (0 none), side: what it wrote."""
 
-    def __init__(self, model=5, store=True, table=None, marker=380):
+    def __init__(self, model=5, store=True, table=None, marker=380, pid=380, holds=None, versions=(), unscanned=()):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
@@ -382,8 +384,13 @@ class Pick:
             uc.mem_write(ICONS + 1920, struct.pack("<128H", *[0xFFFF] * 128))
             for m, p in (table or {4: 2}).items():
                 uc.mem_write(ICONS + 1920 + 2 * m, struct.pack("<H", p))
-        self.model = model
-        for a, f in {TR.SEL_BLOCK: self._sel, TR.PRESET_OBJ: self._ctx, TR.PARAM_FN: self._param}.items():
+        self.model, self.pid = model, pid
+        uc.mem_map(0x28140000, 0x20000)
+        uc.mem_map(NS.SB, 0x40000)
+        if holds is not None:
+            nam_shown_emu.store(uc, holds, versions, unscanned=unscanned)
+        for a, f in {TR.SEL_BLOCK: self._sel, TR.PRESET_OBJ: self._ctx, TR.PARAM_FN: self._param,
+                     TR.BLOCK_DESC: self._desc}.items():
             uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
         side_at = 0x20302000
         uc.mem_write(side_at, struct.pack("<I", 0xDEAD))
@@ -407,6 +414,11 @@ class Pick:
     def _ctx(self, uc, a, s, _):
         self._ret(0x20304000)
 
+    def _desc(self, uc, a, s, _):
+        assert uc.reg_read(UC_ARM_REG_R1) == 0x77 and uc.reg_read(UC_ARM_REG_SP) % 8 == 0
+        uc.mem_write(uc.reg_read(UC_ARM_REG_R2) + 1, struct.pack("<I", self.pid))
+        self._ret(0)
+
     def _param(self, uc, a, s, _):
         assert uc.reg_read(UC_ARM_REG_R1) == 0x77
         assert struct.unpack("<i", uc.mem_read(uc.reg_read(UC_ARM_REG_R2), 4))[0] == -2
@@ -426,6 +438,18 @@ def test_no_picture_without_a_capture_picture(kw):
     """No store, no marker, no Model in 1..128, no table entry, an entry past the pictures: 0, and Look A keeps the
     stock icon (the IR path's squiggle)."""
     assert Pick(**kw).pic == 0
+
+
+@pytest.mark.parametrize("pid", sorted(TR.WORDS))
+def test_the_title_picture_is_of_a_capture_the_block_plays(pid):
+    """With the capture store: an empty number or another type's capture gives none, one not read yet keeps it, a version
+    the block plays counts."""
+    for what in nam_shown_emu.KIND:
+        assert bool(Pick(pid=pid, holds={5: what}).pic) == (what in nam_shown_emu.PLAYS[pid]), what
+    assert Pick(pid=pid, holds={4: "lite", 6: "full"}).pic == 0
+    assert Pick(pid=pid, holds={5: None}).pic
+    assert bool(Pick(pid=pid, holds={}, versions={5: [3]}).pic) == (pid in (380, 516, 572))
+    assert bool(Pick(pid=pid, holds={}, versions={5: [4]}).pic) == (pid == 768)
 
 
 import nam_title_art as ART                                       # noqa: E402
@@ -450,7 +474,7 @@ class After:
     every block Model `model`."""
 
     def __init__(self, widget, canvas=FB0, state=TR.AMP_ICON << 16 | 1, icon_id=TR.AMP_ICON, shown=1, rect=None,
-                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0):
+                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0, holds=None):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
@@ -459,6 +483,9 @@ class After:
             uc.mem_map(lo, 0x20000)
         uc.mem_map(0x285A0000, 0x180000)
         uc.mem_map(ICONS, 0x40000)
+        uc.mem_map(NS.SB, 0x40000)
+        if holds is not None:
+            nam_shown_emu.store(uc, holds)
         uc.mem_map(0x280D0000, 0x10000)                     # the stock's tile pictures (TILE_PICTURES), as shipped
         uc.mem_write(TR.TILE_PICTURES, stock_image().rd(TR.TILE_PICTURES, 24 * 19))
         if store:
@@ -615,6 +642,36 @@ def test_tile_left_alone(kw):
     kw.setdefault("paint", stock_box(29))
     a = After(slot_widget(0, 0), **kw)
     assert a.read() == a.before
+
+
+@pytest.mark.parametrize("model", [1, 8, 9, 32, 33, 100, 128])
+def test_a_picture_stays_until_the_numbers_versions_are_read(model):
+    """A Lite 14 block at a number with a Full and a Lite 14 version, after a start: the names come first."""
+    kw = dict(pid=572, model=model, table={model - 1: 2}, holds={model: "full"})
+    assert Pick(unscanned=[model], **kw).pic and Pick(versions={model: [3]}, **kw).pic
+    assert not Pick(unscanned=[n for n in range(1, 129) if n != model], **kw).pic
+    assert not Pick(unscanned=[model], **dict(kw, pid=383, holds={model: "lite"})).pic       # (a Full plays no version)
+
+
+def test_the_scan_bits_are_where_the_store_feed_keeps_them():
+    s = open(os.path.join(TR.M4, "nam_afb.s"), encoding="utf-8").read()
+    assert ".equ V_SCAN, 0x180" in s and TR.preamble().count(".equ V_SCAN, 0x180") == 1
+
+
+def test_a_build_whose_numbers_are_ir_slots_keeps_every_picture(monkeypatch):
+    """title_row.blob(store=False): the store's state, there or left in RAM, says nothing about a Model that is an IR slot."""
+    code, syms = TR.load()
+    monkeypatch.setattr(TR, "load", lambda b=TR.blob(store=False)[:len(code)]: (b, syms))
+    assert Pick(holds={}).pic and Pick(holds={5: "full"}).pic
+
+
+def test_tile_of_a_number_the_block_cannot_play():
+    """With the capture store, a number that is empty or holds another type's capture: the type's drawing, though the
+    icon store has a picture for the number (fe_hook leaves that one out too)."""
+    for holds, picture in (({}, False), ({5: "full"}, False), ({5: "pedal"}, False), ({5: "l16"}, True), ({5: None}, True)):
+        a = After(slot_widget(0, 0), pids={1: 516}, store=True, model=5, holds=holds, paint=stock_box(29))
+        want = a.before if picture else [tc(29) if MASKS[2][j][i] else 0 for j in range(38) for i in range(38)]
+        assert a.read() == want, holds
 
 
 @pytest.mark.parametrize("w", [FRAME0 + 2, FRAME0 + 0x980, FRAME0 - 0x4C, TR.ICON_A + 0x24, 0x20302000])

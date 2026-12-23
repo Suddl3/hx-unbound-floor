@@ -29,6 +29,10 @@ Look A hooks the same paint at run time: stage_look gives the hook back (unhook_
 tr_after (HOME + 8) after the stock paint; Look A's title asks tr_picture (HOME + 4) for a capture's picture and its
 model list tr_card (HOME + 12) for the NAM models' cards.
 
+A capture's picture is found by its number alone. tr_shows (HOME + 20) says whether it is the block's: with the capture
+store, only when the number holds a capture (or a version) the block plays; the title icon and tile here and the picture
+module's tile and Focus View (focus_emmc.s nam_shown) all ask it, so an empty number never shows an old picture.
+
 The home view's handler asks for a paint on a parameter notice only when the preset becomes edited (its call of EDITED at
 PARAM_SITE). That call goes to tr_param, which makes it and also answers 1 for the Model of a NAM block while the home view
 and its knob panel are on show: the tile and Focus View show the capture's picture, so they are painted again. The Model of
@@ -61,7 +65,8 @@ AMP_IDS = (380, 383, 516, 572)          # one name column for these four (a Vers
 PEDAL_PID = 768
 FULL_PID = 383                          # NAM A2 Full (FN6A_PIDS["full"])
 SPILL, PATH1_PID, REC_SIZE = 0x2818F624, 0x284E03E4, 0x54   # Preset Spillover (byte); the core's 16 block records of path 1: preset id
-ENGINE_PID = 517                        # NAM Full's hidden block on path 2 (fn1_arm_facts.FN6A_PIDS["engine"])
+ENGINE_PID = 517                        # NAM Full's hidden block on path 2 (FN6A_PIDS["engine"]): no title, no drawing; its
+#                                         picture is the Full's
 CAT_AMP = 12
 GAP, RIGHT = 11, 800                    # the stock's gap after title 1; the name's right edge (the stock's 789 + 11)
 
@@ -102,8 +107,23 @@ HOME_MD5 = "b78c449ce4539e7ed543c7b708246cb7"     # 3.80.0's bytes at HOME..HOME
 assert set(AMP_IDS) | {PEDAL_PID} == set(WORDS) and all(len(w) < 16 for w in WORDS.values())
 
 
+def plays():
+    """tr_plays, by tr_ids' order with the Full's engine last: what makes a number's picture a block's (tr_shows). The
+    kind - 1 and the layer classes << 2 are the store title's rule (ir_filter.KTAB; the engine plays the Full's); the
+    version places << 8 are the Lite classes' own (nam_store.VPLACE_KIND: 1 A2 Lite, 2 Lite 16, 3 Lite 14) and the
+    Pedal's, 4. A Full plays no version place."""
+    import ir_filter
+    out = []
+    for pid in list(AMP_IDS) + [PEDAL_PID, FULL_PID]:
+        kind, classes = ir_filter.KTAB[pid]
+        out.append(kind - 1 | classes << 2 | {1: 0, 2: classes << 1, 3: 1 << 4}[kind] << 8)
+    return out
+
+
 def preamble():
     import settings
+    import nam_afb
+    import nam_store as NS
     import nam_title_art as art
     eq = dict(ICON_A=ICON_A, STOCK_CONT=STOCK_PAINT + 8, FB0=FB0, FB1=FB0 + FB_SIZE, HOME_VIEW=HOME_VIEW,
               FRAMES_LEN=FRAMES_LEN, BLOCK_DESC=BLOCK_DESC, AMP_ICON=AMP_ICON, ICON_SET=ICON_SET, AMP_OFF=TILE_PICTURES + 24 * AMP_ROW + 12, COLOUR1=COLOUR1,
@@ -115,14 +135,19 @@ def preamble():
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,
-              MSG_WORD=MSG_WORD, NAMP=len(AMP_IDS), NWORDS=len(WORDS))
+              MSG_WORD=MSG_WORD, NAMP=len(AMP_IDS), NWORDS=len(WORDS), NPLAYS=len(plays()),
+              STORE_SB=NS.SB, STORE_MAGIC=NS.FN6C_MAGIC, T_OFF=NS.TITLE_OFF, T_SHIFT=NS.TITLE_ENTRY.bit_length() - 1,
+              T_TAG=NS.TITLE_TAG, T_KSHIFT=NS.TITLE_KIND_SHIFT, T_CSHIFT=NS.TITLE_CLASS_SHIFT, V_OFF=nam_afb.VT - NS.SB,
+              V_SCAN=0x180)                                # (the version tables' scan bits, nam_afb.s V_SCAN)
     return "\n".join([".syntax unified", ".thumb", ".text"] + [f".equ {k}, {v:#x}" for k, v in eq.items()]) + "\n"
 
 
 def tables():
-    """The ids (amp types first, then the Pedal) and their words, in the same order."""
+    """The ids (amp types first, then the Pedal) and their words, in the same order; behind the ids the Full's engine
+    (tr_shows only) and tr_plays."""
     ids = list(AMP_IDS) + [PEDAL_PID]
-    return ("\n.align 2\ntr_ids:\n" + "".join(f"    .hword {p}\n" for p in ids) +
+    return ("\n.align 2\ntr_magic:\n    .word STORE_MAGIC\ntr_ids:\n" + "".join(f"    .hword {p}\n" for p in ids + [ENGINE_PID]) +
+            "tr_plays:\n" + "".join(f"    .hword {p:#x}\n" for p in plays()) +
             "tr_words:\n" + "".join(f'    .asciz "{WORDS[p]}"\n' for p in ids) + ".align 2\n" + art_table())
 
 
@@ -165,11 +190,18 @@ def load():
     return open(BIN, "rb").read(), json.load(open(SYMS))
 
 
-def blob():
-    """HOME..HOME_END as the build writes it: the module, then zeros."""
+def blob(store=True):
+    """HOME..HOME_END as the build writes it: the module, then zeros. store: every NAM block's Model is a number of the
+    capture store (NAM_STORE_LITE); else it is an IR slot for some, and tr_magic is a word the store never writes, so
+    tr_shows keeps every picture."""
     code, syms = load()
-    assert (syms["tr_state"], syms["tr_picture_v"], syms["tr_after_v"], syms["tr_card_v"], syms["tr_colour"]) == \
-        (0, 4, 8, 12, 16), "the head's fixed offsets (Look A names them)"
+    if not store:
+        import nam_store as NS
+        at = syms["tr_magic"]
+        assert struct.unpack_from("<I", code, at)[0] == NS.FN6C_MAGIC
+        code = code[:at] + struct.pack("<I", ~NS.FN6C_MAGIC & 0xFFFFFFFF) + code[at + 4:]
+    assert (syms["tr_state"], syms["tr_picture_v"], syms["tr_after_v"], syms["tr_card_v"], syms["tr_colour"],
+            syms["tr_shows_v"]) == (0, 4, 8, 12, 16, 20), "the head's fixed offsets (Look A and focus_emmc.s name them)"
     assert len(code) <= HOME_END - HOME, f"title row: {len(code)} B, room {HOME_END - HOME}"
     return code + bytes(HOME_END - HOME - len(code))
 
@@ -255,7 +287,7 @@ def check_stock(im):
     assert im.rd(BACK, 4) == BACK_STOCK, f"{BACK:#x} is not stock: {im.rd(BACK, 4).hex()}"
 
 
-def install(im):
+def install(im, store=True):
     """Every build (stage_main, no condition): the module at HOME, once HOME..HOME_END is
     checked to hold the stock DSP-program copy, the window and the picture paint hook (tr_after: a NAM block's title
     icon and chain tile; Look A builds give the hook back, stage_look, and call tr_after themselves). -> a log line."""
@@ -265,7 +297,7 @@ def install(im):
         raise SystemExit(f"title row: {HOME:#x}..{HOME_END:#x} no longer holds the stock bytes: something else in this "
                          "build is there")
     assert im.rd(STOCK_PAINT, 8) == STOCK_PAINT_BYTES, f"{STOCK_PAINT:#x} is not the stock picture paint"
-    im.wr(HOME, blob())
+    im.wr(HOME, blob(store))
     for va, b in {**site_patch(HOME), **paint_patch(HOME), **param_patch(HOME)}.items():
         im.wr(va, b)
     return (f"title row: {len(load()[0])} B at {HOME:#x}; window {SITE:#x} -> tr_entry, "

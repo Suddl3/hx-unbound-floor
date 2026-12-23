@@ -180,7 +180,7 @@ def test_flag_on_differs_only_where_it_should(builds, mix):
     off_copy = im_off.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])   # title row (every build, title_row.py)
     tr = title_row.HOME - sm.E2_COPY[0]
     n_tr = title_row.HOME_END - title_row.HOME
-    assert off_copy[tr:tr + n_tr] == title_row.blob()
+    assert off_copy[tr:tr + n_tr] == title_row.blob(store=False)
     assert hashlib.md5(off_copy[:tr] + off_copy[tr + n_tr:]).hexdigest() == E2_COPY_BUT_TITLE_ROW_MD5
     copy = im_on.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])
     at = HOME - sm.E2_COPY[0]

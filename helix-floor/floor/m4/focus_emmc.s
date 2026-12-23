@@ -62,6 +62,7 @@
 .equ SET_PICTURE, 0x2808e605        @ (picture widget, picture id): the stock setter, which always marks the widget to be painted again
 .equ NAM_RGB, 0x3d9f                @ NAM's colour (title_row.py NAM_COLOUR), RGB555
 .equ COLOURS, 2304                  @ header: u16 category colour[1024] by stock frame image index
+.equ TR_SHOWS, 0x28030015           @ title_row.py HOME + 20: (preset id, Model - 1) -> nam_slot's answer, for a picture
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 
 .thumb_func
@@ -209,7 +210,7 @@ fh_isblk:                           @ the block lifted with the Action button (t
     bhs fh_next
     ldrh r2, [r6, #NAM_PID]         @ the icon store's NAM marker (0: no capture table)
     mov r1, r10
-    bl nam_slot                     @ a NAM block: the icon of its Model's capture (lo), else the model's
+    bl nam_shown                    @ a NAM block: the icon of its Model's capture (lo), else the model's
     add.w r2, r6, #144
     ittt lo
     addlo.w r2, r6, #NAM_TAB
@@ -659,7 +660,7 @@ fe_seta:
     ldrh r9, [r2, r0, lsl #1]       @ r9 its picture
     ldrh.w r2, [r5, #FNAM_PID - 16] @ the store's NAM marker (0: no capture table)
     mov r1, r11
-    bl nam_slot                     @ a NAM block: its Model's capture picture
+    bl nam_shown                    @ a NAM block: its Model's capture picture
     bhs fe_nonam
     add.w r2, r5, #FNAM_TAB - 16
     ldrh r1, [r2, r1, lsl #1]
@@ -894,6 +895,19 @@ fr_b:
 fr_a:
     adr.w r2, fe_rows
     pop {r3, pc}
+
+@ nam_shown: nam_slot for the pictures by number: hs (r1 -1) also when the number holds nothing the block plays, so an empty
+@ number, or one with another type's capture, shows no picture. The title row's module decides (title_row.s tr_shows), as for
+@ its own title icon and tile. (block_look.s goes by the Model itself: nam_slot.)
+nam_shown:
+    push {r3, lr}
+    bl nam_slot
+    pop.w {r2, lr}
+    bhs ns_none
+    ldr.w r12, =TR_SHOWS
+    bx r12
+ns_none:
+    bx lr
 
 .ltorg
 .org 0x880                          @ (focus_emmc.py LIT: the code before the literals outgrew 0x800)

@@ -657,7 +657,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(dsp_meter.apply(im, meter[0], meter[2]))
     # the title row of a NAM block (title_row.py): in every build, never optional; after the DSP meter, whose build check
     # reads the stock picture paint the title row's picture hook takes (Look A takes that hook over, stage_look)
-    log.append(title_row.install(im))                  # (in seg2's DSP-program copy, clear of the tables)
+    log.append(title_row.install(im, store=LITE))                  # (in seg2's DSP-program copy, clear of the tables)
     if hole:                                           # the copy as built now holds the title row too
         hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if ck:

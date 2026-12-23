@@ -6,6 +6,7 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_LR,
                                UC_ARM_REG_SP)
 import focus_emmc
+import nam_shown_emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
@@ -24,6 +25,7 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
     for b, s in ((0x10000000, 0x100000), (0x28000000, 0x2000000), (0x20000000, 0x10000)):
         mu.mem_map(b, s)
     mu.mem_write(BASE, CODE)
+    nam_shown_emu.module(mu)
     for a in STUBS:
         mu.mem_write(a, b"\x70\x47")
     mu.mem_write(0x20000100, b"\x70\x47")
@@ -224,6 +226,17 @@ assert len(st["repaints"]) == len(st["asks"]) == 1, "asked again on every paint"
 st["knob"][1] = 1
 drawn(run(), 103, 126, 0x40)               # the picture is back
 assert len(st["repaints"]) == 1
+nam_shown_emu.store(mu, {5: "lite"})                                           # the store: number 1 is empty, then a Full's
+run(keep=True)
+assert st["repaints"].pop() == (slot1, 10) and len(st["repaints"]) == len(st["asks"]) - 1 == 1
+nam_shown_emu.store(mu, {1: "full", 5: "lite"})
+fb = run()
+assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
+drawn(fb, 188, 126, 0x20)
+nam_shown_emu.store(mu, {1: "lite", 5: "l14"})
+fb = run()
+drawn(fb, 103, 126, 0x40), drawn(fb, 188, 126, 0x20)
+mu.mem_write(nam_shown_emu.NS.SB, bytes(4))                                    # (a build without the store again)
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", NPIC))                       # the other way out: past the stored pictures
 run(keep=True)
 assert [w for w, _ in st["repaints"]] == [slot1, slot1], st["repaints"]

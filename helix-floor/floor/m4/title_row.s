@@ -12,7 +12,8 @@
 @   as the stock shortens it, title 2 set again.
 @ tr_state is written first (see the head). Back to BACK with r4-r11 and sp as they were. Calls go through a register (the stock code is out of BL range),
 @ to the Thumb address (+ 1).
-@ The module's head, at fixed offsets (Look A names them): HOME + 0 tr_state, HOME + 4 a branch to tr_picture.
+@ The module's head, at fixed offsets (Look A names them): HOME + 0 tr_state, HOME + 4 a branch to tr_picture; HOME + 20
+@ a branch to tr_shows, which the picture module calls (focus_emmc.s nam_shown).
 @ tr_state: written by the window: bit 0 = the title is a NAM block's, bit 1 = the Pedal's, bits 16..31 = the picture
 @ id icon A then held (the Amp icon, which the window sets).
 @ The title picture (Look A's thumbnail) is the capture's only while both still hold: any other title (a stock
@@ -28,6 +29,8 @@ tr_card_v:
     b.w tr_card
 tr_colour:
     .word NAM_COLOUR                    @ NAM's colour, 0xRRGGBB: the word, the title icon, the tiles, Look A's cards
+tr_shows_v:
+    b.w tr_shows
 
 tr_entry:
     push {r4-r8, lr}
@@ -158,38 +161,31 @@ tr_out:
 @ tile's and Focus View's pictures are the capture's. Not with another screen in the view's place (HOME_VIEW + 0) or over the
 @ title and knob panel (PANEL + 0): the stock paints the home view again on the way back.
 tr_param:
-    push {r4-r6, lr}
-    bl tr_edit
+    push {r4, lr}
+    bl tr_edit                          @ r1 the Model's block's place in tr_ids (-1: no Model's notice)
     cbnz r0, 9f
-    mov r6, r1                          @ the preset id (-1: no Model's notice)
-    ldr r1, =HOME_VIEW
-    ldr r1, [r1]
-    cmp r1, #1
+    ldr r2, =HOME_VIEW
+    ldr r2, [r2]
+    cmp r2, #1
     bne 8f
-    ldr r1, =PANEL
-    ldrb r1, [r1]
-    cmp r1, #1
+    ldr r2, =PANEL
+    ldrb r2, [r2]
+    cmp r2, #1
     bne 8f
-    adr.w r1, tr_ids
-    movs r5, #NWORDS
-2:  ldrh r2, [r1], #2
-    cmp r2, r6
-    beq 7f
-    subs r5, #1
-    bne 2b
+    cmp r1, #NWORDS
+    bhs 8f
+    movs r0, #1
+9:  pop {r4, pc}
 8:  movs r0, #0
-9:  pop {r4-r6, pc}
-7:  movs r0, #1
-    pop {r4-r6, pc}
+    pop {r4, pc}
 
-@ tr_edit: r4 = a notice, r0 = the home view, r1 = 1 -> r0 = the stock's EDITED(r0, r1), r1 = the preset id of the block whose
+@ tr_edit: r4 = a notice, r0 = the home view, r1 = 1 -> r0 = the stock's EDITED(r0, r1), r1 = tp_type's place of the block whose
 @ Model it names, else -1. In place of the app's own call of EDITED (FAN_SITE: another view than home is on show), and
 @ tr_param's. The Model of NAM Full's hidden block on path 2 (ENGINE_PID), which only the build itself sets (a preset with
 @ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0. Only while the engine lock
 @ hides that block (fullnam_lock.py's LOCKED: Preset Spillover off, a NAM Full on path 1); else its Model can be turned.
 tr_edit:
     push {r4-r6, lr}
-    sub sp, #56                         @ the block's description, 13 words
     mov r5, r0
     mov r6, r1
     ldrh r1, [r4, #4]
@@ -198,22 +194,13 @@ tr_edit:
     bne 8f
     ldr r1, [r4, #16]
     cbnz r1, 8f
-    mov r2, sp
-    movs r0, #13
-1:  str r1, [r2], #4
-    subs r0, #1
-    bne 1b
-    ldr r3, =PRESET_OBJ + 1
-    blx r3
-    ldr r1, [r4, #8]
-    mov r2, sp
-    ldr r3, =BLOCK_DESC + 1
-    blx r3
+    ldr r0, [r4, #8]
+    bl tp_type
+    mov r4, r0
     cmp r0, #0
-    blt 8f
-    ldr r4, [sp, #1]
-    movw r1, #ENGINE_PID
-    cmp r4, r1
+    blt 7f                              @ no block
+    movw r2, #ENGINE_PID
+    cmp r1, r2
     bne 7f
     ldr r1, =SPILL
     ldrb r1, [r1]
@@ -235,7 +222,95 @@ tr_edit:
     ldr r3, =EDITED + 1
     blx r3
 9:  mov r1, r4
-    add sp, #56
+    pop {r4-r6, pc}
+
+@ tp_type: r0 = a block id -> r0 = its place in tr_ids (NWORDS or more: not a NAM block, or none), r1 = its preset id
+tp_type:
+    push {r4, lr}
+    sub sp, #56                         @ the block's description, 13 words
+    mov r4, r0
+    movs r0, #0
+    mov r1, sp
+    movs r2, #13
+1:  str r0, [r1], #4
+    subs r2, #1
+    bne 1b
+    ldr r3, =PRESET_OBJ + 1
+    blx r3
+    mov r1, r4
+    mov r2, sp
+    ldr r3, =BLOCK_DESC + 1
+    blx r3
+    asrs r0, r0, #31                    @ (< 0, no block: -1)
+    bne 9f
+    ldr r1, [sp, #1]                    @ its preset id
+    adr.w r3, tr_ids
+2:  ldrh r2, [r3, r0, lsl #1]
+    cmp r2, r1
+    beq 9f
+    adds r0, #1
+    cmp r0, #NWORDS
+    blo 2b
+9:  add sp, #56
+    pop {r4, pc}
+
+@ tr_shows (HOME + 20): r0 = a NAM block's preset id, r1 = its Model - 1 -> r1 kept when the capture table's picture for
+@ that number is this block's, else -1; r0 kept, r3 0, the flags of `cmp r1, #128` (lo: the table's picture; r2, r12 used).
+@ The table goes by number alone, so in a build with the capture store (its state block's magic) the number must hold
+@ what the block plays: by the store's name cache a capture of the block's kind and layer class (tr_plays, the title's
+@ own rule), or, in the version tables, a version in one of the block's places. An entry or versions not read yet, and a build
+@ without the store (there the number is an IR slot; the build then writes a tr_magic that matches nothing): kept.
+tr_shows:
+    push {r4-r6, lr}
+    cmp r1, #128
+    bhs 9f
+    ldr r2, =STORE_SB
+    ldr r3, [r2]
+    ldr.w r4, tr_magic
+    cmp r3, r4
+    bne 9f
+    adr.w r3, tr_ids
+    movs r4, #0
+1:  ldrh r5, [r3], #2
+    cmp r5, r0
+    beq 2f
+    adds r4, #1
+    cmp r4, #NPLAYS
+    blo 1b
+    b 9f
+2:  ldrh r5, [r3, #2 * NPLAYS - 2]      @ tr_plays: bits 0..1 kind - 1, 2..4 the layer classes, 8.. the version places
+    add.w r3, r2, #T_OFF
+    add.w r3, r3, r1, lsl #T_SHIFT
+    ldr r3, [r3]                        @ the number's word in the name cache
+    lsrs r4, r3, #24
+    cmp r4, #T_TAG
+    bne 9f                              @ not read yet
+    lsls r4, r3, #31
+    bpl 3f                              @ no capture that plays
+    eor.w r4, r5, r3, lsr #T_KSHIFT
+    lsls r4, r4, #30
+    bne 3f                              @ another kind
+    ubfx r4, r3, #T_CSHIFT, #2
+    adds r4, #2
+    lsr.w r4, r5, r4
+    lsls r4, r4, #31
+    bmi 9f                              @ the kind and the class: the block plays it
+3:  lsrs r5, r5, #8                     @ the block's version places, bit k: place k (a Full: none)
+    beq 4f
+    add.w r3, r2, #V_OFF
+    lsrs r4, r1, #3
+    adds r4, #V_SCAN
+    ldrb r4, [r3, r4]                   @ the number's versions not read yet (its scan bit, cleared after they are written)
+    and r6, r1, #7
+    lsrs r4, r6
+    lsls r4, r4, #31
+    bmi 9f
+    ldrb r3, [r3, r1]
+    tst r3, r5
+    bne 9f
+4:  mvn r1, #0
+9:  movs r3, #0
+    cmp r1, #128
     pop {r4-r6, pc}
 
 @ tr_notice: the home view's handler comes here with a setting notice of an ID it does not answer (r3 the ID; the DSP
@@ -263,7 +338,8 @@ tr_word:
 @ tr_picture (AAPCS; Look A calls it at HOME + 4): r0 = int *side -> r0 = the selected block's title picture, 16-bit
 @ RGB555 rows, side x side: its capture's picture in the icon store (ICONS, as the chain tile finds it: the Model, knob
 @ 0, read as the tiles' nam_slot reads it, then the store's NAM table at +1920, entry Model - 1, 0xffff none), else 0
-@ (the stock icon stays). The store counts when it starts "HXPI" with a side of 1..38 and a NAM marker.
+@ (the stock icon stays). The store counts when it starts "HXPI" with a side of 1..38 and a NAM marker, and the picture
+@ when it is of a capture the block plays (tr_shows).
 tr_picture:
     push {r4, lr}
     sub sp, #8
@@ -271,17 +347,21 @@ tr_picture:
     mov r0, sp
     ldr r3, =SEL_BLOCK + 1
     blx r3
+    str r0, [sp]
+    bl tp_type
+    ldr r0, [sp]
     bl tp_of
     cbz r0, 1f
     str r1, [r4]
 1:  add sp, #8
     pop {r4, pc}
 
-@ tp_of: r0 = a block id -> r0 = its capture's picture (0: none), r1 = its side
+@ tp_of: r0 = a block id, r1 = its preset id -> r0 = its capture's picture (0: none), r1 = its side
 tp_of:
     push {r4-r6, lr}
     sub sp, #0x20
     mov r6, r0
+    mov r4, r1
     ldr r5, =ICONS
     ldr r0, [r5]
     ldr r1, =ICONS_MAGIC
@@ -314,7 +394,8 @@ tp_of:
     lsls r0, r0, #24
     orr r1, r0, r1, lsr #8
     subs r1, #1                       @ Model - 1
-    cmp r1, #128
+    mov r0, r4
+    bl tr_shows
     bhs tp_none
     add.w r0, r5, #1920
     ldrh r0, [r0, r1, lsl #1]           @ its picture
@@ -467,7 +548,7 @@ ta_out:
 @ (11 / 29), on black.
 ta_tile:
     push {r4-r11, lr}
-    sub sp, #0x3c
+    sub sp, #4
     mov r4, r0
     mov r5, r1
     movs r3, #0x4c
@@ -488,34 +569,12 @@ ta_tile:
     and r1, r6, #7
     add r0, r1
     adds r6, r0, #1
-    movs r0, #0
-    mov r1, sp
-    movs r2, #13
-1:  str r0, [r1], #4
-    subs r2, #1
-    bne 1b
-    ldr r3, =PRESET_OBJ + 1
-    blx r3
-    mov r1, r6
-    mov r2, sp
-    ldr r3, =BLOCK_DESC + 1
-    blx r3
-    cmp r0, #0
-    blt tt_out
-    ldr r0, [sp]
-    lsrs r0, r0, #8
-    ldrb r1, [sp, #4]
-    orr r0, r0, r1, lsl #24             @ its preset id
-    adr.w r1, tr_ids
-    movs r7, #0
-2:  ldrh r2, [r1, r7, lsl #1]
-    cmp r2, r0
-    beq 3f
-    adds r7, #1
-    cmp r7, #NWORDS
-    blo 2b
-    b tt_out
-3:  mov r0, r6                          @ r7 = the type (its drawing)
+    mov r0, r6
+    bl tp_type                          @ r1 its preset id
+    mov r7, r0                          @ r7 = the type (its drawing)
+    cmp r0, #NWORDS
+    bhs tt_out
+    mov r0, r6
     bl tp_of
     cmp r0, #0
     bne tt_out
@@ -595,7 +654,7 @@ ta_tile:
     cmp r9, #ART_SIDE
     blo 4b
 tt_out:
-    add sp, #0x3c
+    add sp, #4
     pop {r4-r11, pc}
 
 @ tr_card (AAPCS; HOME + 12): r0 = a type (tr_ids' order), r1 = 36 x 36 RGB555 out: its drawing's middle 36 x 36 in
