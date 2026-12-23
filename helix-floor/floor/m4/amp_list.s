@@ -129,6 +129,11 @@
 .equ D_KINDS, 104                   @ 128 B: the kinds, 0..4, by store number - 1
 .equ D_RET4, 232                    @ the build's: a fourth caller's return address (Browsing's held pick), 0 none
 .equ D_OLDDESC, 236                 @ the build's: the block description's old target (0x28148ccc's jump word, or al_desc_rest)
+.equ TAGS, TAG0 | TAG1 << 8
+.equ LITE, 380                      @ preset ids (amp_list.ANCHOR_PIDS)
+.equ LITE16, 516
+.equ LITE14, 572
+.equ PEDAL, 768
 .equ BR_LO, 0x28050000              @ Browsing's module (stage_browse BASE .. END): al_desc's callers to answer
 .equ BR_HI, 0x28060000
 .equ D_WDESC, 240                   @ the build's: the block's description as the wheel reads it (Browsing's, or the stock's)
@@ -1016,43 +1021,27 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     subs r2, #1
     str r2, [r6, #0x10]
     b d_ret
-1:
-    ldr r12, =FOLDER_PTR
-    ldr r0, [r12]
+1:  mov r0, r8
+    bl al_find                      @ the capture it plays; none: the plain block's entry, as Look A's list opens
+    cbz r0, 2f                      @ (nam_open)
+    ldrh r1, [r0, #0xc]
+    cmp r1, r8
+    beq 3f
+    ldr r1, [sp, #20]               @ another type's capture: the wheel's place (al_here); for Browsing's list not the
+    cmp r1, #0x20000000             @ loaded entry, so that a pick of it changes the block's type
+    blo 3f
+2:  mov r0, r8
+    bl al_plain
+3:  ldr r12, =FOLDER_PTR            @ its place in the list; not in this one (another tab shows it): none of its places
+    ldr r1, [r12]
     ldr r2, [r12, #CNT_OFF]
-    movs r3, #0
-    mov lr, #-1                     @ the plain block's entry (that preset id, not ours): none yet
-3:  cmp r3, r2
-    bhs 6f
-    ldrh r12, [r0, #0xc]
-    cmp r12, r8
-    bne 5f
-    ldrb r12, [r0, #0x2a]
-    cmp r12, #TAG0
-    bne 4f
-    ldrb r12, [r0, #0x2b]
-    cmp r12, #TAG1
-    bne 4f
-    ldrb r12, [r0, #0x29]
-    cmp r12, r1
-    bne 5f
-    str r3, [r6, #0x10]             @ the capture at the block's Model: its place in the list
-    b d_ret
-4:  cmp lr, #0
-    it lt
-    movlt lr, r3
-5:  adds r0, #ISIZE
-    adds r3, #1
-    b 3b
-6:  mov r4, lr                      @ (the plain block's entry)
-    mov r0, r8                      @ not in this list: is it in the whole one (another tab shows it)?
-    bl al_find
-    mov lr, r4
-    cbnz r0, 10f                    @ yes: none of this list's places is the loaded one
-    cmp lr, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
-    bge 11f                         @ (nam_open); not in this list either: none of its places
-10: mov lr, #0xff
-11: str lr, [r6, #0x10]
+    subs r0, r0, r1
+    movs r1, #ISIZE
+    udiv r0, r0, r1                 @ (before the list, or no entry: far past its count)
+    cmp r0, r2
+    it hs
+    movhs r0, #0xff
+    str r0, [r6, #0x10]
 d_ret:
     mov r0, r7
     pop.w {r4, r5, r6, r7, r8, pc}
@@ -1075,30 +1064,55 @@ al_model:                           @ (ctx, block) -> r0 < 0 none, r1 the block'
     add sp, #28
     pop {pc}
 
-al_find:                            @ (preset id, number) -> the whole list's entry of that capture, 0 none (r1 kept)
-    push {r4, lr}
-    adr.w r12, al_data
+al_find:                            @ (a block's preset id, its Model) -> the whole list's entry of the capture it plays
+    push {r4, lr}                   @ there, 0 none (r1 kept). A number has one entry; a Lite block plays its own layer
+    adr.w r12, al_data              @ class and the smaller ones, whose entries have their own ids (ir_filter.KTAB)
     ldr r2, [r12, #D_ITEMS]
     ldr r3, [r12, #D_COUNT]         @ (0: the list is not written)
+    movw r12, #TAGS
 1:  subs r3, #1
     bmi 3f
-    ldrh r4, [r2, #0xc]
-    cmp r4, r0
-    bne 2f
-    ldrb r4, [r2, #0x2a]
-    cmp r4, #TAG0
-    bne 2f
-    ldrb r4, [r2, #0x2b]
-    cmp r4, #TAG1
+    ldrh r4, [r2, #0x2a]
+    cmp r4, r12
     bne 2f
     ldrb r4, [r2, #0x29]
     cmp r4, r1
     beq 4f
 2:  adds r2, #ISIZE
     b 1b
+4:  ldrh r4, [r2, #0xc]
+    cmp r4, r0
+    beq 5f
+    cmp r4, #PEDAL
+    beq 3f
+    cmp r0, #LITE
+    beq 5f
+    cmp r0, #LITE16
+    bne 3f
+    cmp r4, #LITE14
+    beq 5f
+3:  movs r2, #0
+5:  mov r0, r2
+    pop {r4, pc}
+
+al_plain:                           @ (preset id) -> the whole list's entry of that block type, 0 none
+    adr.w r12, al_data
+    ldr r2, [r12, #D_ITEMS]
+    ldr r3, [r12, #D_COUNT]
+    movw r12, #TAGS
+1:  subs r3, #1
+    bmi 3f
+    ldrh r1, [r2, #0xc]
+    cmp r1, r0
+    bne 2f
+    ldrh r1, [r2, #0x2a]
+    cmp r1, r12
+    bne 4f
+2:  adds r2, #ISIZE
+    b 1b
 3:  movs r2, #0
 4:  mov r0, r2
-    pop {r4, pc}
+    bx lr
 
 al_favname:                         @ (ctx, block, 1, out; [sp] room): BLOCK_NAME's arguments
     push {r0, r1, r2, r3, r4, lr}
@@ -1126,7 +1140,11 @@ al_favname:                         @ (ctx, block, 1, out; [sp] room): BLOCK_NAM
     blt 3f
     ldrh r0, [sp, #1]               @ its preset id
     bl al_find
+    cbnz r0, 4f
+    ldrh r0, [sp, #1]               @ no capture there: the block type's name (the stock takes the id's first entry, a
+    bl al_plain                     @ capture)
     cbz r0, 3f
+4:
     ldr r1, [sp, #68]
     movs r3, #0
     strb r3, [r1, #SROOM]

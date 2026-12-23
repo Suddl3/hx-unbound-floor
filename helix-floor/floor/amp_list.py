@@ -18,11 +18,13 @@ m4/amp_list.s (position independent, its bytes and symbols checked in like knob_
   listener that writes the list once, then calls that init;
 - the assign stub's word 0x28148a88 (the IR filter's tramp; a stock stub gets the tramp) -> al_assign;
 - the favorites' two calls of the block's name (FAVNAME_SITES) -> al_favname: a favorite made of a NAM block is named
-  as its capture;
+  as its capture, by the block type's name with no capture at its Model;
 - the joystick wheel's calls (CALL_SITES: the next and the previous model, their search for the block's place) ->
   al_next, al_prev, al_search, and the assign stub it uses (0x28148a8c) -> al_jassign: the wheel steps through the
   captures one by one and sets each one's number. The block description (0x28148ccc) -> al_desc, which answers
-  Browsing's calls and the wheel's with the capture at the block's Model;
+  Browsing's calls and the wheel's with the capture at the block's Model, one the block plays (ir_filter.KTAB: an A2
+  Lite also Lite 16 and Lite 14 captures, a Lite 16 also Lite 14 ones, whose entries have their own preset ids: for
+  the wheel; Browsing is told the block type's entry then, as Look A's list opens);
 - with Look A: a 32-byte SDRAM part AL_VENEER in Look A's reset copy (four `ldr.w pc` veneers), and in Look A's far
   part: the two calls of stored_picture (model grid, picture_of_name) -> al_pic_r4 / al_pic_r3; row_name's first
   word -> a branch to al_row (a row of ours: its 25-character name and its number's picture); the preview's
@@ -54,9 +56,9 @@ BIN = os.path.join(HERE, "m4", "amp_list.bin")
 SYMS = os.path.join(HERE, "m4", "amp_list.json")
 SYMBOLS = ("al_init", "al_tick", "al_fill", "al_kinds", "al_assign", "al_stock_assign", "al_pic_r4", "al_pic_r3", "al_pic",
            "al_cutlen", "al_putname", "al_rowitem", "al_row", "al_pname",
-           "al_fillnow", "al_desc", "al_model", "al_find", "al_favname",
+           "al_fillnow", "al_desc", "al_model", "al_find", "al_plain", "al_favname",
            "al_next", "al_prev", "al_here", "al_search", "al_jassign", "al_stock_jassign", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
-CODE_SYMBOLS = 26                       # the first 26: code (Thumb, even offsets)
+CODE_SYMBOLS = 27                       # the first 27: code (Thumb, even offsets)
 D = dict(ITEMS=0, ANCHOR=4, NTYPES=8, OLDINIT=12, OLDASSIGN=16, SPIC=20, ANC=24, STATE=40, COUNT=44, LSN=48, NAMES=76,
          NAMED=80, PICTURED=84, PON=88, KSTATE=92, KBUSY=96, KMODE=100, KINDS=104, RET4=232, OLDDESC=236,
          WDESC=240, OLDJ=244, HERE=248, PLACED=252, PBLOCK=256, PPID=260, PMODEL=264, PSTORED=268)

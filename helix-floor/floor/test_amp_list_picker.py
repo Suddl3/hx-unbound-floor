@@ -105,6 +105,15 @@ def number(g):
     return struct.unpack_from("<I", r.read(P.SCRATCH + 0x34C, 8), 1)[0]
 
 
+def turn(g, by):
+    """the Model knob, by so many"""
+    r, code, query = g.r, P.SCRATCH + 0x400, P.SCRATCH + 0x340
+    r.mu.mem_write(query, (0xFFFFFFFE).to_bytes(4, "little") + bytes(20))
+    # push {r4, lr}; sub sp, #8; movs r4, #0; str r4, [sp]; ldr r4, [pc, #4]; blx r4; add sp, #8; pop {r4, pc}
+    r.mu.mem_write(code, bytes.fromhex("10b5 82b0 0024 0094 014c a047 02b0 10bd") + (0x2814B135).to_bytes(4, "little"))
+    r.quiet(code, r.quiet(0x28114A1C), 1, query, by & 0xFFFFFFFF)
+
+
 def holding_brit50(g):
     """block 1 a NAM Lite 16 with capture 10, loaded as Default does (each step loads), the picker closed"""
     r = g.r
@@ -159,9 +168,11 @@ def rigs_desc_stock(r):
 
 
 @pytest.mark.parametrize("site", al.FAVNAME_SITES, ids=["Add New", "Replace"])
-def test_a_favorite_is_named_as_the_blocks_capture(rig, site):
-    """What the favorites' Add New and Replace name it: the capture at the block's Model, whatever tab is open; a NAM block
-    at a number without a capture, and any other block, as the firmware does."""
+def test_a_block_is_named_as_its_capture(rig, site):
+    """What the favorites' Add New and Replace name a new favorite: the
+    capture at the block's Model, whatever tab is open and whichever block type that plays it; a NAM block at a number
+    without a capture by its block type's name; any other block as the firmware does."""
+    import ir_filter
     r, code, out = rig.r, P.SCRATCH + 0x380, P.SCRATCH + 0x3C0
 
     def named():
@@ -179,6 +190,25 @@ def test_a_favorite_is_named_as_the_blocks_capture(rig, site):
     r.press(P.UP)                                       # another tab: the list is a part that hasn't it
     r.tick(1)
     assert named() == "BRIT50 Plexi"
+    r.put(FOLDER, rig.u32(rig.data + al.D["ITEMS"]))
+    r.put(COUNT, rig.u32(rig.data + al.D["COUNT"]))
+    n, types = rig.u32(COUNT), len(al.VISIBLE)
+    entry = lambda i: r.read(rig.u32(FOLDER) + 48 * i, 48)
+    said = lambda i: entry(i)[0xE:0x1E].split(b"\0")[0].decode()
+    block_types = {struct.unpack_from("<H", entry(i), 0xC)[0]: i for i in range(n - types, n)}
+    assert set(block_types) == set(al.VISIBLE)
+    for pid, i in block_types.items():
+        r.assign(1, 12, 2, i)
+        kind, classes = ir_filter.KTAB[pid]
+        if not (kind == 2 and classes >> 1 & 1):        # it plays no Lite 16 capture, and the store holds no other
+            assert named() == said(i), (pid, named())
+        else:
+            turn(rig, 10 - number(rig))
+            assert (number(rig), named()) == (10, "BRIT50 Plexi"), pid
+            gone = rig.u32(FOLDER) + 48 + 0x29
+            r.mu.mem_write(gone, b"\x63")                # that capture no longer in the list
+            assert named() == said(i), (pid, named())
+            r.mu.mem_write(gone, b"\x0a")
     r.assign(1, 12, 0, 3)                               # an ordinary amp
     assert named() and named() not in CAPS.values()
 
@@ -215,6 +245,19 @@ def bl_target(b, at):
     i1, i2 = 1 - ((lo >> 13 & 1) ^ s), 1 - ((lo >> 11 & 1) ^ s)
     off = (s << 24 | i1 << 23 | i2 << 22 | (hi & 0x3FF) << 12 | (lo & 0x7FF) << 1) - (s << 25)
     return at + 4 + off
+
+
+def test_browsing_and_a_capture_of_another_type(rig):
+    """An A2 Lite block on a Lite 16 capture: Browsing is told the A2 Lite's own entry, so the
+    capture's is not the loaded one and a pick of it changes the type"""
+    r = rig.r
+    n = rig.u32(rig.data + al.D["COUNT"])
+    r.put(FOLDER, rig.u32(rig.data + al.D["ITEMS"]))
+    r.put(COUNT, n)
+    plain = n - len(al.VISIBLE) + al.VISIBLE.index(380)
+    r.assign(1, 12, 2, plain)
+    turn(rig, 10 - number(rig))
+    assert number(rig) == 10 and rig.desc_n() == plain
 
 
 def test_another_tab_or_window(rig):

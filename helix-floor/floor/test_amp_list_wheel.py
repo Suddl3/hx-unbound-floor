@@ -11,6 +11,7 @@ import functools
 
 import pytest
 
+import ir_filter
 import test_amp_list_picker as A
 import test_browse_picker as P
 import test_browse_wheel as W
@@ -54,25 +55,25 @@ def now(g):
     return tuple(b[0xC:0xE]), int.from_bytes(b[1:5], "little"), A.number(g)
 
 
-def on(g, at, mode):
-    """block 1 on entry `at` (a capture), as if picked, the home screen shown"""
+# (a block type, an entry) for every capture a block type plays that is of another type (ir_filter.KTAB)
+CLASS = {380: 0, 516: 1, 572: 2}
+OTHERS = [(pid, at) for pid in CLASS for at, e in enumerate(ENTRIES[:CAPTURES])
+          if e[1] != pid and e[1] in CLASS and ir_filter.KTAB[pid][1] >> CLASS[e[1]] & 1]
+assert sorted({(p, ENTRIES[at][1]) for p, at in OTHERS}) == [(380, 516), (380, 572), (516, 572)]
+
+
+def on(g, at, mode, pid=None):
+    """block 1 on entry `at` (a capture), as if picked, the home screen shown; pid: a block of this type, its Model turned
+    to that capture"""
+    pid = pid or ENTRIES[at][1]
     r = g.r
     r.set("now", 3000)
-    r.assign(1, *NAM, next(i for i, e in enumerate(ENTRIES) if e[1] == ENTRIES[at][1]))
-    turn(g, ENTRIES[at][2] - A.number(g))
+    r.assign(1, *NAM, next(i for i, e in enumerate(ENTRIES) if e[1] == pid))
+    A.turn(g, ENTRIES[at][2] - A.number(g))
     r.flush()
     r.ready(1).set(mode, 3000).tick(2)
-    assert now(g) == (NAM, ENTRIES[at][1], ENTRIES[at][2])
+    assert now(g) == (NAM, pid, ENTRIES[at][2])
     r.calls.clear()
-
-
-def turn(g, by):
-    """the Model knob, by so many"""
-    r, code, query = g.r, P.SCRATCH + 0x380, P.SCRATCH + 0x340
-    r.mu.mem_write(query, (0xFFFFFFFE).to_bytes(4, "little") + bytes(20))
-    # push {r4, lr}; sub sp, #8; movs r4, #0; str r4, [sp]; ldr r4, [pc, #4]; blx r4; add sp, #8; pop {r4, pc}
-    r.mu.mem_write(code, bytes.fromhex("10b5 82b0 0024 0094 014c a047 02b0 10bd") + (0x2814B135).to_bytes(4, "little"))
-    r.quiet(code, r.quiet(0x28114A1C), 1, query, by & 0xFFFFFFFF)
 
 
 def turned(g, steps, mode):
@@ -108,6 +109,35 @@ def test_a_step_back_goes_to_the_one_before(g, at, mode):
     on(g, at, mode)
     turned(g, -1, mode)
     assert is_on(g, at - 1), now(g)
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("step", [1, -1], ids=["on", "back"])
+@pytest.mark.parametrize("pid, at", OTHERS)
+def test_a_block_on_a_capture_of_another_type(g, pid, at, step, mode):
+    """The Model knob takes an A2 Lite block to Lite 16 and Lite 14 captures too, a Lite 16 to Lite 14 ones: the wheel goes
+    on from the capture it plays"""
+    on(g, at, mode, pid)
+    turned(g, step, mode)
+    assert is_on(g, at + step) if at + step >= 0 else now(g)[0] == (12, 1), now(g)
+
+
+@pytest.mark.parametrize("pid, at", OTHERS)
+def test_to_and_fro_on_a_capture_of_another_type(g, pid, at):
+    """That entry waits: the click loads it, the same capture with its own block type"""
+    on(g, at, "click", pid)
+    g.r.turn(1, -1).tick(2)
+    assert now(g) == (NAM, pid, ENTRIES[at][2]) and g.r.waiting() is not None
+    g.r.tap().tick(3)
+    assert is_on(g, at) and g.r.waiting() is None
+
+
+def test_a_block_on_a_capture_it_cannot_play(g):
+    """A Lite 14 block at the number of what is now a Lite 16 capture plays nothing: its block type's entry counts"""
+    on(g, 4, "now")
+    g.r.mu.mem_write(g.u32(A.FOLDER) + 48 * 4 + 0xC, (516).to_bytes(2, "little"))
+    turned(g, -1, "now")
+    assert is_on(g, len(ENTRIES) - 2)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -154,7 +184,7 @@ def test_the_model_knob_after_a_block_type(g):
     on(g, CAPTURES - 1, "now")
     turned(g, 1, "now")
     assert is_on(g, CAPTURES)                           # the A2 Lite block type
-    turn(g, 31 - A.number(g))                           # its Model on capture 31
+    A.turn(g, 31 - A.number(g))                           # its Model on capture 31
     g.r.flush()
     g.r.tick(2)
     turned(g, 1, "now")
