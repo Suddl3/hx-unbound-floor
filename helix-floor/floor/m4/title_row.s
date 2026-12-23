@@ -238,6 +238,16 @@ tr_edit:
     add sp, #56
     pop {r4-r6, pc}
 
+@ tr_notice: the home view's handler comes here with a setting notice of an ID it does not answer (r3 the ID; the DSP
+@ meter's build points the branch at NOTICE_SITE here): the meter's settings word goes to the handler's own request for a
+@ paint of the view, any other ID to the handler's end, as in the stock.
+tr_notice:
+    cmp r3, #METER_WORD
+    beq.w tr_n_paint
+    b.w tr_n_end
+    .equ tr_n_paint, tr_state + NOTICE_PAINT
+    .equ tr_n_end, tr_state + NOTICE_END
+
 @ tr_word: r0 = k -> r0 = the k-th word of tr_words (r1, r2 used)
 tr_word:
     adr r1, tr_words

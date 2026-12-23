@@ -79,6 +79,9 @@ ICON_A = 0x281B899C                               # the title's picture widget (
 EDITED = 0x280D5D14                               # (home view, 1): 1 when the preset has just become edited
 PARAM_SITE = 0x280D63A0                           # its call for a parameter notice (class 6) in the home view's handler: tr_param's
 FAN_SITE = 0x28090308                             # the app's call of EDITED for a notice while another view is on show (r4: the notice)
+# The home view's handler at a setting notice (dsp_meter.patches): its branch for an ID it does not answer, its own request
+# for a paint of the view, its end
+NOTICE_SITE, NOTICE_PAINT, NOTICE_END = 0x280D6362, 0x280D6340, 0x280D6096
 PANEL = 0x28185254                                # the layer with the title and the knob panel: +0 1 while shown
 STOCK_PAINT = 0x2808E56C                          # the stock picture paint (canvas, clip, widget); 8 bytes replayed
 STOCK_PAINT_BYTES = bytes.fromhex("70b5144686b00546")   # push {r4, r5, r6, lr}; mov r4, r2; sub sp, #0x18; mov r5, r0
@@ -100,12 +103,15 @@ assert set(AMP_IDS) | {PEDAL_PID} == set(WORDS) and all(len(w) < 16 for w in WOR
 
 
 def preamble():
+    import settings
     import nam_title_art as art
     eq = dict(ICON_A=ICON_A, STOCK_CONT=STOCK_PAINT + 8, FB0=FB0, FB1=FB0 + FB_SIZE, HOME_VIEW=HOME_VIEW,
               FRAMES_LEN=FRAMES_LEN, BLOCK_DESC=BLOCK_DESC, AMP_ICON=AMP_ICON, ICON_SET=ICON_SET, AMP_OFF=TILE_PICTURES + 24 * AMP_ROW + 12, COLOUR1=COLOUR1,
               NAM_COLOUR=NAM_COLOUR, ART_SIDE=art.SIDE, ART_ROW=art.ROW, PEDAL_TITLE=art.PEDAL, SEL_BLOCK=SEL_BLOCK, PRESET_OBJ=PRESET_OBJ, PARAM_FN=PARAM_FN,
               EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID, FULL_PID=FULL_PID, SPILL=SPILL,
               PATH1_PID=PATH1_PID, REC_SIZE=REC_SIZE,
+              METER_WORD=settings.registry("dsp_meter.blocks").word,
+              NOTICE_PAINT=NOTICE_PAINT - HOME, NOTICE_END=NOTICE_END - HOME,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,
@@ -226,6 +232,15 @@ def bl(at, to):
     s = d >> 31 & 1
     return struct.pack("<2H", 0xF000 | s << 10 | d >> 12 & 0x3FF,
                        0xD000 | (~(d >> 23) ^ s) << 13 & 0x2000 | (~(d >> 22) ^ s) << 11 & 0x800 | d >> 1 & 0x7FF)
+
+
+def notice_patch(va=HOME):
+    """{NOTICE_SITE: 4 bytes}: bne.w (the module at va)'s tr_notice (dsp_meter.patches, in its builds)."""
+    d = va + load()[1]["tr_notice"] - NOTICE_SITE - 4
+    assert -(1 << 20) <= d < 1 << 20 and not d & 1
+    s, ne = d >> 31 & 1, 1
+    return {NOTICE_SITE: struct.pack("<2H", 0xF000 | s << 10 | ne << 6 | d >> 12 & 0x3F,
+                                     0x8000 | (d >> 18 & 1) << 13 | (d >> 19 & 1) << 11 | d >> 1 & 0x7FF)}
 
 
 def param_patch(va=HOME):

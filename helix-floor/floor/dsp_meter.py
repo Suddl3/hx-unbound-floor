@@ -8,13 +8,15 @@ The costs are the firmware's own declared ones (the ones it checks a preset agai
 
 The code goes in the local-SRAM cave (stage_main). The home view's paint function pointer, a literal the boot passes
 to the view registrar (0x28093592), is pointed at dm_paint, which wipes the labels that changed, runs the stock paint
-and then draws the labels.
+and then draws the labels. The home view's handler asks for a paint when the settings' word is written (title_row.py's tr_notice), so a
+change made from the PC shows at once.
 
 m4/floor_dsp_meter.s is assembled with zig's clang (pip install ziglang): `python dsp_meter.py --assemble` writes
 m4/floor_dsp_meter.bin after checking m4/floor_dsp_meter.json (symbol offsets). Both are committed so a build needs no
 assembler. `--check` verifies a fresh assembly against both files without changing them; `--assemble --update-symbols`
 explicitly accepts a reviewed source change that moves the symbol offsets (as screen_mirror.py).
 """
+import hashlib
 import json
 import os
 import struct
@@ -23,6 +25,7 @@ import sys
 import tempfile
 
 import settings
+import title_row
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "m4", "floor_dsp_meter.s")
@@ -40,6 +43,10 @@ PAINT_LIT, PAINT = 0x2809372c, 0x280d6be9    # the home view's paint, as the boo
 SETTINGS = (settings.Setting("dsp_meter.blocks", ("DSP Meter", "Blocks"), ("On", "Off"), default=1),
             settings.Setting("dsp_meter.paths", ("DSP Meter", "Paths"), ("Off", "Meters", "Numbers"), default=1))
 SETTINGS_TITLE = "DSP Meter"
+# A setting written from the PC posts a setting notice (kind 0x19, the word's ID), and the home view's handler answers three
+# stock IDs only. Its branch for the others (title_row.NOTICE_SITE) goes to the title row module's tr_notice instead: the
+# meter's word also asks for a paint of the view. NOTICE: the handler's lines around it, checked by their hash.
+NOTICE = (0x280d6340, 0x280d636e, "0234bda89fc1fa2f5546a9ac92d14146")
 TEXT_FN = 0x280941c0                         # the value-text function: dm_text (in the module) is no longer used
 
 # Every firmware address floor_dsp_meter.s uses, with its stock first bytes (from HXtra's Stomp addresses by masked
@@ -124,6 +131,9 @@ def check_stock(im):
     for va, want, what in STOCK:
         got = im.rd(va, len(want) // 2).hex()
         assert got == want, f"{va:#x} ({what}) is not stock: {got}"
+    lo, hi, md5 = NOTICE
+    assert hashlib.md5(im.rd(lo, hi - lo)).hexdigest() == md5, f"{lo:#x}..{hi:#x} (the setting notice) is not stock"
+    assert {settings.registry(s.key).word for s in SETTINGS} == {settings.registry("dsp_meter.blocks").word}
     assert im.u32(PAINT_LIT) == PAINT, f"the home view's paint literal {PAINT_LIT:#x} is not stock: {im.u32(PAINT_LIT):#x}"
     assert im.u32(0x2813e650) == 0x284e5758, "the DSP model lock's literal is not the model pointer 0x284e5758"
 
@@ -136,7 +146,7 @@ def tramp(target):
 def patches(code_va, syms, focus=None):
     """{address: bytes} of every change outside the cave (the event post only with Focus View); the settings' labels,
     page and value text are settings.py's."""
-    out = {PAINT_LIT: struct.pack("<I", (code_va + syms["dm_paint"]) | 1)}
+    out = {PAINT_LIT: struct.pack("<I", (code_va + syms["dm_paint"]) | 1), **title_row.notice_patch()}
     if FOCUS if focus is None else focus:
         out[POST] = tramp(code_va + syms["dm_event"])
     return out

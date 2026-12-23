@@ -128,7 +128,11 @@ default out of range, a key declared twice), so a mistake fails the build.
 - **Through the stock call:** `GET_VALUE` (0x28150828) with the vid: `GET_VALUE(vid, out)`, the value at `out + 4`.
   It takes the settings store's mutex: use it only where that can't cause trouble, for example paint code (the DSP
   meter's paint reads its two settings this way).
-- A change on the unit takes effect at the next read; nothing has to be notified.
+- A change on the unit takes effect at the next read; nothing has to be notified. What is only read when something is
+  painted needs a paint: the setter posts the word's ID as a setting notice (class 9, kind 0x19, the ID at +8), and the home
+  view's handler (`0x280d6064`) answers it at `0x280d634a` for the stock IDs 0xcb, 0x49 and 0x80. The DSP meter's build
+  adds its word: the branch for any other ID, at `0x280d6362`, goes to `tr_notice` (`m4/title_row.s`), which sends that word
+  to the handler's request for a paint of the view, `0x2808a060(1, 0)`.
 
 **Writing a setting from M4 code** (the metronome's mode does): read the word, change the field's bits, and give the word
 to the stock setter (0x28150914 with r0 = 0x28125f98(), the word's ID, `{2, word}`, 1), which posts the ID so an open page
