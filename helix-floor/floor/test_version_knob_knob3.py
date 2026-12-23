@@ -522,6 +522,41 @@ class TestNoFlash(unittest.TestCase):
     def hides(self, f):
         self.assertEqual([f.slot(slot=s, nohide=20) for s in range(3)], [[("visible", s, 0)] for s in range(3)])
 
+    def full(self, f, full=1, nohide=20):
+        """The panel's redraw (panel, full) through vk_redraw: the `full` the stock's code goes on with."""
+        got = []
+        f.u.mem_write(PANEL + 0x9C, struct.pack("<I", nohide))
+
+        def rest(u, addr, size, _):
+            sp = u.reg_read(UC_ARM_REG_SP)
+            got.append((u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_R1)))
+            u.reg_write(UC_ARM_REG_PC, struct.unpack("<I", u.mem_read(sp + 32, 4))[0])
+            u.reg_write(UC_ARM_REG_SP, sp + 36)             # its push.w {r4-r11, lr} undone
+        h = f.u.hook_add(UC_HOOK_CODE, rest, begin=REDRAW + 4, end=REDRAW + 4)
+        f.call(f.base + f.syms["vk_redraw"], PANEL, full)
+        f.u.hook_del(h)
+        self.assertEqual([g[0] for g in got], [PANEL])
+        return got[0][1]
+
+    def test_the_full_redraw_after_the_reset_wipes_nothing(self):
+        """The unit, 2026-12-23: the reset came inside the type change, then the step's own full redraw hid Ch Vol and
+        Polarity, which the page draw leaves alone."""
+        f = stepper()
+        f.sync = 0x0A
+        f.turn(2, 1)
+        self.assertEqual((f.page(), self.full(f), self.full(f, 0)), (1, 0, 0))
+        self.assertEqual(self.full(f, nohide=0), 1, "the count over: as the stock")
+        f.panel(page=0)
+        self.assertEqual(self.full(f), 1, "page 1")
+        f.panel(kind=1, page=1)
+        self.assertEqual(self.full(f), 1, "another panel kind")
+        f.panel(page=1)
+        f.select(5, 0, 383)
+        self.assertEqual(self.full(f), 1, "not of the Lite family any more")
+        f.select(6, 0, 516)
+        self.assertEqual(self.full(f), 1, "another block")
+        self.assertEqual(self.full(stepper()), 1, "no step")
+
     def test_every_other_reset_hides_as_the_stock(self):
         f = stepper()
         self.hides(f)                                       # no step

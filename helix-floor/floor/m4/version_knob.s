@@ -3533,7 +3533,24 @@ vk_redraw:                          @ the panel's redraw (panel, full), its firs
     beq 1f
 0:  ldr r3, =MSG_END
     blx r3
-1:  pop {r0, r1, r4, lr}
+1:  ldr r1, [sp, #4]                @ a full redraw hides every widget first; while page 2's knobs stay (vk_shown: the
+    cbz r1, 2f                      @ reset comes inside the type change, the step's own full redraw after it), not
+    ldr r4, =PANEL
+    ldr r0, [r4, #P_NOSLOT]
+    cbz r0, 2f
+    ldrb r0, [r4, #P_KIND]
+    cbnz r0, 2f
+    ldrb r0, [r4, #P_PAGE]
+    cmp r0, #1
+    bne 2f
+    bl vk_shown
+    cbz r0, 2f
+    bl vk_selkind
+    cmp r0, #2
+    bne 2f
+    movs r0, #0
+    str r0, [sp, #4]
+2:  pop {r0, r1, r4, lr}
     push.w {r4-r11, lr}             @ (the instruction the b.w is on)
     ldr pc, =REDRAW_REST
 
