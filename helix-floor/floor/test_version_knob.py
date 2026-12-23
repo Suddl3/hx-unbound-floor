@@ -45,7 +45,7 @@ STUBS = {
     0x2813AAB8: "get", 0x28148A8C: "change", 0x28134ED0: "model", 0x2813C554: "engine", 0x28137AF0: "one",
     0x2813C454: "one", 0x2813E18C: "resolve", 0x2813E63C: "lock", 0x2813E654: "unlock", 0x2814A238: "default",
     0x2813BA7C: "set", OLD & ~1: "old", 0x2813D05C: "idof", 0x28120EA4: "store",
-    0x281439B4: "recin",
+    0x281439B4: "recin", 0x28105608: "where",
 }
 
 _SEGS = None
@@ -104,6 +104,7 @@ class Floor:
         u.mem_write(LOCK_WORD, struct.pack("<I", lock_word(lock) if word is None else word))
         self.blocks, self.params, self.calls = {}, {}, []
         self.refuse = False
+        self.preset = (1, 5)                                # the setlist and the preset now
         self.later, self.queued = False, None              # later: the type change lands after the call returns
         self.filter, self.a2only = False, (9,)              # the filter's stand-in: number 9 holds an A2 Lite capture only
         self.select(5, 0, 380)
@@ -125,6 +126,10 @@ class Floor:
             if r[0]:
                 u.mem_write(r[0], bytes(u.mem_read(SEL_WORD + 4, 1)))
             ret = struct.unpack("<I", u.mem_read(SEL_WORD, 4))[0]
+        elif kind == "where":                               # (&setlist, &preset)
+            for at, v in zip(r, self.preset):
+                if at:
+                    u.mem_write(at, struct.pack("<I", v))
         elif kind == "obj":
             ret = OBJ
         elif kind == "desc":
@@ -564,6 +569,8 @@ class TestVersionStep(unittest.TestCase):
         f.turn(delta=-1)
         self.assertEqual((f.blocks[5], f.params[5][0][1]), (380, 9), "back on A2 Lite: 9 again")
         f.turn(delta=1)
+        f.draw(0, 516)                                      # (the restore ends: a turn by hand comes draws later)
+        f.draw(0, 516)
         f.params[5][0] = (2, 4)                             # the number changed by hand (Amp mode) on Lite 16
         f.turn(delta=-1)
         self.assertEqual((f.blocks[5], f.params[5][0][1]), (380, 4), "a number changed by hand starts the memory again")

@@ -181,6 +181,63 @@ class TestEntries(unittest.TestCase):
                     self.assertEqual([(a[1], a[4]) for a in f.assigned[n:]], [(1, 2)], pid)
                     self.assertEqual([r[0x10] for r in f.rows()], [1])
 
+    def test_two_steps_without_a_draw_stubbed_body(self):
+        """A quick turn over two versions: the second step finds the block without its entries (the first dropped them)
+        and its values maybe still the new type's; both are what they were before the first."""
+        for later in (False, True):
+            for drawn in (0, 1):                            # draws between the two steps (0, or 1: armed, not re-created)
+                with self.subTest(later=later, drawn=drawn):
+                    f = version([EXP_BASS])
+                    before = list(f.params[5])
+                    f.later = later
+                    for pid in (516, 572):
+                        f.turn(delta=1)
+                        if later:
+                            f.finish()
+                        if pid == 516:
+                            for _ in range(drawn):
+                                f.draw(0, pid)
+                    for _ in range(4):
+                        f.draw(0, 572)
+                    self.assertEqual((f.blocks[5], f.params[5]), (572, before))
+                    self.assertEqual([(a[1], a[4]) for a in f.assigned], [(1, 2)])
+                    self.assertEqual(struct.unpack_from("<I", f.sent[0][2], 0x1C)[0], F012)
+
+    def test_second_step_refused_stubbed_body(self):
+        """The second step refused (no DSP room): the first one's entries still come back."""
+        for drawn in (0, 1):
+            with self.subTest(drawn=drawn):
+                f = version([EXP_BASS])
+                f.turn(delta=1)
+                for _ in range(drawn):
+                    f.draw(0, 516)
+                f.refuse = True
+                f.turn(delta=1)
+                for _ in range(4):
+                    f.draw(0, 516)
+                self.assertEqual(f.blocks[5], 516)
+                self.assertEqual([(a[1], a[4]) for a in f.assigned], [(1, 2)])
+
+    def test_another_preset_gets_nothing_stubbed_body(self):
+        """The preset changes before the next draws, to one with the same type on the same block."""
+        for later in (False, True):
+            for drawn in (0, 1):
+                with self.subTest(later=later, drawn=drawn):
+                    f = version([EXP_BASS])
+                    f.later = later
+                    f.turn(delta=1)
+                    if later:
+                        f.finish()
+                    for _ in range(drawn):
+                        f.draw(0, 516)
+                    f.preset = (1, 6)
+                    f.params[5] = other = [(2, 3)] + [(3, 0x3F000000)] * 6 + [(1, 0)]
+                    other = list(other)
+                    for _ in range(4):
+                        f.draw(0, 516)
+                    self.assertEqual((f.params[5], f.assigned), (other, []))
+                    self.assertEqual(f.byte(tvk.BASE + f.syms["vk_ents"]), 0)
+
     def test_the_word_comes_back_stubbed_body(self):
         f = version([(1, 4, 5, 0, F0, F1), (2, 4, 5, 2, F012, F1)])   # factory EXP 1 / EXP 2 entries carry 4
         f.turn(delta=1)

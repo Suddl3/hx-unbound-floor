@@ -33,6 +33,7 @@
 .equ TEXT_RET, 0x280ad371           @ after the value text's bl (it sets the slider from [sp, #0xb0] next)
 .equ NAME_RET, 0x280ad37d           @ where the draw goes after the name (the b at 0x280ad3ba)
 .equ PRESET_OBJ, 0x28114a1d         @ the current preset object (ctx)
+.equ PRESET_AT, 0x28105609          @ (&setlist, &preset): the preset now
 .equ SEL_BLOCK, 0x281043e9          @ the selected block (r0 -> its path byte)
 .equ RESELECT, 0x281043ed           @ (block, path): the joystick's selection after its type change
 .equ BLOCK_DESC, 0x28148ccd         @ (ctx, block, out 52 B) -> < 0 none; preset id at +1
@@ -465,7 +466,13 @@ vk_step:                            @ r0 the delta (its sign)
     ldrb r2, [sp, #44]
     cmp r1, r2
     bne 6f
-    movs r2, #4
+    adr r1, vk_pend                 @ the last step's values not all back yet: the number now may be a default
+    ldrb r2, [r1]
+    cbz r2, 9f
+    ldr r1, [r1, #4]
+    cmp r1, r5
+    beq 7f
+9:  movs r2, #4
 5:  add r1, r0, #16
     ldrb r1, [r1, r2]
     add r3, sp, #20
@@ -564,7 +571,8 @@ vk_present:                         @ -> r0 the versions with a folder item (vk_
 @ (its re-creation would overwrite every snapshot's value) and other controllers (MIDI, footswitches: untried).
 @ frame: sp+0 8 x 8 B saved records (bytes 0..4 the record, byte 7 1 = read), sp+64 the query (12 B), sp+76 out (12 B)
 @ v3: the restore runs twice. Right after the assignment (as v2: on the Floor nothing it wrote survived) and again,
-@ late, from knob 1's next draws (vk_late) once the block's descriptor shows the new type: the pending record (vk_pend)
+@ late (of the same preset and block only; a further step before that takes the saved values and entries on),
+@ from knob 1's next draws (vk_late) once the block's descriptor shows the new type: the pending record (vk_pend)
 @ holds the saved values until a read-back finds them all in place (or 32 draws pass, or another block is selected).
 @ Every stage leaves a record in the trace ring (vk_tr, TRACE): see version_knob.py TRACE_DOC.
 @ frame: sp+0 8 x 8 B saved records (bytes 0..4 the record, byte 7 1 = read), sp+64 the query (12 B), sp+76 out (12 B)
@@ -579,7 +587,16 @@ vk_keep:
     adr r0, vk_lockb                @ no late restore while in here
     movs r1, #1
     strb r1, [r0]
-    movs r0, #1                     @ T 01: entered (block, target preset id, the selection word)
+    bl vk_same                      @ what an earlier step saved belongs to its preset
+    beq 1f
+    adr r1, vk_pre
+    str r0, [r1]
+    movs r0, #0
+    adr r1, vk_pend
+    strb r0, [r1]
+    adr r1, vk_ents
+    strb r0, [r1]
+1:  movs r0, #1                     @ T 01: entered (block, target preset id, the selection word)
     mov r1, r5
     adr r2, vk_tgt
     ldr r2, [r2]
@@ -618,7 +635,17 @@ vk_keep:
 2:  add r9, #1
     cmp r9, #NPARAM
     blo 1b
-    mov r0, r5                      @ v7: the block's controller entries (T 30 / 31 / 37)
+    adr r1, vk_pend                 @ a second step before the last one's values were all back: those, not the new
+    ldrb r0, [r1]                   @ type's that were read now
+    cbz r0, 5f
+    ldr r0, [r1, #4]
+    cmp r0, r5
+    bne 5f
+    adds r1, #12
+    mov r2, sp
+    movs r3, #64
+    bl ecopy
+5:  mov r0, r5                      @ v7: the block's controller entries (T 30 / 31 / 37)
     bl vk_esave
     adr r0, vk_busy                 @ the version step: the number memory's number instead of the number now
     ldrb r0, [r0]
@@ -882,8 +909,10 @@ vk_late:
     ldr r7, [r3]
     ldr r0, [r6, #4]
     cmp r0, r7
+    bne 2f
+    bl vk_same
     beq 1f
-    movs r1, #2                     @ another block selected: dropped (T 0A 2)
+2:  movs r1, #2                     @ another block selected or another preset: dropped (T 0A 2)
     b 7f
 1:  ldr r0, [r5]                    @ the drawn block's preset id
     lsrs r0, r0, #8
@@ -985,10 +1014,15 @@ vk_late:
 vk_esave:
     push {r4-r11, lr}
     adr r4, vk_ents
+    ldr r2, [r4, #4]
+    ldrb r3, [r4]                   @ the block's entries from an earlier step, not made again yet: their state (+3)
     movs r1, #0
+    cmp r2, r0
+    it ne
+    movne r3, r1
+    strb r3, [r4, #3]
     strb r1, [r4]                   @ state 0: none
     strb r1, [r4, #1]
-    strb r1, [r4, #2]
     adr r1, vk_emask
     ldr r11, [r1]
     cmp r11, #0
@@ -1052,14 +1086,23 @@ vk_esave:
     blo 1b
     cmp r10, #0
     beq 2f
+    movs r0, #0
+    strb r0, [r4, #3]
     movs r0, #0x37                  @ T 37: gave up, 1 more rows than ENT_N
     movs r1, #1
     mov r2, r7
     mov r3, r5
     bl vk_tr
     b 9f
-2:  strb r7, [r4, #2]
-    movs r0, #0x30                  @ T 30: saved (kept, block, left out)
+2:  cbnz r7, 1f
+    ldrb r0, [r4, #3]               @ none now, as that step dropped them: the copy it saved is kept
+    cbz r0, 1f
+    ldrb r7, [r4, #2]
+    b 2f
+1:  strb r7, [r4, #2]
+    movs r0, #0
+    strb r0, [r4, #3]
+2:  movs r0, #0x30                  @ T 30: saved (kept, block, left out)
     mov r1, r7
     mov r2, r5
     mov r3, r8
@@ -1069,6 +1112,22 @@ vk_esave:
     movs r0, #1                     @ state 1: saved; waits for the late restore
     strb r0, [r4]
 9:  pop {r4-r11, pc}
+
+vk_same:                            @ -> r0 the preset now (setlist << 16 | preset), Z set when it is vk_pre (r0-r3, r12)
+    push {r4, lr}
+    sub sp, #8
+    mov r0, sp
+    add r1, sp, #4
+    ldr r3, =PRESET_AT
+    blx r3
+    ldrh r0, [sp, #4]
+    ldrh r1, [sp]
+    orr r0, r0, r1, lsl #16
+    add sp, #8
+    adr r1, vk_pre
+    ldr r1, [r1]
+    cmp r0, r1
+    pop {r4, pc}
 
 erow_of:                            @ r6 a row, r5 a block -> Z set when it is a used row of a block's parameter (r0)
     ldrb r0, [r6, #0x44]
@@ -1116,7 +1175,13 @@ vk_earm:
     movs r0, #0
     strb r0, [r4, #1]
     b 9f
-1:  cmp r0, #1
+1:  cmp r0, #5
+    bne 2f
+    ldrb r2, [r4, #3]               @ the change failed: an earlier step's entries wait on as before it
+    cbz r2, 2f
+    strb r2, [r4]
+    b 9f
+2:  cmp r0, #1
     it eq
     moveq r0, #3
     mov r1, r0                      @ T 37: gave up (2 another block, 3 out of looks, 5 the type change failed)
@@ -1145,8 +1210,10 @@ vk_erun:
     ldr r0, =SEL_WORD
     ldr r0, [r0]
     cmp r0, r5
+    bne 2f
+    bl vk_same
     beq 1f
-    movs r1, #2                     @ another block selected
+2:  movs r1, #2                     @ another block selected or another preset
     b 8f
 1:  ldr r3, =UI_MODEL
     blx r3
@@ -1686,7 +1753,8 @@ vk_pend:    .byte 0, 0, 0, 0            @ the pending restore: 1 = pending, the 
     .align 2
 vk_ret4:    .word 0                     @ a fourth caller of al_assign (Browsing's held pick; the build writes it), 0 none
 vk_emask:   .word (1 << 1) | (1 << 2)   @ v7: the controllers kept (bit c: controller c; 1 EXP 1, 2 EXP 2); 0 off
-vk_ents:    .byte 0, 0, 0, 0            @ v7: state (0 none, 1 saved, 2 armed), draws waited, entries, pad; the block
-            .word 0
+vk_ents:    .byte 0, 0, 0, 0            @ v7: state (0 none, 1 saved, 2 armed), draws waited, entries, an earlier step's state
+            .word 0                     @ the block
             .space ENT_N * ENT_SIZE
+vk_pre:     .word 0                     @ the preset vk_pend and vk_ents belong to (vk_same)
 vk_buf:     .space BUF
