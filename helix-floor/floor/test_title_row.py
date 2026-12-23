@@ -214,6 +214,8 @@ needs_stock = pytest.mark.skipif(not STOCK_HXF, reason="HX_FLOOR_HXF (the stock 
 
 
 def stock_image():
+    if not STOCK_HXF:
+        pytest.skip("HX_FLOOR_HXF (the stock 3.80.0 file) not set")
     import stage_main as sm
     data, _ = sm.pa.load_l6ia_from_any(STOCK_HXF)
     return sm.Image(sm.pa.get_entry_swapped(data, 0))
