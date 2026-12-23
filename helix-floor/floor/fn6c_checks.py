@@ -30,14 +30,14 @@ own module graph and environment).
   (stage_full.fn6c_apply_e0: nam_store.build, nam_afb.build on the image's own Full table, the boot stub, unbound_info's
   FN6c table and module) on it gives the image's Entry 0 byte for byte; linfo == the rebuilt lock's labels; finfo ==
   the builders' info. With NAM_STORE_EMMC the emmc module's descriptor in the image == nam_store.DESC (NF, SPF,
-  BASE_SEC, LO, HI; its end == STORE_RESERVED's). With modules (build_floor2.py --check, and standalone): nam_store.py /
+  BASE_SEC, LO, HI; its end == the version region's start, STORE_RESERVED runs to the version region's end). With modules (build_floor2.py --check, and standalone): nam_store.py /
   nam_afb.py / unbound_info.py --check (zig, child processes): the bins == their sources (whose .equ lines are
   nam_store's constants).
 - AFB both or neither: the DSP switch (lay.fn6c / the json), NAM_AFB, the lock's HOLD and finfo's afb agree.
 - Store geometry: base >= the last partition's end (from this image's partition table, pinned 0x3b7607) +
-  STORE_CLEARANCE; end = base + 129 x 0x100 <= 0x400000; (base, end) == partition_guard.STORE_RESERVED ==
+  STORE_CLEARANCE; end = base + 129 x 0x100 <= 0x400000; (base, version region's end) == partition_guard.STORE_RESERVED ==
   auto/floor_emmc.py's STORE_RESERVED (read from its text: a device tool is never imported here) <= its WRITE_LO; no
-  partition touches the range; nam_store's descriptor carries the same numbers.
+  partition touches the range (the version region included); nam_store's descriptor carries the same numbers.
 - Partition room (partition_guard.check_data, Entries 0 and 5 reported), l6ia_verify ALL OK, the shared constants
   (template sector, DSP 1's cache reserve, MODEL_BASE) across nam_afb / fn6c_images / nam_full2_floor.
 - In the build only: nam_full2_floor's lay.fn6c (this process's kernel) has the build's switches; its diff_nw ==
@@ -484,7 +484,7 @@ def entry0_content(path, on, linfo, finfo, locked_path):
         magic, fmt, _z, nf, spf, bsec, lo, hi, _r = struct.unpack("<4sHHIIIHHI", got[:28])
         assert got == NS.DESC and (magic, nf, spf, bsec, lo, hi) == (b"NAMS", NS.NF, NS.SPF, NS.BASE_SEC, NS.LO, NS.HI), \
             f"the emmc module's descriptor: NF {nf}, SPF {spf:#x}, BASE {bsec:#x}, LO {lo}, HI {hi}"
-        assert bsec + nf * spf == NS.END_SEC and (bsec, bsec + nf * spf) == tuple(__import__("partition_guard").STORE_RESERVED)
+        assert bsec + nf * spf == NS.END_SEC and (bsec, NS.VEND_SEC) == tuple(__import__("partition_guard").STORE_RESERVED)
         out_["descriptor"] = dict(at=hex(info["place"]["emmc"] + off), nf=nf, spf=hex(spf), base=hex(bsec),
                                   end=hex(bsec + nf * spf), lo=lo, hi=hi)
     return out_
@@ -557,10 +557,10 @@ def geometry_part(data):
     assert (NS.BASE_SEC, NS.SPF, NS.NF, NS.END_SEC) == (0x3C0000, 0x100, 129, 0x3C8100), "the store's geometry"
     assert (NS.LO, NS.HI) == (1, 128) and NS.HI - NS.LO + 1 == NS.NF - 1 == NS.NCAP
     fe, wlo = floor_emmc_constants()
-    assert tuple(PG.STORE_RESERVED) == fe == (NS.BASE_SEC, NS.END_SEC), \
-        f"reserved range: partition_guard {PG.STORE_RESERVED}, floor_emmc {fe}, store {NS.BASE_SEC:#x}..{NS.END_SEC:#x}"
-    assert NS.END_SEC <= wlo, f"floor_emmc WRITE_LO {wlo:#x} below the store's end"
-    touch = [i for i, (sec, size) in parts.items() if sec < NS.END_SEC and NS.BASE_SEC < sec + max(size, 1)]
+    assert NS.VBASE_SEC == NS.END_SEC and tuple(PG.STORE_RESERVED) == fe == (NS.BASE_SEC, NS.VEND_SEC), \
+        f"reserved range: partition_guard {PG.STORE_RESERVED}, floor_emmc {fe}, store and versions {NS.BASE_SEC:#x}..{NS.VEND_SEC:#x}"
+    assert NS.VEND_SEC <= wlo, f"floor_emmc WRITE_LO {wlo:#x} below the version region's end"
+    touch = [i for i, (sec, size) in parts.items() if sec < NS.VEND_SEC and NS.BASE_SEC < sec + max(size, 1)]
     assert not touch, f"partitions {touch} touch the store"
     desc = struct.unpack("<HHIIIHHI", NS.DESC[4:28])
     assert NS.DESC[:4] == b"NAMS" and len(NS.DESC) == 32 and desc == (NS.STORE_FMT, 0, NS.NF, NS.SPF, NS.BASE_SEC, NS.LO, NS.HI, 0), desc
@@ -744,7 +744,7 @@ def check_json(fj, res, linfo, finfo, g2):
     assert (i(st["base"]), i(st["end"]), i(st["spf"]), st["files"], st["lo"], st["hi"]) == \
         (0x3C0000, 0x3C8100, 0x100, 129, 1, 128)
     assert [i(x) for x in st["reserved_partition_guard"]] == [i(x) for x in st["reserved_floor_emmc"]] == \
-        [0x3C0000, 0x3C8100]
+        [0x3C0000, 0x3F0200]
     rs = fc["RESERVE"]
     assert (i(rs["model_base"]), i(rs["cache_offset"]), i(rs["capacity_word"])) == (MODEL_BASE, CACHE_OFFSET,
                                                                                    CAPACITY_WORD)

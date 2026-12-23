@@ -13,7 +13,7 @@ import pytest
 
 FLOOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helix-floor", "floor")
 
-EMULATOR = ["test_dsp_meter", "test_focus_emmc", "test_block_look", "test_block_icons", "test_emmc_art", "test_clk_stop", "test_screen_mirror", "test_unbound_info", "test_floor_look",
+EMULATOR = ["test_dsp_meter", "test_focus_emmc", "test_block_look", "test_block_icons", "test_emmc_art", "test_clk_stop", "test_tuner_trails", "test_screen_mirror", "test_unbound_info", "test_floor_look",
             "test_ir_filter", "test_settings", "test_settings_m4", "test_settings_tab", "test_bridge_port",
             "test_powercab_vol"]
 
@@ -47,7 +47,7 @@ HAND_RUN_SCRIPTS = [
     "test_fn_meter", "test_fn_pair_layout", "test_fn_release", "test_fn_six_models", "test_fn_slot192", "test_fn_variant_flags",
     "test_lite_build", "test_lite_feed", "test_lite_pool_wiring", "test_nam_title", "test_store_cmd",
     "test_store_contract", "test_store_emmc", "test_store_foreign_lite", "test_store_lite", "test_store_off",
-    "test_store_tick",
+    "test_store_tick", "test_store_versions",
     # the NAM amp list's, Look A's NAM rail / tabs and NAM in violet: each needs a built image (HX_FLOOR_BUILD,
     # HX_FLOOR_NAMRAIL, HX_FLOOR_NOTE, HX_FLOOR_TRIAL, BROWSE_IMAGE_HXF; see each file's head) and skips without it
     "test_amp_list", "test_amp_list_live", "test_amp_list_picker", "test_full_note", "test_nam_rail", "test_nam_violet",

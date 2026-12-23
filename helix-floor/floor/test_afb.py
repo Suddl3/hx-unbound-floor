@@ -57,7 +57,7 @@ STUB = dict(TRYLOCK=0x28156C90, MUNLOCK=0x281569F8, EMMC_READ=0x1000504C, DSP_HO
             USEC=0x10009BCC, UI_ADD=0x2808C1E4, GET_PARAM=0x2813AAB8, SET_PARAM=0x2813ABDC,
             LOCK=0x2813E63C, UNLOCK=0x2813E654, READY=0x2813C454,
             FN_READ=0x20005000, CALLER=0x20001030, PIECE_RET=0x20001040, NOTICE_RET=0x20001050, FN_IDLE=0x20005010,
-            FN_LITE=0x20005020)
+            FN_LITE=0x20005020, PRESET_OBJ=0x28114A1C, BLOCK_DESC=0x28148CCC)
 ADDR = {v: k for k, v in STUB.items()}
 APP_STARTED, CORE_PTR, BUSY = 0x28185321, 0x284E5758, 0x2818A325
 CORE = FR.CORE
@@ -269,6 +269,8 @@ class Rig:
         # state of the models
         self.log, self.calls, self.mutex, self.busy = [], collections.Counter(), collections.Counter(), set()
         self.taken = collections.Counter()
+        self.pblocks = {}                # the preset's blocks for the feed's type read: block id -> preset id
+        self.preset = 0                 # PRESET_OBJ's answer (0 on the unit, 2026-12-18 probe: a handle, not a pointer)
         self.store, self.store_busy, self.emmc_fail, self.msg_result, self.setp_fail = {}, 0, 0, [], 0
         self.pushes, self.reserve, self.clock, self.ntick = [], None, 0, 0
         self.pool = ({}, {})                  # per DSP: cache offset -> word, every push that returned >= 0
@@ -368,6 +370,14 @@ class Rig:
             raise AssertionError("a blocking core lock")
         elif name == "READY":
             self.ret(1)
+        elif name == "PRESET_OBJ":
+            self.ret(self.preset)
+        elif name == "BLOCK_DESC":
+            assert self.mutex[CORE_MUTEX] > 0, "a block descriptor read without the core mutex"
+            assert a0 == self.preset, hex(a0)
+            pid = self.pblocks.get(a1, -1)   # an empty slot: 0 with the id -1 (the unit, 2026-12-18 probe)
+            uc.mem_write(a2, struct.pack("<IB", (pid & 0xFFFFFF) << 8, (pid >> 24) & 0xFF))
+            self.ret(0)
         elif name == "EMMC_READ":
             assert self.mutex[CARD_MUTEX] > 0, "card read without the card mutex"
             self.log.append(("emmc", a1, a2, self.ntick))

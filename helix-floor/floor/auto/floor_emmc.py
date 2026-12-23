@@ -32,8 +32,9 @@ def stub(sector, count):
 
 WRITE = 0x10005195              # (buffer, sector, count) -> >= 0 (perhaps not 0, as READ) or < 0
 WRITE_LO = 0x400000             # writes only here and above: past every partition (the last ends at 0x3b7607)
-STORE_RESERVED = (0x3C0000, 0x3C8100)   # sectors, end exclusive: the captures store (nam_store BASE_SEC..END_SEC: rJFS,
-                                        # 129 x 0x100); never written here
+STORE_RESERVED = (0x3C0000, 0x3F0200)   # sectors, end exclusive: the captures store (nam_store BASE_SEC..END_SEC: rJFS,
+                                        # 129 x 0x100) and the version region right after it (END_SEC..VEND_SEC: 641 x
+                                        # 0x100, #76 part 3); never written here
 assert STORE_RESERVED[1] <= WRITE_LO, "WRITE_LO must stay above the reserved store range"
 
 

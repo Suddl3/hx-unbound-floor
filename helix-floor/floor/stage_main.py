@@ -37,6 +37,7 @@ import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
 import block_look  # noqa: E402
 import clk_stop  # noqa: E402
+import tuner_trails  # noqa: E402
 import unbound_info  # noqa: E402
 import ir_filter  # noqa: E402
 import version_knob_settings  # noqa: E402,F401  (the version knob's lock: settings.loaded_features finds it)
@@ -411,10 +412,11 @@ def filter_pids(pids, extras):
 # info module, the IR filter (each (address, code, ...) or None), the tables' hole (NAM_TABLES_SDRAM), NAM Full's cave
 # items (stage_full.cave_items: the guard, PRE, the hole's allocator), the settings module (settings.py) and, without
 # NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise), the block-look module
-# (block_look.py: (address, code) or None), the metronome's room without NAM Full (metro) and the Powercab volume module
-# (powercab_vol.py: (address, code, symbols) or None; it follows the settings module, in the same room)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro pcv",
-                               defaults=(None, None, None, None))
+# (block_look.py: (address, code) or None), the metronome's room without NAM Full (metro), the Powercab volume module
+# (powercab_vol.py: (address, code, symbols) or None; it follows the settings module, in the same room) and the tuner
+# trails wrapper (tuner_trails.py: its address or None)
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro pcv tt",
+                               defaults=(None, None, None, None, None))
 
 
 def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
@@ -607,6 +609,17 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             assert bbase + blen <= focus_emmc.END, "the block-look module does not fit after segment 1"
             tail_next = bbase + ((blen + 3) & ~3)
         blk = (bbase, block_look.build(bbase))
+    tt = None
+    if tuner_trails.ENABLED:                           # NAM_TUNER_TRAILS=1: Tuner Trails when path 1 feeds path 2 (tuner_trails.py)
+        tlen = len(tuner_trails.CODE)                  # (position independent, word aligned: the cave when it has room, else
+        cpad = (-(CAVE + len(cave))) & 3               # after segment 1 behind every other module, or above Look A's place)
+        if CAVE + len(cave) + cpad + tlen <= CAVE_END:
+            put(bytes(cpad))
+            tt = put(tuner_trails.CODE)
+        else:
+            tt = tail_next if tail_next + tlen <= LOOK_A else max(tail_next, RESERVE)
+            assert tt + tlen <= focus_emmc.END, "the tuner trails wrapper does not fit after segment 1"
+            tail_next = tt + ((tlen + 3) & ~3)
     assert CAVE + len(cave) <= CAVE_END, f"cave {len(cave)} bytes, room {CAVE_END - CAVE}"
     fe = None
     if focus_emmc.ENABLED:                             # NAM_EMMC_ART=1: Focus View's pictures from the eMMC store
@@ -661,6 +674,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         for va, b in clk_stop.site_patches(ck[2]).items():
             im.wr(va, b)
         log.append(f"clock-stop Transparent fix: wrappers {ck[0]:#x} ({len(ck[1])} B), {len(clk_stop.SITES)} sites")
+    if tt is not None:
+        log.append(tuner_trails.apply(im, tt))
     if ui:                                             # after the mirror: its trampoline is replaced, fm_regall still runs
         line = unbound_info.apply(im, ui[0], ui[2], mirror)
         if st:                                         # (the store's FN6c variant: its table is the store's, logged below)
@@ -691,7 +706,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     utail = bool(ui and ui[0] >= focus_emmc.VA)        # (the info module after segment 1; NAM Full: in the tables' hole)
     stail = bool(sett and sett[0] >= focus_emmc.VA)    # (the settings module too, and the Powercab volume behind it)
     btail = bool(blk and blk[0] >= focus_emmc.VA)      # (the block-look module after segment 1 when the cave is full)
-    if fe or ck or utail or mtail or ftail or stail or btail:   # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info, the filter, the settings, the block looks
+    ttail = tt is not None and tt >= focus_emmc.VA     # (the tuner trails wrapper too)
+    if fe or ck or utail or mtail or ftail or stail or btail or ttail:   # code after segment 1's bytes: the Focus View reader, the clock-stop wrappers, the mirror, the info, the filter, the settings, the block looks
         tail = (fe[0] + bytes((-len(fe[0])) & 3)) if fe else b""
         if ck:
             assert focus_emmc.VA + len(tail) == ck[0], "clock-stop wrappers are not where the sites point"
@@ -718,6 +734,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             tail += bytes(blk[0] - focus_emmc.VA - len(tail))      # (word alignment)
             assert focus_emmc.VA + len(tail) == blk[0], "the block-look module is not where the Focus module points"
             tail += blk[1]
+        if ttail:
+            tail += bytes(tt - focus_emmc.VA - len(tail))       # (word alignment, or the zeros up to the reserve)
+            assert focus_emmc.VA + len(tail) == tt, "the tuner trails wrapper is not where its site points"
+            tail += tuner_trails.CODE
         out = bytearray(focus_emmc.append_to_seg1(bytes(out), segments, tail))
         if fe:
             log.append(f"Focus View from the eMMC store: {len(fe[0])} B at {focus_emmc.VA:#x} (after segment 1); "
@@ -734,6 +754,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
                        + (" in the reserve above Look A's place" if sett[0] >= RESERVE else ""))
             if pcv:
                 log.append(f"Powercab volume module appended after segment 1 at {pcv[0]:#x} ({len(pcv[1])} B), behind it")
+    if tt is not None:
+        log.append(f"tuner trails wrapper at {tt:#x} ({len(tuner_trails.CODE)} B, "
+                   + ("after segment 1" + (" in the reserve above Look A's place" if tt >= RESERVE else "") if ttail
+                      else "seg0 cave") + ")")
     if blk:
         log.append(f"block looks: {len(blk[1])} B at {blk[0]:#x} ({'after segment 1' if btail else 'seg0 cave'}); "
                    "fe_bg -> fe_choose, fe_img's picture -> fe_pick")
@@ -758,7 +782,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, pcv)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, pcv, tt)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -856,6 +880,9 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         assert im.rd(ck[0], len(ck[1])) == ck[1], "clock-stop wrappers"
         for va, b in clk_stop.site_patches(ck[2]).items():
             assert im.rd(va, len(b)) == b, f"clock-stop site {va:#x}"
+    if addrs.tt is not None:
+        assert im.rd(addrs.tt, len(tuner_trails.CODE)) == tuner_trails.CODE, "tuner trails wrapper"
+        assert im.rd(tuner_trails.SITE, 8) == tuner_trails.site_patch(addrs.tt), "tuner trails site"
     assert all(im.u32(p) == a1 for p in TAB1_BASE_PTRS)
     assert pa._decode_thumb_movw(im.rd(TAB1_CNT_INSN, 4))[1] == n_t1 and im.u32(TAB1_END_PTR) == a1 + 12 * n_t1
     assert im.u32(TAB2_BASE_PTR) == a2 and pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1] == 824 + nx

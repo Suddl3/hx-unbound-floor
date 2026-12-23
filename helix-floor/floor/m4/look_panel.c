@@ -1140,18 +1140,11 @@ FAR static void settings_cards(u16 *fb)
 
 NEAR static void plain(u16 *p, int w, int h, u16 c);
 
-/* "Page n of m" in the font's small letters, ending at right, its middle on row mid, over a black box from left to
- * right + 2 and half rows each way; with one page nothing, or with `wipe` the box left black */
-FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int wipe)
+/* "Page n of m" for the marker's x and width (x << 16 | w) in the font's small letters, ending at right, its middle on
+ * row mid; with `erase` its pixels that are still as it drew them are blacked instead */
+FAR static void page_letters(u16 *fb, int right, int mid, u32 marker, int erase)
 {
-    int x = (int)R32(MARKER + 4), w = (int)R32(MARKER + 0xc);
-    if (R32(FONT) != 0x3546414c)
-        return;
-    if (w < 89 || w > 400 || x < 0 || x >= 800) {
-        if (wipe)
-            plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
-        return;
-    }
+    int x = (int)(marker >> 16), w = (int)(marker & 0xffff);
     char s[] = "Page 1 of 2";
     s[5] = (char)('1' + (x + w / 2) / w);
     s[10] = (char)('0' + (800 + w / 2) / w);
@@ -1159,7 +1152,6 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
     int at = right;
     for (int i = 0; s[i]; i++)
         at -= R8(atlas + 4 + 8 * (s[i] - 32));
-    plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
     for (int i = 0; s[i]; i++) {
         u32 g = atlas + 4 + 8 * (s[i] - 32);
         int wide = R8(g + 1), rows = R8(g + 3);
@@ -1168,11 +1160,47 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
         for (int j = 0; j < rows; j++, row += 800, p += (wide + 7) / 8)
             for (int k = 0; k < wide; k++) {
                 int v = (int)(p[k >> 3] >> 4 * (k & 7) & 15), l = (v * 18 + 7) / 15;
-                if (v)
-                    row[k] = (u16)C5(l, l, l + 1);
+                u16 c = (u16)C5(l, l, l + 1);
+                if (v && !erase)
+                    row[k] = c;
+                else if (v && row[k] == c)
+                    row[k] = 0;
             }
         at += R8(g);
     }
+}
+
+/* the settings' page number as each frame last had it (x << 16 | w, 0 none), and the frames that may still show one */
+static u32 page_drawn[2] __attribute__((section(".far.data"))) = { 0 };
+static u32 page_left __attribute__((section(".far.data"))) = 0;
+
+/* "Page n of m" ending at right, its middle on row mid, over a black box from left to right + 2 and half rows each way.
+ * With one page: with `wipe` the box left black (the model list), else (the settings' box, which the stock paints only
+ * when it draws its own indicator, never for one page) the numbers drawn before taken away, in both frames as either
+ * drew them (the stock copies the shown frame across); likewise when Global Settings goes (issue 100: Unbound's
+ * "Page 1 of 6" stayed on Displays) */
+FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int wipe)
+{
+    int x = (int)R32(MARKER + 4), w = (int)R32(MARKER + 0xc), n = fb != (u16 *)FB0;
+    if (R32(FONT) != 0x3546414c)
+        return;
+    int one = w < 89 || w > 400 || x < 0 || x >= 800;
+    if (!wipe) {
+        one |= !(R32(SETTINGS_NODE) & GS_ON);
+        if (one) {
+            if (page_left >> n & 1)
+                for (int m = 0; m < 2; m++)
+                    if (page_drawn[m])
+                        page_letters(fb, right, mid, page_drawn[m], 1);
+            page_left &= ~(1u << n);
+            return;
+        }
+        page_drawn[n] = (u32)x << 16 | (u32)w;
+        page_left = 3;
+    }
+    plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
+    if (!one)
+        page_letters(fb, right, mid, (u32)x << 16 | (u32)w, 0);
 }
 
 #define COMMAND_NODE 0x28175388u        /* the Command Center's, Global EQ's and Rename's layer nodes: +0 bit 0 shown */
@@ -4189,8 +4217,7 @@ __attribute__((used)) static void draw(u32 frame)
     if (R8(STATE60) && R32(HOME_VIEW) == 1)
         bridge((u16 *)frame);
     int settings = R32(SETTINGS_NODE) & GS_ON;
-    if (settings)
-        page_number((u16 *)frame, 660, 788, 319, 13, 0);
+    page_number((u16 *)frame, 660, 788, 319, 13, 0);    /* off the settings too: it takes its number away */
     /* Bypass and Controller Assign are the home view under another title, the knob panel raised: dials there too */
     if (R32(HOME_VIEW) == 1 && (R8(TITLES[3] + 0x2a) == 1 || R8(TITLES[4] + 0x2a) == 1))
         settings = 1;                   /* drawn as on the settings: no title picture, purple dials */

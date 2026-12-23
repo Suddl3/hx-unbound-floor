@@ -428,11 +428,11 @@ FN6C_NEEDS = {"NAM_FN6C": "NAM_FN6B", "NAM_NO_POKE": "NAM_FN6C", "NAM_TONE": "NA
 FN6C_SWITCHES = tuple(FN6C_NEEDS)
 TABLE_SLOT = (unbound_info.MAX_TABLE + 3) & ~3   # the FN6c 0x4f table's slot: table_fn6c refuses more than MAX_TABLE
 TABLE_SLOT_LITE = (unbound_info.MAX_TABLE_LITE + 3) & ~3     # NAM_STORE_LITE's: the table with the store map's kinds marker
-                                                             # (MAX_TABLE_LITE: 256 B, 56 B more than TABLE_SLOT)
+                                                             # (MAX_TABLE_LITE: 256 B, 48 B more than TABLE_SLOT)
 
 
 def table_slot(lite=False):
-    """The 0x4f table's slot: TABLE_SLOT (200 B), or TABLE_SLOT_LITE (256 B) with NAM_STORE_LITE; the title module right after
+    """The 0x4f table's slot: TABLE_SLOT (208 B), or TABLE_SLOT_LITE (256 B) with NAM_STORE_LITE; the title module right after
     the slot, and so every module placed after it, moves with it."""
     return TABLE_SLOT_LITE if lite else TABLE_SLOT
 BOOT_CALL, BOOT_CALL_STOCK = 0x28114362, bytes.fromhex("7ff72bf80446")    # bl app_init2 (0x280933bc); mov r4, r0

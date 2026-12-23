@@ -135,7 +135,7 @@ def upload(fl, seed, idx=-1, replace=False, token=77, put_max=NS.PUT_MAX, commit
     return fl.op(c)
 
 
-INFO_KEYS = {1, 2, 3, 4, 5, 6, 7, 8, 10, 14, 15} | set(range(16, 36))
+INFO_KEYS = {1, 2, 3, 4, 5, 6, 7, 8, 10, 14, 15} | set(range(16, 36)) | {39, 40}     # 39 / 40: the version region (#76 part 3)
 
 
 # --- the client's flows ---------------------------------------------------------------------------------------------
@@ -519,7 +519,8 @@ def test_error_bad_params():
                 b"\x84\x01\x03\x02\x01\x03\x00\x04\xc4\x05ab",        # data declared longer than the message
                 b"\x84\x01\x03\x02\x01\x03\x00\x04\xda\x00\x09abc", b"\x84\x01\x03\x02\x01\x03\x00\x04\xa3ab"):
         assert fl.raw_request(raw) == ("err", -3), raw
-    assert fl.op({1: 0x4A, 13: 1, 20: 7, 99: b"x"}) == ("ok", {13: 1})     # keys 16 and up: ignored
+    assert fl.op({1: 0x4A, 13: 1, 20: 7, 99: b"x"}) == ("ok", {13: 1})     # keys 24 and up: ignored; 16 to 23 parsed, unused
+    assert fl.op({1: 0x4A, 13: 1, 30: 7, 99: b"x"}) == ("ok", {13: 1})
     assert fl.arm() == ("ok", {14: 1})                     # (a -3 of the sync handler above locked the gate)
     assert fl.op({1: 6, 11: 1, 13: 1}) == ("err", -3)                     # flag 13 on a file that is not damaged
     assert {T.slot_of(x) for x, _, _ in fl.writes} <= {0}      # only arming's format of the blank range
@@ -2939,14 +2940,14 @@ MUTANTS = [  # (part, old, new, what)
     ("emmc", "    bl gate\n    cbnz r0, ww_out", "    movs r0, #0\n    nop", "w_write gate"),
     ("emmc", "    bl gate\n    cbnz r0, wo_out", "    movs r0, #0\n    nop", "w_open gate"),
     ("emmc", "    bl gate\n    cbnz r0, wd_out", "    movs r0, #0\n    nop", "w_delete gate"),
-    ("emmc", "    bl gate\n    cbnz r0, 1f\n    ldr r0, =HANDLE\n    ldr r3, =RJFS_CLOSE", "    ldr r0, =HANDLE\n    ldr r3, =RJFS_CLOSE", "w_close gate"),
-    ("emmc", "    bl gate\n    cbnz r0, 1f\n    ldr r0, =HANDLE\n    ldr r3, =RJFS_ABORT", "    ldr r0, =HANDLE\n    ldr r3, =RJFS_ABORT", "w_abort gate"),
+    ("emmc", "    bl gate\n    cbnz r0, 1f\n    VOLW r0, VO_HANDLE\n    ldr r3, =RJFS_CLOSE", "    VOLW r0, VO_HANDLE\n    ldr r3, =RJFS_CLOSE", "w_close gate"),
+    ("emmc", "    bl gate\n    cbnz r0, 1f\n    VOLW r0, VO_HANDLE\n    ldr r3, =RJFS_ABORT", "    VOLW r0, VO_HANDLE\n    ldr r3, =RJFS_ABORT", "w_abort gate"),
     ("emmc", "    cmp r0, #ST_FIX\n    beq wo_refuse\n", "", "w_open needs-fix check"),
     ("emmc", "    cmp r0, #ST_DAMAGED\n    beq wo_refuse\n", "", "w_open damaged check"),
     ("emmc", "    cmp r0, #ST_FIX\n    beq wd_refuse\n", "", "w_delete needs-fix check"),
     ("emmc", "    cmp r0, #ST_DAMAGED\n    beq wd_refuse\n", "", "w_delete damaged check"),
-    ("emmc", "    mov r4, r0\n    bl ce_init\n    mov r0, r4", "    mov r4, r0\n    nop\n    mov r0, r4", "fs afresh after abort"),
-    ("emmc", "    cmp r4, #NF\n    bhs wr_bad","    cmp r4, #(NF + 1)\n    bhs wr_bad", "w_raw bound"),
+    ("emmc", "    mov r4, r0\n    bl fs_init                      @ the current volume's fs only\n    mov r0, r4", "    mov r4, r0\n    nop\n    mov r0, r4", "fs afresh after abort"),
+    ("emmc", "    VOLW r12, VO_NF\n    cmp r4, r12\n    bhs wr_bad","    VOLW r12, VO_NF\n    adds r12, #1\n    cmp r4, r12\n    bhs wr_bad", "w_raw bound"),
     ("emmc", "    ldr r0, [r0, #SB_WGATE]\n    cmp r0, #1\n    bne 1f", "    ldr r0, [r0, #SB_WGATE]\n    cmp r0, r0\n    bne 1f", "WGATE == 1 (core)"),
     ("emmc", "    ldr r0, [r0, #SB_WGATE]\n    cmp r0, #1\n    bne 1f", "    ldr r0, [r0, #SB_WGATE]\n    cmp r0, #0\n    beq 1f", "WGATE != 0 (core)"),
     ("emmc", "    cmp r0, r1\n    bne 1f\n    ldr r0, =SB\n    ldr r0, [r0, #SB_WGATE]", "    cmp r0, r1\n    nop\n    ldr r0, =SB\n    ldr r0, [r0, #SB_WGATE]", "per-boot word (core gate)"),
@@ -2954,7 +2955,7 @@ MUTANTS = [  # (part, old, new, what)
     ("cmd", "    cmp r2, r3\n    bne sy_nothing\n    ldr r2, =VARS", "    cmp r2, r3\n    nop\n    ldr r2, =VARS", "per-boot word (sync)"),
     ("cmd", "    ldr r0, [r5, #SB_WGATE]\n    cmp r0, #1\n    bne d_locked\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    ldr r0, [r4, #S_ACTIVE]",
      "    ldr r0, [r5, #SB_WGATE]\n    cmp r0, #1\n    nop\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    ldr r0, [r4, #S_ACTIVE]", "COMMIT WGATE"),
-    ("cmd", "    bne d_locked\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    VAL r9, 11", "    nop\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    VAL r9, 11", "DELETE WGATE"),
+    ("cmd", "    bne d_locked\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    ldr r3, [r11, #PR_SEEN]\n    tst r3, #(1 << 17)", "    nop\n    ldr r0, [r4, #C_PHASE]\n    cmp r0, #1\n    beq d_busy\n    ldr r3, [r11, #PR_SEEN]\n    tst r3, #(1 << 17)", "DELETE WGATE"),
     ("emmc", "    cmp r5, #1\n    beq mt_rw", "    b mt_rw\n    nop", "read-only mount while locked"),
     ("emmc", "    beq cl_damaged                  @ G/G", "    beq cl_clean", "G/G cell"),
     ("emmc", "    cmp r7, #K_G\n    bne cl_clean                    @ V/V, V/Z: no repair", "    b cl_clean\n    nop", "V/G cell"),
@@ -3011,8 +3012,8 @@ MUTANTS = [  # (part, old, new, what)
      "op_clear_old:\n    ldr r0, [r5, #SB_WGATE]\n    cmp r0, #1\n    nop", "CLEAR_OLD: the op's gate check skipped"),
     ("cmd", "    ldr r0, [r5, #SB_MOUNT]\n    cmp r0, #0\n    bne d_bad", "    ldr r0, [r5, #SB_MOUNT]\n    cmp r0, #0\n    nop",
      "CLEAR_OLD: a mounted store not refused"),
-    ("emmc", "ce_clear_old:\n    push {r4, lr}\n    bl gate\n    cmp r0, #0\n    bne co_out",
-     "ce_clear_old:\n    push {r4, lr}\n    bl gate\n    cmp r0, #0\n    nop", "CLEAR_OLD: the core's gate check skipped"),
+    ("emmc", "ce_clear_old:\n    push {r4, lr}\n    VOLW r0, VO_ID                  @ the old store lies under volume 0 only\n    cmp r0, #0\n    bne co_bad\n    bl gate\n    cmp r0, #0\n    bne co_out",
+     "ce_clear_old:\n    push {r4, lr}\n    VOLW r0, VO_ID                  @ the old store lies under volume 0 only\n    cmp r0, #0\n    bne co_bad\n    bl gate\n    cmp r0, #0\n    nop", "CLEAR_OLD: the core's gate check skipped"),
     ("emmc", "    ldr r0, [r3, #V_LEN]\n    cmp r0, #32\n    bne co_bad", "    ldr r0, [r3, #V_LEN]\n    cmp r0, #32\n    nop",
      "CLEAR_OLD: file 0's length not checked"),
     ("emmc", "    adr.w r1, old_desc_img\n    movs r2, #32", "    adr.w r1, old_desc_img\n    movs r2, #31",
@@ -3059,7 +3060,7 @@ MUTANTS = [  # (part, old, new, what)
     ("emmc", "    bne 1f\n    ldr r2, [r12, #SB_GEN]", "    b 1f\n    ldr r2, [r12, #SB_GEN]", "fix: no GEN at SEL / LASTRD"),
     ("emmc", "    it ne\n    cmpne r1, r3", "    nop\n    nop", "fix: LASTRD not compared"),
     ("emmc", "    str r3, [r2, #SB_DIRTY]\n2:  bx lr", "    nop\n2:  bx lr", "fix: the fixed number not marked"),
-    ("emmc", "    cmp r4, #0\n    beq 2f\n    adds r1, r4, #(LO - 1)", "    cmp r4, #0\n    nop\n    adds r1, r4, #(LO - 1)",
+    ("emmc", "    cmp r4, #0\n    beq 2f\n    VOLW r1, VO_ID", "    cmp r4, #0\n    nop\n    VOLW r1, VO_ID",
      "fix: the descriptor taken for a number"),
     ("cmd", "    CORE CE_TORN\n    cmp r0, #0\n    blt d_ret\n    VAL r0, 11\n    bl gen_if_sel",
      "    CORE CE_TORN\n    cmp r0, #0\n    blt d_ret\n    VAL r0, 11\n    nop", "debug: TORN leaves the view"),

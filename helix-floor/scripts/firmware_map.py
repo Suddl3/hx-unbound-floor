@@ -806,6 +806,8 @@ def place(src, look):
         out.append(("powercab-volume", pcv[0], len(pcv[1])))
     if blk:
         out.append(("block-look", blk[0], len(blk[1])))
+    if addrs.tt is not None:
+        out.append(("tuner-trails", addrs.tt, len(sm.tuner_trails.CODE)))
     res = {"segments": [[hex(d), hex(n)] for _, _, n, d, _ in sm.segments(new0)],
            **({"hole_free": addrs.sh.free()} if addrs.sh else {}),
            "placements": [{"module": n, "start": hex(s), "end": hex(s + size)} for n, s, size in sorted(out, key=lambda x: x[1])],

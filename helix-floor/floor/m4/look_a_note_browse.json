@@ -2,7 +2,7 @@
  "sources": {
   "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
   "m4/look_header.c": "24ab0da4002f1d7a16c3167ca869b1f7",
-  "m4/look_panel.c": "a959a0fc078c290a12db5de1585b6814",
+  "m4/look_panel.c": "d12ee135e6dc2fc3d4efe231d0d9a144",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -20,18 +20,18 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_note_browse.bin",
-   "md5": "c0401054fed90294c4d6fa2a1e2735f2"
+   "md5": "57210746b035e204fa7219dfa8763af5"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_note_browse.bin",
-   "md5": "1286c20c764becbbb6e6178b583fa5a4"
+   "md5": "f42fd07a86f040f0b389b916aef4828c"
   }
  },
  "places": {
-  "lp_home": "0x29f92c48",
-  "note_box": "0x29f92dc4",
-  "noted": "0x29f961b0",
-  "note_locked": "0x29f961ac"
+  "lp_home": "0x29f92bc0",
+  "note_box": "0x29f92d3c",
+  "noted": "0x29f9628c",
+  "note_locked": "0x29f96288"
  }
 }

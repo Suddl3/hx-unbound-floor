@@ -192,18 +192,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "afd6357dda9ae3fe3fbc462a5954b74e"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "9eeab4614a25d76d0c9e30fe2b0117be"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "f65e9e2ceae3ecca29cfbf8e25d6cf4c"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "5c85c65898a80b32512c4d8026ccb81d"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "665e0873c4654ae6334cb479eb77da2d"
-LITE_RELEASE_MD5 = "f0f6d2869214cfb624f02e00b24a2077"
-FULL_ONLY_RELEASE_S4_MD5 = "028b1cf79c8b0fe5c9505c2229a65b8f"
-FULL_ONLY_RELEASE_MD5 = "098d33d745e795489c8c04a650768476"
+LITE_RELEASE_S4_MD5 = "723a4ca31513d1d5f0af7a8baa93f3ba"
+LITE_RELEASE_MD5 = "27ebb80f64458375cfaf98d67576dfac"
+FULL_ONLY_RELEASE_S4_MD5 = "d95ed34dc8d018610b8ed2680fae4e26"
+FULL_ONLY_RELEASE_MD5 = "53e50499a6a401661058bdcb897d6728"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "b4ef07bb3ef1b1d77ca3c99c1a97bbb2"
-FULL_ONLY_NOFILTER_S4_MD5 = "0b87e03544887ffa11a764ba074e73d0"
+LITE_NOFILTER_S4_MD5 = "7a10f8c718c8a2f0c025a6a7013efb59"
+FULL_ONLY_NOFILTER_S4_MD5 = "7e7cb47de673c1d87d9e1da789f93702"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -1268,7 +1268,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "c9a69a985b3dc4fd8291ed899443c0ca"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "119459bc473fab99cc59e42a1be15a5f"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
@@ -2594,10 +2594,10 @@ print("HOLE " + json.dumps(dict(hole=[hex(lo), hex(hi)], size=hi - lo, inside=[[
 # 0x4f table: in its slot of stage_full.TABLE_SLOT bytes; then the store title module right after the slot, so the tail
 # ends at the same place in both profiles). PRE is 784 B (its rules S1 / S2)
 FN_HOLE = (("guard", 0x100119A4, 0x10011AE8), ("PRE", 0x10011AE8, 0x10011DF8), ("route", 0x10011DF8, 0x10012208),
-           ("lock", 0x10012208, 0x10012898), ("cmd", 0x10012898, 0x10013D3C), ("emmc", 0x10013D3C, 0x10014960),
-           ("afb", 0x10014960, 0x10015718), ("stub", 0x10015718, 0x10015744), ("table", 0x10015744, 0x100157D6),
-           ("title", 0x1001580C, 0x100158FC))
-FN_HOLE_END = 0x100158FC
+           ("lock", 0x10012208, 0x10012898), ("cmd", 0x10012898, 0x100142F4), ("emmc", 0x100142F4, 0x10015104),
+           ("afb", 0x10015104, 0x10015EBC), ("stub", 0x10015EBC, 0x10015EE8), ("table", 0x10015EE8, 0x10015F84),
+           ("title", 0x10015FB8, 0x100160A8))
+FN_HOLE_END = 0x100160A8
 # The hole's end (fullnam_route.fn_hole): the editor info module's room (fullnam_route.info_room: the largest base module
 # beside NAM Full) at 0x1001EE78, filled by the FN6c variant, then the IR filter's room (its last 728 B). Both rooms are
 # these in a build without the settings module (no meter, no filter); with it (settings.has_module) the info module
@@ -2607,7 +2607,7 @@ FILTER_MIX = ("NAM_IR_FILTER=1",)                          # the Lite-only slot 
 FN_FILTER = ("filter", 0x1001EFD4, 0x1001F2E4)             # beside FN: the tables' hole's last 784 B (the filter's size)
 # With NAM_IR_FILTER=1 the 0x4f table lists the switch (9 B more), in the same slot: the tail ends where it does without
 # the filter
-FN_HOLE_FILTER = FN_HOLE[:-2] + (("table", 0x10015744, 0x100157DF), FN_HOLE[-1])
+FN_HOLE_FILTER = FN_HOLE[:-2] + (("table", 0x10015EE8, 0x10015F8D), FN_HOLE[-1])
 FN_HOLE_FILTER_END = FN_HOLE_END
 FN_INFO_FILTER = ("info", 0x1001EDF0, 0x1001EFD4)
 FN_ROOM = 728                                              # the filter's room (fullnam_route.filter_room)
@@ -2619,16 +2619,16 @@ FN_ROOM_FILTER = 784                                       # ... with the settin
 # It has every NAM block (fn1_arm_facts.FN_ALL_BLOCKS): PRE is 916 B (the Lite kind's three more symbols: + 132 B, and
 # everything after it 132 B on), the 0x4f table lists six blocks, the info module's room is 428 B (24 B more; 508 with settings)
 FN_HOLE_LITE = FN_HOLE[:1] + (("PRE", 0x10011AE8, 0x10011E7C), ("route", 0x10011E7C, 0x1001228C),
-                              ("lock", 0x1001228C, 0x1001291C), ("cmd", 0x1001291C, 0x100140C0),
-                              ("emmc", 0x100140C0, 0x10014DDC), ("afb", 0x10014DDC, 0x100167F0),
-                              ("stub", 0x100167F0, 0x1001681C), ("table", 0x1001681C, 0x100168CD),
-                              ("title", 0x1001691C, 0x10016A88))
-FN_HOLE_LITE_END = 0x10016A88                              # (16,748 B from the lock's end: the Full-only's 12,388 + 4,360)
+                              ("lock", 0x1001228C, 0x1001291C), ("cmd", 0x1001291C, 0x10014790),
+                              ("emmc", 0x10014790, 0x100156A4), ("afb", 0x100156A4, 0x100173DC),
+                              ("stub", 0x100173DC, 0x10017408), ("table", 0x10017408, 0x100174C3),
+                              ("title", 0x10017508, 0x10017674))
+FN_HOLE_LITE_END = 0x10017674                              # (19,800 B from the lock's end: the Full-only's 14,344 + 5,456)
 FN_INFO_LITE = ("info", 0x1001EE48, 0x1001EFF4)
 FN_INFO_FILTER_LITE = ("info", 0x1001EDC4, 0x1001EFC0)
 FN_MORE_LITE = {"pedal": 0x109B, "l16": 0x109D, "l14": 0x109F}    # the NAM Pedal's and the NAM Lite n blocks' symbols
 FN_FILTER_LITE = ("filter", 0x1001EFC0, 0x1001F2E4)        # the lite filter (stage_full.lite_filter_build): the last 804 B
-FN_HOLE_FILTER_LITE = FN_HOLE_LITE[:-2] + (("table", 0x1001681C, 0x100168D6), FN_HOLE_LITE[-1])
+FN_HOLE_FILTER_LITE = FN_HOLE_LITE[:-2] + (("table", 0x10017408, 0x100174CC), FN_HOLE_LITE[-1])
 FN_ROOM_LITE = 752
 FN_ROOM_FILTER_LITE = 804
 HOLE_PINS = {"full_only": (FN_HOLE, FN_HOLE_END, FN_INFO, FN_HOLE_FILTER, FN_HOLE_FILTER_END, FN_INFO_FILTER, FN_FILTER,
@@ -2670,7 +2670,7 @@ def hole_contents(mix, filt):
     # d["info_room"] bytes below them: FN's modules stop before both
     hole_end = int(d["hole"][1], 16)
     assert d["room"] == room and d["filter_place"] == hex(hole_end - d["room"]), (d["room"], d["filter_place"], d["hole"])
-    assert d["slot"] == d["lite_slot"] == {"lite": 256, "full_only": 200}[form], (d["slot"], d["lite_slot"])
+    assert d["slot"] == d["lite_slot"] == {"lite": 256, "full_only": 208}[form], (d["slot"], d["lite_slot"])
     info = [b for b in block if b[2] == "info"]
     assert d["info_room"] == INFO_ROOM[form][filt] and [d["info_place"]] == [hex(hole_end - d["room"] - d["info_room"])] == \
         [b[0] for b in info], (d["info_room"], d["info_place"], d["hole"])
@@ -3050,7 +3050,7 @@ sys.path.insert(0, sys.argv[1])
 from upstream import TOOLS
 sys.path.insert(0, TOOLS)
 import patch_amp as pa, stage_main as sm, arm_guards as AG, ir_title as IT, ir_filter as IFL, dsp_meter as DM
-import focus_emmc as FE, clk_stop as CK, screen_mirror as SM, nam_store as NS, fullnam_route as R
+import focus_emmc as FE, clk_stop as CK, screen_mirror as SM, nam_store as NS, fullnam_route as R, tuner_trails as TT
 im = sm.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(sys.argv[2])[0], 0))
 j, live = (json.load(open(p)) for p in sys.argv[3:5])
 form = sys.argv[5]                                      # "lite": the release's table (LITE PLACEMENTS), "full_only": the fallback's
@@ -3079,7 +3079,8 @@ want = {"guard hook": (AG.CAVE, lo), "FN guard": (h(A["GUARD"]), h(A["GUARD"]) +
         "settings module": (h(live["settings"]), ARM["info_module"]),
         "editor info module": (ARM["info_module"], ARM["info_module"] + ARM["info_size"]),
         "IR filter": (fb, fb + len(IFL.load(LT)[0])), "IR title": (hi, hi + tlen), "zeros (meter pad)": (hi + tlen, meter),
-        "DSP meter": (meter, meter + mlen), "free (seg0 cave)": (s0, sm.CAVE_END),
+        "DSP meter": (meter, meter + mlen), "tuner trails wrapper": (meter + mlen, meter + mlen + len(TT.CODE)),
+        "free (seg0 cave)": (s0, sm.CAVE_END),
         "Focus View reader": (FE.VA, FE.VA + len(FE.load())), "clock-stop wrappers": (ck, ck + len(CK.build(ck)[0])),
         "screen mirror": (mirror, mirror + len(SM.load()[0])), "free (before Look A)": (mirror + len(SM.load()[0]), lp["header"]),
         "Look A header": (lp["header"], h(look["reset"]["at"])), "Look A reset copy": (h(look["reset"]["at"]), h(look["reset"]["end"])),
@@ -3369,7 +3370,7 @@ def test_addrs_by_name():
         return
     d = addrs_facts()
     assert d["kind"] == "Addrs" and d["fields"][:12] == ["a1", "a2", "la", "ca", "cb", "tcode", "mirror", "meter", "fe",
-                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "pcv"], d
+                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "pcv", "tt"], d
     assert d["live"]["settings"] == d["sett"][0] == d["own_live"]["settings"], d
     assert d["live"]["fs_tab"] == d["own_live"]["fs_tab"] and d["fs_next"] == 0, d
     print(f"    Addrs {d['fields']}; live.json settings {d['live']['settings']}, fs_tab {d['live']['fs_tab']}")

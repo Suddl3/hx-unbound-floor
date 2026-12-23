@@ -78,6 +78,10 @@ assert POOL_CAP == 0x3BCA80
 RC_DSP0 = NS.RC_DSP[0]                          # DSP 0's record (ctx 0x28156d28 + 0x5484); DSP 1's is CAPACITY_WORD - 4
 assert NS.RC_DSP[1] == CAPACITY_WORD - 4
 LBUF = CAPBUF + 0x2000                          # store_read_lite's destination (WAV order), reversed into CAPBUF
+# The version tables (#76 part 3; nam_afb.s V_*: VMASK, PMIR0 / 1, VSCAN, TYPES, LSRC, the type poll): 412 B in the 512 B
+# between the Full's capture buffer (CAPBUF + RAW_BYTES = SB + 0x19D2C) and the template buffer
+VT, VT_SIZE = NS.SB + 0x19E00, 0x19C
+assert CAPBUF + RAW_BYTES <= VT and VT + VT_SIZE <= TPLBUF
 FEED_OFF = {1: "its capacity word is not 0x400000 (DSP 0: nor the feed's POOL_CAP; DSP 1: AFB off, reason 1)",
             2: "an entry ends above POOL_CAP at the cap (DSP 1: capped at 0x3FCB00 as the Full store, AFB on; or AFB off, reason 2, "
                "when one ends above 0x3FCB00 too)",
@@ -104,7 +108,8 @@ SB_EQU = {"SB_MAGIC": "MAGIC", "SB_SEL": "SEL", "SB_SELST": "SELST", "SB_STLEN":
           "SB_PFAILS": "PUSH_FAILS", "SB_GEN": "GEN", "SB_FNIDLE": "FN_IDLE", "SB_FNLITE": "FN_LITE",
           "SB_TREADY": "TREADY", "SB_LDIRTY": "LDIRTY", "SB_LMIR0": "LMIR0",
           "SB_LMIR1": "LMIR1", "SB_LSTEP": "LSTEP", "SB_LREQ": "LREQ", "SB_LRES": "LRES", "SB_LCNT": "LCNT",
-          "SB_LSTALE0": "LSTALE0", "SB_LSTALE1": "LSTALE1", "SB_LFAIL": "LFAIL", "SB_LDSP": "LDSP"}
+          "SB_LSTALE0": "LSTALE0", "SB_LSTALE1": "LSTALE1", "SB_LFAIL": "LFAIL", "SB_LDSP": "LDSP",
+          "SB_FNVREAD": "FN_VREAD", "SB_MOUNT": "MOUNT"}
 REASONS = {1: "cap: the capacity word is not 0x400000", 2: "cap: an entry ends above 0x3FCB00 (or a bad count)",
            3: "template: card read failed 3 times", 4: "template: magic", 5: "template: count",
            6: "template: W[2] != sum", 7: "template: hash", 8: "push / bounce failed 4 times in a row",
@@ -274,7 +279,11 @@ STOCK = (
     (0x1000F224, "a5e50010", "the DSP client vtable's msg11 slot (+0x5c)"),
     (0x10009BCC, "0120fff77fbf", "the microsecond clock"),
     (0x2808C1E4, "10b582b00446", "ui_addListenerNamed"),
+    (0x28114A1C, "32f050bd", "the current preset (b.w to its body): the Lite feed's block-type read"),
 )
+# (The feed's other preset call, the block descriptor 0x28148ccc, is stock where the feed host runs (dsp_meter.STOCK checks
+# it) and NAM Full's lock jump there (fullnam_lock: the grid's source) where AFB runs: the same answers for path 1 / 2's
+# Lite and Pedal blocks.)
 
 
 def check_stock(im):
@@ -297,14 +306,17 @@ HOST_BOOT_STOCK = (
     (BOOT_SITE, BOOT_STOCK.hex(), "the boot site (mov r0, r4; add.w sp, sp, #0x208; pop {r4, pc})"),
 )
 
+BLOCK_DESC = 0x28148CCC
+HOST_STOCK = ((BLOCK_DESC, "f0b5064697b00846", "the block descriptor (preset, block id, out): the feed's block types"),)
+
 
 def check_host_stock(im, boot_site=True):
     """Every firmware fact the feed host relies on, against an Entry 0: STOCK without the card read and the clock, and
     the boot function around the hook. boot_site False: without the boot site's own 8 bytes (an image whose boot site
     is taken already: the tests' NAM Full image)."""
-    for va, want, what in tuple(s for s in STOCK if s[0] not in HOST_UNUSED) + HOST_BOOT_STOCK:
-        if va == BOOT_SITE and not boot_site:
-            continue
+    for va, want, what in tuple(s for s in STOCK if s[0] not in HOST_UNUSED) + HOST_BOOT_STOCK + HOST_STOCK:
+        if va in (BOOT_SITE, BLOCK_DESC) and not boot_site:
+            continue                    # (NAM Full's image: its boot stub and its lock's jump at the descriptor)
         got = im.rd(va, len(want) // 2).hex()
         assert got == want, f"{va:#x} ({what}) is not stock: {got}"
 
@@ -385,7 +397,7 @@ def preamble(lite=False, host=False, debug=False):
           ("LITE_PLEN", NS.LITE_PLEN), ("LITE_NW", NS.LITE_NW), ("RC0", RC_DSP0), ("LBUF", LBUF),
           ("STAGING", NS.STAGING), ("SESS_KIND", NS.REGION["SESS"][0] + NS.SESS["S_KIND"]), ("TITLE", NS.TITLE),
           ("T_SHIFT", NS.TITLE_ENTRY.bit_length() - 1), ("T_TAG", NS.TITLE_TAG), ("IR_MUTEX_A", NS.IR_MUTEX_A),
-          ("KIND_LITE", NS.KIND_LITE), ("KIND_PEDAL", NS.KIND_PEDAL))
+          ("KIND_LITE", NS.KIND_LITE), ("KIND_PEDAL", NS.KIND_PEDAL), ("VT", VT))
     return "".join(f".equ {k}, {v:#x}" + "\n" for k, v in eq)
 
 

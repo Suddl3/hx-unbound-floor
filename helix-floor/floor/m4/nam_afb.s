@@ -65,6 +65,20 @@
 .equ MSG11, 0x1000e5a5              @ (client = ctx + 0x10, header {key, offset, size}, stream, bytes, [sp] token)
 .equ USEC, 0x10009bcd               @ () -> microseconds
 .equ UI_ADD, 0x2808c1e5             @ ui_addListenerNamed(listener, name)
+.equ PRESET_OBJ, 0x28114a1d         @ () -> the current preset (the DSP meter's and the block icons' call)
+.equ BLOCK_DESC, 0x28148ccd         @ (preset, block id, desc 0x34 B) -> < 0 none; preset id = desc +1 (24 bits) | +4 << 24
+@ The version tables (VT, nam_afb.VT; #76 part 3, the per-DSP rule): byte n - 1 of VMASK the number's version places
+@ (bit k: place k), of PMIR0 / PMIR1 the source DSP d's pool holds for it (0 nothing, 1 file n, 1 + k place k); VSCAN
+@ the numbers whose VMASK is due (bit i: number i + 1); TYPES byte d the NAM block types on DSP d's path (bit 0 A2 Lite
+@ 380, 1 Lite 16 516, 2 Lite 14 572, 3 Pedal 768; bit 31: read); LSRC the step's source (byte 0) and DSPs (byte 1).
+.equ V_MASK, 0x000
+.equ V_PMIR0, 0x080
+.equ V_SCAN, 0x180
+.equ V_TYPES, 0x190
+.equ V_LSRC, 0x194
+.equ V_TPOLL, 0x198
+.equ V_SIZE, 0x19C
+.equ TPOLL, 10                      @ feed ticks from one block-type read to the next (about 100 ms)
 
 @ ---- the shared SDRAM state block
 .equ SB_MAGIC, 0x00
@@ -72,6 +86,7 @@
 .equ SB_SELST, 0x10
 .equ SB_STLEN, 0x14
 .equ SB_FLIP, 0x18
+.equ SB_MOUNT, 0x20                 @ the store's mount word (volume 0): 0 none
 .equ SB_FNREAD, 0x24
 .equ SB_FNIDLE, 0x50                @ store_idle | 1 (nam_store.SB_OFF["FN_IDLE"], asserted by nam_afb.py)
 .equ SB_STATE, 0x28
@@ -99,6 +114,7 @@
 .equ SB_LSTALE1, 0xD0
 .equ SB_LFAIL, 0xE0
 .equ SB_LDSP, 0xE4
+.equ SB_FNVREAD, 0xE8               @ store_read_version | 1 (#76 part 3: the version slots)
 
 .equ CAP_FULL, 0x400000
 .equ CAP_OURS, 0x3FCB00
@@ -736,6 +752,10 @@ fd_feed:
     cmp r0, #0
     blt f_req                       @ the POOL request (bit 31)
     bl fd_fold
+    bl fd_types
+    bl fd_vscan
+    cmp r0, #0
+    bne f_ret                       @ a version scan read: this tick's unit
     ldr r0, [r10, #SB_TREADY]
     cmp r0, #1
     bne f_ret                       @ the name cache not refilled yet
@@ -968,6 +988,10 @@ fd_fold:                            @ LDIRTY into both LSTALE sets and cleared, 
     ldr r1, [r3, #SB_LSTALE1]
     orrs r1, r0
     str r1, [r3, #SB_LSTALE1]
+    ldr r2, =(VT + V_SCAN)          @ and its version places read again (fd_vscan)
+    ldr r1, [r2, r4]
+    orrs r1, r0
+    str r1, [r2, r4]
     movs r0, #0
     str r0, [r3, #SB_LDIRTY]
     adds r4, #4
@@ -978,35 +1002,309 @@ fd_fold:                            @ LDIRTY into both LSTALE sets and cleared, 
     blx r3
 9:  pop {r4, pc}
 
-fd_kind:                            @ r0 = n -> r0: 0 its name cache entry not read yet, 1 nothing a Lite block plays
-    ldr r1, =TITLE                  @ (empty, a Full, ...), 2 an OK Lite / Pedal (state & 3 NAMED / NONAME, kind bits 1 / 2)
+fd_kind:                            @ r0 = n -> r0: 0 its name cache entry not read yet, else 1 (what it holds: fd_src)
+    ldr r1, =TITLE
     subs r0, #1
     lsls r0, r0, #T_SHIFT
     ldr r0, [r1, r0]
-    lsrs r1, r0, #24
-    cmp r1, #T_TAG
-    bne 3f
-    and r1, r0, #3
-    cmp r1, #1
-    beq 1f
-    cmp r1, #3
-    bne 2f
-1:  ubfx r1, r0, #2, #2
-    subs r1, #1
-    cmp r1, #1
-    bhi 2f
-    movs r0, #2
-    bx lr
-2:  movs r0, #1
-    bx lr
-3:  movs r0, #0
+    lsrs r0, r0, #24
+    cmp r0, #T_TAG
+    ite eq
+    moveq r0, #1
+    movne r0, #0
     bx lr
 
-@ fd_scan() -> r0 = 1: a step started (LSTEP); 0: nothing to do. The numbers some ready DSP has stale, ascending: not
-@ read yet: skipped; not a Lite: each ready DSP's stale bit cleared at once, unless it has the number mirrored (a flag off:
-@ a step); a Lite: a step (READ first). So one tick passes every number that needs no read and no message.
+
+@ fd_vinit(): the version tables zeroed (no versions known, no NAM block types read, every pool's source 0), every
+@ number's version places due (VSCAN all set).
+fd_vinit:
+    ldr r0, =VT
+    movs r1, #0
+    movs r2, #(V_SIZE / 4)
+1:  str r1, [r0], #4
+    subs r2, #1
+    bne 1b
+    ldr r0, =(VT + V_SCAN)
+    mvn r1, #0
+    str r1, [r0]
+    str r1, [r0, #4]
+    str r1, [r0, #8]
+    str r1, [r0, #12]
+    bx lr
+
+@ fd_src(r0 n, r1 d) -> r0 the source DSP d's pool should hold for number n: 0 nothing, 1 file n, 1 + k version place k.
+@ The per-DSP rule (#76 part 3): no Lite block on the DSP: a Pedal block takes place 4 when stored, else file n (as
+@ before versions); a Pedal beside a Lite block: file n; else the heaviest net every Lite block there plays (A2 Lite 23
+@ layers, Lite 16 16, Lite 14 14: the lightest type present sets the limit), file n first at a tie, else file n.
+@ "File n" is 0 when the name cache says nothing a Lite block plays (or the entry is not read). Keeps r4..r11.
+fd_src:
+    push {r4, r5, lr}
+    mov r4, r0
+    ldr r2, =(VT + V_TYPES)
+    ldr r2, [r2]
+    lsls r1, r1, #3
+    lsr.w r5, r2, r1
+    and r5, r5, #0xF                @ T: DSP d's block types
+    ldr r2, =(VT + V_MASK - 1)
+    ldrb r2, [r2, r4]               @ m: the number's version places
+    ldr r1, =TITLE
+    subs r0, r4, #1
+    lsls r0, r0, #T_SHIFT
+    ldr r0, [r1, r0]
+    movs r3, #4                     @ file n's class: 0..2 a Lite (23 / 16 / 14 layers), 3 a Pedal, 4 nothing
+    lsrs r1, r0, #24
+    cmp r1, #T_TAG
+    bne 1f
+    and r1, r0, #3
+    cmp r1, #1
+    it ne
+    cmpne r1, #3
+    bne 1f                          @ not NAMED / NONAME
+    ubfx r1, r0, #2, #2
+    cmp r1, #2
+    it eq
+    moveq r3, #3
+    cmp r1, #1
+    bne 1f
+    ubfx r3, r0, #4, #2
+    cmp r3, #2
+    it hi
+    movhi r3, #4
+1:  ands r1, r5, #7
+    bne 3f
+    tst r5, #8
+    beq 2f
+    tst r2, #(1 << 4)
+    beq 2f
+    movs r0, #5                     @ a Pedal block, no Lite block: place 4
+    pop {r4, r5, pc}
+2:  movs r0, #1                     @ file n, as before versions
+    cmp r3, #4
+    it eq
+    moveq r0, #0
+    pop {r4, r5, pc}
+3:  tst r5, #8
+    bne 2b                          @ a Pedal beside a Lite block: file n
+    clz r1, r1
+    rsb r1, r1, #31                 @ c: the heaviest class all the Lite blocks here play
+4:  cmp r3, r1
+    beq 5f
+    adds r0, r1, #1
+    movs r12, #1
+    lsl.w r12, r12, r0
+    tst r2, r12
+    bne 6f
+    adds r1, #1
+    cmp r1, #3
+    blo 4b
+    b 2b
+5:  movs r0, #1
+    pop {r4, r5, pc}
+6:  adds r0, r1, #2
+    pop {r4, r5, pc}
+
+@ fd_vset(r0 n, r1 mask): VMASK of n := mask, its VSCAN bit cleared; a change: n stale on both DSPs.
+fd_vset:
+    push {r4, lr}
+    mov r4, r0
+    ldr r2, =(VT + V_MASK - 1)
+    ldrb r3, [r2, r0]
+    strb r1, [r2, r0]
+    cmp r3, r1
+    beq 1f
+    movs r0, #SB_LSTALE0
+    mov r1, r4
+    bl fd_bit
+    ldr r0, [r2]
+    orrs r0, r3
+    str r0, [r2]
+    movs r0, #SB_LSTALE1
+    mov r1, r4
+    bl fd_bit
+    ldr r0, [r2]
+    orrs r0, r3
+    str r0, [r2]
+1:  ldr r0, =(VT - SB + V_SCAN)
+    mov r1, r4
+    bl fd_bit
+    ldr r0, [r2]
+    bics r0, r3
+    str r0, [r2]
+    pop {r4, pc}
+
+@ fd_vscan() -> r0 = 1: the store read the card this tick. The lowest number with its VSCAN bit: its version places
+@ through store_read_version(n, 0) (SB_FN_VREAD); -64 busy: 0 (the feed goes on; a later mask that differs makes the
+@ number stale again); -65 (the region blank or not ours): every number's mask 0; no reader: that number's mask 0.
+@ The store not mounted (a blank card, an old store): 0, no card access, the VSCAN bits kept for when it mounts.
+fd_vscan:
+    push {r4, r5, r6, lr}
+    ldr r0, [r10, #SB_MOUNT]
+    cbz r0, 5f
+    ldr r5, [r10, #SB_FNVREAD]
+    ldr r4, =(VT + V_SCAN)
+    movs r6, #0
+1:  ldr r0, [r4, r6]
+    cbnz r0, 2f
+    adds r6, #4
+    cmp r6, #16
+    blo 1b
+    movs r0, #0
+    pop {r4, r5, r6, pc}
+2:  rbit r0, r0
+    clz r0, r0
+    add r0, r0, r6, lsl #3
+    adds r4, r0, #1                 @ n
+    cbz r5, 4f
+    orr r3, r5, #1
+    mov r0, r4
+    movs r1, #0
+    movs r2, #0
+    blx r3
+    cmn r0, #64
+    beq 5f
+    cmn r0, #65
+    beq 6f
+    cmp r0, #0
+    it lt
+    movlt r0, #0
+    and r1, r0, #0x1E
+    mov r0, r4
+    bl fd_vset
+    movs r0, #1
+    pop {r4, r5, r6, pc}
+4:  mov r0, r4
+    movs r1, #0
+    bl fd_vset
+5:  movs r0, #0
+    pop {r4, r5, r6, pc}
+6:  movs r4, #1
+7:  mov r0, r4
+    movs r1, #0
+    bl fd_vset
+    adds r4, #1
+    cmp r4, #(HI - LO + 2)
+    blo 7b
+    movs r0, #1
+    pop {r4, r5, r6, pc}
+
+@ fd_types(): every TPOLL feed ticks, the NAM block types on each DSP's path into TYPES, from the preset's 32 block
+@ slots (block id 10 (i / 8) + i % 8 + 1 for slot i = 16 p + k: path p is DSP p) through BLOCK_DESC, under the core
+@ mutex (try-lock: busy, next tick). TYPES changed: every read number whose source on a DSP (fd_src) is not what that
+@ DSP's pool holds (PMIR) is stale there. No card access, no message.
+fd_types:
+    push {r4-r9, lr}
+    sub sp, #0x3C
+    ldr r4, =(VT + V_TPOLL)
+    ldr r0, [r4]
+    cbz r0, 1f
+    subs r0, #1
+    str r0, [r4]
+    b 9f
+1:  ldr r5, =CORE_PTR
+    ldr r5, [r5]
+    cmp r5, #0
+    beq 9f
+    adds r5, #8
+    mov r0, r5
+    ldr r3, =TRYLOCK
+    blx r3
+    cmp r0, #0
+    bne 9f
+    movs r0, #(TPOLL - 1)
+    str r0, [r4]
+    ldr r3, =PRESET_OBJ
+    blx r3
+    mov r6, r0                      @ the preset (0 on the unit: a handle, not a pointer)
+    movs r7, #0                     @ slot i = 16 p + k
+    mov.w r8, #0x80000000
+2:  lsrs r0, r7, #3
+    movs r1, #10
+    muls r0, r1
+    and r1, r7, #7
+    add r1, r0
+    adds r1, #1                     @ the block id
+    movs r0, #0
+    movs r2, #0
+3:  str r0, [sp, r2]
+    adds r2, #4
+    cmp r2, #0x34
+    blo 3b
+    mov r0, r6
+    mov r2, sp
+    ldr r3, =BLOCK_DESC
+    blx r3
+    cmp r0, #0
+    blt 5f
+    ldr r0, [sp]
+    lsrs r0, r0, #8
+    ldrb r1, [sp, #4]
+    orr r0, r0, r1, lsl #24         @ its preset id
+    movs r1, #1
+    cmp r0, #380
+    beq 4f
+    movs r1, #2
+    cmp r0, #516
+    beq 4f
+    movs r1, #4
+    cmp r0, #572
+    beq 4f
+    movs r1, #8
+    cmp r0, #768
+    bne 5f
+4:  lsrs r2, r7, #4
+    lsls r2, r2, #3
+    lsls r1, r2
+    orr r8, r8, r1
+5:  adds r7, #1
+    cmp r7, #32
+    blo 2b
+    mov r0, r5
+    ldr r3, =MUNLOCK
+    blx r3
+    ldr r0, =(VT + V_TYPES)
+    ldr r1, [r0]
+    cmp r1, r8
+    beq 9f
+    str r8, [r0]
+    movs r4, #1                     @ n
+6:  mov r0, r4
+    bl fd_kind
+    cmp r0, #0
+    beq 8f                          @ not read yet: its read sees the new types
+    movs r9, #0                     @ d
+7:  mov r0, r4
+    mov r1, r9
+    bl fd_src
+    ldr r2, =(VT + V_PMIR0 - 1)
+    add r2, r2, r9, lsl #7
+    ldrb r2, [r2, r4]
+    cmp r0, r2
+    beq 71f
+    lsls r0, r9, #4
+    adds r0, #SB_LSTALE0
+    mov r1, r4
+    bl fd_bit
+    ldr r0, [r2]
+    orrs r0, r3
+    str r0, [r2]
+71: adds r9, #1
+    cmp r9, #2
+    blo 7b
+8:  adds r4, #1
+    cmp r4, #(HI - LO + 2)
+    blo 6b
+9:  add sp, #0x3C
+    pop {r4-r9, pc}
+.ltorg
+
+@ fd_scan() -> r0 = 1: a step started (LSTEP, LSRC); 0: nothing to do. The numbers some ready DSP has stale, ascending:
+@ not read yet: skipped; per ready DSP with the number stale, its source (fd_src): nothing and not mirrored: its stale
+@ bit cleared at once (PMIR 0); else the step takes the first such DSP and the other when its source is the same (a
+@ step of its own later, else): nothing: a flag off; a source: READ it first. So one tick passes every number that needs
+@ no read and no message.
 fd_scan:
     push {r4-r10, lr}
+    sub sp, #8                      @ [sp + d] DSP d's source, +2 the step's DSPs, +3 its source
     movs r0, #0
     bl fd_dspst
     mov.w r8, #0
@@ -1039,28 +1337,36 @@ s_bit:
     adds r6, #1                     @ n
     mov r0, r6
     bl fd_kind
-    cmp r0, #1
-    blo s_bit                       @ not read yet: later
-    bhi s_lite
-    movs r7, #0                     @ not a Lite: DSP by DSP
-1:  mov r0, r7
-    bl fd_dspst
-    cmp r0, #5
-    bne 3f
+    cmp r0, #0
+    beq s_bit                       @ not read yet: later
+    movs r7, #0
+    strh r7, [sp, #2]
+s_dsp:
+    cmp r7, #0
+    ite eq
+    moveq r0, r8
+    movne r0, r9
+    cmp r0, #0
+    beq s_dnext                     @ not ready
     lsls r0, r7, #4
     adds r0, #SB_LSTALE0
     mov r1, r6
     bl fd_bit
     ldr r0, [r2]
     tst r0, r3
-    beq 3f
+    beq s_dnext                     @ not stale here
+    mov r0, r6
+    mov r1, r7
+    bl fd_src
+    strb r0, [sp, r7]
+    cbnz r0, s_want
     lsls r0, r7, #4
     adds r0, #SB_LMIR0
     mov r1, r6
     bl fd_bit
     ldr r0, [r2]
     tst r0, r3
-    bne s_off                       @ mirrored: its flag off (a step)
+    bne s_want                      @ mirrored: its flag off (a step)
     lsls r0, r7, #4
     adds r0, #SB_LSTALE0
     mov r1, r6
@@ -1068,15 +1374,41 @@ s_bit:
     ldr r0, [r2]
     bic r0, r0, r3
     str r0, [r2]
-3:  adds r7, #1
+    ldr r2, =(VT + V_PMIR0 - 1)
+    add r2, r2, r7, lsl #7
+    movs r0, #0
+    strb r0, [r2, r6]
+    b s_dnext
+s_want:
+    ldrb r0, [sp, #2]
+    ldrb r1, [sp, r7]
+    cbnz r0, 1f
+    movs r0, #1                     @ the first DSP: the step's source
+    lsls r0, r7
+    strb r0, [sp, #2]
+    strb r1, [sp, #3]
+    b s_dnext
+1:  ldrb r2, [sp, #3]
+    cmp r1, r2
+    bne s_dnext                     @ another source: its own step later
+    orr r0, r0, #2
+    strb r0, [sp, #2]
+s_dnext:
+    adds r7, #1
     cmp r7, #2
-    blo 1b
-    b s_bit
-s_off:
-    orr r0, r6, #(3 << 8)           @ WORK from DSP 0, flag off only
-    b s_go
-s_lite:
-    orr r0, r6, #((1 << 8) | (1 << 15))     @ READ, then per DSP flag off / data / flag on
+    blo s_dsp
+    ldrh r1, [sp, #2]
+    lsrs r0, r1, #8
+    orr r1, r0, r1, lsl #8          @ source | DSPs << 8 (and junk above)
+    uxth r1, r1
+    tst r1, #0xFF00
+    beq s_bit                       @ nothing to send for n
+    ldr r2, =(VT + V_LSRC)
+    str r1, [r2]
+    tst r1, #0xFF
+    ite eq
+    orreq r0, r6, #(3 << 8)         @ WORK from DSP 0, flag off only
+    orrne r0, r6, #((1 << 8) | (1 << 15))   @ READ, then per DSP flag off / data / flag on
 s_go:
     str r0, [r10, #SB_LSTEP]
 .if FULL
@@ -1091,6 +1423,7 @@ s_next:
     blo s_word
     movs r0, #0
 s_ret:
+    add sp, #8
     pop {r4-r10, pc}
 
 @ fd_req_start() -> r0 = 1: the POOL request's step started. LREQ = n | mask << 8 | action << 12 | 1 << 31: action 0
@@ -1181,13 +1514,11 @@ w_loop:
     bne w_skip
     tst r4, #(1 << 14)
     bne 1f
-    lsls r0, r7, #4
-    adds r0, #SB_LSTALE0
-    mov r1, r6
-    bl fd_bit
-    ldr r0, [r2]
-    tst r0, r3
-    beq w_nextd                     @ a number: this DSP's copy is not stale
+    ldr r0, =(VT + V_LSRC + 1)      @ a number: the step's DSPs (fd_scan: stale there, the step's source)
+    ldrb r0, [r0]
+    lsr.w r0, r0, r7
+    tst r0, #1
+    beq w_nextd                     @ not in this step (not stale, or another source: a step of its own)
     b 2f
 1:  mov r0, r7
     bl fd_asked
@@ -1306,6 +1637,14 @@ w_end:                              @ DSP d done: a number's stale bit cleared, 
     ldr r0, [r2]
     bic r0, r0, r3
     str r0, [r2]
+    ldr r2, =(VT + V_PMIR0 - 1)     @ what the pool now holds: the step's source, or nothing after a flag off only
+    add r2, r2, r7, lsl #7
+    movs r0, #0
+    tst r4, #(1 << 15)
+    beq 5f
+    ldr r0, =(VT + V_LSRC)
+    ldrb r0, [r0]
+5:  strb r0, [r2, r6]
     b w_next
 1:  mov r0, r7
     movs r1, #1
@@ -1353,11 +1692,18 @@ w_done:
 w_ret:
     pop {r4-r10, pc}
 w_read:
-    ldr r3, [r10, #SB_FNLITE]
-    orr r3, r3, #1
+    ldr r0, =(VT + V_LSRC)
+    ldrb r1, [r0]
+    subs r1, #1                     @ the place (0: file n)
     mov r0, r6
+    cbz r1, 5f
+    ldr r3, [r10, #SB_FNVREAD]
+    ldr r2, =LBUF
+    b 6f
+5:  ldr r3, [r10, #SB_FNLITE]
     ldr r1, =LBUF
-    blx r3                          @ store_read_lite(n, LBUF) -> 8,192, r1 = kind | layer << 8
+6:  orr r3, r3, #1
+    blx r3                          @ store_read_lite(n, LBUF) / store_read_version(n, place, LBUF) -> 8,192, r1 = kind | layer << 8
     cmn r0, #64
     beq w_ret                       @ busy: next tick
     cmp r0, #LITE_PLEN
@@ -1488,6 +1834,9 @@ afb_init:                           @ () -> 0: the boot hook (A5), after the sto
     str r0, [r10, #SB_PFAILS]
     ldr r1, [r11, #C_HOLD]
     str r0, [r1]                    @ HOLD := 0
+.if LITE
+    bl fd_vinit
+.endif
     add r4, r11, #D_LSN
     adr.w r1, afb_tick
     orr r1, r1, #1
@@ -2197,6 +2546,7 @@ afb_init:                           @ () -> 0: the host's words zeroed, the tick
 1:  str r0, [r1], #4
     subs r2, #1
     bne 1b
+    bl fd_vinit
     add r4, r11, #D_LSN
     adr.w r1, afb_tick
     orr r1, r1, #1

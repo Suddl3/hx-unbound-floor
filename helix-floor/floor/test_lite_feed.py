@@ -22,7 +22,8 @@ Needs what test_afb needs (the release image: HX_FN_IMAGE or HX_FLOOR_HXF). usag
     python test_lite_feed.py [NAME ...]      the tests
     python test_lite_feed.py --mutants [i ...]   the targeted mutants of the feed's code (each must be killed)
     python test_lite_feed.py --cmd-mutants       op 0x4C / INFO 36 / 37's mutants in the store's lite cmd module
-    python test_lite_feed.py --host-mutants [i ...]   the feed host's mutants (test_host_* and test_store_tick)"""
+    python test_lite_feed.py --host-mutants [i ...]   the feed host's mutants (test_host_* and test_store_tick)
+    python test_lite_feed.py --version-mutants [i ...]   the per-DSP rule's mutants (test_joint_versions_*)"""
 import os
 import random
 import struct
@@ -142,11 +143,13 @@ def tick_checked(r, n=1):
     """n ticks, each with at most one unit: one 0x11 (msg / msg0), or the card (one call's reads: a template chunk,
     store_idle's, store_read_lite's; lite_read in the plain rig)."""
     for _ in range(n):
+        before = r.floor.reads if r.floor is not None else 0
         r.tick()
         k = r.ntick
         units = [e for e in r.log if e[0] in UNITS and e[-1] == k]
         sends = [e for e in units if e[0] in ("msg", "msg0")]
-        assert len(sends) + (len(sends) < len(units)) <= 1, f"tick {k}: {units}"
+        card = len(sends) < len(units) or (r.floor is not None and r.floor.reads > before)   # (the joint store's reads)
+        assert len(sends) + card <= 1, f"tick {k}: {units}, card {card}"
 
 
 def run_checked(r, pred, limit=600):
@@ -1135,7 +1138,7 @@ def test_joint_pool_op_no_card_write():
     info = fl.op({1: 0})[1]
     assert info[36] == [A.POOL_CAP, A.POOL_CAP, 300 * 0xC00, 0x2874AF], info[36]
     assert info[37] == [r.sb(OFF[k]) for k in ("LCNT", "LFAIL", "LDSP", "LSTEP", "LREQ", "LRES")] and info[37][2] == 0x405
-    assert len(info) == 33
+    assert len(info) == 35, sorted(info)                    # (39 / 40: the version region, #76 part 3)
     saved = fl.rd(RC0 + 4, 4), fl.rd(RC_DSP1 + 0x14, 8)           # INFO 36 reads the records now: DSP 0's own word, and
     fl.wr(RC0 + 4, struct.pack("<I", 0x123456))             # the highest end, not the last entry's
     fl.wr(RC_DSP1 + 0x14, struct.pack("<II", 0x300000, 0x1000))
@@ -1156,7 +1159,137 @@ def test_joint_pool_op_no_card_write():
 NC_INIT = 0x20000101                        # build_host's word (afb_boot alone calls it: test_store_tick)
 LOW0 = [(k * 0xC00, 0xC00) for k in range(300)]
 AFB_WORDS = ("AFB_STATE", "AFB_REASON", "CAP", "TEMPLATE_OK", "HAVE", "PUSH_US", "PUSHES", "PUSH_FAILS")
-HOST_CALLS = {"TRYLOCK", "MUNLOCK", "DSP_HOLD", "MSG11", "UI_ADD", "FN_IDLE", "FN_LITE", "EMMC_READ"}
+VT_OFF = {"MASK": 0, "PMIR0": 0x80, "PMIR1": 0x100, "SCAN": 0x180, "TYPES": 0x190, "LSRC": 0x194, "TPOLL": 0x198}
+LITE_IDS = {"A2": 380, "L16": 516, "L14": 572, "PEDAL": 768}
+
+
+def vt(r, name, n=None):
+    a = A.VT + VT_OFF[name]
+    if n is None:
+        return struct.unpack("<I", bytes(r.mu.mem_read(a, 4)))[0]
+    return r.mu.mem_read(a + n - 1, 1)[0]
+
+
+def block_id(path, k):
+    """The preset's block id of path p's slot k (as the block icons and the DSP meter: 10 (2 p + k / 8) + k % 8 + 1)."""
+    return 10 * (2 * path + k // 8) + k % 8 + 1
+
+
+def put_blocks(r, dsp0=(), dsp1=()):
+    """The preset's NAM blocks on each DSP's path (names of LITE_IDS), and a type read due."""
+    r.pblocks = {block_id(p, k): LITE_IDS[name] for p, names in ((0, dsp0), (1, dsp1)) for k, name in enumerate(names)}
+
+
+def test_joint_versions_per_dsp():
+    """#76 part 3, the per-DSP rule through the real store (store_read_version): number 3 holds an A2 Lite (file n) and
+    the Lite 16, Lite 14 and Pedal versions. Each DSP's pool gets, for every number, the heaviest net all the Lite
+    blocks on its path play (the lightest type sets the limit), file n first at a tie; a Pedal alone: place 4; a Pedal
+    beside a Lite, or no NAM block: file n (as before versions). A version DELETE rescans its number (LDIRTY) and the
+    DSP moves to the next lighter version. Every block descriptor read holds the core mutex (the rig asserts it); the
+    core mutex busy: no type read. A number without versions (5, a Lite 16 file) is never sent again."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl, r = joint()
+    assert vt(r, "SCAN") == 0xFFFFFFFF
+    settle_feed(r)
+    assert vt(r, "SCAN") == 0, "the blank region: every mask read as 0 at once"
+    a2 = TL.lpay(1)
+    assert TL.lupload(fl, a2, idx=3, cid=TL.lite_cid(1))[0] == "ok"
+    l16f = TL.lpay(5, TL.K2, 16)
+    assert TL.lupload(fl, l16f, layer=16, idx=5, cid=TL.lite_cid(5), token=11)[0] == "ok"
+    ver = {}
+    for (kind, layer), place in TV.PLACE.items():
+        if place in (2, 3, 4):
+            assert TV.vupload(fl, 3, TV.AMP_A, kind, layer, seed=place)[0] == "ok", place
+            ver[place] = TV.vdata(kind, layer, place)
+    settle_feed(r)
+    assert vt(r, "MASK", 3) == 0b11100 and vt(r, "MASK", 5) == 0
+    assert slot(r, 0, 3) == slot(r, 1, 3) == dsp_words(a2), "no NAM block: file n on both DSPs"
+    assert slot(r, 0, 5) == slot(r, 1, 5) == dsp_words(l16f)
+
+    def expect(dsp0, dsp1, src0, src1):
+        put_blocks(r, dsp0, dsp1)
+        n0 = len(r.pushes)
+        settle_feed(r)
+        for _ in range(12):                                 # (a type read's ticks: then nothing more to feed)
+            tick_checked(r)
+        settle_feed(r)
+        for d, src in ((0, src0), (1, src1)):
+            want = a2 if src == 1 else ver[src - 1]
+            assert vt(r, f"PMIR{d}", 3) == src and slot(r, d, 3) == dsp_words(want) and flag(r, d, 3) == 1, \
+                (dsp0, dsp1, d, vt(r, f"PMIR{d}", 3), src)
+        assert not [p for p in feed_pushes(r, n0) if p[2] == 5], "a number without versions sent again"
+        return feed_pushes(r, n0)
+
+    t0 = r.taken[TA.CORE_MUTEX]
+    assert expect(("L16",), (), 3, 1) == [(0, "off", 3), (0, "data", 3), (0, "on", 3)]
+    assert r.taken[TA.CORE_MUTEX] > t0 and vt(r, "TYPES") == 1 << 31 | 2
+    expect(("L16",), ("L14",), 3, 4)
+    expect(("A2", "L14"), ("PEDAL",), 4, 5)                 # the lightest type sets the limit; a Pedal alone: place 4
+    expect(("A2",), ("A2", "L16"), 1, 3)                    # an A2 Lite alone plays file n (23 layers, the heaviest)
+    expect(("PEDAL", "L16"), (), 1, 1)                      # a Pedal beside a Lite: file n; no NAM block: file n
+    expect(("L16",), ("PEDAL",), 3, 5)
+    pushes = expect(("L16",), ("PEDAL",), 3, 5)
+    assert pushes == [], "the same types: nothing sent"
+    # a version deleted: its number rescanned, the next lighter version
+    assert fl.arm() == ("ok", {14: 1})
+    assert fl.op({1: 6, 11: 3, 17: 2, 9: TV.vcid(TL.K2, 16, 2)})[0] == "ok"
+    settle_feed(r)
+    assert vt(r, "MASK", 3) == 0b11000 and vt(r, "PMIR0", 3) == 4 and slot(r, 0, 3) == dsp_words(ver[3])
+    assert vt(r, "PMIR1", 3) == 5
+    # the core mutex busy: no type read (TYPES kept), the feed goes on
+    r.busy.add(TA.CORE_MUTEX)
+    put_blocks(r, (), ())
+    for _ in range(30):
+        tick_checked(r)
+    assert vt(r, "TYPES") == 1 << 31 | 2 | 8 << 8 and vt(r, "PMIR0", 3) == 4
+    r.busy.discard(TA.CORE_MUTEX)
+    expect((), (), 1, 1)                                    # no NAM block again: file n everywhere
+
+
+def test_joint_versions_without_region():
+    """A store whose version region is blank: the first scan's -65 sets every mask to 0 in one tick; every DSP plays
+    file n whatever its blocks (no Lite 16 version to pick), as before versions."""
+    import test_store_lite as TL
+    fl, r = joint()
+    run_checked(r, lambda r: vt(r, "SCAN") == 0, 20)
+    assert vt(r, "SCAN") == 0 and all(vt(r, "MASK", n) == 0 for n in range(1, 129))
+    d = TL.lpay(1)
+    assert TL.lupload(fl, d, idx=3, cid=TL.lite_cid(1))[0] == "ok"
+    put_blocks(r, ("L16",), ("L14",))
+    settle_feed(r)
+    for _ in range(12):
+        tick_checked(r)
+    settle_feed(r)
+    assert slot(r, 0, 3) == slot(r, 1, 3) == dsp_words(d) and vt(r, "PMIR0", 3) == vt(r, "PMIR1", 3) == 1
+
+
+def test_joint_versions_scan_late():
+    """The host arms the gate before the boot's version scan has read anything (the region not mounted: each mask read
+    -64): the feed goes on with masks 0 (file n); once the gate locks, the scan reads the masks, and a number whose mask
+    changed is stale again: DSP 0 (a Lite 16 block) moves to the Lite 16 version."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl0, r0 = joint()
+    a2 = TL.lpay(1)
+    assert TL.lupload(fl0, a2, idx=3, cid=TL.lite_cid(1))[0] == "ok"
+    assert TV.vupload(fl0, 3, TV.AMP_A, TL.K2, 16, seed=2)[0] == "ok"
+    fl, r = joint(card=fl0.card)
+    assert fl.arm() == ("ok", {14: 1})
+    put_blocks(r, ("L16",), ())
+    settle_feed(r)
+    for _ in range(12):
+        tick_checked(r)
+    assert vt(r, "SCAN") != 0 and vt(r, "MASK", 3) == 0 and slot(r, 0, 3) == dsp_words(a2) and vt(r, "PMIR0", 3) == 1
+    assert fl.arm(False)[0] == "ok"
+    assert run_checked(r, lambda r: vt(r, "SCAN") == 0, 300)
+    settle_feed(r)
+    assert vt(r, "MASK", 3) == 0b100
+    assert vt(r, "PMIR0", 3) == 3 and slot(r, 0, 3) == dsp_words(TV.vdata(TL.K2, 16, 2)) and vt(r, "PMIR1", 3) == 1
+
+
+HOST_CALLS = {"TRYLOCK", "MUNLOCK", "DSP_HOLD", "MSG11", "UI_ADD", "FN_IDLE", "FN_LITE", "EMMC_READ", "PRESET_OBJ",
+              "BLOCK_DESC"}
 
 
 def hrig(debug=None, **kw):
@@ -1230,7 +1363,7 @@ def test_host_module():
         code, syms = A.load(host=True, debug=debug)
         assert len(code) == syms["afb_end"] == syms["afb_data"] + A.HOST_D_SIZE and len(code) % 4 == 0
         assert syms["afb_data"] == syms["afb_ncinit"] + 4 and not any(code[syms["afb_ncinit"]:])
-        assert len(code) <= 3700 and len(code) < len(lite) - 2000, len(code)
+        assert len(code) <= 4400 and len(code) < len(lite) - 2000, len(code)
         assert {"afb_boot", "afb_init", "afb_tick", "fd_cap", "fd_clear", "fd_feed", "idle_call"} <= set(syms)
         assert not [k for k in syms if k.startswith(("st_", "m_")) or k in full_only]
         hits = [hex(at) for at in range(0, len(code) - 3, 2)
@@ -1810,9 +1943,10 @@ MUTANTS = [  # (old, new, what): text replacements in m4/nam_afb.s, assembled wi
      "no TREADY gate"),
     ("    str r0, [r3, #SB_LDIRTY]", "    nop", "LDIRTY not cleared"),
     ("    ldr r1, [r3, #SB_LSTALE1]\n    orrs r1, r0", "    ldr r1, [r3, #SB_LSTALE1]\n    nop", "DSP 1 not made stale"),
-    ("    cmp r1, #T_TAG\n    bne 3f", "    cmp r1, #T_TAG\n    nop", "an unread entry treated as read"),
-    ("    subs r1, #1\n    cmp r1, #1\n    bhi 2f", "    subs r1, #1\n    cmp r1, #2\n    bhi 2f", "a kind-bits 3 entry fed"),
-    ("    bne s_off                       @ mirrored", "    nop                       @ mirrored", "no flag off for a deleted number"),
+    ("    cmp r0, #T_TAG\n    ite eq\n    moveq r0, #1", "    cmp r0, r0\n    ite eq\n    moveq r0, #1",
+     "an unread entry treated as read"),
+    ("    cmp r1, #1\n    bne 1f\n    ubfx r3, r0, #4, #2", "    cmp r1, #1\n    blo 1f\n    ubfx r3, r0, #4, #2", "a kind-bits 3 entry fed"),
+    ("    bne s_want                      @ mirrored", "    nop                             @ mirrored", "no flag off for a deleted number"),
     ("    bne w_skip", "    nop", "a DSP not ready sent to"),
     ("    beq w_offd                      @ not mirrored", "    nop                      @ not mirrored",
      "flag off when not mirrored"),
@@ -1821,8 +1955,8 @@ MUTANTS = [  # (old, new, what): text replacements in m4/nam_afb.s, assembled wi
      "LMIR not set"),
     ("    beq w_ret                       @ busy: next tick\n    cmp r0, #LITE_PLEN",
      "    nop                       @ busy: next tick\n    cmp r0, #LITE_PLEN", "-64 treated as a refusal"),
-    ("    beq w_nextd                     @ a number: this DSP's copy is not stale",
-     "    nop                     @ a number: this DSP's copy is not stale", "a DSP that is not stale sent to"),
+    ("    beq w_nextd                     @ not in this step (not stale", "    nop                             @ not in this step (not stale",
+     "a DSP that is not stale sent to"),
     ("    cmp r0, #KIND_PEDAL\n    bne 2f\n1:  ldr r0, =STAGING", "    cmp r0, #KIND_PEDAL\n    nop\n1:  ldr r0, =STAGING",
      "a Full staging pushed"),
     ("    bl fd_res\n    mov.w r8, #1\n    b w_next", "    nop\n    mov.w r8, #1\n    b w_next", "a failed request send not reported"),
@@ -1970,6 +2104,52 @@ def run_mutants(names=None):
     return not survived
 
 
+VERSION_MUTANTS = [  # (old, new, what): the per-DSP rule's code (#76 part 3), against the test_joint_versions_* tests
+    ("    ldr r1, [r2, r4]\n    orrs r1, r0\n    str r1, [r2, r4]", "    nop\n    nop\n    nop", "LDIRTY not into VSCAN"),
+    ("    clz r1, r1\n    rsb r1, r1, #31", "    rbit r1, r1\n    clz r1, r1", "the heaviest type sets the limit"),
+    ("4:  cmp r3, r1\n    beq 5f", "4:  cmp r3, r1\n    nop", "file n not first at a tie"),
+    ("    movs r0, #5                     @ a Pedal block", "    movs r0, #1                     @ a Pedal block",
+     "a Pedal alone: file n"),
+    ("    bne 2b                          @ a Pedal beside", "    nop                             @ a Pedal beside",
+     "a Pedal beside a Lite: the Lite rule"),
+    ("5:  strb r0, [r2, r6]\n    b w_next", "5:  nop\n    b w_next", "PMIR not kept"),
+    ("    cbz r1, 5f\n    ldr r3, [r10, #SB_FNVREAD]", "    b 5f\n    ldr r3, [r10, #SB_FNVREAD]", "always file n"),
+    ("4:  lsrs r2, r7, #4\n    lsls r2, r2, #3", "4:  movs r2, #0\n    lsls r2, r2, #3", "every block on DSP 0"),
+    ("    beq 71f", "    b 71f", "a type change stales nothing"),
+    ("    cmn r0, #65\n    beq 6f", "    cmn r0, #65\n    nop", "-65: one number at a time"),
+    ("    cmp r3, r1\n    beq 1f\n    movs r0, #SB_LSTALE0", "    cmp r3, r1\n    b 1f\n    movs r0, #SB_LSTALE0",
+     "a mask change stales nothing"),
+    ("    cmp r0, #768\n    bne 5f", "    cmp r0, #772\n    bne 5f", "the Pedal's id"),
+]
+
+
+def run_version_mutants(names=None):
+    src = open(A.SRC, encoding="ascii").read()
+    tests = [t for t in TESTS if t.__name__.startswith("test_joint_versions")]
+    survived = []
+    for i, (old, new, what) in enumerate(VERSION_MUTANTS):
+        if names and str(i) not in names:
+            continue
+        assert src.count(old) == 1, (i, what, src.count(old))
+        MUT["code"] = A.assemble(lite=True, source_text=src.replace(old, new))
+        killer = None
+        try:
+            for t in tests:
+                try:
+                    t()
+                except Exception as e:                     # noqa: BLE001
+                    killer = f"{t.__name__}: {type(e).__name__}"
+                    break
+        finally:
+            MUT.clear()
+        print(f"version mutant {i} ({what}): " + (f"killed: {killer}" if killer else "SURVIVED"), flush=True)
+        if not killer:
+            survived.append(what)
+    print(f"{len(VERSION_MUTANTS) - len(survived)} of {len(VERSION_MUTANTS)} killed" +
+          (f"; survived: {survived}" if survived else ""))
+    return not survived
+
+
 HOST_MUTANTS = [  # (old, new, what): text replacements in m4/nam_afb.s's host paths (FULL 0), release and twin
     ("    bmi 1f                          @ a failed boot step", "    nop                             @ a failed boot step",
      "the boot hook runs after a failed boot step"),
@@ -2053,6 +2233,8 @@ def run_host_mutants(names=None):
 
 
 def main(argv):
+    if "--version-mutants" in argv:
+        sys.exit(0 if run_version_mutants([a for a in argv if a.isdigit()]) else 1)
     if "--host-mutants" in argv:
         sys.exit(0 if run_host_mutants([a for a in argv if not a.startswith("--")]) else 1)
     if "--cmd-mutants" in argv:

@@ -465,7 +465,8 @@ def test_init_no_card_access():
     if fl.lite:
         assert fl.sb("FN_LITE") == (CMD_VA + fl.csym["store_read_lite"]) | 1
     for off in range(0x08, 0x100, 4):
-        if off not in (NS.SB_OFF["FN_READ"], NS.SB_OFF["FN_IDLE"]) + ((NS.SB_OFF["FN_LITE"],) if fl.lite else ()):
+        if off not in (NS.SB_OFF["FN_READ"], NS.SB_OFF["FN_IDLE"]) + ((NS.SB_OFF["FN_LITE"], NS.SB_OFF["FN_VREAD"])
+                                                                       if fl.lite else ()):
             assert fl.word(NS.SB + off) == 0, f"state word {off:#x} not zero"
     assert fl.registered == [(NS.CMD, ((CMD_VA + fl.csym["nc_valid"]) | 1, (CMD_VA + fl.csym["nc_sync"]) | 1, 0))]
     fs = fl.rd(NS.REGION["FS"][0], 0x24)
@@ -1018,14 +1019,15 @@ def test_last_number_through_rjfs():
 
 
 def test_reserved_range_follows_the_store():
-    """The store's sectors (0x3C0000..0x3C8100, end exclusive) are reserved in the same three places: nam_store,
+    """The store's sectors and the version region after them (0x3C0000..0x3F0200, end exclusive) are reserved in the
+    same three places: nam_store,
     partition_guard (no partition may touch them) and the device tool auto/floor_emmc.py (never written there; read
     from its text, as fn6c_checks does), below its WRITE_LO."""
     import fn6c_checks
     import partition_guard
     fe, wlo = fn6c_checks.floor_emmc_constants()
-    assert fe == tuple(partition_guard.STORE_RESERVED) == (NS.BASE_SEC, NS.END_SEC) == (0x3C0000, 0x3C8100)
-    assert NS.END_SEC <= wlo
+    assert fe == tuple(partition_guard.STORE_RESERVED) == (NS.BASE_SEC, NS.VEND_SEC) == (0x3C0000, 0x3F0200)
+    assert NS.VBASE_SEC == NS.END_SEC and NS.VEND_SEC <= wlo
 
 
 # --- FN6c's store (format 1) and CLEAR_OLD -------------------------------------------------------------------------

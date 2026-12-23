@@ -15,7 +15,7 @@ R -> the lock, with NAM_AFB as the switches say -> the FN6c step), then checked 
   no card access;
 - the editor registrations (the trampoline at 0x280ee594, the mirror's fm_regall): 0x52, 0x51, 0x50, 0x4f, then 0x13
   with {nc_valid, nc_sync, 0}; without NAM_STORE_CMD no 0x13;
-- 0x4f's reply carries the FN6c table (the `store` map), <= 200 B, then the manifest's 4096 bytes (one card read of 8
+- 0x4f's reply carries the FN6c table (the `store` map), <= 208 B, then the manifest's 4096 bytes (one card read of 8
   sectors at 0x45FFF0 into MFBUF; any other card read fails);
 - the move: the info module's two words name the tail's places in the tables' hole (ui_tabp the table, ui_more
   nc_register), 0x4f's reply is read through them and carries no ARM address, 0x13's handlers are the hole's;
@@ -764,7 +764,7 @@ def reply(e0, ui_cmd):
 
 def test_0x4f_reply_store_table():
     """0x4f's reply on the built bytes: the head's prefix, the FN6c table (fmt, FN6b's blocks, feat by the switches,
-    the `store` map = nam_store.store_table(), ver, the "mf" head), <= 200 B, then the manifest's 4096 bytes from the
+    the `store` map = nam_store.store_table(), ver, the "mf" head), <= 208 B, then the manifest's 4096 bytes from the
     one card read (8 sectors at 0x45FFF0 into MFBUF; the stub fails any other read). The off build's reply is the base
     table."""
     req = REQ
@@ -778,7 +778,7 @@ def test_0x4f_reply_store_table():
     assert t["fmt"] == 1 and t["blocks"] == BLOCKS
     assert t["feat"] == ["mirror", "afb", "store", "store_emmc"]
     assert t["store"] == nam_store.store_table() == {"fmt": 2, "n": 128, "lo": 1, "hi": 128, "layout": "558f6eb3",
-                                                    "vmap": "8c35131c", "put_max": 960}
+                                                    "vmap": "8c35131c", "put_max": 960, "versions": 1}
     new_d, _, _, info_d = built(DEBUG)                          # the debug twin's: store_debug after them
     t_d = msgpack.unpackb(reply(new_d, info_d["info_module"] + usyms["ui_cmd"]) + MF)
     assert t_d["feat"] == ["mirror", "afb", "store", "store_emmc", "store_debug"] and \
@@ -828,7 +828,7 @@ def test_lite_variant():
     t = msgpack.unpackb(bytes.fromhex(info["table"]) + MF)
     assert t["store"] == nam_store.store_table(True) and t["store"][nam_store.STORE_KINDS] == [1, 2, 3]
     assert info["table_len"] == info_d["table_len"] + 10 <= unbound_info.MAX_TABLE_LITE, info["table_len"]
-    assert info["table_slot"] == sf.TABLE_SLOT_LITE == sf.table_slot(True) and sf.table_slot() == sf.TABLE_SLOT == 200 \
+    assert info["table_slot"] == sf.TABLE_SLOT_LITE == sf.table_slot(True) and sf.table_slot() == sf.TABLE_SLOT == 208 \
         and sf.TABLE_SLOT_LITE == 256
     sz = info["sizes"]
     assert (sz["cmd"], sz["emmc"]) == (len(nam_store.load("cmd", True)[0]), len(nam_store.load("emmc", True)[0]))
@@ -997,7 +997,7 @@ def test_check_stock_and_sites():
 
 def test_info_variants():
     """unbound_info: the base binary is the committed one (FN6b's), the FN6c variant assembles to its committed bytes,
-    and the FN6c table refuses more than 200 B."""
+    and the FN6c table refuses more than 208 B."""
     unbound_info.assemble(check=True)
     unbound_info.assemble(check=True, fn6c=True)
     try:

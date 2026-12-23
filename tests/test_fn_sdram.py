@@ -144,7 +144,7 @@ def test_one_source_for_the_base():
         (na.CAPBUF + 0x2000, ns.STAGING, ns.REGION["SESS"][0] + ns.SESS["S_KIND"], ns.TITLE)
     assert na.CAPBUF + 0x2000 + ns.LITE_PLEN <= na.TPLBUF
     assert sorted(k for k, v in eq.items() if ns.SB <= v < ns.SB + ns.FN_SPAN) == \
-        ["CAPBUF", "LBUF", "MRGBUF", "SB", "SESS_KIND", "STAGING", "TITLE", "TPLBUF"]
+        ["CAPBUF", "LBUF", "MRGBUF", "SB", "SESS_KIND", "STAGING", "TITLE", "TPLBUF", "VT"]
     assert f".equ SB, {ns.SB:#x}" in ns.preamble().splitlines()
     for f in ("nam_afb.s", "nam_store_cmd.s", "nam_store_emmc.s", "nam_title.s"):
         assert not LITERAL.search(text(M4 / f)), f"{f} names an SDRAM address of its own"
@@ -158,11 +158,13 @@ def test_one_source_for_the_base():
 # in front) dropped and the line ends made LF: sha256. The sources differ from the ones the previous SDRAM range was
 # built with in those lines only (the pins were taken from those sources before the move); any other edit fails here
 # and is re-pinned on purpose (the pins cover the store kinds' `.if LITE` blocks, NAM_STORE_LITE, the Lite feed's
-# AFB's LITE blocks, op 0x4C, INFO 36 / 37, and nam_store_cmd.s's comments naming FEAT_HOST, the feed host's nc_feat
-# bit; the committed Full store bins are unchanged, nam_store.py / nam_afb.py --check.)
-SOURCE_SHA256 = {"nam_store_cmd.s": "de7293a156b4daee1baddf8010f98bec75f810430d6aa95887856be22da4910d",
-                 "nam_store_emmc.s": "b27d79bf82cc62c735c32c94d50cf87b8d5ab43c1ae34947aa73fdf3ff2bebcf",
-                 "nam_afb.s": "bdfd5268fd28d45d2b301fad19b139355ab637cbe879080ae9cd6725ccf0bf5b"}
+# AFB's LITE blocks, op 0x4C, INFO 36 / 37, nam_store_cmd.s's comments naming FEAT_HOST, the feed host's nc_feat
+# bit, and #76 part 3's version region: the 0x13 version ops, SUMMARY, INFO 39 / 40, store_read_version and the Lite
+# feed's per-DSP version picks (VT), and the refused plain BEGIN that keeps a version session; nam_store.py /
+# nam_afb.py --check.)
+SOURCE_SHA256 = {"nam_store_cmd.s": "249c66b515e9b3dd0899a19f3d27d47b7d1c4dcb4ba73cedfed37c60fc8912dc",
+                 "nam_store_emmc.s": "b401af06875f86350b2e026e8dfd193949b9dd946f43f4bdf4839972e8e8e46f",
+                 "nam_afb.s": "883929a827dbe79b858c24a5330f8f7132d691ccd1b6329bb1a82bc90f74e674"}
 SDRAM_EQU = re.compile(r"\.equ (SB|CAPBUF|TPLBUF|MRGBUF),")
 
 
@@ -229,14 +231,14 @@ def test_map_rows_start_at_sb():
 # build has pool words (the three bins are reassembled with the one base: a bin left from the other range or from a
 # base before a move has none or other ones, with or without zig).
 POOL_FROM = 0x29900000
-POOL_WORDS = {"nam_store_cmd.bin": 26, "nam_store_emmc.bin": 32, "nam_afb.bin": 4,
+POOL_WORDS = {"nam_store_cmd.bin": 34, "nam_store_emmc.bin": 44, "nam_afb.bin": 4,
               "nam_title.bin": 1,                                    # of them holding SB: 4 / 3 / 1 / 0 (the title: TITLE)
-              "nam_store_cmd_lite.bin": 27, "nam_store_emmc_lite.bin": 32,     # NAM_STORE_LITE's (+ SESS for S_KIND)
-              "nam_afb_lite.bin": 10,           # (+ LBUF, STAGING, SESS_KIND, TITLE; two literal pools)
-              "nam_afb_host.bin": 6, "nam_afb_host_debug.bin": 6,   # the feed host: SB, LBUF, CAPBUF, STAGING, SESS_KIND, TITLE
+              "nam_store_cmd_lite.bin": 37, "nam_store_emmc_lite.bin": 44,     # NAM_STORE_LITE's (+ SESS for S_KIND)
+              "nam_afb_lite.bin": 19,           # (+ LBUF, STAGING, SESS_KIND, TITLE, VT and the version reads; three pools)
+              "nam_afb_host.bin": 15, "nam_afb_host_debug.bin": 15,   # the feed host: SB, LBUF, CAPBUF, STAGING, SESS_KIND, TITLE, VT, the version reads
               "nam_title_lite.bin": 1}
 SB_WORDS = {"nam_store_cmd.bin": 4, "nam_store_emmc.bin": 3, "nam_afb.bin": 1, "nam_title.bin": 0,
-            "nam_store_cmd_lite.bin": 4, "nam_store_emmc_lite.bin": 3, "nam_afb_lite.bin": 1,
+            "nam_store_cmd_lite.bin": 5, "nam_store_emmc_lite.bin": 3, "nam_afb_lite.bin": 1,
             "nam_afb_host.bin": 1, "nam_afb_host_debug.bin": 1,
             "nam_title_lite.bin": 0}
 

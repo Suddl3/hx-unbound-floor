@@ -23,7 +23,8 @@ import patch_amp as pa  # noqa: E402
 import stage_main  # noqa: E402
 
 INDEX = 0x2811619C
-STORE_RESERVED = (0x3C0000, 0x3C8100)    # sectors, end exclusive: the captures store (rJFS, 129 x 0x100); no partition may touch it
+STORE_RESERVED = (0x3C0000, 0x3F0200)    # sectors, end exclusive: the captures store (rJFS, 129 x 0x100) and the version
+                                         # region after it (641 x 0x100, nam_store VBASE_SEC..VEND_SEC); no partition may touch it
 
 
 def table(e0):

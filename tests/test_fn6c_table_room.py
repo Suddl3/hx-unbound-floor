@@ -43,7 +43,7 @@ def test_six_model_table_with_kinds_fits():
     """Six NAM model blocks (7 B a block) with the store map's kinds marker: the table of a build with the lite store.
     Every feature but "pair" it is 223 B (the debug twin's switches); with "pair" too it is 228 B. Both are over the
     plain table's limit (MAX_TABLE) and fit MAX_TABLE_LITE and its slot. The plain table (no kinds marker: the Full-only
-    profile) keeps its limit of 200 B and its slot, which the three-block table fits."""
+    profile) keeps its limit of 208 B and its slot, which the three-block table fits."""
     names = [n for n, _ in unbound_info.FEATURES]
     env = dict(FN6C_ON, NAM_STORE_DEBUG="1")
     lite_store = nam_store.store_table(True)
@@ -56,7 +56,7 @@ def test_six_model_table_with_kinds_fits():
     plain = unbound_info.table_fn6c(FULL_BLOCKS, feat_of(names), nam_store.store_table(), env)
     assert len(plain) <= unbound_info.max_table(nam_store.store_table()) == unbound_info.MAX_TABLE <= stage_full.TABLE_SLOT
     assert (unbound_info.MAX_TABLE, unbound_info.MAX_TABLE_LITE) == (stage_full.TABLE_SLOT, stage_full.TABLE_SLOT_LITE) \
-        == (200, 256)
+        == (208, 256)
 
 
 def test_six_blocks_rooms_in_the_hole(monkeypatch):

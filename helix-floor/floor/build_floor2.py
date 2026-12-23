@@ -195,7 +195,8 @@ FN6C_ENV = full_build_env({})                                                   
 # (NAM_FULL_A2 unset). One definition for the builder, the image set and the tests; "{NAMES_CSV}" is the repo's
 # names/real_names.csv (store_env).
 STORE_MIX = {"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1",
-           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_IR_FILTER": "1", "NAM_DSP_OPT": "1"}
+           "NAM_NAMES": "{NAMES_CSV}", "NAM_CLK_STOP": "1", "NAM_TUNER_TRAILS": "1", "NAM_IR_FILTER": "1",
+           "NAM_DSP_OPT": "1"}
 NAMES_TOKEN = "{NAMES_CSV}"
 
 
@@ -213,7 +214,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--store-env"]:     # (the Full-
 
 # --mix: the web builder's mixes (floor-worker.js's BASE_ENV, TOGGLE_ENV and FULL_DROPS; tests/test_floor_web_build.py's
 # test_full_mix_env holds them equal), the letters in mixOf's order. The options STORE_MIX also has (the screen mirror, the
-# clock-stop fix, the DSP meter and Focus View, the pictures, the names, the faster DSP code) take their values from it:
+# clock-stop fix, the tuner trails fix, the DSP meter and Focus View, the pictures, the names, the faster DSP code) take their values from it:
 # STORE_MIX is the one definition: the Full-only mix is the page's MNLFI (test_full_mix_is_the_store_mix).
 MIX_LETTERS = "SPMNLCFIV"
 _STORE_ENV = store_env()
@@ -224,7 +225,8 @@ _STORE_ENV = store_env()
 MIX_STORE = ("NAM_STORE_CMD", "NAM_STORE_EMMC")
 MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": "1", "NAM_PAIR": "1", "NAM_NOSENT": "1",
                 "NAM_LB_B0": "2", "NAM_DSP_COST": "3250",
-                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP")}, "NAM_TABLES_SDRAM": "1",
+                **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP", "NAM_TUNER_TRAILS")},
+                "NAM_TABLES_SDRAM": "1",
                 "METRONOME": "1",            # the metronome (stage_metro.py): in every mix, Off until it is switched on
                 "BROWSE": "1",               # browsing settings (stage_browse.py): likewise, each at Default until changed
                 "NAM_PC_VOLUME": "1"}        # the Powercab volume (powercab_vol.py): likewise, Off until a cab's source is set

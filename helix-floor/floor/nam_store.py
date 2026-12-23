@@ -44,7 +44,8 @@ M4 = os.path.join(HERE, "m4")
 PARTS = {
     "cmd": dict(src=os.path.join(M4, "nam_store_cmd.s"), bin=os.path.join(M4, "nam_store_cmd.bin"),
                 syms=os.path.join(M4, "nam_store_cmd.json"),
-                prefixes=("nc_", "op_", "store_read_capture", "store_idle", "store_read_lite")),
+                prefixes=("nc_", "op_", "store_read_capture", "store_idle", "store_read_lite",
+                          "store_read_version")),
     "emmc": dict(src=os.path.join(M4, "nam_store_emmc.s"), bin=os.path.join(M4, "nam_store_emmc.bin"),
                  syms=os.path.join(M4, "nam_store_emmc.json"), prefixes=("ce_", "w_")),
 }
@@ -211,7 +212,8 @@ SB_OFF = dict(MAGIC=0x00, VERSION=0x04, WGATE=0x08, SEL=0x0C, SELST=0x10, STAGED
               PUSH_US=0x3C, PUSHES=0x40, PUSH_FAILS=0x44, REPAIRS=0x48, GEN=0x4C,
               FN_IDLE=0x50, IDLE_ST=0x54, LASTRD=0x58, TREADY=0x5C, DIRTY=0x60, IDLE_N=0x70, IDLE_T=0x74,
               FN_LITE=0x78, LDIRTY=0xA0, LMIR0=0x80, LMIR1=0x90, LSTEP=0xB0, LREQ=0xB4, LRES=0xB8, LCNT=0xBC,
-              LSTALE0=0xC0, LSTALE1=0xD0, LFAIL=0xE0, LDSP=0xE4)
+              LSTALE0=0xC0, LSTALE1=0xD0, LFAIL=0xE0, LDSP=0xE4,
+              FN_VREAD=0xE8)
 SB_LEN = 0x100
 # The idle mount and the shared view (one mount for AFB, the idle tick and every host op):
 #   FN_IDLE  store_idle | 1 (nc_init writes it, as FN_READ): AFB's tick calls it in IDLE and OFF only
@@ -223,6 +225,7 @@ SB_LEN = 0x100
 #   IDLE_N   the idle mount's busy tries while pending (AFB waits for the mount for at most IDLE_GATE of them)
 #   IDLE_T   micros at the idle mount's last try (a not-ours answer is tried again IDLE_RETRY_US later)
 #   FN_LITE  store_read_lite | 1 (NAM_STORE_LITE: nc_init writes it; 0 without the switch): the Lite feed's read
+#   FN_VREAD store_read_version | 1 (NAM_STORE_LITE: nc_init writes it): the feed's read of a version slot (#76 part 3)
 #   LDIRTY   128 bits as DIRTY (NAM_STORE_LITE): set wherever DIRTY is (gen_if_sel, fx_view, nc_moved: all), never
 #            cleared by the name cache; the Lite feed's change signal, cleared by the feed
 # The Lite feed's words (NAM_STORE_LITE with NAM_AFB: AFB's lite variant, nam_afb.py FEED_DOC; nc_init zeroes them, the
@@ -258,7 +261,8 @@ VARS = dict(TOKEN=0x00, UPLATCH=0x04, RDCRC=0x08, KA=0x0C, KB=0x10, COPY=0x14, L
             ARMT=0x1C)                  # ARMT: the arm's time (micros, when its rescan ended), for ARM_TTL_US
 SESS = dict(S_ACTIVE=0x00, S_TOKEN=0x04, S_TOTAL=0x08, S_RECV=0x0C, S_LASTOFF=0x10, S_LASTLEN=0x14, S_F=0x18,
             S_REPLACE=0x1C, S_CRC=0x20, C_PHASE=0x24, C_DONE=0x28, C_RESULT=0x2C, C_F=0x30, C_SLOW=0x34,
-            SLOW_REQ=0x38, S_KIND=0x3C)    # S_KIND (NAM_STORE_LITE): BEGIN's key 5, kind | layer << 8
+            SLOW_REQ=0x38, S_KIND=0x3C,    # S_KIND (NAM_STORE_LITE): BEGIN's key 5, kind | layer << 8
+            S_VOL=0x40, S_N=0x44, S_AMP=0x48)  # a version session (BEGIN key 15): volume 1, its number and amp id
 STAGING = SB + 0x2000                   # RAM staging (48 KB, interface)
 STAGING_END = SB + 0xE000
 # The name cache (after AFB's buffers, which end at SB + TITLE_OFF): one TITLE_ENTRY-byte entry per number, entry i for
@@ -289,10 +293,68 @@ assert all(a + n <= b for (a, n), (b, _) in zip(_spans, _spans[1:])), "store reg
 assert _spans[0][0] >= ST and _spans[-1][0] + _spans[-1][1] <= ST + 0x1000, "store regions leave the store's 4 KB"
 assert max(VARS.values()) + 4 <= REGION["VARS"][1] and max(SESS.values()) + 4 <= REGION["SESS"][1]
 
+# --- the version region (#76 part 3: one amp, one number; contract settled with hx-edit-unbound#81) -----------------
+# A second rJFS volume right after the store: file 0 its own descriptor ("NAMV"), then number n's version in place k
+# (1..5) at file 1 + (n - LO) * VPLACES + (k - 1). File n of the store above keeps the v0.10.0 captures; a v0.10.0
+# firmware never reads this range. Places, in the editor's order (VERSION_PLACES): 1 A2 Lite (kind 2, layer 0),
+# 2 Lite 16 (kind 2, layer 16), 3 Lite 14 (kind 2, layer 14), 4 Pedal (kind 3), 5 Full (kind 1).
+# Every version file carries the amp id (32 bits, never 0) at header bytes 0x1C..0x1F, inside the header CRC: a version
+# whose readable amp id differs from the one at that number is refused with AMP_OTHER (-69).
+# Read-only read of the whole range on one Floor, 2026-12-16: all 164,096 sectors zero.
+VBASE_SEC = END_SEC                     # 0x3C8100
+VPLACES = 5
+VNF = 1 + NCAP * VPLACES                # 641
+VEND_SEC = VBASE_SEC + VNF * SPF        # 0x3F0200
+VSTORE_FMT = 1
+VPLACE_KIND = {1: (2, 0), 2: (2, 16), 3: (2, 14), 4: (3, 0), 5: (1, 0)}     # place -> (kind, layer byte)
+H["AMP"] = 0x1C
+AMP_OTHER = -69
+VDESC = b"NAMV" + struct.pack("<HHIIIHHI", VSTORE_FMT, VPLACES, VNF, SPF, VBASE_SEC, LO, HI, 0)
+VDESC += struct.pack("<I", zlib.crc32(VDESC) & 0xFFFFFFFF)
+assert len(VDESC) == len(DESC) == 32 and VDESC[:4] != DESC[:4]
+assert VBASE_SEC == 0x3C8100 and VNF == 641 and VEND_SEC == 0x3F0200 and VEND_SEC <= 0x400000
+assert H["CID"] - H["AMP"] == 4 and H["AMP"] >= H["PCRC"] + 4 and H["AMP"] + 4 <= H["HCRC"]
+
+
+def vfile(n, place):
+    """The version region's file for number n (LO..HI) in place 1..VPLACES."""
+    assert LO <= n <= HI and 1 <= place <= VPLACES, (n, place)
+    return 1 + (n - LO) * VPLACES + (place - 1)
+
+
+def vsector(n, place):
+    """The first sector of that file."""
+    return VBASE_SEC + vfile(n, place) * SPF
+
+
+assert vfile(LO, 1) == 1 and vfile(HI, VPLACES) == VNF - 1 and vsector(HI, VPLACES) + SPF == VEND_SEC
+
+# The version volume's own SDRAM, in FN's block below the store's 4 KB (SB + SB_LEN .. ST was unused): its own rJFS fs
+# object, 2 KB cache, two lock bytes a file and handle, so the store's volume and this one never share rJFS state.
+VREGION = dict(VCACHE=(SB + 0x200, 0x800), VFS=(SB + 0xA00, 0x7C), VLOCKS=(SB + 0xA80, 0x508),
+               VHANDLE=(SB + 0xF88, 0x58))                              # to SB + 0xFE0
+VLOCKS_N = 2 * VNF
+# The volume tables (ce_init writes both at boot; no store or AFB word lives in SB + SB_LEN .. SB + 0x200): the eMMC
+# core reads the current volume's words from VCUR only (VOLW), and a version op copies VTAB1 there after taking IR mutex
+# A and VTAB0 back before it lets go, so AFB, the idle path and every v0.10.0 op always see volume 0. VMOUNT is the
+# version volume's mount (0 none, 1 read-only, 2 read-write: SB_MOUNT's meaning); VO_MOUNT points at the volume's word.
+VO = dict(FS=0x00, LOCKS=0x04, HANDLE=0x08, BASE=0x0C, NF=0x10, CACHE=0x14, DESC=0x18, MOUNT=0x1C, LOCKSN=0x20,
+          TOTAL=0x24, ID=0x28, LOCKSZ=0x2C)    # LOCKSZ: the lock region's whole length (zeroed by fs_init)
+VO_SIZE = 0x30
+VTAB0, VTAB1, VCUR, VMOUNT = SB + 0x100, SB + 0x130, SB + 0x160, SB + 0x190
+assert max(VO.values()) + 4 <= VO_SIZE and VTAB1 == VTAB0 + VO_SIZE and VCUR == VTAB1 + VO_SIZE
+assert VMOUNT == VCUR + VO_SIZE and VMOUNT + 4 <= VREGION["VCACHE"][0]
+_vspans = sorted(VREGION.values())
+assert VLOCKS_N <= VREGION["VLOCKS"][1] and VREGION["VCACHE"][1] == 512 << CACHE_LOG2
+assert VREGION["VFS"][1] == REGION["FS"][1] and VREGION["VHANDLE"][1] == REGION["HANDLE"][1]
+assert all(a + n <= b for (a, n), (b, _) in zip(_vspans, _vspans[1:])), "version regions overlap"
+assert _vspans[0][0] >= SB + SB_LEN and _vspans[-1][0] + _vspans[-1][1] <= ST, "version regions leave SB_LEN .. ST"
+
 # --- the parse record in the dispatcher's request context (ctx + 0x10 .. 0x170) ------------------
 PR_SEEN, PR_OP, PR_VALS = 0x10, 0x14, 0x20      # key k: value / pointer at PR_VALS + 8k, length (or -1: int) at +4
-PR_KEYS = 16
+PR_KEYS = 24                                    # keys 0..23 are parsed (16 and 17 for the version region: #76 part 3); 24 up: ignored
 assert PR_VALS + 8 * PR_KEYS <= 0x170
+assert PR_VALS + 8 * PR_KEYS - PR_SEEN < 256    # the parse record's clear is one `movs r1, #imm8`
 
 # The file states (LIST key 16 = the client's STATES numbering; EMPTY is never listed)
 ST_OK, ST_DAMAGED, ST_FOREIGN, ST_RESEND, ST_FIX, ST_EMPTY = 0, 1, 2, 3, 4, 0xFF
@@ -379,12 +441,19 @@ def preamble(lite=False):
     eq.update({f"SB_{k}": v for k, v in SB_OFF.items()})
     for k, (a, n) in REGION.items():
         eq[k], eq[k + "_LEN"] = a, n
+    for k, (a, n) in VREGION.items():
+        eq[k], eq[k + "_LEN"] = a, n
+    eq.update({f"VO_{k}": v for k, v in VO.items()})
+    eq.update({"VO_SIZE": VO_SIZE, "VTAB0": VTAB0, "VTAB1": VTAB1, "VCUR": VCUR, "VMOUNT": VMOUNT, "VBASE_SEC": VBASE_SEC,
+               "VNF": VNF, "VLOCKS_N": VLOCKS_N, "VTOTAL_SEC": VNF * SPF, "VPLACES": VPLACES})
     eq.update({f"V_{k}": v for k, v in VARS.items()})
     eq.update(SESS)
     eq.update(FW)
     eq.update({f"CE_{k}": i for i, k in enumerate(CE_LITE)})
     eq.update({f"DESC_W{i}": w for i, w in enumerate(struct.unpack("<8I", DESC))})
     eq.update({f"OLD_DESC_W{i}": w for i, w in enumerate(struct.unpack("<8I", OLD_DESC))})
+    eq.update({f"VDESC_W{i}": w for i, w in enumerate(struct.unpack("<8I", VDESC))})
+    eq.update({f"VPK{k}": kind | layer << 8 for k, (kind, layer) in VPLACE_KIND.items()})
     lines = [".syntax unified", ".thumb", ".text"] + [f".equ {k}, {v:#x}" for k, v in eq.items()]
     return "\n".join(lines) + "\n"
 
@@ -506,13 +575,16 @@ def entries(cmd_va, emmc_va=None, lite=False):
 # checks each variant's block in the 0x4f block list itself. 10 bytes (fixstr 5 + fixarray 3), so the lite table has
 # its own limit (unbound_info.MAX_TABLE_LITE: 256 B) and slot (stage_full.table_slot).
 STORE_KINDS = "kinds"
+STORE_VERSIONS = "versions"     # the version region's format (#76 part 3; hx-edit-unbound#81 STORE_VERSIONS / VERSIONS_FMT)
+VERSIONS_FMT = 1
 
 
 def store_table(lite=False):
     """0x4f's `store` map (hx-edit-unbound floor_firmware._store_from); the ids as hex text so unbound_info.pack takes
-    them. lite (NAM_STORE_LITE): the kinds marker (STORE_KINDS) last."""
+    them. Every store build has the version region (versions 1). lite (NAM_STORE_LITE): the kinds marker (STORE_KINDS)
+    last."""
     t = {"fmt": STORE_FMT, "n": NCAP, "lo": LO, "hi": HI, "layout": f"{LAYOUT:08x}", "vmap": f"{VMAP:08x}",
-         "put_max": PUT_MAX}
+         "put_max": PUT_MAX, STORE_VERSIONS: VERSIONS_FMT}
     if lite:
         t[STORE_KINDS] = sorted(KINDS)
     return t

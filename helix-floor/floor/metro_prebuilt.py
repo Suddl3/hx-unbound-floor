@@ -36,8 +36,8 @@ LOOK = None                                                 # (with Look A: its 
 # 4 KB boundary (fn_hole.ALIGN): a part before the module that grows stays below it, up to the boundary
 PLACES = tuple((at, target) for at, targets in (
     (0x100119A4, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x10014361)),
-    (0x10015000, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x100179BD)),
-    (0x10017000, (LOOK, 0x1001F9D7, 0x100199BD))) for target in targets)
+    (0x10016000, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x100189BD)),
+    (0x10018000, (LOOK, 0x1001F9D7, 0x1001A9BD))) for target in targets)
 _MAN = {}
 
 

@@ -441,7 +441,7 @@ def test_the_switch_follows_the_profile():
 def test_fallback_profile_is_unchanged():
     """The fallback profile with the constant True is its build with the constant False, byte for byte: stage_model's
     and stage_main's outputs and logs (a child each), and Entry 0 after the ARM checks, part R, the lock and the FN6c
-    step in this process; three models, the three-model PRE, the 404 B info room, the 200 B table slot."""
+    step in this process; three models, the three-model PRE, the 404 B info room, the 208 B table slot."""
     for filt in (False, True):
         (a, alog), (b, blog) = s4(filt, True, True), s4(filt, False, True)
         assert md5(s2(True, True)) == md5(s2(False, True)) and md5(a) == md5(b)
@@ -450,7 +450,7 @@ def test_fallback_profile_is_unchanged():
         assert on["e0"] == off["e0"] and on["finfo"] == off["finfo"] and on["linfo"] == off["linfo"]
         assert on["arm"] == off["arm"] and list(on["arm"]["SYMS"]) == ["lite", "full", "engine"]
         assert on["arm"]["PRE_BYTES"] == PRE_THREE and on["finfo"]["info_size"] == 404
-        assert "lite" not in on["finfo"] and on["finfo"]["table_slot"] == sf.table_slot(False) == 200
+        assert "lite" not in on["finfo"] and on["finfo"]["table_slot"] == sf.table_slot(False) == 208
     assert md5(s2(True, True)) != md5(s2())           # (and the lite profile's stage_model does add the six)
     print(f"    the fallback profile, constant True == False: s2 {md5(s2(True, True))}, s4 {md5(s4(False, True, True)[0])}, "
           f"s4 with the IR filter {md5(s4(True, True, True)[0])}")

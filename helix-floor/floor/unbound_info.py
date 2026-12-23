@@ -82,9 +82,10 @@ def tail_keys():
     return 2 if with_set() else 1
 
 
-MAX_TABLE = 200                         # the reply stays far below an editor message's size (the manifest adds 4 KB)
+MAX_TABLE = 208                         # the reply stays far below an editor message's size (the manifest adds 4 KB);
+                                        # the store map's "versions" key (10 B) puts the debug twin's tables at 201..207 B
 MAX_TABLE_LITE = 256                    # a table whose `store` map has the kinds marker (NAM_STORE_LITE, nam_store.STORE_KINDS:
-                                        # 10 B more): its own limit, so the Full store's slot stays 200. Six NAM models on one build
+                                        # 10 B more): its own limit, so the Full store's slot stays 208. Six NAM models on one build
                                         # (ids 380, 383, 517, 768, 516, 572; 7 B a block) with the kinds marker: 223 B in the
                                         # debug twin, 228 B with the "pair" feature too; the editor reads the table whole,
                                         # with no size limit of its own

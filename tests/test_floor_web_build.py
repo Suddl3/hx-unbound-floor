@@ -771,8 +771,9 @@ def test_pmnli_fits(tmp_path):
 def test_live_look_fits_with_the_store(tmp_path, mix):
     """Live look (V) beside the captures store and every NAM type, in the fullest mixes: without NAM Full (PMNLCIV: the
     store's modules, the info module, the IR filter and the settings module in the tables' hole) and with it (SMNLFIV).
-    The block-look module goes in the seg0 cave (660 bytes left after it), the bridge port in the Entry 2 copy clear of
-    the tables, the identify table says "blk", and Look A is added: nothing is dropped to make room."""
+    The block-look module and the tuner trails wrapper go in the seg0 cave (560 bytes left after them), the bridge port
+    in the Entry 2 copy clear of the tables, the identify table says "blk", and Look A is added: nothing is dropped to
+    make room."""
     stock = os.environ.get("HX_FLOOR_HXF")
     if not stock:
         pytest.skip("HX_FLOOR_HXF is not set")
@@ -784,7 +785,8 @@ def test_live_look_fits_with_the_store(tmp_path, mix):
                        capture_output=True, text=True, timeout=1800, cwd=F, env=env)
     log = r.stdout + (out.with_name(out.name + ".log").read_text(encoding="utf-8") if "F" in mix else "")
     assert r.returncode == 0 and out.is_file(), (r.returncode, r.stdout[-1500:], r.stderr[-600:])
-    assert "block looks: 292 B at 0x1001fc48 (seg0 cave)" in log and "cave 0x10011870..0x1001fd6c, 660 bytes left" in log
+    assert "block looks: 292 B at 0x1001fc48 (seg0 cave)" in log and "tuner trails wrapper at 0x1001fd6c (100 B, seg0 cave)" in log
+    assert "cave 0x10011870..0x1001fdd0, 560 bytes left" in log
     assert "bridge port: 632 B at 0x28078000" in log
     last = re.search(r"\(12,2\) (0x[0-9a-f]+) \(SDRAM, the Entry 2 copy\)", log)      # the tables' last list: far below
     assert last and int(last[1], 16) < 0x28010000, last                               # the bridge port's region

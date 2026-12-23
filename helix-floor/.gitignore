@@ -8,3 +8,4 @@ convert/
 *.nam
 floor/auto/clk_fix_orig.json
 !floor/sounds/metronome/*.wav
+floor/auto/smoke_*.log
