@@ -38,8 +38,8 @@ HOME = sm.TABLES_HOME
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
 # The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
 # builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
-# the stock Entry 2 copy's MD5 without the title row's 3 KB at 0x28030000 (title_row.HOME..HOME_END)
-E2_COPY_BUT_TITLE_ROW_MD5 = "4688638c31f784414cde312eb6645bad"
+# the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
+E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
 MIXES = {
     "plain": ({}, "46ef39303712fd8a9c66d14e3c518dd0"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",

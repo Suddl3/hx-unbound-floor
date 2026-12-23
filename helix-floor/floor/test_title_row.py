@@ -636,7 +636,7 @@ def test_art_file_matches_its_drawing():
 
 def test_home_holds_only_the_module():
     code, syms = TR.load()
-    assert TR.HOME_END - TR.HOME == 0xC00 and len(code) <= TR.HOME_END - TR.HOME
+    assert TR.HOME_END - TR.HOME == 0x1000 and len(code) <= TR.HOME_END - TR.HOME
     assert TR.blob() == code + bytes(TR.HOME_END - TR.HOME - len(code))
     assert not hasattr(TR, "fallback") and not hasattr(TR, "FALLBACK_OFF")
 

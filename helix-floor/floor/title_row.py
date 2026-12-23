@@ -85,8 +85,8 @@ NAM_COLOUR = 0x7B63FF                             # NAM's colour (123, 99, 255: 
 SEL_BLOCK, PRESET_OBJ, PARAM_FN = 0x281043E8, 0x28114A1C, 0x2813AAB8   # the selected block's id; the knob reader
 ICONS, ICONS_MAGIC = 0x29A00000, 0x49505848       # the icon store in RAM ("HXPI"), as the chain tiles read it
 
-HOME, HOME_END = 0x28030000, 0x28030C00           # segment 2's unused DSP-program copy (FIRMWARE_MAP e2-copy)
-HOME_MD5 = "be32661b4e24aff057420958cfad6d86"     # 3.80.0's bytes at HOME..HOME_END (the DSP-program copy)
+HOME, HOME_END = 0x28030000, 0x28031000           # segment 2's unused DSP-program copy (FIRMWARE_MAP e2-copy)
+HOME_MD5 = "b78c449ce4539e7ed543c7b708246cb7"     # 3.80.0's bytes at HOME..HOME_END (the DSP-program copy)
 
 assert set(AMP_IDS) | {PEDAL_PID} == set(WORDS) and all(len(w) < 16 for w in WORDS.values())
 
