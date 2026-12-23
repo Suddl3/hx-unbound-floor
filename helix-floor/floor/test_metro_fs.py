@@ -331,9 +331,19 @@ def touch_held(on, steps):
     return f, bool(asked)
 
 
+def test_touched_tap_is_stock():
+    off, on = floor(False), floor(True)
+    for f in (off, on):
+        f.post(1, 0x14 + MK, 1)
+    r_off, r_on = (run(f, (1, ("us", 300_000), 2, 3)) for f in (off, on))
+    assert r_on == r_off and data(on)["replays"] == 1
+
+
 def test_held_touch_assigns_only_without_a_press():
     assert touch_held(False, ())[1] and touch_held(True, ())[1]               # a touch alone: stock's Bypass Assign
     assert not touch_held(False, (1,))[1]                                     # pressed as well: stock does not ask
+    f, asked = touch_held(True, (1,))                                         # the press held back, the mode not open yet
+    assert data(f)["mode"] == 0 and not asked
     for steps in ((1, ("us", 700_000)), (1, ("us", 700_000), 2)):             # MK held (and let go): only the mode opens
         f, asked = touch_held(True, steps)
         assert data(f)["mode"] == 1 and not asked, steps

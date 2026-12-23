@@ -13,8 +13,8 @@
  *     so it never comes back through this filter; D.replaying passes anything posted meanwhile), then the release and
  *     stock's 3 pass: stock sees 1, 2, 3 and does the switch's own job on the lift. Still down at D.hold_us: the mode
  *     opens (mm_tick sees the time; stock's own 5, or a release seen late, count as reached too) and the gesture's
- *     5 and 2 are swallowed with no action: stock never sees that press. MK's touch (0x14+k) stays stock's until then; the
- *     mode's opening ends it (enter), as stock's own press does.
+ *     5 and 2 are swallowed with no action: stock never sees that press. MK's touch (0x14+k) stays stock's, but the
+ *     press held back ends it for stock, as a press stock sees does; the mode's opening ends every switch's (enter).
  *     The click is started and stopped in the mode only (START/STOP);
  *   - mode on: switches 0..10 are ours and act on press (1), except those with a press (3) and a hold (5):
  *     LEVEL (4) louder / quieter, SOUND (9, with a sound bank; else blank) next / previous entry, START/STOP (10)
@@ -538,7 +538,7 @@ static void enter(void)
 {
     snapshot();
     for (u32 k = 0; k <= 10; k++)           /* a finger resting on a switch: its touch is over for stock, as a press */
-        R8(FSP_TOUCH + k) = 0;              /* makes it (MK's was held back); else its long hold opens Bypass Assign */
+        R8(FSP_TOUCH + k) = 0;              /* makes it; else its long hold opens Bypass Assign */
     D.mode = 1;
     D.need = 0;
     draw_all();
@@ -760,6 +760,7 @@ __attribute__((used)) int mm_event(const u8 *ev, u32 from)
                 D.p_ev[1] = ((const u32 *)ev)[1];
                 D.p_time = CLOCK();
                 D.p_seq++;
+                R8(FSP_TOUCH + k) = 0;         /* its touch is over for stock, as at a press it sees */
                 return 1;
             }
         }
