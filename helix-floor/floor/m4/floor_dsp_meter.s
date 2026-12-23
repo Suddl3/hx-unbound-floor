@@ -23,6 +23,8 @@
 .equ POST_ENTRY, 0x2808b669         @ the UI event post, as called (through the trampoline, so dm_event again)
 .equ POST_BODY, 0x2808b671          @ it goes on here (its first 8 bytes are replayed by dm_event)
 .equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
+.equ KNOB_LAYER, 0x281737d8         @ the home screen's layer (its knob panel), bit 0: shown; the Menu, the assign pages and Tempo are others
+.equ PANEL_MODE, 0x281852b4         @ that layer's mode: 0, or 1..3 in the Action menu, moving a block, assigning
 .equ FOCUS_Y, 52                    @ Focus View blanks the paths: below the title bar ...
 .equ FOCUS_H, 288                   @ ... down to the bottom panel (y 340)
 .equ IMG_WIDGET_PAINT, 0x2808e56d  @ (frame, -, widget): the image widget's paint
@@ -638,7 +640,7 @@ dt_done:
 
 @ dm_event: the UI event post (0x2808b668) enters here through a trampoline over its first 8 bytes (push {r3-r7, lr};
 @ mov r5, r0; ldr r0, =A; ldr r6, =B), which are replayed. Home (key 2, value 0 on the panel, 1 from the mirror's input)
-@ pressed while the home view is the active screen flips Focus View (dm_cfg + 2); the event goes on to the stock post.
+@ pressed on the plain home screen (plain_home) flips Focus View (dm_cfg + 2); the event goes on to the stock post.
 .thumb_func
 dm_event:
     push {r3-r7, lr}
@@ -656,10 +658,9 @@ dm_event:
     ldrb r2, [r5, #4]
     cmp r2, #1
     bhi de_rel
-    ldr r2, =HOME_VIEW              @ the press: flip Focus View when the home view is the active screen
-    ldr r2, [r2]
-    cmp r2, #1
+    bl plain_home                     @ the press: flip Focus View on the plain home screen; over it, Home only closes what is open
     bne de_go
+    nop
     ldrb r2, [r3, #2]
     eor r2, r2, #1
     strb r2, [r3, #2]
@@ -706,6 +707,7 @@ de_go:
     bx r12
 
 .ltorg
+    .word 0                         @ (spare: what follows stays at its offset)
 .balign 4
 dm_imgs:                            @ Focus View's pictures: index, centre x, top y, width, height (0xffff ends); room for 4, written
     .hword SEL_PIC, 400, 174, 44, 44    @ live with the mirror's poke (auto/floor_art.py). Index SEL_PIC: the selected block's own picture
@@ -725,5 +727,23 @@ dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows
 .balign 4
 dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 off / 1 numbers / 2 meters (the settings' defaults until read)
     .byte 1, 1, 0, 0
-dm_track:                           @ the labels in the frame (the second half is not used)
-    .space NTRACK * 4 * 2
+dm_track:                           @ the labels in the frame
+    .space NTRACK * 4
+@ code in the room left here, up to NTRACK * 8 bytes from dm_track: the module keeps its size
+plain_home:                           @ -> eq: the plain home screen is in front, nothing drawn over it (r2, r12 used)
+    ldr r2, =HOME_VIEW
+    ldr r2, [r2]
+    cmp r2, #1
+    bne ph_out
+    ldr r2, =KNOB_LAYER
+    ldr r2, [r2]
+    mvns r2, r2
+    lsls r2, r2, #31
+    bne ph_out
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    cmp r2, #0
+ph_out:
+    bx lr
+.ltorg
+.org dm_track + NTRACK * 4 * 2
