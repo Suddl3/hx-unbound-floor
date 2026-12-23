@@ -2,8 +2,9 @@
 """NAM_PATH_NOTE (on in every mix it can be in, 0 leaves it out): "Used by NAM Full" on path 2's line of the home screen
 while the engine lock holds, for builds with NAM Full and the DSP meter and without Look A (with Look A: full_note.py).
 
-The module m4/path_note.s goes in the tables' hole, below the modules at its top (amp_list.place: zeros, checked). The meter's paint starts
-with a branch to its first routine: that one goes to the module now, which goes on there. The home view's paint literal
+The module m4/path_note.s goes in the tables' hole, below the modules at its top (amp_list.place: zeros, checked). The meter's paint of
+the chain or the scene (sh_body in m4/floor_dsp_meter.s, where Focus View's flag says which) starts with a push: a branch to
+the module takes its place, and the module does it and goes on there. The home view's paint literal
 stays the meter's: browsing settings find its settings by it (m4/browse_meter.c). It asks the lock's LOCKED routine (fullnam_lock.py's LOCK.locked: read only) and draws with the stock's text.
 
   python path_note.py --l6ia IN.l6ia OUT.l6ia LOCKED_HEX
@@ -17,6 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 SRC, BIN = (os.path.join(HERE, "m4", "path_note" + x) for x in (".s", ".bin"))
 DRAW_TEXT = (0x2808C760, bytes.fromhex("82b02de9f04f"))   # the stock's text: sub sp, #8; push.w {r4-r11, lr}
+
+PUSH = bytes.fromhex("2de9f04f")
 
 
 def assemble(check=False):
@@ -44,20 +47,23 @@ def load():
     return open(BIN, "rb").read()
 
 
+def body_at():
+    """sh_body's offset in the meter's module: its only push.w {r4-r11, lr}."""
+    import dsp_meter
+    code = dsp_meter.load()[0]
+    assert code.count(PUSH) == 1, "path note: not one push.w {r4-r11, lr} in the meter"
+    return code.index(PUSH)
+
+
 def linked(at, meter, locked):
     """{address: bytes}: the module at `at` for the meter and LOCKED at these addresses, and the branch to it."""
     import browse
     import dsp_meter
-    import focus_emmc
-    code, syms = dsp_meter.load()
-    assert syms["dm_paint"] == 0
-    low, high = struct.unpack("<2H", code[:4])
-    assert low & 0xF800 == 0xF000 and high & 0xD000 == 0x9000, "path note: the meter does not start with a b.w"
-    first = focus_emmc.decode_bl(meter, struct.pack("<2H", low, high | 0x4000))
+    body = meter + body_at()
     module = load()
     assert len(module) % 4 == 0 and module[-12:] == bytes(12)
-    module = module[:-12] + struct.pack("<3I", first | 1, locked | 1, meter + syms["dm_cfg"] + 2)
-    return {at: module, meter: browse.branch(meter, at, False)}
+    module = module[:-12] + struct.pack("<3I", body + 4 | 1, locked | 1, meter + dsp_meter.load()[1]["dm_cfg"] + 2)
+    return {at: module, body: browse.branch(body, at, False)}
 
 
 def apply_e0(e0, locked):
@@ -68,7 +74,8 @@ def apply_e0(e0, locked):
     im = sm.Image(e0)
     assert 0x10000000 <= locked < 0x10100000, f"path note: LOCKED {locked:#x} is not in local SRAM"
     meter = im.u32(dsp_meter.PAINT_LIT) & ~1
-    assert im.rd(meter, 4) == dsp_meter.load()[0][:4], f"path note: the home view's paint {meter:#x} is not the DSP meter's"
+    at = body_at()
+    assert im.rd(meter, 4) == dsp_meter.load()[0][:4] and im.rd(meter + at, 4) == PUSH, f"path note: the home view's paint {meter:#x} is not the DSP meter's"
     assert im.rd(DRAW_TEXT[0], len(DRAW_TEXT[1])) == DRAW_TEXT[1], "path note: the stock's text routine is not where it was"
     parts = linked(amp_list.place(im, len(load()))[0], meter, locked)
     for va, b in parts.items():

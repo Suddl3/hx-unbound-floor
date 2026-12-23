@@ -214,8 +214,8 @@ path 2's row A slots (all eight, laid out on one line), not by their pictures: t
 the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
 View. Tests: `floor/test_full_note.py`.
 Without the new screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter and without L, `0` leaves it
-out) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 276 byte module
-in the tables' hole (`m4/path_note.s`). It is not drawn in Focus View or while path 2 has two rows.
+out) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 284 byte module
+in the tables' hole (`m4/path_note.s`). It is not drawn on Focus View's picture (it is on the chain shown there for an empty block or the Action menu) or while path 2 has two rows.
 
 ## Install and recovery
 

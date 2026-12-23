@@ -13,7 +13,7 @@ from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_AR
 import path_note
 import test_browse_draw_chain as dc
 import test_home_focus as hf
-from test_browse_draw_chain import AMP, BLOCKS, DIST, LAYOUT, pixels, shot
+from test_browse_draw_chain import AMP, BLOCKS, DIST, LAYOUT, focus, pixels, shot
 from test_home_focus import CFG, ONE_ROW
 
 LOCKED = 0x29D30000                                       # a routine of our own: r0 = the word at +12
@@ -62,11 +62,12 @@ def noted():
     s.show(0, 0)
     s.show(0, 1)
     s.mu.mem_write(LOCKED, bytes.fromhex("0148 0068 7047 00bf") + struct.pack("<I", LOCKED + 12) + bytes(4))      # ldr r0, =that; ldr r0, [r0]; bx lr
+    s.body = s.meter + path_note.body_at()
     at = 0x1001D800                                       # (free in the tables' hole, and not the place a build gives it)
     s.parts = path_note.linked(at, s.meter, LOCKED)
     assert not any(s.mu.mem_read(at, len(s.parts[at])))
     s.mu.mem_write(at, s.parts[at])
-    s.first = bytes(s.mu.mem_read(s.meter, 4))
+    s.first = bytes(s.mu.mem_read(s.body, 4))
     yield s
 
 
@@ -85,7 +86,7 @@ def lock(s, on):
 
 def hook(s, on=True):
     """The meter's paint with the note, or without."""
-    s.mu.mem_write(s.meter, s.parts[s.meter] if on else s.first)
+    s.mu.mem_write(s.body, s.parts[s.body] if on else s.first)
     s.mu.ctl_flush_tb()
 
 
@@ -132,6 +133,30 @@ def test_another_preset_leaves_nothing_of_it(home):
             home.grid(layout, blocks, 1)
             seen.append(picture(home))
         assert not differ(*seen)
+
+
+def test_the_note_is_on_the_chain_focus_view_shows(home):
+    """For an empty block, and while the Action menu is open: as with Focus View off; gone with the chain."""
+    def walk(on):
+        lock(home, 1)
+        home.grid(ONE_ROW, FULL, 3)
+        focus(home, on)
+        home.refresh()
+        out = [picture(home, 3)]
+        home.select(1)
+        scene = picture(home, 3)
+        home.tap(hf.ACTION_KEY)
+        out.append(picture(home, 3))
+        lock(home, 0)
+        without = picture(home, 3)
+        home.tap(hf.HOME_KEY)
+        assert len(differ(out[1], without)) > 400, "the note is there"
+        return out, scene, picture(home, 3)
+    hook(home)
+    off, on = walk(0), walk(1)
+    focus(home, 0)
+    assert on[0] == off[0]
+    assert on[1] == on[2] != off[1], "the scene, without it"
 
 
 def test_no_note_in_focus_view_nor_on_a_path_2_of_two_rows(home):

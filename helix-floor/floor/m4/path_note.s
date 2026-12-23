@@ -1,12 +1,13 @@
 @ "Used by NAM Full" on path 2's line, on the home screen of a build with NAM Full and the DSP meter and without Look A (which
 @ has its own: look_panel.c, FULL_NOTE). While the engine lock holds (fullnam_lock.py: a NAM Full on path 1, its engine on
 @ path 2's DSP) path 2 is shown empty and cannot be entered; this says why. path_note.py puts the module in the tables' hole,
-@ fills in the three words at its end and leads the meter's paint through here; it goes on as before.
+@ fills in the three words at its end and leads the meter's paint (sh_body, m4/floor_dsp_meter.s) through here; it goes on as before.
 @
 @ The note stands on the line of path 2's only row, which it breaks (the line is seen on both sides), 12 px over and under it:
 @ clear of path 1's second row and its numbers. It is taken away before every paint, if it is still there as it was drawn,
-@ and drawn again after it: a finished frame is copied into the other one, so one word serves both. Nothing is drawn with
-@ Focus View on, nor with path 2 on two rows (it holds something then).
+@ and drawn again after it: a finished frame is copied into the other one, so one word serves both. Nothing is drawn on
+@ Focus View's scene, nor with path 2 on two rows (it holds something then). Where Focus View shows the chain (an empty
+@ block, the Action menu) its flag reads off during sh_body, so the note is there too.
 .syntax unified
 .cpu cortex-m4
 .thumb
@@ -27,10 +28,9 @@ pn_paint:                           @ r0 the frame, r1 the home view, as the sto
     mov r4, r0
     mov r5, r1
     bl pn_undo
-    ldr r3, pn_next
     mov r0, r4
     mov r1, r5
-    blx r3
+    bl pn_go
     mov r8, r0
     ldr r0, pn_focus                @ Focus View's flag
     ldrb r0, [r0]
@@ -81,6 +81,10 @@ pn_px:
 pn_out:
     mov r0, r8
     pop {r4-r8, pc}
+
+pn_go:                              @ sh_body's first instruction, which the branch to here replaced, and on
+    push.w {r4-r11, lr}
+    ldr.w pc, pn_next
 
 pn_box:                             @ r4 the frame, r6 the row -> r0 the note's first pixel (r1 used)
     sub.w r0, r6, #(HIGH / 2)
@@ -134,7 +138,7 @@ pn_text:
 pn_drawn:
     .word 0                         @ the row of the note in the frame, 0 none
 pn_next:                            @ filled in by path_note.py, the module's last three words
-    .word 0                         @ the meter's first routine
+    .word 0                         @ the meter's paint, past sh_body's first instruction
 pn_locked:
     .word 0                         @ the lock's LOCKED
 pn_focus:
