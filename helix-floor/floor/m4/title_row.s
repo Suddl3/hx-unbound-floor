@@ -8,8 +8,8 @@
 @ - the widest amp word: title 1 set to each of the NAMP amp words in turn and measured (SIZE: title 1's own font);
 @ - title 1 = the block's word;
 @ - title 2 at (title 1's x + the widest + GAP, title 1's y) for an amp type; the Pedal: the stock place after its word;
-@ - while title 2's x + width > RIGHT and the name has more than 3 characters before its "...": one character fewer
-@   and "..." (at most 60 + "..." in the buffer), title 2 set again.
+@ - while title 2's x + width > RIGHT: the name loses one character of its middle, "..." before its last 5 characters
+@   as the stock shortens it, title 2 set again.
 @ tr_state is written first (see the head). Back to BACK with r4-r11 and sp as they were. Calls go through a register (the stock code is out of BL range),
 @ to the Thumb address (+ 1).
 @ The module's head, at fixed offsets (Look A names them): HOME + 0 tr_state, HOME + 4 a branch to tr_picture.
@@ -131,33 +131,19 @@ tr_entry:
     cbz r2, 8f
     adds r1, #1
     b 7b
-8:  mov r2, r1                          @ r2 = where the kept text ends: before a "..." it already has
-    cmp r1, #3
-    blo 9f
-    add r3, r0, r1
-    ldrb r8, [r3, #-1]
-    cmp r8, #'.'
-    bne 9f
-    ldrb r8, [r3, #-2]
-    cmp r8, #'.'
-    bne 9f
-    ldrb r8, [r3, #-3]
-    cmp r8, #'.'
-    bne 9f
-    subs r2, #3
-9:  subs r2, #1                         @ one character fewer
-    cmp r2, #1
-    blt tr_out
-    cmp r2, #60
-    it gt
-    movgt r2, #60
-    add r3, r0, r2
-    movs r1, #'.'
-    strb r1, [r3]
-    strb r1, [r3, #1]
-    strb r1, [r3, #2]
-    movs r1, #0
-    strb r1, [r3, #3]
+8:  cmp r1, #12
+    blo tr_out
+    add r3, r0, r1                      @ as the stock's own shortening: "..." before the last 5 characters, one character
+    movs r2, #'.'                       @ fewer (a name it has shortened already loses the one before its dots)
+    strb r2, [r3, #-9]
+    strb r2, [r3, #-8]
+    strb r2, [r3, #-7]
+    ldr r2, [r3, #-5]
+    str r2, [r3, #-6]
+    ldrb r2, [r3, #-1]
+    strb r2, [r3, #-2]
+    movs r2, #0
+    strb r2, [r3, #-1]
     ldr r3, =SET2 + 1
     blx r3
     b 6b

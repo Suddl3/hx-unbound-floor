@@ -166,7 +166,8 @@ def test_long_name_fits_after_any_previous_title(before, pid):
     name = "Some Very Long Capture Name That Goes On And On, Mid Shift 3"
     r = Row(pid, name=name, before=before)
     shown = r.title(TR.TITLE2)
-    assert shown.endswith("...") and name.startswith(shown[:-3])
+    head, tail = shown.split("...")                           # the middle goes, as the stock does it: the ending tells takes apart
+    assert name.startswith(head) and name.endswith(tail) and len(tail) == 5
     assert r.x2() + W2 * len(shown) <= TR.RIGHT
     assert r.x2() + W2 * (len(shown) + 1) > TR.RIGHT          # one character more would not fit
 
@@ -177,10 +178,13 @@ def test_short_name_kept():
 
 
 def test_name_already_shortened_by_stock():
-    r = Row(383, name="Some Very Long Capture Name That Goes On And On, Mid Shi...")
+    """The stock measures against the title before (a shorter word: too few characters taken out): more of the middle goes,
+    the dots stay one set and the ending stays."""
+    r = Row(383, name="Some Very Long Capture Name That Goes On And On, Mid S...eak A2")
     shown = r.title(TR.TITLE2)
-    assert shown.endswith("...") and not shown.endswith("....")
-    assert r.x2() + W2 * len(shown) <= TR.RIGHT
+    assert shown.endswith("...ak A2") and shown.count(".") == 3
+    assert r.x2() + W2 * len(shown) <= TR.RIGHT < r.x2() + W2 * (len(shown) + 1)
+    assert Row(383, name=shown).title(TR.TITLE2) == shown     # built again: the same
 
 
 @pytest.mark.parametrize("message, busy", [(1, 0), (0, 1)])
@@ -207,7 +211,7 @@ def test_buffer_bounds():
     name = ("Capture " * 8)[:63]
     r = Row(380, name=name, sentinel=True)
     assert bytes(r.uc.mem_read(NAME + 64, 4)) == b"\xa5" * 4
-    assert r.title(TR.TITLE2).endswith("...")
+    assert r.title(TR.TITLE2).count("...") == 1 and r.title(TR.TITLE2).endswith(name[-5:])
 
 
 STOCK_HXF = os.environ.get("HX_FLOOR_HXF")
