@@ -68,7 +68,7 @@ METRONOME_MODULES = [
 # stock firmware (HX_FLOOR_HXF); those for a built image take BROWSE_IMAGE_HXF (the rigs) or BROWSE_BOOT_HXF (a page
 # image, test_browse_boot).
 BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_copy", "test_browse_core", "test_browse_draw",
-                  "test_browse_draw_chain", "test_home_focus", "test_browse_lock", "test_browse_picker", "test_browse_presets",
+                  "test_browse_draw_chain", "test_home_focus", "test_path_note", "test_browse_lock", "test_browse_picker", "test_browse_presets",
                   "test_browse_stock", "test_browse_wheel", "test_nam_follow", "test_stage_browse"]
 
 
@@ -135,7 +135,7 @@ def test_floor_scripts_are_classified():
 
 
 @pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "block_look.py", "unbound_info.py", "ir_filter.py",
-                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py"])
+                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "path_note.py"])
 def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")
