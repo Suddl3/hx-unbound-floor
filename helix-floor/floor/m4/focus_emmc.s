@@ -149,8 +149,8 @@ fh_go:
     str r0, [sp, #0x64]             @ the selected block's id from the model: the stock hides its own outline on a Home press
     movs r7, #0                     @ i: 16 path + slot
 fh_loop:
-    bl fe_old                       @ first take away the white border this slot had in this frame buffer last time (a block gone, moved or
-    lsrs r0, r7, #4                 @ not selected any more, a new preset): the stock paint does not clean outside a block's own image
+    nop.w                           @ (what follows stays at its offset)
+    lsrs r0, r7, #4
     mov.w r1, #0x4c0
     mul r0, r0, r1
     and r1, r7, #15
@@ -294,8 +294,8 @@ fh_stdfr:
     str r1, [sp, #0x40]             @ 1: the selected block
     str r0, [sp, #0x60]
     cbz r1, fh_nosel
-    bl fe_fbrow
-    str r0, [r2, r7, lsl #2]        @ remember where this slot's border is drawn (cleared by fe_old at the next paint)
+    bl fe_put
+    nop.w                           @ (fe_put) where this slot's border is drawn (fe_old takes it away at the next paint)
 fh_nosel:
     ldr r1, [sp, #0x3c]
     cbz r1, fh_noring               @ no category colour: the frame stays as it is
@@ -670,13 +670,11 @@ fe_seta:
     movne r9, r1                    @ no picture for this capture: the model's own stays
     b fe_nonam
 @ (fe_hook's helpers, in the room left here: fe_nonam and what follows stay at their offsets)
-fe_old:                             @ r7 the slot, r4 the frame: wipe the border this slot has in this buffer (fh_outer, not selected)
+fe_old:                             @ r7 the slot, r4 the frame: wipe the border this slot has (fh_outer, not selected)
     push {r0-r3, lr}
-    bl fe_fbrow
-    ldr r0, [r2, r7, lsl #2]
+    bl fe_get
     cbz r0, fo_none
-    movs r1, #0
-    str r1, [r2, r7, lsl #2]
+    nop.w
     bl fh_outer
 fo_none:
     pop {r0-r3, pc}
@@ -871,30 +869,22 @@ fs_none:
     pop {r4, pc}
 .ltorg
 
-@ fe_row: r4 the frame -> r2 its row of 32 words (one per path + slot): the first pixel of the frame whose white border is drawn there, 0 none.
-@ Two frame buffers are drawn in turn and each keeps its own pixels, so each has a row (found by its address, taken on first sight).
-fe_fbrow:
-    push {r3, lr}
-    adr.w r2, fe_fbs
-    ldr r3, [r2]
-    cmp r3, r4
-    beq fr_a
-    ldr r3, [r2, #4]
-    cmp r3, r4
-    beq fr_b
-    ldr r3, [r2]
-    cbnz r3, fr_new_b
-    str r4, [r2]
-    b fr_a
-fr_new_b:
-    str r4, [r2, #4]
-fr_b:
+@ fe_rows: where each slot's (r7) white border is drawn, 0 none: a frame's first pixel, from the start of the frame buffer (r4). One
+@ list for both frame buffers: a finished frame is copied into the other one.
+fe_put:                             @ r0 the frame's first pixel (r1, r2 used)
     adr.w r2, fe_rows
-    add.w r2, r2, #128
-    pop {r3, pc}
-fr_a:
+    subs r1, r0, r4
+    str.w r1, [r2, r7, lsl #2]
+    bx lr
+fe_get:                             @ -> r0 the frame's first pixel in this buffer or 0, r1 0; it is forgotten (r2 used)
     adr.w r2, fe_rows
-    pop {r3, pc}
+    ldr.w r0, [r2, r7, lsl #2]
+    movs r1, #0
+    str.w r1, [r2, r7, lsl #2]
+    cbz r0, fg_none
+    add r0, r4
+fg_none:
+    bx lr
 
 @ nam_shown: nam_slot for the pictures by number: hs (r1 -1) also when the number holds nothing the block plays, so an empty
 @ number, or one with another type's capture, shows no picture. The title row's module decides (title_row.s tr_shows), as for
@@ -910,6 +900,13 @@ ns_none:
     bx lr
 
 .ltorg
+.thumb_func
+fe_fill:                            @ r4 the frame, r12 dm_cfg_p: mark the scene, then focus_fill draws it
+    adr.w r2, fe_scene
+    movs r3, #1
+    str r3, [r2]
+    ldr.w r3, [r12, #4]
+    bx r3
 .org 0x880                          @ (focus_emmc.py LIT: the code before the literals outgrew 0x800)
 dm_cfg_p:
     .word 0                         @ the meter's dm_cfg (the build / the host fills it)
@@ -921,9 +918,10 @@ dm_cfg_p:
     .word 0, 0                      @ bypassed, selected: full
 .balign 4
 fe_fbs:
-    .word 0, 0                      @ the two frame buffers seen
+    .word 0, 0                      @ (spare)
 fe_rows:
-    .space 256                      @ 2 x 32 words
+    .space 128                      @ 32 words
+    .space 128                      @ (spare: what follows stays at its offset)
 fe_state:
     .word 0                         @ 0 header not read yet, 1 ready, 2 no store
 fe_cached:
@@ -990,6 +988,12 @@ fe_pre:
     movs r3, #1
     strb r3, [r5, #0x5f]            @ both paths are drawn (their items that are marked)
 fp_done:
+    movs r7, #0                     @ take away the white border each slot had in this frame buffer last time (a block gone, moved or not
+fp_border:                          @ selected any more, a new preset), as the stock paint does not clean outside a block's own image. Before
+    bl fe_old                       @ that paint: the rows may have moved, and what it draws now can stand where a border was
+    adds r7, #1
+    cmp r7, #32
+    bne fp_border
     pop {r0-r3, r6-r8, r12}
     ldr r3, =FP_STOCK_PAINT
     blx r3
@@ -997,13 +1001,6 @@ fp_done:
     adr.w r12, fp_ret
     ldr r12, [r12]
     bx r12
-.thumb_func
-fe_fill:                            @ r4 the frame, r12 dm_cfg_p: mark the scene, then focus_fill draws it
-    adr.w r2, fe_scene
-    movs r3, #1
-    str r3, [r2]
-    ldr.w r3, [r12, #4]
-    bx r3
 fe_gone:                            @ r7 the slot, r8 its widget: no picture. One shown until now (the Model knob at another capture) is
     adr.w r2, fe_pics               @ still in the frame buffers with its ring, as the stock paints a frame again only when the frame's
     ldr r1, [r2]                    @ own state changes: ask it to, once, by setting the frame's own picture id again

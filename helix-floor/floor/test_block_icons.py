@@ -9,7 +9,7 @@ import focus_emmc
 import nam_shown_emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
+CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46, 0x20000201)          # (fe_pre's end)
 BASE, FB, VIEW, TBL, STORE = focus_emmc.VA, 0x285A3F50, 0x20004000, 0x29A00000, 0x440000
 CFG = 0x1001FE00
 STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill", 0x2808E604: "repaint", 0x2808A060: "ask"}
@@ -29,6 +29,8 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
     for a in STUBS:
         mu.mem_write(a, b"\x70\x47")
     mu.mem_write(0x20000100, b"\x70\x47")
+    mu.mem_write(0x20000200, b"\x70\x47")
+    mu.mem_write(0x280D6BE8, b"\x70\x47")                 # the stock paint
     emmc = {}
     if built:
         hdr, data, spp = built
@@ -120,6 +122,10 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
         st["calls"].clear(); st["reads"].clear(); st["asked"].clear()
         if not keep:
             mu.mem_write(FB, bytes(800 * 480 * 2))
+        mu.reg_write(UC_ARM_REG_R4, FB)                   # fe_pre, before the stock paint: the last paint's borders go
+        mu.reg_write(UC_ARM_REG_R5, VIEW)
+        mu.reg_write(UC_ARM_REG_SP, 0x20008000)
+        mu.emu_start((BASE + focus_emmc.PRE) | 1, 0x20000200)
         for cx, cy, grey in ([] if keep else st["frames"]):                 # a stock frame: a 2 pixel outline of this grey (5 bits), black inside
             for y in range(48):
                 for x in range(48):

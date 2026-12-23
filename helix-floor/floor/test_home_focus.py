@@ -128,3 +128,33 @@ def test_home_under_another_layer_or_mode_does_not_flip(home):
         home.mu.mem_write(at, bytes([was]))
         home.notices.clear()
         home.home()
+
+
+ONE_ROW = ((0, None, None, 0, 0), (0, None, None, 0, 0))
+
+
+def settled(s, *grid, **kw):
+    """The finished frame of a chain drawn on black."""
+    s.grid(*grid, **kw)
+    s.mu.mem_write(FRAMES, bytes(2 * SIZE))
+    s.mu.mem_write(HOME + 0x5F, b"\1")
+    s.refresh()
+    return [s.render() for _ in range(3)][-1]
+
+
+@pytest.mark.parametrize("start", (1, 3, 6, 8, 23, 26))
+def test_a_chain_of_another_height_has_whole_frames(home, start):
+    """A preset with one row a path, a block selected there, then one with split paths, and back: each as drawn on black."""
+    row = {p + k: AMP for p in (0, 20) for k in range(1, 9)}
+    split = {**row, **{p + 10 + k: DIST for p in (0, 20) for k in range(1, 9)}}
+    grids = ((ONE_ROW, row, start), (((1, 0, 8, 0, 0),) * 2, split, 5), (ONE_ROW, row, 2), (LAYOUT, BLOCKS, start))
+    want = [settled(home, *g) for g in grids]
+    settled(home, *grids[-1])
+    for n, g in enumerate(grids):
+        home.grid(*g)
+        for paint in range(3):
+            now = home.render()
+            bad = changed(now, want[n])
+            if home.look == "A" and paint < 2 and len(bad) <= 8:
+                continue                                # (Look A greys the path corners' last pixels a paint later)
+            assert not bad, (n, paint, len(bad), sorted(bad)[:3])
