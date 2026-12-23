@@ -3,7 +3,7 @@
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
   "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
-  "m4/look_panel.c": "e0cad80da6bb9d277eee99d56aa42128",
+  "m4/look_panel.c": "ed2717d1f6b235059c390031a27bcec2",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -31,12 +31,12 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel.bin",
-   "md5": "6a7b29f0746e8d60b691debade4bd42e"
+   "md5": "2ee7f806c0db11b395a396445ced02d7"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far.bin",
-   "md5": "f7b554ec083a759090da80b675a209ca"
+   "md5": "5602931dd532af8f449f1139690c3ced"
   },
   "meter": {
    "at": "0x29f70000",

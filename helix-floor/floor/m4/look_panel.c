@@ -4462,7 +4462,7 @@ FAR static int no_picture(void)          /* the selection has no Focus View pict
         ((volatile u32 *)d)[k] = 0;
     u32 id = SEL_BLOCK(&spare);
     if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0)
-        return 1;                               /* an input, an output, a split or a merge */
+        return 1;                               /* no description at all */
     return (d[0] >> 8 | (u32)((u8 *)d)[4] << 24) == 0xffffffffu;     /* no model in it */
 }
 
@@ -4860,8 +4860,11 @@ FAR static void note_ring(void)
 }
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
- * has no picture for an empty block or a path's end and showed black where the paths are, and the Action menu moves a block, so for
- * such a paint it reads off: the paths are drawn, and the block chosen can be seen */
+ * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
+ * such a paint it reads off: the paths are drawn, and the block chosen can be seen. (An input or an output has a picture:
+ * the scene stays.) The byte at FOCUS_LENT from the settings says so meanwhile: Home pressed during the paint takes it
+ * (plain_home, m4/floor_dsp_meter.s), and the switch is left as pressed */
+#define FOCUS_LENT 140
 FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 {
 #ifdef NAM_RAIL
@@ -4879,16 +4882,23 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
         noted[0] = noted[1] = 0;
     }
 #endif
-    if (hidden)
+    if (hidden) {
+        focus[FOCUS_LENT - 2] = 1;
         *focus = 0;
+    }
 #ifdef NAM_VIOLET
     violet_panel();
 #endif
     u32 result = ((u32 (*)(u32, u32, u32, u32))R32(VA + 148))(a, b, c, d);
     int chain = settings && !*focus;            /* the chain was drawn, not Focus View's scene: the switch as the paint
                                                  * saw it, so before it is put back */
-    if (hidden && chain)                        /* (pressed meanwhile: left as pressed) */
-        *focus = 1;
+    if (hidden) {
+        __asm__ volatile("cpsid i" ::: "memory");
+        if (focus[FOCUS_LENT - 2])              /* (pressed meanwhile: left as pressed) */
+            *focus = 1;
+        focus[FOCUS_LENT - 2] = 0;
+        __asm__ volatile("cpsie i" ::: "memory");
+    }
     if (chain && (a == FB0 || a == FB0 + FB_SIZE)) {
         note_ring();
 #ifdef NAM_VIOLET

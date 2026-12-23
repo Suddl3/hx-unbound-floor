@@ -22,6 +22,7 @@ import dsp_meter
 import focus_emmc
 import look_header
 import look_panel
+import path_note
 import test_browse_draw_chain as dc
 from test_browse_draw_chain import AMP, BLOCKS, DIST, FRAMES, HOME, LAYOUT, SIZE, changed, focus, pixels, shot
 
@@ -326,9 +327,12 @@ def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
         home.select(3)
 
 
+@pytest.mark.parametrize("pid", [147, None])
 @pytest.mark.parametrize("chosen", [0, 9, 10, 19, 20, 29, 30 | 256, 39 | 256])
-def test_focus_view_on_an_input_output_split_or_merge(home, chosen):
-    """The same whole picture with Focus View on as with it off, or the scene: nothing between."""
+def test_focus_view_on_an_input_output_split_or_merge(home, chosen, pid):
+    """With a description, as on the unit, its picture: the scene stays. Without one, the whole chain as with Focus View off."""
+    home.ends = {} if pid is None else {chosen & 255: pid}
+
     def at(on):
         home.grid(LAYOUT, BLOCKS, 2)
         focus(home, on)
@@ -336,5 +340,46 @@ def test_focus_view_on_an_input_output_split_or_merge(home, chosen):
         paints(home)
         home.select(chosen & 255, chosen >> 8)
         return paints(home)[-1]
-    off, on = at(0), at(1)
-    assert on == off or not any(on), sum(a != b for a, b in zip(on, off))
+    try:
+        off, on = at(0), at(1)
+    finally:
+        home.ends = {}
+    assert any(off)
+    if pid is None:
+        assert on == off, sum(a != b for a, b in zip(on, off))
+    else:
+        assert not any(on), "(no picture store here: the scene is black)"
+
+
+@pytest.mark.parametrize("presses", (0, 1, 2))
+def test_home_pressed_while_focus_view_paints_the_chain(home, monkeypatch, presses):
+    """The paint of an empty slot has Focus View's flag off meanwhile: a press then counts as one with it on."""
+    home.grid(LAYOUT, BLOCKS, 3)
+    focus(home, 1)
+    home.refresh()
+    paints(home)
+    at, seen = home.meter + path_note.body_at(), []
+
+    def press(uc, *_):
+        if not seen:
+            seen.append(home.flag())
+            kept = uc.context_save()
+            with monkeypatch.context() as m:
+                m.setattr(be.me, "SP", be.me.SP - 0x8000)               # the button task has its own stack
+                for _ in range(presses):
+                    home.post(1, HOME_KEY, 1)
+                    home.post(1, HOME_KEY, 2)
+            uc.context_restore(kept)
+    hook = home.mu.hook_add(UC_HOOK_CODE, press, begin=at, end=at + 1)
+    home.mu.ctl_flush_tb()
+    try:
+        home.refresh()
+        home.render()
+    finally:
+        home.mu.hook_del(hook)
+        home.mu.ctl_flush_tb()
+    assert seen == [0]
+    assert home.flag() == 1 - presses % 2
+    home.refresh()
+    paints(home)
+    assert home.flag() == 1 - presses % 2

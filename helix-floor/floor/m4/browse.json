@@ -3,29 +3,29 @@
   "module": {
    "file": "browse.bin",
    "at": "0x28050000",
-   "md5": "50f207d23636c31a8ebb5ed682d513d1"
+   "md5": "b7e02a766d6554f17423c6a3fdc90aff"
   },
   "panel": {
    "file": "look_panel_browse.bin",
    "at": "0x1008e540",
-   "md5": "e64ea1c6668aabb767a9eee84cafb956"
+   "md5": "040cfaecc910682d7553abbb2fdbfd0e"
   },
   "far": {
    "file": "look_panel_far_browse.bin",
    "at": "0x29f90000",
-   "md5": "82d579d48b0d388801ca174f1a1d5157"
+   "md5": "92505be2a959c918c4a536e5a338bcae"
   }
  },
  "zig": "0.17.1",
  "symbols": {
   "br_at_edit_load": "0x28050c98",
   "br_at_load": "0x28050c80",
-  "br_chain_after": "0x280528d6",
-  "br_chain_at": "0x28052f04",
+  "br_chain_after": "0x280528c2",
+  "br_chain_at": "0x28052ee0",
   "br_chain_before": "0x280527e6",
-  "br_chain_key": "0x28052fea",
-  "br_chain_press": "0x280532ba",
-  "br_chain_to": "0x28052ff0",
+  "br_chain_key": "0x28052fc6",
+  "br_chain_press": "0x28053296",
+  "br_chain_to": "0x28052fcc",
   "br_draw_picker": "0x28050802",
   "br_draw_presets": "0x280506c8",
   "br_head": "0x28050000",
@@ -92,7 +92,7 @@
     "m4/browse_chain.c": "6f93a318d75e8abdc402ce3713512cd0",
     "m4/browse_core.c": "7b7ad90dca3f2363f4a08d93647cb069",
     "m4/browse_draw.c": "db02f6c8564c4b9754260283b885c736",
-    "m4/browse_draw_chain.c": "fcc920f272404b0568759334f5999c9c",
+    "m4/browse_draw_chain.c": "68e706d55f76293273eba650774ff25b",
     "m4/browse_meter.c": "b1d9c84c90ed55caade61fa90f7e894d",
     "m4/browse_picker.c": "7484487f942a14e3da7af4c715a94972",
     "m4/browse_presets.c": "1b6e050ea69800769cd3affa21a78220",
@@ -104,10 +104,10 @@
   "looks": {
    "sources": {
     "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
-    "m4/look_panel_far.bin": "f7b554ec083a759090da80b675a209ca",
+    "m4/look_panel_far.bin": "5602931dd532af8f449f1139690c3ced",
     "m4/browse.h": "de46912b1f04ef8694bc948ae6a75f89",
     "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
-    "m4/look_panel.c": "e0cad80da6bb9d277eee99d56aa42128"
+    "m4/look_panel.c": "ed2717d1f6b235059c390031a27bcec2"
    },
    "command": "9c43efa14094e5061727ca03bbad494d"
   }

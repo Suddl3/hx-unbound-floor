@@ -624,7 +624,7 @@ def test_the_chain_is_whole_after_focus_view(screen):
 
 def test_the_chain_an_empty_slot_shows_in_focus_view(screen):
     """Look A paints the chain in Focus View while an empty slot is selected: the picture it has with Focus View off, NAM's
-    violet, the bypassed blocks' grey and every outline included. Any stop without a model counts as empty; a block has the
+    violet, the bypassed blocks' grey and every outline included. Any stop without a picture counts as empty (on the unit an input or an output has one); a block has the
     scene, with nothing of the chain on it."""
     s = screen
     if not focus(s, 0) or not look_a(s):
@@ -645,7 +645,7 @@ def test_the_chain_an_empty_slot_shows_in_focus_view(screen):
             assert len(set(pixels(off[-1])[100 * WIDE:250 * WIDE])) > 8
             left = [len(changed(a, b)) for a, b in zip(on, off)]
             assert not any(left), f"stop {block}: pixels that differ, paint by paint: {left}"
-        s.ends = {}                                     # (not found: no picture either)
+        s.ends = {}                                     # (the rig finds no description: no picture)
         for block in (0, 10):
             assert shown(0, block)[-1] == shown(1, block)[-1], f"stop {block}"
         for block in (1, 2):

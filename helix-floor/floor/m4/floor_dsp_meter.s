@@ -69,6 +69,8 @@
 .equ TOTAL_RIGHT0, TOTAL_RIGHT1 - TOTAL_WIDE - 16
 .equ TOTAL_TOP, 24                  @ centred on the title bar's icon (y ~12..46); a 16-character name ends near x 530
 .equ NTRACK, 34                     @ 32 block labels and 2 totals a buffer
+.equ LENT, 140                       @ from dm_cfg, after dm_track's words: 1 while Focus View is on but its flag reads off for a paint
+                                    @ (shown; Look A's lp_home, m4/look_panel.c, knows the place)
 .equ VALID, 0x80000000              @ a label: value | left << 10 | top << 20 | PATH2 | TOTAL | VALID
 .equ TOTAL, 0x40000000
 .equ PATH2, 0x20000000
@@ -602,7 +604,8 @@ fill_px:
     bx lr
 
 @ shown: Focus View has no picture for an empty block, and while the Action menu is open or a block is moved the chain has to be
-@ seen: for such a paint its flag (dm_cfg + 2) reads off, so the chain is drawn; it is put back after.
+@ seen: for such a paint its flag (dm_cfg + 2) reads off, so the chain is drawn; it is put back after. LENT says so meanwhile:
+@ Home pressed during the paint takes it (plain_home), and the flag is left as pressed.
 shown:
     push {r0, r1, r4, lr}
     adr.w r4, dm_cfg
@@ -617,12 +620,20 @@ shown:
     cmp r0, #0
     bge sh_as_is
 sh_chain:
+    movs r2, #1
+    strb.w r2, [r4, #LENT]
     movs r2, #0
     strb r2, [r4, #2]
     ldrd r0, r1, [sp]
     bl sh_body
-    movs r2, #1
+    movs r3, #0
+    cpsid i
+    ldrb.w r2, [r4, #LENT]
+    cbz r2, sh_taken
     strb r2, [r4, #2]
+    strb.w r3, [r4, #LENT]
+sh_taken:
+    cpsie i
     add sp, #8
     pop {r4, pc}
 sh_as_is:
@@ -657,6 +668,7 @@ dm_event:
     ldrb r2, [r3, #2]
     eor r2, r2, #1
     strb r2, [r3, #2]
+    cpsie i                         @ (plain_home)
     orr r1, r1, #1
     strb r1, [r3, #3]
     cbz r2, de_go
@@ -700,7 +712,6 @@ de_go:
     bx r12
 
 .ltorg
-    .word 0                         @ (spare: what follows stays at its offset)
 .balign 4
 dm_imgs:                            @ Focus View's pictures: index, centre x, top y, width, height (0xffff ends); room for 4, written
     .hword SEL_PIC, 400, 174, 44, 44    @ live with the mirror's poke (auto/floor_art.py). Index SEL_PIC: the selected block's own picture
@@ -735,8 +746,10 @@ dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 o
     .byte 1, 1, 0, 0
 dm_track:                           @ the labels in the frame
     .space NTRACK * 4
+    .word 0                         @ LENT
 @ code in the room left here, up to NTRACK * 8 bytes from dm_track: the module keeps its size
-plain_home:                           @ -> eq: the plain home screen is in front, nothing drawn over it (r2, r12 used)
+plain_home:                           @ -> eq: the plain home screen is in front, nothing drawn over it (r2, r12 used): then interrupts
+                                      @ are off, until the flag is flipped, and a flag lent for a paint (LENT) is on again. r3 dm_cfg
     ldr r2, =HOME_VIEW
     ldr r2, [r2]
     cmp r2, #1
@@ -749,6 +762,13 @@ plain_home:                           @ -> eq: the plain home screen is in front
     ldr r2, =PANEL_MODE
     ldrb r2, [r2]
     cmp r2, #0
+    bne ph_out
+    cpsid i
+    ldrb.w r2, [r3, #LENT]
+    cbz r2, ph_out
+    strb r2, [r3, #2]
+    mov.w r2, #0                    @ (the flags stay: eq)
+    strb.w r2, [r3, #LENT]
 ph_out:
     bx lr
 line_left:                          @ dm_event, any other key: the Action menu shows a dashed line for a new second row, and the next paint
