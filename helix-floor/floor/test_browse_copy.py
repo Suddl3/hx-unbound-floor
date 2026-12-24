@@ -32,10 +32,9 @@ JOINTS_READ = 0x280D1E1C
 CLEAR = 0x2808A0E0
 PANEL_WIDGETS = 0x280CE260                              # puts the lower panel's widgets in their places (app init's call)
 LOAD, LOAD_BODY = 0x28104484, 0x28104488                # every preset load; past the hook that counts them
-# Look A draws the corners of the chain's paths and of the lower panel over what is there, so these get a shade darker with every
-# paint, with browsing settings or without (test_the_dots_are_look_as_own)
+# Look A draws the corners of the chain's paths over what is there, so these get a shade darker with every paint,
+# with browsing settings or without (test_the_dots_are_look_as_own)
 PATH_DOTS = {(65, 122), (65, 145), (225, 115), (226, 92), (573, 92), (574, 115), (735, 122), (735, 145)}
-PANEL_DOTS = {(x, y) for x in (60, 61, 739, 740) for y in (300, 301)}
 LOOKS = ("stock", "list", "grid")                       # grid, list: Look A, its model list as a grid or as a list
 
 
@@ -235,7 +234,7 @@ class Screen(dc.Screen):
         """The part of a screen the tests compare."""
         if self.view() == 0 and self.look_a:
             out = bytearray(picture)
-            for x, y in PATH_DOTS | PANEL_DOTS:
+            for x, y in PATH_DOTS:
                 out[2 * (y * 800 + x):2 * (y * 800 + x) + 2] = b"\0\0"
             return bytes(out)
         if self.view() != 1:
@@ -508,4 +507,4 @@ def test_the_dots_are_look_as_own(look):
         step()
         v.tick(3)
         off |= set(dc.changed(v.settle(), v.fresh()))
-    assert off == (PATH_DOTS | PANEL_DOTS if look != "stock" else set())
+    assert off == (PATH_DOTS if look != "stock" else set())
