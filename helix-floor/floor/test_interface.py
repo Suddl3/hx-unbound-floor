@@ -1,9 +1,7 @@
 """Interface = Default and Look A on whole screens (look_interface_emu.py): Default is the picture of the same mix without Look A, but for
 what is listed here (OTHER); Look A is the picture it was before (LOOK_BEFORE_HXF).
 
-  python -m pytest -n 6 test_interface.py       the environment is in look_interface_emu.py
-
-Until the image has both of NOT_YET's hooks at Default, the screens they draw on are expected to fail."""
+  python -m pytest -n 6 test_interface.py       the environment is in look_interface_emu.py"""
 import functools
 import os
 import struct
@@ -25,21 +23,6 @@ UNBOUND_ONLY = {"Unbound: NAM Knobs": "the Version knob, and so its lock's page,
 MARKER_ROW = range(350, 352)            # Unbound has more pages for these, so its page marker has another width and place
 
 
-def not_yet(screen):
-    v = L.rig("default")
-    if screen in ("nam", "nam full", "favorites", "panels") and v.read(title_row.STOCK_PAINT, 4) != be.HOOKED:
-        pytest.xfail("the title row's hook on the stock picture paint is taken out of a build with Look A")
-    if screen == "nam full" and not note_in(v):
-        pytest.xfail("\"Used by NAM Full\" (path_note.py) is left out of a build with Look A")
-
-
-def note_in(v):
-    """The meter's chain paint begins with the branch to the note (else with its own push)."""
-    import dsp_meter
-    import path_note
-    return v.read((v.get(dsp_meter.PAINT_LIT) & ~1) + path_note.body_at(), 4) != path_note.PUSH
-
-
 def same(name, now, want):
     if now != want:
         L.shot(name, now, want)
@@ -53,7 +36,6 @@ def frames(kind, screen, grid=1):
 
 @pytest.mark.parametrize("screen", [s for s in L.SCREENS if s not in OTHER])
 def test_default_is_the_mix_without_look_a(screen):
-    not_yet(screen)
     got, want = frames("default", screen), frames("plain", screen)
     assert list(got) == list(want)
     for step in got:
@@ -137,8 +119,6 @@ def test_the_folder_opens_on_the_blocks_capture(row, number, mode):
     r.tick(3)
     r.set(mode, 3000)
     r.open(1).tick(3)
-    if mode == "now" and row and r.cursor() == (P.MODELS, (12, 2, 0)):
-        pytest.xfail("the stock's list finds its place by the preset id, which a type's captures share: the first of them")
     assert r.cursor() == (P.MODELS, (12, 2, row)) and A.number(g) == number
 
 

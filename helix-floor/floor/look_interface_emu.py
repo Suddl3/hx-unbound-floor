@@ -404,7 +404,7 @@ def captures(v):
         return
     syms = al.load()[1]
     module = v.get(al.AL_VENEER + 4) - syms["al_pic_r4"] - 1
-    data = module + syms["al_data"]
+    data = module + v.read(module, 0x1000).rindex(struct.pack("<I", al.ITEMS_AT))     # al_data, its first word: the image's own
     v.put(data + al.D["KSTATE"], 1)                     # the kind table read: none
     v.put(al.FOLDER_PTR + 0x130, v.get(data + al.D["NTYPES"]))
     keep = [(a, v.read(a, 4)) for a in (be.HOME, MODELS_NODE, STARTED)]
