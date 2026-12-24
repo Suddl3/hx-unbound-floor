@@ -650,6 +650,7 @@ def model_cards(segs):
     mu.mem_write(0x28780000, b"A model" + bytes(1))                 # every model row has a name
     for i in range(8):
         mu.mem_write(models + 0x30 * i, struct.pack("<I", 0x28780000))
+    mu.mem_write(0x281043E8, bytes.fromhex("7047"))             # the selected block: DSP 0
 
     def run():
         assert f.call(lp.VA + lp.MODELS_AT, FB0, 0, 0, count=60_000_000) == 0x77
@@ -1049,6 +1050,7 @@ def list_pictures(segs, stored_nam=False):
     for k in range(8):
         for base in (0x281897CC, 0x28189C14):
             mu.mem_write(base + 0x30 * k + 0x2A, bytes(1))
+    mu.mem_write(0x281043E8, bytes.fromhex("7047"))             # the selected block: DSP 0
     mu.mem_write(lp.VA + lp.OLD_MODELS_AT, struct.pack("<I", OLD | 1))
     mu.mem_write(FB0, bytes(768000))
 
@@ -1125,6 +1127,90 @@ def list_pictures(segs, stored_nam=False):
     next_frame([])
     assert struct.unpack("<H", mu.mem_read(now[0] + 2 * (40 * 800 + 490), 2))[0] == other, "wiped again and again"
     print("model list pictures: found by name, follow scrolling, names moved right of them, gone with their rows")
+
+
+def own_pictures(segs, tell=None):
+    """Every model of every category in both views: its tile has its own preset id's picture, not that of another model of the
+    same name (mono and stereo, an amp alone and with its cab, one IR and two), from one list to the next too; and a
+    favorite its model's, whatever it is called. tell: called with (view, category, type, place, the row whose picture it
+    has or None) in place of the check."""
+    import look_header as lh
+    views = {1: lambda i: (198 + 150 * (i & 3) + 37 + 36, 58 + 138 * (i >> 2) + 8 + 36), 0: lambda i: (484 + 18, 24 + 39 * i + 16)}
+    icons, models, table, counts, view = 0x29A00000, 0x28189FF4, 0x28134220, 0x28134350, 0x28188EB8
+    of_row = [0x0421 * (3 * i + 4) for i in range(9)]            # a colour for each row's own picture, the last any other id's
+    for grid, at in views.items():
+        f = Floor(segs, True)
+        mu = f.mu
+        mu.mem_write(lh.FONT_VA, lh.font_blob())
+        mu.mem_write(icons, struct.pack("<I2H", 0x49505848, 36, 833))
+        mu.mem_write(icons + 12, struct.pack("<2H", 9, 6))
+        mu.mem_write(icons + 1912, struct.pack("<H", 380))
+        for k, c in enumerate(of_row):
+            mu.mem_write(icons + 5120 + k * 3072, struct.pack("<H", c) * 1296)
+        mu.mem_write(0x28175358, struct.pack("<I", 1))
+        mu.mem_write(lp.VA + lp.OLD_MODELS_AT, struct.pack("<I", OLD | 1))
+        mu.mem_write(lp.PACK_AT, struct.pack("<I", lp.word(grid=grid)))
+        mu.mem_write(0x281043E8, bytes.fromhex("7047"))
+        for i in range(8):
+            for base in (0x281897CC, 0x28189C14, models):
+                mu.mem_write(base + 0x30 * i, struct.pack("<I3i", 0x28700000 + 32 * i, 0, 483, 25 + 39 * i))
+                mu.mem_write(base + 0x30 * i + 0x18, bytes([3]))
+                mu.mem_write(base + 0x30 * i + 0x2A, bytes(1))
+
+        def shown(column, cat, type_, top, rows):
+            """[the row whose picture row i has, or None], for rows of (name, preset id)"""
+            mu.mem_write(view + 0x43, bytes([column]))
+            mu.mem_write(view + 0x49, bytes([top]))
+            mu.mem_write(view + 0x4F, bytes([cat, 0, type_, 0]))
+            mu.mem_write(icons + 144, struct.pack("<H", 8) * 833)
+            for i, (name, pid) in reversed(list(enumerate(rows))):
+                mu.mem_write(icons + 144 + 2 * pid, struct.pack("<H", i))
+                mu.mem_write(0x28700000 + 32 * i, name.ljust(32, b"\0"))
+            for i in range(8):
+                mu.mem_write(models + 0x30 * i + 0x2A, bytes([i < len(rows)]))
+            mu.ctl_flush_tb()
+            assert f.call(lp.VA + lp.MODELS_AT, FB0, 0, 0, count=400_000_000) == 0x77
+            got = [struct.unpack("<H", mu.mem_read(FB0 + 2 * (y * 800 + x), 2))[0] for x, y in map(at, range(len(rows)))]
+            return [of_row.index(c) if c in of_row[:8] else None for c in got]
+
+        def entry(cat, type_, n):
+            e = bytes(mu.mem_read(f.word(table + 4 * (4 * cat + type_)) + 48 * n, 48))
+            return e[14:39].split(b"\0")[0], struct.unpack_from("<H", e, 12)[0]
+
+        tiles, lists = 0, {}
+        for k in range(19 * 4):
+            n = f.word(counts + 4 * k)
+            if 0 < n <= 200:
+                lists[divmod(k, 4)] = n
+        for (cat, type_), n in lists.items():
+            for top in range(0, n, 8):
+                rows = [entry(cat, type_, j) for j in range(top, min(top + 8, n))]
+                got = shown(2, cat, type_, top, rows)
+                for i, (name, pid) in enumerate(rows):
+                    if tell:
+                        tell(grid, cat, type_, top + i, got[i])
+                    elif pid in (380, 383, 516, 572, 768):       # a NAM type: its drawing (test_nam_rail.py)
+                        assert got[i] is None, (grid, cat, type_, name, got[i])
+                    else:
+                        assert got[i] is not None and rows[got[i]][1] == pid, (grid, cat, type_, name, got[i])
+                tiles += len(rows)
+        if tell:
+            continue
+        assert tiles > 700 and {(2, 1), (11, 3), (12, 1), (14, 2), (15, 1)} < set(lists), (tiles, lists)
+        # the favorites: 0x280b21d0 (them, i, out) as code: out + 12 the category and type, + 16 the place
+        favorites = [(15, 1, 0), (2, 1, 0), (12, 0, 5), (15, 0, 0), (2, 0, 0)]
+        where = 0x28702000
+        for i, (cat, type_, n) in enumerate(favorites):
+            mu.mem_write(where + 8 * i, struct.pack("<2I", cat | type_ << 8, n))
+        mu.mem_write(0x280B2DD8, bytes.fromhex("00487047") + struct.pack("<I", 0x28710000))
+        mu.mem_write(0x280B20F0, bytes([len(favorites)]) + bytes.fromhex("207047"))
+        # ldr r3, =where; add r1, r3, r1, lsl #3; ldrd r3, r1, [r1]; strd r3, r1, [r2, #12]; bx lr
+        mu.mem_write(0x280B21D0, bytes.fromhex("034b03ebc101d1e90031c2e903317047") + struct.pack("<I", where))
+        for names in ((b"1024-sample IR", b"Kinky Boost", b"Mine", b"1024-sample IR", b"Kinky Boost"), (b"Minotaur",) * 5):
+            got = shown(6, 1, 0, 0, [(name, entry(*m)[1]) for name, m in zip(names, favorites)])
+            assert got == list(range(5)), ("the favorites", grid, names, got)
+    if not tell:
+        print(f"model pictures: {tiles} models in both views and the favorites, each its own")
 
 
 def model_grid(segs, shot=None):
@@ -2716,6 +2802,7 @@ if __name__ == "__main__":
     tuner_screen(segs)
     list_pictures(segs)
     list_pictures(segs, stored_nam=True)
+    own_pictures(segs)
     model_grid(segs, os.environ.get("GRID_SHOT"))
     global_eq(segs, os.environ.get("GEQ_SHOT"))
     list_dials(segs)

@@ -1506,18 +1506,25 @@ FAR __attribute__((used)) static u32 lp_settings(u32 frame, u32 b, u32 c, u32 d)
                                          * preset ids, +12 u16 pictures, +14 u16 sectors a picture, +144 u16 picture[id],
                                          * +1912 the NAM marker (a NAM preset id); the pictures from 5120 on */
 
-/* preset id's picture in the store (its address and side), or 0; the NAM block has none of its own */
-FAR static u32 stored_picture(u32 id, int *side)
+/* the picture that the store's word at `word` names (its address and side), or 0 */
+FAR static u32 picture_at(u32 word, int *side)
 {
     int s = *(volatile u16 *)(ICONS + 4);
-    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38 || id >= *(volatile u16 *)(ICONS + 6) ||
-        id == *(volatile u16 *)(ICONS + 1912))
+    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38)
         return 0;
-    u32 p = *(volatile u16 *)(ICONS + 144 + 2 * id);
+    u32 p = *(volatile u16 *)word;
     if (p >= *(volatile u16 *)(ICONS + 12))
         return 0;
     *side = s;
     return ICONS + 5120 + p * *(volatile u16 *)(ICONS + 14) * 512;
+}
+
+/* preset id's picture in the store (its address and side), or 0; the NAM block has none of its own */
+FAR static u32 stored_picture(u32 id, int *side)
+{
+    if (id >= *(volatile u16 *)(ICONS + 6) || id == *(volatile u16 *)(ICONS + 1912))
+        return 0;
+    return picture_at(ICONS + 144 + 2 * id, side);
 }
 
 #define MODEL_TABLE 0x28134220u         /* the stock's models: a list per category and type (19 x 4) of 48-byte entries, */
@@ -1596,8 +1603,20 @@ FAR static u32 type_card(u32 e)
     return nam_card(*(volatile u16 *)(e + 12));
 }
 
-/* the picture of the first model called name (0: none); a NAM block type's is its card, whatever the store holds under its
- * id, from any list's entry of that name (the first may be another list's, whose id is not the model's) */
+/* entry e's picture for a card, or 0: a NAM block type's is its card, whatever the store holds under its id */
+FAR static u32 card_of(u32 e)
+{
+    int side = 0;
+    u32 at = type_card(e);
+    if (at)
+        return at;
+    at = entry_picture(e, &side);
+    return side == 36 ? at : 0;
+}
+
+/* the picture of the first model called name (0: none), for a row that is no model of the list on show; a NAM block type's
+ * is its card, whatever the store holds under its id, from any list's entry of that name (the first may be another list's,
+ * whose id is not the model's) */
 FAR static u32 picture_of_name(u32 name)
 {
     int seen = 0, nam = R8(name) == 'N' && R8(name + 1) == 'A' && R8(name + 2) == 'M';
@@ -1616,9 +1635,7 @@ FAR static u32 picture_of_name(u32 name)
             if (card)
                 return card;
             if (!seen) {
-                int side = 0;
-                u32 at = entry_picture(e, &side);
-                first = side == 36 ? at : 0;
+                first = card_of(e);
                 seen = 1;
             }
             if (!nam)
@@ -1803,34 +1820,25 @@ FAR static u32 row_name(int i, u32 *hash)
     return s;
 }
 
-FAR static u32 favorite_entry(int row);
-static u32 liked[8] __attribute__((section(".data"))) = { 0 };      /* each favorite row's name hash and picture (bit 0: a */
-static u32 liked_picture[8] __attribute__((section(".data"))) = { 0 };  /* NAM drawing, for a row whose name finds none) */
+FAR static u32 favorite_picture(int row);
+FAR static int listed(int *type);
 
-/* row i's picture. A favorite may be named anything: by its model (in the list view only a NAM drawing, where its name finds no
- * picture) */
-FAR __attribute__((used, noinline)) static u32 row_picture(int i, u32 hash, int grid)
+/* row i's picture: its own model's, as many models share a name (mono and stereo, an amp alone and with its cab, one IR and
+ * two); by its name (row_name) only while the row does not show the list's model at its place */
+FAR __attribute__((used, noinline)) static u32 row_picture(int i)
 {
-    u32 picture = pictured[i];
-    if (R8(KEYS_VIEW + 0x43) != 6)
-        return picture;
-    if (liked[i] != hash) {
-        u32 e = favorite_entry(R8(KEYS_VIEW + 0x49) + i), id = e ? *(volatile u16 *)(e + 12) : 0;
-        int side = 0;
-        u32 at = e ? type_card(e) : 0;
-        if (e && !at) {
-            at = stored_picture(id, &side);
-            at = side == 36 ? at : 0;
-            if (!at && (at = nam_card(id)))
-                at |= 1;
-        }
-        liked_picture[i] = at;
-        liked[i] = hash;
+    int type, cat = listed(&type), column = R8(KEYS_VIEW + 0x43), at = R8(KEYS_VIEW + 0x49) + i;
+    if (column > OUTPUTS)                       /* the favorites, and one to replace */
+        return favorite_picture(at);
+    if (column < SPLITS && cat >= 0 && at < (int)R32(MODEL_COUNTS + 4 * (4 * cat + type))) {
+        u32 e = R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at, s = R32(MODELS + 0x30 * i);
+        int j = 0;
+        while (j < 25 && R8(s + j) && R8(e + 14 + j) == R8(s + j))
+            j++;
+        if (R8(e + 14 + j) == R8(s + j))
+            return card_of(e);
     }
-    u32 at = liked_picture[i] & ~1u;
-    if (liked_picture[i] & 1 || !grid)
-        return picture || at - TR_CARDS >= 5 * 2592 ? picture : at;
-    return at ? at : picture;
+    return pictured[i];
 }
 
 static SLOW u8 row_pictures[2] = { 0, 0 };      /* the rows whose picture is in each frame, a bit each */
@@ -1853,7 +1861,7 @@ FAR static void model_pictures(u16 *fb)
         if (ground && row_name(i, &hash)) {
             row_pictures[0] |= row;
             row_pictures[1] |= row;
-            u32 picture = row_picture(i, hash, 0);
+            u32 picture = row_picture(i);
             thumb(at, (const volatile u16 *)(picture == PEDAL_CARD ? PEDAL_ROW : picture), ground);
             if (!offered(MODELS + 0x30 * i))
                 fade(at, 36, 32, ground);
@@ -1901,6 +1909,32 @@ FAR static u32 favorite_entry(int row)
     if (cat >= CATEGORY_COUNT || type >= 4 || at >= R32(MODEL_COUNTS + 4 * (4 * cat + type)))
         return 0;
     return R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at;
+}
+
+/* title_row.s tr_shows (r0 = a NAM block's preset id, r1 = its Model - 1): r1, or -1 when that number's picture is not this
+ * block's */
+FAR static u32 capture_shown(u32 id, u32 n)
+{
+    register u32 r0 __asm__("r0") = id;
+    register u32 r1 __asm__("r1") = n;
+    __asm__ volatile("blx %2" : "+r"(r0), "+r"(r1) : "r"(TR_STATE + 20 + 1) : "r2", "r3", "r12", "lr", "cc", "memory");
+    return r1;
+}
+
+/* a favorite's picture (the row's place in the favorites), whatever it is called: a NAM block's its capture's, as the chain's
+ * tile has it, by the Model saved in the favorite, else its type's drawing */
+FAR static u32 favorite_picture(int row)
+{
+    u32 e = favorite_entry(row), id = e ? *(volatile u16 *)(e + 12) : 0, card = nam_card(id), at;
+    int side = 0;
+    if (!card) {
+        at = e ? stored_picture(id, &side) : 0;
+        return side == 36 ? at : 0;
+    }
+    u32 record = ((u32 (*)(void))0x280b2dd9)() + 0x150 * row + 0x2c;    /* the block's: +18 its first parameter's kind, 2 */
+    u32 n = R8(record + 18) == 2 ? capture_shown(id, R32(record + 19) - 1) : ~0u;       /* a whole number, then its value */
+    at = n < 128 && *(volatile u16 *)(ICONS + 1912) ? picture_at(ICONS + 1920 + 2 * n, &side) : 0;
+    return at && side == 36 ? at : card;
 }
 
 #ifdef NAM_RAIL
@@ -2534,13 +2568,8 @@ FAR static void model_grid(u16 *fb, int n)
                      top + i < (int)R32(MODEL_COUNTS + 4 * list))
                 m = e + 48 * (top + i);
             if (m) {
-                int side = 0;
                 s = entry_name(m);
-                picture = type_card(m);
-                if (!picture) {
-                    picture = entry_picture(m, &side);
-                    picture = side == 36 ? picture : 0;
-                }
+                picture = cat == FAVORITES ? favorite_picture(i) : card_of(m);
                 ground = CARD;
                 if (cat == FAVORITES)                       /* by the name it was saved under */
                     s = ((u32 (*)(void))0x280b2dd9)() + 0x150 * i + 1;
@@ -2550,7 +2579,7 @@ FAR static void model_grid(u16 *fb, int n)
         } else {
             ground = model_ground(2, i, &edge);
             s = ground ? row_name(i, &hash) : 0;
-            picture = s ? row_picture(i, hash, 1) : pictured[i];
+            picture = s ? row_picture(i) : pictured[i];
             can = offered(MODELS + 0x30 * i);
         }
         volatile u16 *p = fb + y * 800 + x;
