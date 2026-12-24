@@ -201,7 +201,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       would show whether a cheaper guard exists.
     - **How to answer:** Disassemble `0x280941c0` and its table `0x280941ec` for a spare ID in the stock image.
     - **Needs:** Offline reading.
-    - **Source:** look_panel.c:4514.
+    - **Source:** look_panel.c:4558.
 
 24. **What does the unit do with presets over the block caps (more than 2 big-slot blocks per DSP), and which SHARC slot
     does a new block bind to when none fits?**
