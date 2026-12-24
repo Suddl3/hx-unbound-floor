@@ -69,7 +69,7 @@ M0_START_CALL, M0_START_STOCK = 0x200034B4, 0x200007A8          # the stream sta
 M0_STOP_LITERAL, M0_STOP_STOCK = 0x200009B8, 0x200045C9         # the I2S stop pointer the start-up hands out
 M0_END_AT, M0_END_STOCK = 0x200009A6, bytes.fromhex("012003b0")  # movs r0, #1; add sp, #12
 # What the parts are made from: m4/look_a.json records their MD5s, and test_look_prebuilt.py says when they are stale
-SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_reset.s", "m4/m0_idle.s",
+SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_ask.h", "m4/look_reset.s", "m4/m0_idle.s",
            "look_header.py", "look_panel.py", "look_settings.py", "interface_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
            "auto/look_panel_live.py", "auto/io_meter_live.py", "m4/title_row.json")
 PART_FILES = {"header": "look_header.bin", "font": "look_font.bin", "panel": "look_panel.bin", "far": "look_panel_far.bin",

@@ -117,6 +117,7 @@ REGISTRY = (
     Place("version_knob.version_lock", "version_knob", 62, 0, 1, 0xE1, 1),     # two knobs, step 2: the Version knob's
     # (62 bits 1..7 and vids 0xE2, 0xE3 stay free: a unit may hold a trial build's values there)
     Place("interface.look", "interface", 62, 8, 2, 0xE4, 0),           # (a bit more than its 2 looks need)
+    Place("interface.asked", "interface", 62, 10, 1, 0xE5, None),
 )
 KEPT_VIDS = (0xDC, 0xE2, 0xE3)      # used before, or promised to a line that is not here yet: next_place passes over them
 

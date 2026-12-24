@@ -147,6 +147,7 @@ def state(f):
     w(pl.MODELS_SLOT - 4, struct.pack("<4I", 0, pl.MODELS_PAINT, 0x280CBA0D, pl.MODELS_VIEW))
     w(0x281737D8, struct.pack("<I", 1))
     w(0x281852B4, b"\0")
+    w(lb.look_field()[0], struct.pack("<I", settings.PACK_WORD | lb.asked_bit()))       # a look has been chosen
     f.call(t.LAYOUT)
     line, arrow = pl.LINES[0], pl.ARROW
     f.call(lp.HOOKS["rect"][0], line, 61, 126)
@@ -352,8 +353,9 @@ def interface():
     or can't be read, is Look A."""
     pack, (at, lsb, mask, default) = settings.PACK_WORD, lb.look_field()
     assert (at, lsb, mask, default) == (0x284E80AC + 0x28 * 62 + 0xC, 8, 3, 1)
+    asked = lb.asked_bit()                                   # test_look_ask.py has the question itself
     others = 0x7FFFFFF & ~(mask << lsb)                      # the word's other fields
-    for word in (pack | 1 << 8, pack | others | 1 << 8):
+    for word in (pack | asked | 1 << 8, pack | others | 1 << 8):
         b = Boot()
         mu = b.f.mu
         mu.mem_write(at, struct.pack("<I", word))
@@ -383,13 +385,14 @@ def interface():
             assert want is None or bytes(mu.mem_read(a, n)) == want, hex(a)
         assert [b.f.word(x[0]) for x in pl.PAINTS] == [x[1] for x in pl.PAINTS]
         assert bytes(mu.mem_read(pl.SLOT_AT, 4)) == pl.NO_SETTING * 2, "Look A's two switches are not on Preferences"
-    for word in (pack, pack | others, pack | 2 << 8, pack | 3 << 8, 0, 0xFFFFFFFF, 0x3FF, 1 << 8, 0xD0000000 | 1 << 8):
+    never = (pack, pack | 2 << 8, pack | 1 << 8, 0, 0xFFFFFFFF, 0x7FF, 1 << 8 | asked, 0xD0000000 | 1 << 8 | asked)
+    for word in (pack | asked, pack | others, pack | asked | 2 << 8, pack | asked | 3 << 8) + never:
         b = Boot()
         b.f.mu.mem_write(at, struct.pack("<I", word))
         for _ in range(3000):
             b.delay()
-        assert b.status() == 1 and len(b.created) == 1, hex(word)
-    print("interface: Default leaves the stock as it is; Look A for every other value and a word never set")
+        assert b.status() == (6 if word in never else 1) and len(b.created) == 1, hex(word)
+    print("interface: Default leaves the stock as it is, every other value is Look A; no look chosen yet: the question")
 
 
 def audio(segments, patched):
