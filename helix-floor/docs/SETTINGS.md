@@ -62,6 +62,9 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
 | `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
+| `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface, slot 1 | - |
+
+Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -83,7 +86,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 0, 2, 0xE1, 0),   # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 10, 2, 0xE5, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -200,7 +203,7 @@ small by reading right before each write, and reads back after it.
 
 ## Limits
 
-- **Bits:** 54 in the two pack words; 53 used. A field takes `bits(max - min)` bits.
+- **Bits:** 324 (above). A field takes `bits(max - min)` bits.
 - **Vids:** about 32,000.
 - **Pages:** 6 settings a page; a feature with more gets more pages under the same title.
 - **Code room:** the module is about 2.5 KB plus its table (16 + 16 a setting, the strings, 16 + the title a page). It
@@ -213,7 +216,7 @@ small by reading right before each write, and reads back after it.
   its room is reserved from the hole's top, right below the editor info module's room.
   With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
   behind the metronome's, and never after segment 1.
-- **Next setting:** words 58 and 59 are full but for 59's bit 11, which is kept (above); 62 comes next (`next_place` gives the place).
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 10 (`next_place` gives the place).
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
@@ -266,6 +269,19 @@ ahead of time: after changing one of their sources (`m4/browse*`, `m4/look_panel
 the registry's fields they use, run `floor/browse_prebuilt.py --prebuild` (needs `ziglang` 0.17.1). Tested on a
 Floor with Look A; with the original screens in the emulator only.
 
+## Worked example: the interface
+
+`interface_settings.py` declares one setting on the last page, "Unbound: Interface": Interface / Look, Default (the stock
+firmware's screens) or Look A (its default value). The page is in every build with Look A (`L` in `METRO_MIX`) and in a
+build without `--mix` that has the DSP meter, which `stage_look.py` may follow. Look A added with `stage_look.py` to a
+`--mix` build without `L` has no page and is always on.
+
+Look A's boot code (`m4/look_boot.c`) reads the field once, when the home screen has been up for three seconds, so a change
+applies after a restart. With Default it switches nothing on: it gives the system's delay its stock branch back and sets
+its status to 5. A word without the magic, or a value it does not know, is Look A. The two Look A switches on Preferences
+page 2 are put there as Look A is switched on, so they are not on the unit's page with Default; the editor's table marks
+them shown in every build with Look A.
+
 ## Tests
 
 - `floor/test_settings.py`: the declarations, the rules, the registry (fixed places, append only, `next_place`), the
@@ -284,7 +300,8 @@ Floor with Look A; with the original screens in the emulator only.
 - `tests/test_floor_settings.py`: the plain build is still its reference MD5; with the DSP meter, the Global Settings
   grid and the Unbound page in unicorn.
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
-  Look A build): Look A's switches by their vids and their bits of word 58.
+  Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
+- `tests/test_floor_settings_interface.py`: the "Unbound: Interface" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)
 

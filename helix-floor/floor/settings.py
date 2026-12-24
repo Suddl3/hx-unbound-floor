@@ -80,9 +80,10 @@ class Place:
 
 
 # The groups, in marker 2's bit order and the Unbound pages' order; the module that declares each one's SETTINGS.
-GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse")
+GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse", "interface")
 GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings",
-                 "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings"}
+                 "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings",
+                 "interface": "interface_settings"}
 # Groups whose settings every build with the module has (their feature switches itself on at boot: Look A)
 ALWAYS = ("look_a",)
 
@@ -114,8 +115,10 @@ REGISTRY = (
     Place("browse.chain", "browse", 59, 20, 4, 0xDF, 2),
     Place("browse.back", "browse", 59, 24, 3, 0xE0, 3),
     Place("version_knob.version_lock", "version_knob", 62, 0, 1, 0xE1, 1),     # two knobs, step 2: the Version knob's
+    # (62 bits 1..7 and vids 0xE2, 0xE3 stay free: a unit may hold a trial build's values there)
+    Place("interface.look", "interface", 62, 8, 2, 0xE4, 0),           # (a bit more than its 2 looks need)
 )
-KEPT_VIDS = (0xDC,)                 # promised to a line that is not here yet: next_place passes over them
+KEPT_VIDS = (0xDC, 0xE2, 0xE3)      # used before, or promised to a line that is not here yet: next_place passes over them
 
 RECORDS, RECORD, VALUE = 0x284E80AC, 0x28, 0xC      # the main store: 137 records of 0x28 bytes, the value at +0xc
 TITLE_MAX = 63                      # the knob panel's title takes 64 bytes with its NUL

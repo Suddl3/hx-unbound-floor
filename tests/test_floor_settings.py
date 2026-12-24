@@ -37,6 +37,7 @@ def build(tmp_path, mix="", **extra):
         if letter in mix:
             env.update(re.findall(r'(\w+): "([^"]*)"', re.search(key + r": \{([^}]*)\}", toggles).group(1)))
     env["NAM_DSP_OPT"] = "1"
+    env["METRO_MIX"] = mix                      # (as the worker's envOf: which features' pages the build has)
     for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE"):
         env.pop(k, None)
     env.update(extra)
@@ -381,20 +382,22 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     import metro_settings as MS  # noqa: E402
     import browse_settings as BS  # noqa: E402
     import version_knob_settings as VK  # noqa: E402
+    import interface_settings as INT  # noqa: E402
     import fn1_arm_facts as F  # noqa: E402
     im = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0))
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
     assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR Filter"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK)])
-    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F40003F and S.groups_mask(decl) == 0b111111
+    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT)])
+    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F40007F and S.groups_mask(decl) == 0b1111111
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
                                                                ("Unbound: IR Filter", [0xCE]),
                                                                ("Unbound: NAM Knobs", [0xDC, 0xE1]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB)]),
-                                                               ("Unbound: Browsing", [*range(0xDD, 0xE1)])]
+                                                               ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
+                                                               ("Unbound: Interface", [0xE4])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)
