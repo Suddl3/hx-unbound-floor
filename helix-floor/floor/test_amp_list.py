@@ -764,15 +764,15 @@ class TestAssign(unittest.TestCase):
                                                   ("adjust", CTX, BLOCK, (-2, 0, 0), n - 1, 0, 0)]), (hex(ret), idx))
 
     def test_the_wheel_back_on_the_capture_the_block_plays(self):
-        """An A2 Lite at the Lite 16 entry's number plays it: the wheel's assign does nothing. A Lite 14, a Pedal, a Full
-        there, an A2 Lite at the Pedal's number, or another number: the body. The list's pick of the entry: the body"""
+        """A Lite block at a Lite entry's number is on it, whichever versions the two are: the wheel's assign does nothing. A
+        Pedal or a Full there, an A2 Lite at the Pedal's number, or another number: the body. The list's pick of the entry: the body"""
         def block(f, pid):
             f.stubs[0x28148CCC] = lambda: (f.u.mem_write(f.u.reg_read(UC_ARM_REG_R2), bytes(1) + struct.pack("<I", pid)),
                                            f._zero())
             return f
         for ret in (0x28092269, 0x28050EC3):
-            for pid, idx, cur, nothing in ((380, 1, 9, True), (380, 1, 5, False), (572, 1, 9, False), (768, 1, 9, False),
-                                           (383, 1, 9, False), (380, 2, 12, False), (516, 0, 5, False)):
+            for pid, idx, cur, nothing in ((380, 1, 9, True), (380, 1, 5, False), (572, 1, 9, True), (768, 1, 9, False),
+                                           (383, 1, 9, False), (380, 2, 12, False), (516, 0, 5, True)):
                 r, calls = self.run_jassign(block(self.filled(), pid), ret, idx=idx, cur=cur)
                 self.assertEqual(r, 0)
                 self.assertEqual("body" not in [c[0] for c in calls], nothing, (hex(ret), pid, idx, cur))
