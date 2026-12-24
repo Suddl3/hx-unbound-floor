@@ -1,0 +1,147 @@
+"""Model Names on whole screens (look_interface_emu.py's rig on a mix with Look A, NAM Full and N): with Real every screen is
+the one of an image whose tables hold the real names from the start, with Default the one of an image without the names'
+module; a change while the unit runs shows at once in the block's title.
+
+  python -m pytest -n 6 test_names_screens.py      HX_FLOOR_HXF: the stock file; BROWSE_IMAGE_HXF: the mix with Look A and
+N, BROWSE_METER_HXF: any mix without Look A (look_interface_emu.have asks for it), each with its .json files beside it.
+NAMES_OLD_REAL_HXF, NAMES_OLD_STOCK_HXF: the mix with and without N as built when N changed the names in the tables."""
+import functools
+import os
+import struct
+
+import pytest
+
+pytest.importorskip("unicorn")
+import look_interface_emu as L  # noqa: E402
+
+L.have()
+import browse_emu as be  # noqa: E402
+import metro_emu as me  # noqa: E402
+import model_names as M  # noqa: E402
+import test_browse_draw_chain as dc  # noqa: E402
+
+KEY = "names.models"
+PATH = os.environ["BROWSE_IMAGE_HXF"]
+STATE = M.HOME + M.HEAD_STATE
+if me.base(PATH)[0x28000000][M.HOME - 0x28000000:][:4] != struct.pack("<I", M.MAGIC):
+    pytest.skip("BROWSE_IMAGE_HXF has one set of names: no N", allow_module_level=True)
+
+
+def written(memory, real):
+    """The image's memory with the real names in the tables (the stock ones stay without `real`), by the pack."""
+    memory = {b: bytearray(m) for b, m in memory.items()}
+
+    def at(a):
+        b = max(b for b in memory if b <= a)
+        return memory[b], a - b
+
+    def u32(a):
+        return struct.unpack_from("<I", *at(a))[0]
+    pack = {}
+    for i in range(u32(M.HOME + M.HEAD_COUNT)):
+        m, o = at(M.PACK + M.RECORD.size * i)
+        r = M.RECORD.unpack_from(m, o)
+        pack[r[0]] = r[1]
+    import stage_main as sm
+    m, o = at(sm.TAB2_CNT_INSN)
+    tab, n = u32(sm.TAB2_BASE_PTR), sm.pa._decode_thumb_movw(bytes(m[o:o + 4]))[1]
+    fields = [(tab + 44 * i, 0, 4, 16) for i in range(n)]
+    for k in range(sm.pa.E0_BLIST_SLOTS):
+        lst, n = u32(sm.BLIST_PTR_TAB + 4 * k), u32(sm.BLIST_CNT_TAB + 4 * k)
+        fields += [(lst + 48 * i, 4, 14, 26) for i in range(n if lst else 0)]
+    for row, index, name, size in fields if real else ():
+        if u32(row + index) in pack:
+            m, o = at(row + name)
+            m[o:o + size] = pack[u32(row + index)].ljust(size, b"\0")
+    return {b: bytes(m) for b, m in memory.items()}
+
+
+def boot(v):
+    """App init's call of the settings' start (the rig has the settings): the names' module, as the image calls it."""
+    v._at(M.SETTINGS_INIT, lambda u, *_: v._back(u))
+    assert v.call(M.load()[1]["nm_boot"]) == 0
+
+
+@functools.lru_cache(None)
+def frames(how, screen, grid=1):
+    """how: "real" / "default" (chosen before the start), "to real" / "to default" (while it runs), "static real" /
+    "static default" (the names in the tables, no module running), "old real" / "old default" (an older build)."""
+    old = {"old real": "NAMES_OLD_REAL_HXF", "old default": "NAMES_OLD_STOCK_HXF"}.get(how)
+    if old:
+        if not os.environ.get(old):
+            pytest.skip(f"set {old}")
+        L.IMAGES["before"] = old
+        L.ready.cache_clear()
+        return L.SCREENS[screen](L.rig("before", grid))
+    keep = me.base(PATH)
+    try:
+        if how == "static real":
+            me._BASE[PATH] = written(keep, True)
+        L.ready.cache_clear()
+        first, setting = {"real": (1, 1), "default": (0, 0), "to real": (0, 1), "to default": (1, 0)}.get(how, (None, None))
+        L.boot_first = first
+        v = L.rig("look", grid)
+        if first is not None:
+            v.setting(KEY, first)
+            boot(v)
+            assert v.get(STATE) == first
+            if setting != first:
+                v.setting(KEY, setting)
+                v.tick()
+            else:                                   # (the first screen was drawn before the names' start, on this rig)
+                v.show(0, 0)
+                v.show(0, 1)
+            assert v.get(STATE) == setting
+        return L.SCREENS[screen](v)
+    finally:
+        me._BASE[PATH] = keep
+
+
+SCREENS = [s for s in L.SCREENS if s not in ("settings", "name entry")]
+
+
+@pytest.mark.parametrize("name", ["real", "default"])
+@pytest.mark.parametrize("way", ["", "to "])
+@pytest.mark.parametrize("screen", SCREENS)
+def test_screens(name, way, screen):
+    got, want = frames(way + name, screen), frames("static " + name, screen)
+    assert list(got) == list(want)
+    for step in got:
+        if got[step] != want[step]:
+            L.shot(f"names - {way}{name} {screen} {step}", got[step], want[step])
+        assert L.difference(got[step], want[step]) is None, step
+
+
+@pytest.mark.parametrize("name", ["real", "default"])
+@pytest.mark.parametrize("screen", SCREENS)
+def test_the_same_as_the_older_builds(name, screen):
+    got, want = frames(name, screen), frames("old " + name, screen)
+    for step in want:
+        assert L.difference(got[step], want[step]) is None, step
+
+
+def test_the_comparison_sees_the_names():
+    for screen in ("models", "home", "favorites"):
+        assert any(frames("static real", screen)[k] != p for k, p in frames("static default", screen).items()), screen
+
+
+def test_the_blocks_title_follows_at_once():
+    """The home screen stays; the panel's own refresh draws the new title within a few ticks."""
+    L.ready.cache_clear()
+    v = L.rig("look")
+    v.setting(KEY, 0)
+    boot(v)
+    v.grid(dc.LAYOUT, dc.BLOCKS, 2)
+    v.show(0, 0)
+    v.show(0, 1)
+    default = v.done()
+    v.setting(KEY, 1)
+    v.tick(3)
+    real = v.done()
+    assert v.get(STATE) == 1 and real != default
+    v.show(0, 0)
+    v.show(0, 1)
+    assert L.difference(v.done(), real) is None, "nothing left for a later refresh to change"
+    v.setting(KEY, 0)
+    v.tick(3)
+    assert L.difference(v.done(), default) is None

@@ -1,11 +1,12 @@
 # Custom model names
 
-The Floor build can show your own names for the stock amps, cabs and effects instead of Line 6's. Text only:
-model ids, presets and code are unchanged.
+The Floor build can carry a second set of names for the stock amps, cabs and effects beside Line 6's. A setting on the
+Floor, **Global Settings > Unbound: Model Names**, chooses between them: Default (Line 6's) or Real (the second set); see
+[NAMES_TOGGLE.md](NAMES_TOGGLE.md). Text only: model ids and presets are unchanged.
 
 The repository ships the mechanism, a neutral example (`helix-floor/names/names.example.csv`) and one ready-made
 list, `helix-floor/names/real_names.csv` (533 models, drafted from Line 6's public "Based on" list). The browser
-builder (`floor-web/`) has an unchecked box, "Show real-gear names", that builds with that list. For a local build,
+builder (`floor-web/`) has a box, "Real-gear names", that builds with that list. For a local build,
 point `NAM_NAMES` at it, or at your own copy. Real-gear names are third-party product names: see `NOTICE`.
 Pictures of the real gear to go with them are not in this repository; if you have a local pack, see
 [PICTURES.md](PICTURES.md#real-gear-pictures-when-real-gear-names-are-chosen).
@@ -15,7 +16,7 @@ Pictures of the real gear to go with them are not in this repository; if you hav
 1. Copy `names.example.csv` to `names.csv` (git ignores it) and edit the `real_name` column.
    - `internal` is the model's internal name and picks the row. Keep it as is.
    - `floor_name` is Line 6's name, for reference only.
-   - `real_name` is what the unit shows: ASCII only, at most 16 characters.
+   - `real_name` is what the unit shows with the setting on Real: ASCII only, at most 16 characters.
 2. Build with `NAM_NAMES` pointing at your file:
 
    ```
@@ -24,8 +25,8 @@ Pictures of the real gear to go with them are not in this repository; if you hav
    python helix-floor\floor\build_floor2.py path\to\Helix_Floor_v3.80.0_0x7d01f5efb.hxf -o Helix_Floor_v3.80.0_NAM2.hxf
    ```
 
-Names are written into the main program's Table 2 short name (16 bytes) and the browser list item (25 usable
-bytes), so the same name appears in the add-block catalog and in a path.
+The unit starts with Line 6's names; turn Model Names to Real to see yours. The same name then appears in the model
+lists and in a path.
 
 ## Drafting a full list (optional)
 
@@ -52,4 +53,4 @@ The scripts ship no data of their own; `real_names.csv` is what they produced fo
 ## Cost labels (experiment)
 
 `NAM_COST_LABELS=1` appends each model's DSP cost as a percentage of one DSP, for example `Some Drive 10%`.
-Not hardware-verified for the 16-character limit in every list.
+Not hardware-verified for the 16-character limit in every list. Only in a build without `NAM_NAMES`.

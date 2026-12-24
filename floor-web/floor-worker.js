@@ -102,6 +102,10 @@ var SOURCES = [
   "helix-floor/floor/settings.py",
   "helix-floor/floor/look_settings.py",
   "helix-floor/floor/interface_settings.py",
+  "helix-floor/floor/names_settings.py",
+  "helix-floor/floor/model_names.py",                  // both sets of model names (the mixes with N)
+  "helix-floor/floor/m4/names.bin",
+  "helix-floor/floor/m4/names.json",
   "helix-floor/floor/version_knob_settings.py",
   "helix-floor/floor/metro_settings.py",
   "helix-floor/floor/stage_metro.py",                // the metronome (every build)
