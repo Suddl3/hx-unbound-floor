@@ -1,40 +1,40 @@
 {
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
-  "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
-  "m4/look_panel.c": "4ffc5d8d384b546153d4ae84cd37b624",
+  "m4/look_header.c": "44b48bc3fcc9d42bc675841d7efa9e6e",
+  "m4/look_panel.c": "3af53c6e11b2ff7298876b2e472bebc4",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
-  "m4/look_boot.c": "f2c928ebeef6a005c49f083903acf7e6",
-  "m4/look_ask.h": "5f3aa866641d64a0569203d194a80121",
+  "m4/look_boot.c": "2f357c317240e03be20a409c0a1c4f61",
+  "m4/look_ask.h": "3667f1b445a586347d69e1fbf28a523f",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
   "look_header.py": "04c86f677697e14d3e4ed0f6faad8420",
   "look_panel.py": "71cdf5a236e28771fe14c97c76de0337",
-  "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
-  "interface_settings.py": "4001a8c8a7c7ee64cdaefa72f7030574",
+  "look_settings.py": "6471a6a9cbca247cd9bdd48054372d95",
+  "interface_settings.py": "88f7e0e718ce68f9e7e181a77c574b95",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
-  "look_boot.py": "b08d1bcae5c0a35a2bc3d827b49a0f8c",
+  "look_boot.py": "9e85b064761705e92e68344291aa3448",
   "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
-  "auto/look_panel_live.py": "4be973005a2f1237b8ee312edaa967a7",
+  "auto/look_panel_live.py": "7512f554015fcc73f9d607ec074dbfe6",
   "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de",
-  "m4/title_row.json": "98378832993fc76091fd67e6460294ab"
+  "m4/title_row.json": "6ea572579d0e76705766a256d89910a3"
  },
  "parts": {
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_note.bin",
-   "md5": "32ff1794e06f2914498685b3b82bd6dc"
+   "md5": "5c499b5507509b2b5ac5f28aec7929b1"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_note.bin",
-   "md5": "1a10d307c10dcdd0c9607c8d0aaf5a4e"
+   "md5": "c9113c807dc6699f718c82d49fd68cef"
   }
  },
  "places": {
-  "lp_home": "0x29f93078",
-  "note_box": "0x29f93230",
-  "noted": "0x29f96394",
-  "note_locked": "0x29f96390"
+  "lp_home": "0x29f930a4",
+  "note_box": "0x29f93280",
+  "noted": "0x29f96428",
+  "note_locked": "0x29f96424"
  }
 }
