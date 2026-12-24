@@ -41,12 +41,12 @@ HOME = sm.TABLES_HOME
 # the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
 E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
 MIXES = {
-    "plain": ({}, "a766925d0c94a7dd78a355a5dc8c3db2"),
+    "plain": ({}, "7e00c5d5bff4aa86428b1ba5ed7a6403"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "f2fa8e4b24cdf34b8e3550aba5f5158d"),
+                                   "NAM_NAMES": str(NAMES)}, "c39a6e0db587b506ea9b93c64b382a51"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "12c0e613abd48f87462178a746394932"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "8a4df0fb66d4bba882ee806b43ac5df6"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
