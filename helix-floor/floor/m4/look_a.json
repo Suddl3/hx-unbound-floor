@@ -5,15 +5,16 @@
   "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
   "m4/look_panel.c": "4ffc5d8d384b546153d4ae84cd37b624",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
-  "m4/look_boot.c": "23904279e649017f08ab735b91af0338",
+  "m4/look_boot.c": "bd4ba646e5a114ff558846de9576f820",
+  "m4/look_ask.h": "7a2cf91b9ff36a00b072fa7e7e4e1703",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
   "look_header.py": "04c86f677697e14d3e4ed0f6faad8420",
   "look_panel.py": "71cdf5a236e28771fe14c97c76de0337",
   "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
-  "interface_settings.py": "69e06df78aed938371d11056ca8b11fe",
+  "interface_settings.py": "8a8cf9c2a47f42dd1d6036877d46e3c3",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
-  "look_boot.py": "0a6f2a5a7d38aa0ff06c12b04b027fba",
+  "look_boot.py": "9a3de77dfabe81118e2f2da9e4ff6e26",
   "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
   "auto/look_panel_live.py": "4be973005a2f1237b8ee312edaa967a7",
   "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de",
@@ -69,12 +70,13 @@
  "boot": {
   "0x1001fb34": {
    "file": "look_boot_1001fb34.bin",
-   "md5": "73ecfb057efbc8c767b3086188d1efd1",
+   "md5": "9d67a803a5bb6f2d6194fe44338fff4a",
    "symbols": {
-    "lb_background": "0x29f60f60",
-    "lb_status": "0x29f60f58",
-    "lb_ticks": "0x29f60f5c",
-    "lb_delay": "0x29f60912"
+    "lb_drawn": "0x29f61784",
+    "lb_status": "0x29f61778",
+    "lb_background": "0x29f61780",
+    "lb_ticks": "0x29f6177c",
+    "lb_delay": "0x29f60c76"
    },
    "layout": {
     "HOME_PAINT": "0x1001f485",
@@ -87,12 +89,13 @@
   },
   "0x1001fedc": {
    "file": "look_boot_1001fedc.bin",
-   "md5": "05cd8a1cdbbbbbb8c622ba76f7dff5ff",
+   "md5": "d42e77cfee39b5b9f3375f29320a41f3",
    "symbols": {
-    "lb_background": "0x29f60f60",
-    "lb_status": "0x29f60f58",
-    "lb_ticks": "0x29f60f5c",
-    "lb_delay": "0x29f60912"
+    "lb_drawn": "0x29f61784",
+    "lb_status": "0x29f61778",
+    "lb_background": "0x29f61780",
+    "lb_ticks": "0x29f6177c",
+    "lb_delay": "0x29f60c76"
    },
    "layout": {
     "HOME_PAINT": "0x1001f82d",
