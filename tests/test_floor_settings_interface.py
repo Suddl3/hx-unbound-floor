@@ -1,4 +1,4 @@
-"""The interface setting (interface_settings.py): the page "Unbound: Interface".
+"""The interface setting (interface_settings.py): the page "Unbound: Interface (restart to apply)".
 
 Without firmware: the page by mix, and every other page the same with and without it. With the stock Helix Floor 3.80.0
 .hxf (not in the repo: point HX_FLOOR_HXF at it), on built images whose main program runs in the emulator
@@ -20,7 +20,7 @@ import interface_settings as I  # noqa: E402  (floor/, by test_floor_settings_pa
 import settings as S  # noqa: E402
 
 KEY = "interface.look"
-PAGE = ("Unbound: Interface", [0xE4])
+PAGE = ("Unbound: Interface (restart to apply)", [0xE4])
 PAGES_OF = """
 import json
 import dsp_meter, ir_filter, version_knob_settings, metro_settings, browse_settings, interface_settings, settings as S
@@ -112,3 +112,24 @@ def test_values_kept_over_a_build_without_look_a(images):
     assert plain.rec(62) == word
     f.boot({i: plain.rec(i) for i in S.WORD_IDS}, install=True)
     assert f.rec(62) == word and f.get(V[KEY]) == I.DEFAULT and f.get(V["interface.asked"]) == 1
+
+
+def test_no_page_title_overruns_the_knob_panels_buffer():
+    """The stock's set-title routine (0x280cd274) copies 64 bytes: every feature's page title has to fit with its NUL, and
+    a longer one stops the build."""
+    import importlib
+    names = ("dsp_meter", "ir_filter", "version_knob_settings", "metro_settings", "browse_settings", "interface_settings")
+    for name in names:
+        title = f"{S.UNBOUND}: {S.feature_title(importlib.import_module(name))}"
+        assert len(title) <= S.TITLE_MAX == 63, title
+    look = next(x for x in I.SETTINGS if x.key == KEY)
+
+    class Long:
+        SETTINGS_TITLE = "x" * (S.TITLE_MAX - len(S.UNBOUND) - 2)
+        SETTINGS, ENABLED, __name__ = (look,), True, "long"
+
+    entries = S.collect([Long])
+    assert len(S.unbound_pages([Long], entries)[0][0]) == S.TITLE_MAX
+    Long.SETTINGS_TITLE += "x"
+    with pytest.raises(ValueError):
+        S.unbound_pages([Long], entries)

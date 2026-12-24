@@ -397,7 +397,7 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB)]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
-                                                               ("Unbound: Interface", [0xE4])]
+                                                               ("Unbound: Interface (restart to apply)", [0xE4])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)

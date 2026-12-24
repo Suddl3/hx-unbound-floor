@@ -62,7 +62,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
 | `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
-| `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface, slot 1 | - |
+| `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface (restart to apply), slot 1 | - |
 | `interface.asked` | 0xE5 | 62 | 10 | 1 | hidden: on no page (a look has been chosen) | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
@@ -272,7 +272,7 @@ Floor with Look A; with the original screens in the emulator only.
 
 ## Worked example: the interface
 
-`interface_settings.py` declares one setting on the last page, "Unbound: Interface": Interface / Look, Default (the stock
+`interface_settings.py` declares one setting on the last page, "Unbound: Interface (restart to apply)": Interface / Look, Default (the stock
 firmware's screens) or Look A (its default value), and a hidden one, `interface.asked`: whether a look has been chosen. The page is in every build with Look A (`L` in `METRO_MIX`) and in a
 build without `--mix` that has the DSP meter, which `stage_look.py` may follow. Look A added with `stage_look.py` to a
 `--mix` build without `L` has no page and is always on.
@@ -325,7 +325,7 @@ starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the lon
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
   Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
 - `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
-- `tests/test_floor_settings_interface.py`: the "Unbound: Interface" page by mix, and (with `HX_FLOOR_HXF`) in built images.
+- `tests/test_floor_settings_interface.py`: the "Unbound: Interface (restart to apply)" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)
 

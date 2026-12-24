@@ -28,4 +28,4 @@ def wanted(env=os.environ):
 ENABLED = wanted()
 SETTINGS = (settings.Setting("interface.look", ("Interface", "Look"), ("Default", "Look A"), default=LOOK_A),
             settings.Setting("interface.asked", ("Interface", "Asked"), ("No", "Yes"), default=0, hidden=True))
-SETTINGS_TITLE = "Interface"
+SETTINGS_TITLE = "Interface (restart to apply)"

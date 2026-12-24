@@ -19,7 +19,7 @@ import title_row  # noqa: E402
 # screens where Default is not the mix without Look A: why
 OTHER = {"folder": "the amp list is in builds with Look A only: the captures of the store before the block types"}
 UNBOUND_ONLY = {"Unbound: NAM Knobs": "the Version knob, and so its lock's page, is in builds with Look A only",
-                "Unbound: Interface": "the setting itself"}
+                "Unbound: Interface (restart to apply)": "the setting itself"}
 MARKER_ROW = range(350, 352)            # Unbound has more pages for these, so its page marker has another width and place
 
 
@@ -128,7 +128,7 @@ def test_global_settings_page_by_page():
     assert len(want) > 15
     extra = {k[0] for k in got.keys() - want.keys()}
     assert not want.keys() - got.keys() and extra <= set(UNBOUND_ONLY)
-    assert "Unbound: Interface" in extra or not L.switchable() or L.fresh(), "no page for the setting"
+    assert "Unbound: Interface (restart to apply)" in extra or not L.switchable() or L.fresh(), "no page for the setting"
     for place, (texts, picture) in want.items():
         assert got[place][0] == texts, place
         now = got[place][1]

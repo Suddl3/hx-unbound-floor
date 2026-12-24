@@ -148,7 +148,7 @@ def test_interface():
     assert I.wanted(meter) and not I.wanted({}), "without --mix: a build with the meter can get Look A"
     m = types.SimpleNamespace(ENABLED=True, SETTINGS=I.SETTINGS, SETTINGS_TITLE=I.SETTINGS_TITLE, __name__=I.__name__)
     entries = S.collect([m, module(True, FILTER)])
-    assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Interface", [0xE4] + [S.EMPTY] * 5)
+    assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Interface (restart to apply)", [0xE4] + [S.EMPTY] * 5)
     assert "interface.look" not in full(S.collect([module(True, FILTER)]))
 
 
