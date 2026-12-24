@@ -1,7 +1,9 @@
 @ amp_list.s: the NAM amp list (env NAM_AMP_LIST=1, amp_list.py). Position independent; the build writes al_data.
 @
 @ The Amp > NAM folder (list (12, 2)) gets one entry per store number that holds a healthy Lite or Pedal capture, named
-@ as the capture, then the block types as they are today. Picking an entry inserts its block and sets the Model
+@ as the capture, then the block types as they are today. A number's capture is its name cache entry's (file n, or for a
+@ number holding only versions its first OK version); a Full at file n with a Lite or Pedal version (the entry's places
+@ mask, nam_store.TITLE_MASK) is listed as the first of those versions. Picking an entry inserts its block and sets the Model
 @ (parameter 0) to the entry's store number.
 @ The order: by group, then by store number. With the kind table (the icon store header's 128 bytes at 2176, one a
 @ store number: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; above 4 counts as 0): amps (1), amps with cab (2),
@@ -54,6 +56,7 @@
 .equ TREADY, 0x5C                   @ 1: the name cache holds every number
 .equ TITLE, 0x29FF6000              @ the name cache: 64 B per number 1..128 (nam_store.TITLE)
 .equ T_TAG, 0x4E
+.equ T_MASK, 63                     @ an entry's places mask byte: bit k, version place k OK (nam_store.TITLE_MASK)
 .equ HOME_VIEW, 0x2818C21C          @ 1 while the home view is shown
 .equ MODELS_NODE, 0x28175358        @ the model list's layer node: bit 0 shown
 .equ FOLDER_PTR, 0x281342E8         @ list (12, 2)'s pointer word (0x28134220 + 4 x 50)
@@ -211,7 +214,22 @@ f_loop:
 f_ok:
     ubfx r0, r9, #2, #2             @ kind - 1: 0 Full, 1 Lite, 2 Pedal
     ubfx r1, r9, #4, #2             @ the layer class: 0, 1 (16), 2 (14)
-    cmp r0, #1
+    cbnz r0, 9f                     @ a Full at file n: listed by a Lite or Pedal version at its number (the places
+    ldrb r2, [r5, #T_MASK]          @ mask): the first of places 1..3 (its class: place - 1), else place 4
+    dmb sy
+    ldr r3, [r5]                    @ the word again: unchanged, or not now
+    cmp r3, r9
+    bne f_not
+    ubfx r1, r2, #1, #3
+    cbz r1, 8f
+    rbit r1, r1
+    clz r1, r1
+    movs r0, #1
+    b 9f
+8:  tst r2, #(1 << 4)
+    beq f_next
+    movs r0, #2
+9:  cmp r0, #1
     bne 1f
     cmp r1, #3
     beq f_next
@@ -268,7 +286,7 @@ f_ok:
 5:  movs r0, #0x3F
 7:  strb r0, [sp, r2]
     adds r2, #1
-    cmp r2, #59
+    cmp r2, #58                     @ (nam_store.TITLE_NAME - 2: the entry's last byte is the places mask)
     blo 4b
 6:  movs r0, #0
     strb r0, [sp, r2]
@@ -901,30 +919,35 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     lsrs r1, r1, #8
     ldrb r0, [sp, #16]
     orr r1, r1, r0, lsl #24
+    mov r12, r8                     @ r5: the block's id for our entries, one for the three Lite versions (al_one): an
+    bl al_one                       @ entry carries its number's first version, the block may be on another (Version knob)
+    mov r5, r12
     ldr r12, =FOLDER_PTR
     ldr r0, [r12]
     ldr r2, [r12, #CNT_OFF]
     movs r3, #0
-    mov lr, #-1                     @ the plain block's entry (that preset id, not ours): none yet
+    mov r4, #-1                     @ the plain block's entry (that preset id, not ours): none yet
 3:  cmp r3, r2
     bhs 6f
-    ldrh r12, [r0, #0xc]
-    cmp r12, r8
-    bne 5f
-    ldrb r12, [r0, #0x2a]
-    cmp r12, #TAG0
-    bne 4f
-    ldrb r12, [r0, #0x2b]
-    cmp r12, #TAG1
+    ldrh r12, [r0, #0x2a]
+    movw lr, #(TAG0 | TAG1 << 8)
+    cmp r12, lr
     bne 4f
     ldrb r12, [r0, #0x29]
     cmp r12, r1
     bne 5f
+    ldrh r12, [r0, #0xc]
+    bl al_one
+    cmp r12, r5
+    bne 5f
     str r3, [r6, #0x10]             @ the capture at the block's Model: its place in the list
     b d_ret
-4:  cmp lr, #0
+4:  ldrh r12, [r0, #0xc]
+    cmp r12, r8
+    bne 5f
+    cmp r4, #0
     it lt
-    movlt lr, r3
+    movlt r4, r3
 5:  adds r0, #ISIZE
     adds r3, #1
     b 3b
@@ -933,28 +956,35 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     ldr r2, [r12, #D_COUNT]
 7:  subs r2, #1
     bmi 9f
-    ldrh r12, [r0, #0xc]
-    cmp r12, r8
-    bne 8f
-    ldrb r12, [r0, #0x2a]
-    cmp r12, #TAG0
-    bne 8f
-    ldrb r12, [r0, #0x2b]
-    cmp r12, #TAG1
+    ldrh r12, [r0, #0x2a]
+    movw lr, #(TAG0 | TAG1 << 8)
+    cmp r12, lr
     bne 8f
     ldrb r12, [r0, #0x29]
     cmp r12, r1
+    bne 8f
+    ldrh r12, [r0, #0xc]
+    bl al_one
+    cmp r12, r5
     beq 10f                         @ yes: none of this list's places is the loaded one
 8:  adds r0, #ISIZE
     b 7b
-9:  cmp lr, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
+9:  cmp r4, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
     bge 11f                         @ (nam_open); not in this list either: none of its places
-10: mov lr, #0xff
-11: str lr, [r6, #0x10]
+10: movs r4, #0xff
+11: str r4, [r6, #0x10]
 d_ret:
     mov r0, r7
     add sp, #24
     pop.w {r4, r5, r6, r7, r8, pc}
+
+al_one:                             @ r12 a preset id -> r12 the same, A2 Lite's for Lite 16 / 14 (one number's versions)
+    cmp r12, #516
+    it ne
+    cmpne r12, #572
+    it eq
+    moveq r12, #380
+    bx lr
 
 al_desc_rest:                       @ the old target where the entry had its stock bytes: those four instructions, on
     push {r4, r5, r6, r7, lr}

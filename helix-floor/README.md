@@ -81,7 +81,8 @@ and a block given a model (browser, joystick, Favorites, or the editor changing 
 slot of its kind, or on an empty slot when there is none, never on a slot of the other kind.
 Captures are recognised by the header the converter writes, at boot and on every import. A slot set directly (the
 editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR/NAM Filter switches it Off
-and On on the unit (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
+and On on the unit, in a build with the NAM store ("IR Filter" there) for the IR blocks only: there a NAM block's knob always skips the numbers
+without the block's own version (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
 Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
 `NAM_TABLES_SDRAM=1` puts the NAM model tables in SDRAM, in seg2's unused copy of Entry 2, instead of the seg0 cave, and
 leaves their 55 KB of the cave free (zeros) for other modules (FINDINGS.md, "Where the relocated tables go").
@@ -115,7 +116,7 @@ the NAM blocks' **Model** value is the store number. Send, list and delete captu
 keeps both kinds in the same numbering: a Full is an A2 8-channel capture, a Lite is an A2 Lite capture (layer 23, 16 or
 14) and a Pedal capture is a third kind. A block plays only the numbers that hold a capture of its own kind; on any
 other number it is silent and its title shows EMPTY (on a Floor whose store was never written, the block's own name),
-and with the IR/NAM filter on (Global Settings > Unbound) its knob skips them. Lite captures no longer come from User IR
+and with the IR/NAM filter in the build its knob always skips them (Global Settings > Unbound > IR Filter is the IR blocks'). Lite captures no longer come from User IR
 slots in these builds, so HX Edit's own IR import does not reach a Lite block.
 
 **Upgrading from a build that read Lites from User IR slots:** the Model value of a Lite block used to be the

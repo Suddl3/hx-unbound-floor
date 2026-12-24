@@ -28,7 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import amp_list as al  # noqa: E402
 import nam_store as NS  # noqa: E402
 import settings  # noqa: E402
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
+from unicorn import (Uc, UcError, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_READ,  # noqa: E402
+                     UC_HOOK_MEM_WRITE)
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,  # noqa: E402
                                UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9,
                                UC_ARM_REG_R10, UC_ARM_REG_R11, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC)
@@ -248,9 +249,9 @@ class Floor:
         for n, (kind, cls, state, name) in entries.items():
             self.entry(n, word(kind, cls, state), name)
 
-    def entry(self, n, w, name):
+    def entry(self, n, w, name, mask=0):
         a = NS.TITLE + NS.TITLE_ENTRY * (n - 1)
-        self.u.mem_write(a, struct.pack("<I", w) + name.encode("latin-1")[:59].ljust(60, b"\0"))
+        self.u.mem_write(a, struct.pack("<I", w) + name.encode("latin-1")[:59].ljust(59, b"\0") + bytes([mask]))
 
     def fill(self):
         return self.call(self.sym("al_fill"))
@@ -299,6 +300,7 @@ class TestImage(unittest.TestCase):
         self.assertEqual(eq["TREADY"], NS.SB_OFF["TREADY"])
         self.assertEqual(eq["MAGIC"], NS.FN6C_MAGIC)
         self.assertEqual(eq["T_TAG"], NS.TITLE_TAG)
+        self.assertEqual(eq["T_MASK"], NS.TITLE_MASK)
         self.assertEqual((eq["FOLDER_PTR"], eq["FOLDER_PTR"] + eq["CNT_OFF"]), (al.FOLDER_PTR, al.FOLDER_CNT))
         self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["ISIZE"], eq["ROOM"]), al.TAG + (al.MAXN, al.ISIZE, al.ROOM))
         self.assertEqual([eq["AL_RET1"], eq["AL_RET2"], eq["AL_RET3"]], list(al.RETS))
@@ -391,7 +393,8 @@ class TestFill(unittest.TestCase):
     def check(self, entries, want):
         """want: [(number, pid, name)] -> the folder holds them, then the block types."""
         f = self.f
-        f.store(entries)
+        if entries is not None:                         # (None: the caller stored them)
+            f.store(entries)
         self.assertEqual(f.fill(), 1)
         its = f.getter_items()
         self.assertEqual(its, f.items())
@@ -427,6 +430,39 @@ class TestFill(unittest.TestCase):
              128: ("l14", 2, "NAMED", "Last")}
         self.check(e, [(1, 380, "A2"), (2, 516, "Sixteen"), (3, 572, "Fourteen"), (9, 516, "Capture 9"),
                        (128, 572, "Last"), (4, 768, "Pedal")])     # the Lite captures, then the Pedal ones (NAM's tabs)
+
+    def real(self):
+        """The cache as the store writes it for test_cache_cases.CASES."""
+        import test_cache_cases as NC
+        for n, e in NC.entries().items():
+            self.f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), e)
+        return NC
+
+    def test_numbers_with_versions(self):
+        """On the entries the store writes: a Lite or Pedal at file n is listed as itself; a number that holds only
+        versions as its first one (places 1..4); a Full with a Lite or Pedal version as the first of those; a Full, or a
+        number with only a Full version (place 5), not at all."""
+        NC = self.real()
+        self.check(None, [(n, pid, NC.name(n).decode()) for n, pid in
+                          ((2, 380), (3, 516), (4, 572), (21, 380), (22, 516), (23, 572), (26, 380), (27, 516), (30, 516),
+                           (5, 768), (24, 768), (28, 768), (31, 768))])
+
+    def test_a_full_rewritten_before_its_mask(self):
+        """The entry rewritten between its word and its mask: the list is not written now; the next fill lists it."""
+        NC = self.real()
+        f, a, done = self.f, NS.TITLE + NS.TITLE_ENTRY * 26, []
+
+        def swap(u, access, addr, size, value, _):
+            if not done:
+                done.append(addr)
+                u.mem_write(a, NC.entry(27, gen=2))
+        h = f.u.hook_add(UC_HOOK_MEM_READ, swap, begin=a + NS.TITLE_MASK, end=a + NS.TITLE_MASK)
+        try:
+            self.assertEqual(f.fill(), 0)
+        finally:
+            f.u.hook_del(h)
+        self.assertTrue(done)
+        self.assertEqual(f.fill(), 1)
 
     def test_names_cut_and_equal(self):
         e = {10 + k: ("lite", 0, "NAMED", n) for k, (n, _, _) in enumerate(NAME_CASES)}

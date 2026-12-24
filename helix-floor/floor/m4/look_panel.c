@@ -2214,7 +2214,8 @@ FAR static void nam_bar_cards(int column, int *top, int *n)
 
 /* The list shown on a NAM block: the stock chose the first entry with the block's preset id (0x280c921c, by
  * 0x2814868c), the first capture of that block type, as every capture of a type shares its id. Ours: the capture whose
- * number is the block's Model (knob 0, read as the block title reads it: 0x2813aab9), of the same block type; none
+ * number is the block's Model (knob 0, read as the block title reads it: 0x2813aab9), of the same block type (the three
+ * Lite versions count as one); none
  * stored at that Model: the plain block's entry, as the stock would choose with no capture before it. Only the chosen
  * entry and the first shown move (nothing is picked: the block keeps its model), then the stock's own refresh after a
  * place (0x280c9acc, as its notice does) and a paint. In the grid on the entry's tab, in the list view in the whole list.
@@ -2226,19 +2227,23 @@ FAR static void nam_bar_cards(int column, int *top, int *n)
 
 FAR static void nam_place(u32 view, int dsp, int moved);
 
-/* the capture at the block's Model among the n entries from e with entry `chosen`'s preset id; none: the plain block's
- * entry, else `chosen`; itself, when it is not a capture */
-FAR static int nam_at_model(u32 e, int n, int chosen, u32 id)
+/* a preset id, A2 Lite's for Lite 16 / 14: a number's entry carries its first version's, the block may be on another
+ * (the Version knob) */
+FAR static u32 nam_one(u32 pid)
 {
-    if (!nam_ours(e + 48 * chosen))
-        return chosen;
+    return pid == 516 || pid == 572 ? 380 : pid;
+}
+
+/* the capture at the block's Model among the n entries from e, in any of its Lite versions (pid: the block's preset id);
+ * none: the plain block's entry, else `chosen` */
+FAR static int nam_at_model(u32 e, int n, int chosen, u32 pid, u32 id)
+{
     u32 q[6];
     for (int k = 0; k < 6; k++)
         ((volatile u32 *)q)[k] = 0;
     ((volatile u32 *)q)[0] = 0xfffffffeu;
     NAM_PARAM(NAM_PRESET(), id, q, q + 3);
     u32 model = ((volatile u32 *)q)[3] >> 8 | (u32)((volatile u8 *)q)[16] << 24;
-    u32 pid = *(volatile u16 *)(e + 48 * chosen + 12);
     int plain = chosen;
     for (int i = n - 1; i >= 0; i--) {
         u32 m = e + 48 * i;
@@ -2247,7 +2252,7 @@ FAR static int nam_at_model(u32 e, int n, int chosen, u32 id)
     }
     for (int i = 0; i < n; i++) {
         u32 m = e + 48 * i;
-        if (*(volatile u16 *)(m + 12) == pid && nam_ours(m) && model - 1 < 128 && R8(m + 0x29) == model)
+        if (nam_one(*(volatile u16 *)(m + 12)) == nam_one(pid) && nam_ours(m) && model - 1 < 128 && R8(m + 0x29) == model)
             return i;
     }
     return plain;
@@ -2263,10 +2268,12 @@ FAR static int nam_loaded(u32 id)
     int n = nam_full(&e);
     if (NAM_DESC(NAM_PRESET(), id, d) < 0 || (d[0] & 0xff) || (d[3] & 0xffff) != (AMP_CAT | NAM_TYPE << 8))
         return -1;
-    for (int i = 0; i < n; i++)
-        if (*(volatile u16 *)(e + 48 * i + 12) == (d[0] >> 8 & 0xffff))
-            return nam_at_model(e, n, i, id);
-    return -1;
+    u32 pid = d[0] >> 8 & 0xffff;
+    int first = -1;
+    for (int i = n - 1; i >= 0; i--)
+        if (*(volatile u16 *)(e + 48 * i + 12) == pid)
+            first = i;
+    return nam_at_model(e, n, first, pid, id);
 }
 
 FAR __attribute__((used, noinline)) static void nam_open(void)
@@ -2286,7 +2293,7 @@ FAR __attribute__((used, noinline)) static void nam_open(void)
     int n = nam_full(&e), chosen = (int)R32(view + 0x54 + 4 * dsp);
     if (!n || chosen < 0 || chosen >= n)
         return;
-    chosen = nam_at_model(e, n, chosen, id);
+    chosen = nam_at_model(e, n, chosen, *(volatile u16 *)(e + 48 * chosen + 12), id);
     nam_tab = (u32)nam_part(e + 48 * chosen, kind);  /* the block's entry: its tab */
     nam_keep = 1;
     int moved = chosen != (int)R32(view + 0x54 + 4 * dsp);

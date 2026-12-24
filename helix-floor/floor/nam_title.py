@@ -75,7 +75,7 @@ def preamble(lite=False):
           "T_TAG": NS.TITLE_TAG}
     eq.update({f"T_{k}": v for k, v in NS.TITLE_STATE.items()})
     if lite:
-        eq.update(T_KSHIFT=NS.TITLE_KIND_SHIFT, T_CSHIFT=NS.TITLE_CLASS_SHIFT, **kind_mask_equs())
+        eq.update(T_KSHIFT=NS.TITLE_KIND_SHIFT, T_CSHIFT=NS.TITLE_CLASS_SHIFT, T_MASK=NS.TITLE_MASK, **kind_mask_equs())
     lines = [".syntax unified", ".thumb", ".text"] + [f".equ {k}, {v:#x}" for k, v in eq.items()]
     return "\n".join(lines) + "\n"
 

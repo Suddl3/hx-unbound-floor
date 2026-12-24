@@ -1036,7 +1036,8 @@ fd_vinit:
 @ The per-DSP rule (#76 part 3): no Lite block on the DSP: a Pedal block takes place 4 when stored, else file n (as
 @ before versions); a Pedal beside a Lite block: file n; else the heaviest net every Lite block there plays (A2 Lite 23
 @ layers, Lite 16 16, Lite 14 14: the lightest type present sets the limit), file n first at a tie, else file n.
-@ "File n" is 0 when the name cache says nothing a Lite block plays (or the entry is not read). Keeps r4..r11.
+@ "File n" is 0 when the name cache says nothing a Lite block plays, the entry is a version's (T_VER: file n holds
+@ nothing) or it is not read. Keeps r4..r11.
 fd_src:
     push {r4, r5, lr}
     mov r4, r0
@@ -1055,6 +1056,8 @@ fd_src:
     lsrs r1, r0, #24
     cmp r1, #T_TAG
     bne 1f
+    tst r0, #T_VER
+    bne 1f                          @ a version's kind and class, not file n's
     and r1, r0, #3
     cmp r1, #1
     it ne

@@ -1,9 +1,9 @@
 {
- "font_md5": "2dd437af13b14eb2f3b5de2e79523e65",
+ "font_md5": "afa7a91dadd77b23634a0fdf18c148f3",
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
   "m4/look_header.c": "cdded90057aea96d2c002a638e95a050",
-  "m4/look_panel.c": "06d17ccd34f166ed95aaf8da219b7d34",
+  "m4/look_panel.c": "d397ef6a7f1bdb66e10deb5ef64936e2",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -26,17 +26,17 @@
   "font": {
    "at": "0x29f80000",
    "file": "look_font.bin",
-   "md5": "2e451b9d67cc0995fc3ccae16c57e688"
+   "md5": "b40055ab1751c0e3890846e9538b8b70"
   },
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel.bin",
-   "md5": "e1ee36042326569a3d101d059f592f62"
+   "md5": "d7efa6bcbf111bd9143f8b8773d7c8de"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far.bin",
-   "md5": "981bc552091e307aa7a43e9904ec5f46"
+   "md5": "065a1ee3c3ed39c3d7ddf4d00259a88c"
   },
   "meter": {
    "at": "0x29f70000",

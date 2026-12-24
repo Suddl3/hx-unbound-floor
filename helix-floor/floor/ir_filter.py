@@ -2,7 +2,9 @@
 hold IRs, and knob 1 of a NAM block only through slots that hold NAM captures (the NAM Pedal block: pedal models).
 Empty slots are skipped by both, and a block chosen on the unit starts on the first slot of its kind. HX Edit, presets
 and snapshots set slots as before (not filtered). Global Settings > Unbound "IR/NAM / Slot Filter" (Off / On, default
-On; settings.py) switches it on the unit: Off leaves knob 1 and new blocks stock (the class table keeps updating).
+On; settings.py) switches it on the unit: Off leaves knob 1 and new blocks stock (the class table keeps updating). In a
+build with the NAM store (the lite variant, below) it is the IR blocks' switch only, and is named "IR / Slot Filter": the
+NAM blocks' Model always skips the numbers without the block's own version (Nick, 2026-12-22).
 
 m4/ir_filter.s (position independent, 728 bytes with its tables) goes in the seg0 cave, else after segment 1. With
 NAM Full (NAM_FN6A) it holds the NAM A2 Lite's id only (Full and the engine are never filtered by the slot classes: they
@@ -34,7 +36,10 @@ Assembled with zig's clang like the other M4 modules: `python ir_filter.py --ass
 m4/ir_filter.json (and the NAM_STORE_LITE variant's m4/ir_filter_lite.bin / .json); `--check` verifies them.
 NAM_STORE_LITE (the store holds Lite / Pedal captures too): the lite variant (build(ktab=...)) filters every NAM block the
 store serves (Full, A2 Lite, Lite 16 / 14, Pedal) by the kind and layer class in the name cache's state byte, so the Full's
-knob no longer steps onto Lite numbers; the Full store module is untouched with the switch off.
+knob no longer steps onto Lite numbers; the Full store module is untouched with NAM_STORE_LITE off. The on-unit switch does
+not reach these blocks. A turn with no held number that way stays where it is; a number whose cache entry is not read yet
+counts as not held (a turn stays on, or reaches, numbers known to hold one), and a new block settles once every number of
+the mount is read (SB_TREADY).
 """
 import json
 import os
@@ -51,9 +56,10 @@ BIN = os.path.join(HERE, "m4", "ir_filter.bin")
 SYMS = os.path.join(HERE, "m4", "ir_filter.json")
 BIN_LITE, SYMS_LITE = BIN[:-4] + "_lite.bin", SYMS[:-5] + "_lite.json"       # the NAM_STORE_LITE variant (LITE 1; build(ktab=...))
 ENABLED = os.environ.get("NAM_IR_FILTER") == "1"
-# Global Settings > Unbound: the filter can be switched Off on the unit (settings.py wires it in)
-SETTINGS = (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
-SETTINGS_TITLE = "IR/NAM Filter"     # its page in Global Settings > Unbound
+# Global Settings > Unbound: the filter's switch. With the NAM store it is the IR blocks' only, else the NAM blocks' too.
+STORE = os.environ.get("NAM_STORE_LITE") == "1"
+SETTINGS = (settings.Setting("ir_filter.enabled", ("IR" if STORE else "IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS_TITLE = "IR Filter" if STORE else "IR/NAM Filter"      # its page in Global Settings > Unbound
 
 VENEER, VENEER_WORD = 0x281567B0, 0x281567B4
 WINDOW, WINDOW_RET = 0x2814AE30, 0x2814AE38
@@ -62,9 +68,10 @@ CORE, CORE7 = 0x28147DC8, 0x28147E94           # the core's assignments (their f
 MAX_PIDS = 7                                  # if_pids holds 8 halfwords, the last one ends the list
 MAX_KTAB = 7                                  # the lite variant's if_ktab: 8 entries {pid, kind, class mask}, a pid of 0 ends it
 # The lite variant's blocks (stage_main's preset ids): pid -> (kind, class mask: bit c = layer class c, nam_store.TITLE_CLASS:
-# 0 original, 1 = Lite 16, 2 = Lite 14). The NAM A2 Lite plays every Lite capture bit for bit, the Lite 16 block also the
-# Lite 14 captures (its kernel plays them: drop bit 2 of its mask to restrict it to its own class), the Lite 14 its own.
-KTAB = {383: (1, 0b001), 380: (2, 0b111), 516: (2, 0b110), 572: (2, 0b100), 768: (3, 0b001)}
+# 0 original, 1 = Lite 16, 2 = Lite 14). Each Lite block stops only on numbers that have its own class (the rule settled
+# 2026-12-21), although the A2 Lite and Lite 16 kernels also play the lighter ones (and the feed gives them one when a
+# preset or HX Edit puts such a number there).
+KTAB = {383: (1, 0b001), 380: (2, 0b001), 516: (2, 0b010), 572: (2, 0b100), 768: (3, 0b001)}
 
 # The stock bytes the patches replace, and the ones the module relies on (firmware 3.80.0)
 STOCK = {
@@ -141,7 +148,7 @@ def load(lite=False):
 
 # The store's values the Full's branch uses (m4/ir_filter.s's .equ lines: the module has no generated preamble, so
 # build() checks them against nam_store whenever it writes if_sb)
-STORE_EQU = ("SB_MAGIC_V", "SB_TREADY", "T_OFF", "T_SHIFT", "T_TAG", "NCAP", "T_KSHIFT", "T_CSHIFT")
+STORE_EQU = ("SB_MAGIC_V", "SB_TREADY", "T_OFF", "T_SHIFT", "T_TAG", "NCAP", "T_KSHIFT", "T_CSHIFT", "T_MASK")
 
 
 def store_constants():
@@ -159,7 +166,7 @@ def check_store_constants():
     import nam_store as NS
     want = {"SB_MAGIC_V": NS.FN6C_MAGIC, "SB_TREADY": NS.SB_OFF["TREADY"], "T_OFF": NS.TITLE_OFF,
             "T_SHIFT": NS.TITLE_ENTRY.bit_length() - 1, "T_TAG": NS.TITLE_TAG, "NCAP": NS.NCAP,
-            "T_KSHIFT": NS.TITLE_KIND_SHIFT, "T_CSHIFT": NS.TITLE_CLASS_SHIFT}
+            "T_KSHIFT": NS.TITLE_KIND_SHIFT, "T_CSHIFT": NS.TITLE_CLASS_SHIFT, "T_MASK": NS.TITLE_MASK}
     assert 1 << want["T_SHIFT"] == NS.TITLE_ENTRY and NS.SB_OFF["MAGIC"] == 0 and NS.LO == 1
     assert all(NS.TITLE_STATE[k] & 1 for k in ("NAMED", "NONAME")) and not NS.TITLE_STATE["EMPTY"] & 1, \
         "the Full's filled test is state bit 0"

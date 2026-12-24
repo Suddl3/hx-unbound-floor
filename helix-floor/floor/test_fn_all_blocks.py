@@ -26,6 +26,7 @@ models' DSP side is another step's), so the input of stage_main is stage_model's
   store (NAM_STORE_LITE).
 Needs HX_FLOOR_HXF (the stock .hxf; the release image is built from it or HX_FN_IMAGE names it); skips without.
 usage: python test_fn_all_blocks.py [-k name]   (run directly, as the other FN tests)"""
+import atexit
 import hashlib
 import os
 import re
@@ -124,6 +125,7 @@ def stage(script, *args, on=True, full_only=False, ok=True, **more):
 def folder():
     if "dir" not in _CACHE:
         _CACHE["dir"] = tempfile.mkdtemp(prefix="fn_all_blocks_")
+        atexit.register(shutil.rmtree, _CACHE["dir"], ignore_errors=True)      # (main() deletes it too; pytest does not run main)
     return _CACHE["dir"]
 
 

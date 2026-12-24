@@ -136,6 +136,7 @@ class Floor:
         self.stubs[0x28124CC8] = lambda: self.r0(0xFFFFFFFF)     # the scroll arrows' path query: none
         self.repaints = 0
         self.stubs[REPAINT] = self.repaint
+        self.settles = False                                     # True: picks holds the slot filter's settles (steps of 0) too
         self.picks, self.cur = [], 1                             # the block's assign body / its number's get and adjust
         self.stubs[BODY] = self.body
         self.stubs[GET_PARAM] = self.get
@@ -154,8 +155,8 @@ class Floor:
         for dsp in (0, 1):
             for cat in range(19):
                 self.w32(TYPE_BITS + 4 * (19 * dsp + cat), nam_bits if cat == 12 else bits)
-        # pack word 58: the grid view on; the IR/NAM slot filter (bit 3, stored inverted) Off, as Global Setting 61's
-        # zero word was before the settings packs (with it On a Blocks card's pick also moves the number: not covered here)
+        # pack word 58: the grid view on; IR / Slot Filter (bit 3, stored inverted) Off, as Global Setting 61's zero word
+        # was before the settings packs (every assignment is followed by the filter's settle all the same: self.settles)
         self.w32(lp.PACK_AT, lp.word(grid=1) | FILTER_OFF)
         self.store(caps)
         self.w32(VIEW + 0x40, 0)
@@ -210,7 +211,8 @@ class Floor:
 
     def adjust(self):
         d = self.regs(4)[3]
-        self.picks.append(("number", (d - (1 << 32) if d >> 31 else d) + self.cur))
+        if d or self.settles:                                    # (al_assign itself never steps by 0)
+            self.picks.append(("number", (d - (1 << 32) if d >> 31 else d) + self.cur))
         self.r0(0)
 
     def read(self):
@@ -611,13 +613,13 @@ class TestRail(unittest.TestCase):
         self.assertEqual(f.state()["col"], 0, "left of the second line's first card: the rail, as from any first card")
         self.assertEqual(f.window(), None)
 
-    def test_filter_on_settles_only_block_type_picks(self):
-        """The IR/NAM slot filter On (its default): a capture card is the block and its number as with it Off (al_assign
+    def test_the_filter_settles_only_block_type_picks(self):
+        """The IR/NAM slot filter, whatever its switch says: a capture card is the block and its number alone (al_assign
         runs the body itself: no settle); a block-type card goes on to the filter's if_assign, whose settle is a knob
         step of 0 after the body (recorded here as the number unchanged, 99: the rig stubs the knob path, so if_step's
         keep-or-first-of-the-kind is test_ir_filter's), never a move of the number by the list"""
         f = Floor(CAPS)
-        f.w32(lp.PACK_AT, lp.word(grid=1))                          # the filter On
+        f.settles = True
         f.open(0, 12, 2, top=7)
         f.cur = 99
         f.picks.clear()
@@ -1061,10 +1063,15 @@ class TestKindTabs(unittest.TestCase):
                     self.assertEqual(f.picks, [], "nothing picked: the block keeps its model")
                     self.assertEqual(len(refresh), 1)
             f.call(f.places["nam_closed"])
-            f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)           # a plain block chosen: the stock's own
-            f.cur = lst[0][0x29]
-            f.call(f.places["nam_open"])
-            self.assertEqual(f.full_chosen(), n - 1)
+            self.assertEqual(pid[n - 1], 572)
+            for to in (0, next(i for i in range(n) if ours[i] and pid[i] not in (380, 516, 572))):
+                # a Lite 14 block (the Version knob's): the capture at its Model, listed as its first version; a Model of
+                # another type's: the plain block, as the stock chose
+                f.call(f.places["nam_closed"])
+                f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)
+                f.cur = lst[to][0x29]
+                f.call(f.places["nam_open"])
+                self.assertEqual(f.full_chosen(), to if pid[to] in (380, 516, 572) else n - 1)
 
     def test_the_list_view_opens_on_the_blocks_own_capture(self):
         """The grid off: the same choice in the whole list, no part of it, from the row the stock's own rule (0x280c921c) shows
