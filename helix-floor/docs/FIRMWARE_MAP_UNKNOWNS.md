@@ -277,7 +277,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       lite16 `0x1001fa60`; the layout tried on a Floor (aee26983) is neither prebuilt layout.
     - **How to answer:** Build each builder mix and read its `dm_cfg`.
     - **Needs:** Offline reading.
-    - **Source:** helix-floor/floor/stage_look.py:21.
+    - **Source:** helix-floor/floor/stage_look.py:22.
 
 38. **Which build ran on each Floor, and has any current builder reference image run on one?**
     - **Why it matters / what it unlocks:** The per-mix Floor record. The page's "tested" list is
@@ -301,7 +301,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       reuse needs address-based placement; the default-on step needs a run on a second Floor.
     - **How to answer:** Decide whether to add an address-placed allocator; follow-up PR; regenerate references.
     - **Needs:** A person (the owner; savedadodo's or the owner's Floor for the run).
-    - **Source:** floor/stage_main.py:436.
+    - **Source:** floor/stage_main.py:437.
 
 41. **What declared DSP cost do main builds use: 3600 or 3250?**
     - **Why it matters / what it unlocks:** HX Edit budgets NAM at 48% and refuses swaps (issue #23). README says 3600
