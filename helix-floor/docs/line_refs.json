@@ -9,8 +9,8 @@
  "cites": {
   "EDITOR.md:35": ["e3399bb6ee", "Pair it with HX Edit Unbound [v0.7.6](https://github.com/Sud"],
   "REVIEW-2026-11-12.md:36": ["8f42261857", "The amended handler still needs a deliberate hardware valida"],
-  "floor-web/floor-worker.js:55-56": ["1b85e7dcf4", "// (NAM Full: its own kernel and models replace the layout's"],
-  "floor-web/floor-worker.js:76-83": ["9e5647b380", "\"NAM_STORE_LITE\", \"NAM_STORE_TITLE\", \"NAM_LITE_POOL\", \"NAM_R"],
+  "floor-web/floor-worker.js:40-41": ["7859a1bd1e", "var TESTED = {          // mix -> MD5 of the build that was "],
+  "floor-web/floor-worker.js:57-64": ["8f4010893f", "var BASE_ENV = {"],
   "floor-web/index.html:90": ["1e8797a919", "<label><input type=\"checkbox\" data-opt=\"look\"><div><b>New sc"],
   "helix-floor/README.md:246": ["f9652d37c5", "- **Needs the PAIR layout** (`NAM_PAIR=1 NAM_NOSENT=1`): on "],
   "helix-floor/README.md:31": ["648d1b218a", "overload a DSP. With the faster PAIR kernel layout (`NAM_PAI"],
@@ -1034,6 +1034,6 @@
   "tests/test_floor_emulator.py:148-154": ["9e27d2fe8a", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
   "tests/test_floor_manifest.py:213-221": ["859884b728", "def test_place_is_free():"],
   "tests/test_floor_tables_sdram.py:105": ["910ebcf0af", "stock = os.environ.get(\"HX_FLOOR_HXF\")"],
-  "tests/test_floor_tables_sdram.py:48-50": ["80e863add8", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
+  "tests/test_floor_tables_sdram.py:48-50": ["96ef0682fd", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
  }
 }

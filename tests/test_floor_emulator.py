@@ -71,8 +71,8 @@ METRONOME_MODULES = [
 # Browsing settings' checks and their rigs: pytest modules, run by hand in helix-floor/floor. They need the
 # stock firmware (HX_FLOOR_HXF); those for a built image take BROWSE_IMAGE_HXF (the rigs) or BROWSE_BOOT_HXF (a page
 # image, test_browse_boot).
-BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_copy", "test_browse_core", "test_browse_draw",
-                  "test_browse_draw_chain", "test_home_focus", "test_path_note", "test_browse_lock", "test_browse_picker", "test_browse_presets",
+BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_columns", "test_browse_copy", "test_browse_core", "test_browse_draw",
+                  "test_browse_draw_chain", "test_favorite_edit", "test_home_focus", "test_path_note", "test_browse_lock", "test_browse_picker", "test_browse_presets",
                   "test_browse_stock", "test_browse_wheel", "test_nam_follow", "test_stage_browse"]
 
 

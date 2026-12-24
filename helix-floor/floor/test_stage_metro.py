@@ -49,7 +49,7 @@ HXF = os.environ.get("HX_FLOOR_HXF")
 OUT = os.environ.get("METRO_STAGE_OUT") or os.path.join(tempfile.gettempdir(), "metro_stage_builds")
 OFF = os.path.join(OUT, "Helix_Floor_v3.80.0_UNBOUND_MNLFI.hxf")
 ON = os.path.join(OUT, "Helix_Floor_v3.80.0_UNBOUND_MNLFI_METRO.hxf")
-METRO_MD5 = "6e87fa22875435da6debb03af4a8eedc"          # BROWSE=0 --mix MNLFI
+METRO_MD5 = "795724bb5987b494672344e9fd51af44"          # BROWSE=0 --mix MNLFI
 MARKER = 0x4F52544D
 
 

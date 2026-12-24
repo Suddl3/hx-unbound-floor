@@ -3899,7 +3899,7 @@
    "start": "0x28040000",
    "end": "0x28050000",
    "within": "tables-sdram-zone",
-   "what": "The NAM block: 64 KB of the unused DSP-program copy right below Browsing. NAM amp list ITEMS (133 x 48 B) at 0x28040000 and NAMES (133 x 26 B) at 0x280418F0, zeroed by the build and filled by al_fill (to 0x28042672), and from 0x28042F80 the 8-byte jumps the stock's calls take to the amp list module (reserved to 0x28043000); the version knob module (8,972 B with two knobs, step 2; 5,952 B for v9.4 alone; code, build words, then its run-time state, in the image bytes as nothing zeroes this place) at 0x28043000, its home reserved to 0x28048000; 0x28048000..0x28050000 unclaimed. The amp list build checks the whole 64 KB still hold the stock copy (amp_list.BLOCK_MD5), the version knob its own home (version_knob.HOME_MD5). Look A takes a list in 0x28000000..0x29000000 (look_panel.c list checks). The amp list module itself stays in the tables hole.",
+   "what": "The NAM block: 64 KB of the unused DSP-program copy right below Browsing. NAM amp list ITEMS (133 x 48 B) at 0x28040000 and NAMES (133 x 26 B) at 0x280418F0, zeroed by the build and filled by al_fill (to 0x28042672), and from 0x28042F80 the 8-byte jumps the stock's calls take to the amp list module (reserved to 0x28043000); the version knob module (8,984 B with two knobs, step 2; 5,952 B for v9.4 alone; code, build words, then its run-time state, in the image bytes as nothing zeroes this place) at 0x28043000, its home reserved to 0x28048000; 0x28048000..0x28050000 unclaimed. The amp list build checks the whole 64 KB still hold the stock copy (amp_list.BLOCK_MD5), the version knob its own home (version_knob.HOME_MD5). Look A takes a list in 0x28000000..0x29000000 (look_panel.c list checks). The amp list module itself stays in the tables hole.",
    "when": "NAM_AMP_LIST=1 (the lists), NAM_VERSION_KNOB=1 (the module)",
    "persist": "image",
    "source": "helix-floor/floor/amp_list.py; helix-floor/floor/version_knob.py",
@@ -21080,62 +21080,62 @@
  "builder_mixes": [
   {
    "mix": "",
-   "reference_md5": "b3490522beb596936445a393d8c6d138",
+   "reference_md5": "68b00e2517ac6f0368623ef8b295e0d3",
    "tested_mark": false
   },
   {
    "mix": "M",
-   "reference_md5": "1679f6141e2350b153997dca60b2dd1a",
+   "reference_md5": "c92e41946783bec290e8049155c73b80",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "ea4dad0a7969fe15e79ca1f65a466154",
+   "reference_md5": "cf799a5236302f7ab000935dc5867dbb",
    "tested_mark": false
   },
   {
    "mix": "C",
-   "reference_md5": "ac050d0069fadfebdcebe51a81cc4722",
+   "reference_md5": "55108c791b268f3735294df11ff946b0",
    "tested_mark": false
   },
   {
    "mix": "SPMC",
-   "reference_md5": "83e9ce52a70e8c351c4a859a2d41b466",
+   "reference_md5": "01c1f6fe66425bd2efc354284707a3b3",
    "tested_mark": false
   },
   {
    "mix": "F",
-   "reference_md5": "7676ab702b9dabfa2cd09b3e415ca79c",
+   "reference_md5": "3d6f4de9c2acf57463ea969cdf39b9e8",
    "tested_mark": false
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "08c73adb416229122e11864bc80f3683",
+   "reference_md5": "c1e74620e784ae2155a9b86ff97a830e",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "5213df9ae4694f0022b95677536bc96c",
+   "reference_md5": "0f721a3afd78e8b89439ec8add97fd5c",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "0ba532df1917a09fb21570b4225f814b",
+   "reference_md5": "4a22e9a141b49dc2f1f7fb78267ccdd3",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "17bbf4ae2999faa669ea0adefe2841c8",
+   "reference_md5": "4d81837d83d2855a3b99626a88eae26f",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "8285f820dab1978b55b38016267a4c55",
+   "reference_md5": "cce5b3a3d13ab4a30c57f6eab9c98335",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "867c2516984d8ff409f21ee86049eb9b",
+   "reference_md5": "ccabdc3b654422ffba421ed73858fc56",
    "tested_mark": false
   }
  ],
@@ -21490,13 +21490,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e0c4",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-title",
@@ -21537,7 +21537,7 @@
     "cave_free": 16,
     "before_look_a": 1820,
     "look_a_fits": true,
-    "hole_free": 34148,
+    "hole_free": 34056,
     "note": "builder: DSP meter + Focus View"
    },
    "PM": {
@@ -21617,13 +21617,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e304",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-title",
@@ -21664,7 +21664,7 @@
     "cave_free": 852,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34724,
+    "hole_free": 34632,
     "note": "builder: pedal + meter"
    },
    "PMN": {
@@ -21745,13 +21745,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e304",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-title",
@@ -21792,7 +21792,7 @@
     "cave_free": 852,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34724,
+    "hole_free": 34632,
     "note": "builder: pedal + meter + real names (S, the boot picture, changes nothing here)"
    },
    "ML": {
@@ -21870,13 +21870,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e0c4",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-title",
@@ -21917,7 +21917,7 @@
     "cave_free": 16,
     "before_look_a": 1820,
     "look_a_fits": true,
-    "hole_free": 34148,
+    "hole_free": 34056,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -21925,11 +21925,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22016,13 +22016,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e304",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-title",
@@ -22063,7 +22063,7 @@
     "cave_free": 852,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34724,
+    "hole_free": 34632,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22071,11 +22071,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22195,7 +22195,7 @@
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22280,17 +22280,17 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e0e8",
-      "end": "0x1001ec8c"
+      "start": "0x1001e08c",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001ee64",
+      "start": "0x1001ee08",
       "end": "0x1001f1b4"
      },
      {
@@ -22332,7 +22332,7 @@
     "cave_free": 16,
     "before_look_a": 1820,
     "look_a_fits": true,
-    "hole_free": 34092,
+    "hole_free": 34000,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22340,11 +22340,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22432,17 +22432,17 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e2cc",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f060",
       "end": "0x1001f40c"
      },
      {
@@ -22484,7 +22484,7 @@
     "cave_free": 852,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34668,
+    "hole_free": 34576,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22492,11 +22492,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22583,17 +22583,17 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e2cc",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f060",
       "end": "0x1001f40c"
      },
      {
@@ -22635,7 +22635,7 @@
     "cave_free": 852,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34668,
+    "hole_free": 34576,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -22643,11 +22643,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -22733,13 +22733,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e0c4",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-title",
@@ -22785,7 +22785,7 @@
     "cave_free": 16,
     "before_look_a": 1528,
     "look_a_fits": true,
-    "hole_free": 34148,
+    "hole_free": 34056,
     "note": "builder: meter + live look"
    },
    "PMV": {
@@ -22867,13 +22867,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e304",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-title",
@@ -22919,7 +22919,7 @@
     "cave_free": 560,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34724,
+    "hole_free": 34632,
     "note": "builder: pedal + meter + live look"
    },
    "MLV": {
@@ -22999,13 +22999,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e120",
-      "end": "0x1001ec8c"
+      "start": "0x1001e0c4",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-title",
@@ -23051,7 +23051,7 @@
     "cave_free": 16,
     "before_look_a": 1528,
     "look_a_fits": true,
-    "hole_free": 34148,
+    "hole_free": 34056,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23059,11 +23059,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -23152,13 +23152,13 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e360",
-      "end": "0x1001eecc"
+      "start": "0x1001e304",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-title",
@@ -23204,7 +23204,7 @@
     "cave_free": 560,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34724,
+    "hole_free": 34632,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23212,11 +23212,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -23343,7 +23343,7 @@
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -23430,17 +23430,17 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e0e8",
-      "end": "0x1001ec8c"
+      "start": "0x1001e08c",
+      "end": "0x1001ec30"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001ec8c",
-      "end": "0x1001ee64"
+      "start": "0x1001ec30",
+      "end": "0x1001ee08"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001ee64",
+      "start": "0x1001ee08",
       "end": "0x1001f1b4"
      },
      {
@@ -23487,7 +23487,7 @@
     "cave_free": 16,
     "before_look_a": 1528,
     "look_a_fits": true,
-    "hole_free": 34092,
+    "hole_free": 34000,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23495,11 +23495,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -23589,17 +23589,17 @@
      },
      {
       "module": "settings",
-      "start": "0x1001e328",
-      "end": "0x1001eecc"
+      "start": "0x1001e2cc",
+      "end": "0x1001ee70"
      },
      {
       "module": "unbound-info",
-      "start": "0x1001eecc",
-      "end": "0x1001f0bc"
+      "start": "0x1001ee70",
+      "end": "0x1001f060"
      },
      {
       "module": "ir-filter",
-      "start": "0x1001f0bc",
+      "start": "0x1001f060",
       "end": "0x1001f40c"
      },
      {
@@ -23646,7 +23646,7 @@
     "cave_free": 560,
     "before_look_a": 348,
     "look_a_fits": true,
-    "hole_free": 34668,
+    "hole_free": 34576,
     "segments_with_look_a": [
      [
       "0x10000000",
@@ -23654,11 +23654,11 @@
      ],
      [
       "0x10088a30",
-      "0x8420"
+      "0x848c"
      ],
      [
       "0x28000000",
-      "0x1761fc"
+      "0x176418"
      ],
      [
       "0x20000000",
@@ -23672,7 +23672,7 @@
    "helix-floor/floor/m4/floor_mirror.bin": 1572,
    "helix-floor/floor/m4/floor_dsp_meter.bin": 1988,
    "helix-floor/floor/m4/ir_filter.bin": 892,
-   "helix-floor/floor/m4/ir_filter_lite.bin": 848,
+   "helix-floor/floor/m4/ir_filter_lite.bin": 940,
    "helix-floor/floor/m4/focus_emmc.bin": 2712,
    "helix-floor/floor/m4/unbound_info.bin": 308,
    "helix-floor/floor/m4/nam_store_cmd.bin": 6808,
