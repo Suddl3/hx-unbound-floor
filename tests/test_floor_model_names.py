@@ -264,7 +264,7 @@ def test_both_sets_everywhere_and_nothing_else(images, names, originals, mix):
 @pytest.mark.parametrize("mix", WITH)
 def test_start_up(images, names, mix):
     ni = min(names)
-    for word, state in ((ON, 1), (OFF, 0), (0, 0), (0xFFFFFFFF, 0), (1 << 13, 0), (0x50000000 | 1 << 13, 0)):
+    for word, state in ((ON, 1), (OFF, 0), (0, 0), (0xFFFFFFFF, 0), (1 << 13, 0), (0x48000000 | 1 << 13, 0)):
         unit = Unit(images[mix])
         default = live(unit.rd)
         assert unit.boot(word) == 0 and unit.calls == [M.SETTINGS_INIT, 0x2808C1E4], hex(word)

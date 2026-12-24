@@ -139,10 +139,15 @@ def install(im, recs):
             f"{PACK + len(data):#x} ({HOME_END - PACK - len(data)} B free); {SITE:#x} -> nm_boot")
 
 
+def there(im):
+    """The module is in this Entry 0."""
+    return im.rd(HOME, 4) == struct.pack("<I", MAGIC)
+
+
 def point_feat(im, table_va, table):
     """Tell the module where the identify reply's table (at table_va, its bytes `table`) says which set it is. Nothing in a
     build without the module. A later step that puts the table elsewhere calls it again."""
-    if im.rd(HOME, 4) != struct.pack("<I", MAGIC):
+    if not there(im):
         return
     import unbound_info
     word = unbound_info.pack(FEAT_DEFAULT)

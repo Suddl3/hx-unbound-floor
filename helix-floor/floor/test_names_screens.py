@@ -56,6 +56,13 @@ def written(memory, real):
     return {b: bytes(m) for b, m in memory.items()}
 
 
+def clear():
+    """The rig's caches: the next rig is made from the image as it is now. (nam_model's too: a model's row in the NAM list
+    depends on the captures that are in it when it is first asked.)"""
+    L.ready.cache_clear()
+    L.nam_model.cache_clear()
+
+
 def boot(v):
     """App init's call of the settings' start (the rig has the settings): the names' module, as the image calls it."""
     v._at(M.SETTINGS_INIT, lambda u, *_: v._back(u))
@@ -71,15 +78,14 @@ def frames(how, screen, grid=1):
         if not os.environ.get(old):
             pytest.skip(f"set {old}")
         L.IMAGES["before"] = old
-        L.ready.cache_clear()
+        clear()
         return L.SCREENS[screen](L.rig("before", grid))
     keep = me.base(PATH)
     try:
         if how == "static real":
             me._BASE[PATH] = written(keep, True)
-        L.ready.cache_clear()
+        clear()
         first, setting = {"real": (1, 1), "default": (0, 0), "to real": (0, 1), "to default": (1, 0)}.get(how, (None, None))
-        L.boot_first = first
         v = L.rig("look", grid)
         if first is not None:
             v.setting(KEY, first)
@@ -117,6 +123,8 @@ def test_screens(name, way, screen):
 def test_the_same_as_the_older_builds(name, screen):
     got, want = frames(name, screen), frames("old " + name, screen)
     for step in want:
+        if got[step] != want[step]:
+            L.shot(f"names - older {name} {screen} {step}", got[step], want[step])
         assert L.difference(got[step], want[step]) is None, step
 
 
@@ -127,7 +135,7 @@ def test_the_comparison_sees_the_names():
 
 def test_the_blocks_title_follows_at_once():
     """The home screen stays; the panel's own refresh draws the new title within a few ticks."""
-    L.ready.cache_clear()
+    clear()
     v = L.rig("look")
     v.setting(KEY, 0)
     boot(v)
