@@ -324,6 +324,25 @@ def test_dsp_numbers_are_under_the_icons_before_any_split(home):
         home.costs({})
 
 
+def test_the_chain_leaves_the_panels_line_whole():
+    """Look A's line over the parameters (y 300, 301), which nothing draws again with the chain: a preset loaded before any
+    split, the first split and presets after it. Their paints clear path 2's hidden lines, at the places the view began with."""
+    dc.have("A")
+    s = Home("A", False)                                                # as after a start: no split yet
+    s.chain(be.PICKER_LAYOUT, 1)
+    s._core()
+    one, line = {1: AMP, 21: AMP}, struct.pack("<H", 0x2529) * (2 * dc.WIDE)
+    grids = ((ONE_ROW, one, 1), (ONE_ROW, {}, 1), (ONE_ROW, one, 2), (LAYOUT, BLOCKS, 2), (ONE_ROW, {}, 1), (LAYOUT, BLOCKS, 21))
+    for f in (0, 1):
+        s.mu.mem_write(FRAMES + SIZE * f + 2 * dc.WIDE * 300, line)
+    for n, g in enumerate(grids):
+        s.grid(*g)
+        for paint in range(2):
+            now = s.render()[2 * dc.WIDE * 300:][:len(line)]
+            holes = sorted({k // 2 % dc.WIDE for k in range(0, len(line), 2) if now[k:k + 2] != line[k:k + 2]})
+            assert not holes, (n, paint, len(holes), holes[:8])
+
+
 def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
     """Action on an empty block, then joystick down: with a NAM Full on path 1 the selection setter does nothing for path 2.
     A paint has to be asked for (the menu's line goes with it), and once."""

@@ -3,7 +3,7 @@
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
   "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
-  "m4/look_panel.c": "7df812737ac3eb6da7a9ee7a82c1ed07",
+  "m4/look_panel.c": "61e0efaee2c9676cecbb9071ca5085e1",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
@@ -31,12 +31,12 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel.bin",
-   "md5": "845c967962a12ff91cb4dd261582f33d"
+   "md5": "f6ac8ea53ad88d31eda06de6fba76baa"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far.bin",
-   "md5": "c31809589766a57f5d8e8fa74aa672bd"
+   "md5": "0ae4e556cbdd9cc4bb4bd4d282300f4d"
   },
   "meter": {
    "at": "0x29f70000",
@@ -67,7 +67,7 @@
  "boot": {
   "0x1001fb34": {
    "file": "look_boot_1001fb34.bin",
-   "md5": "15c8566c63401662603f0e1579850567",
+   "md5": "c4b54767bffe0809703551ab2472adb1",
    "symbols": {
     "lb_background": "0x29f60f18",
     "lb_status": "0x29f60f10",
@@ -85,7 +85,7 @@
   },
   "0x1001fedc": {
    "file": "look_boot_1001fedc.bin",
-   "md5": "ad014b699d3b56d761f73cc080154d36",
+   "md5": "ad75a86c644c5dd4801aed3343416d07",
    "symbols": {
     "lb_background": "0x29f60f18",
     "lb_status": "0x29f60f10",

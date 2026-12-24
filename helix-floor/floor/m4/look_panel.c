@@ -265,15 +265,15 @@ __attribute__((used)) static int move_y(u32 w, int y, int kind)
     return y - (y < TOP_BELOW ? TOP_LIFT : LIFT);
 }
 
-/* a line's height on the closer rows; thin (horizontal) lines keep theirs. w: the rect widget (+8 its moved y) */
+/* a line's height on the closer rows (w: the rect widget, +8 its moved y): a thin one keeps its own, none reaches the panel */
 __attribute__((used)) static int move_h(u32 w, int h)
 {
     if (!in_home(w) || h <= 6)
         return h;
-    int top = (int)R32(w + 8);
+    int top = (int)R32(w + 8), end = row(unrow(top) + h);       /* (the panel's line, y 300, isn't drawn with the paths) */
     if (top < 60 || top >= 340)
         return h;
-    return row(unrow(top) + h) - top;
+    return (end > 300 && top < 300 ? 300 : end) - top;
 }
 
 /* r0 widget, r1 x, r2 y: change r2, then the setter's own first instructions and on past our 8 bytes */
