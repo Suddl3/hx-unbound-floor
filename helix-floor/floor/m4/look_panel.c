@@ -164,8 +164,8 @@ static inline __attribute__((always_inline)) u32 pictures_off(void)
 #define PL_ON R32(VA + 104)
 #define ML_ON R32(VA + 124)             /* 1 while the model list is shown: its knobs are dials, under a line at ML_TOP */
 #define ML_TOP 336
-#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view), shown on
-                                         * Preferences by the boot code: Grid (1, the default) or List (0) */
+#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view),
+                                         * Grid (1, the default) or List (0) */
 #define GRID_LSB 4                      /* its bit in pack word 58 (settings.py REGISTRY) */
 #define GRID (setting(GRID_LSB) != 0)    /* the model list as a grid of pictures */
 #define PL_TITLE_LIFT 354               /* the title row from y 359 into the preset list's header */
@@ -4046,6 +4046,8 @@ FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen 
         ((void (*)(void))0x2808ee39)();
         ((void (*)(u32))0x2808ee29)(R32(TITLE_PICTURES + 0x20));
         ((void (*)(void))0x2808ee45)();
+        if (pictures_off())             /* gone by the setting: nothing else asks for the paint that draws the icon */
+            ((void (*)(int, int))0x2808a061)(0, 1);
     }
 }
 

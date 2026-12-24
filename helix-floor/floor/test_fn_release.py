@@ -3038,9 +3038,7 @@ X, Y = sm.Image(e0), sm.Image(e1)
 swaps = [SL.RESET_CALL[0], SL.DELAY_SLOT, SL.M0_START_CALL, SL.M0_STOP_LITERAL, SL.M0_END_AT]
 hdr = int(man["parts"]["header"]["at"], 16)
 sett = int(live["settings"], 16) if int(live.get("settings", "0"), 16) >= SL.RESERVE else None   # (a module in the reserve)
-# Look A's two switches: the shown flags stage_look sets in the settings module's table, exactly those bytes
-shown = {a: v[0] for a, v in S.mark_shown(int(live["fs_tab"], 16), [p.key for p in S.REGISTRY if p.group == "look_a"],
-                                          X.rd).items()}
+shown = {}
 grow, other, filled, marked = [], [], 0, 0
 for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)):
     assert dx == dy and ly >= lx, (hex(dx), hex(dy), lx, ly)

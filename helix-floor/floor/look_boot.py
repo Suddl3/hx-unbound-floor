@@ -121,16 +121,13 @@ def config(dm_cfg, built):
     array("DIM_AT", [hl.DIM[k] for k in sorted(hl.DIM)])
     # the screens
     assert pl.HOME_VIEW == hl.OBJECT and pl.HANDLER_STOCK == hl.HANDLER and pl.NODE_AT == hl.NODE_PTR
-    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD", "SLOT_AT",
+    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD",
                  "VALUE_FN", "TEXT_FN", "TEXT_LITERAL", "POST_LITERAL", "FILL_AT", "BG_AT", "ARROW", "HOME_SIZE"):
         d(name, getattr(pl, name))
     for name, v in (("PICTURE_OLD", pl.PICTURE_OLD), ("PICTURE_NEW", pl.PICTURE_NEW), ("WIPE_OLD", pl.WIPE_OLD),
                     ("WIPE_NEW", pl.WIPE_NEW), ("WIPE_SIZE", pl.WIPE_SIZE), ("FILL_OLD", pl.FILL_OLD),
                     ("FILL_NEW", pl.FILL_NEW)):
         d(name, word(v))
-    d("NO_SETTING", struct.unpack("<H", pl.NO_SETTING)[0])
-    assert pl.SLOT_AT % 2 == 0 and [e[1] for e in pl.ENTRIES] == [pl.SLOT_AT, pl.SLOT_AT + 2]
-    array("SETTING_ID", [e[0] for e in pl.ENTRIES])
     d("PANEL_VA", lp.VA)
     d("PANEL_FAR", lp.FAR_VA)
     for name in ("PRESENT_AT", "HANDLER_AT", "HOME_AT", "POST_AT", "TEXT_AT", "OLD_POST_AT", "OLD_HOME_AT",

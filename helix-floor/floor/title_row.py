@@ -88,6 +88,7 @@ FAN_SITE = 0x28090308                             # the app's call of EDITED for
 # The home view's handler at a setting notice (dsp_meter.patches): its branch for an ID it does not answer, its own request
 # for a paint of the view, its end
 NOTICE_SITE, NOTICE_PAINT, NOTICE_END = 0x280D6362, 0x280D6340, 0x280D6096
+NOTICE_WHOLE = 0x280D6366            # its answer to setting 0x80: every item of the view marked to be drawn, and a paint
 PANEL = 0x28185254                                # the layer with the title and the knob panel: +0 1 while shown
 STOCK_PAINT = 0x2808E56C                          # the stock picture paint (canvas, clip, widget); 8 bytes replayed
 STOCK_PAINT_BYTES = bytes.fromhex("70b5144686b00546")   # push {r4, r5, r6, lr}; mov r4, r2; sub sp, #0x18; mov r5, r0
@@ -134,9 +135,9 @@ def preamble():
               NAM_COLOUR=NAM_COLOUR, ART_SIDE=art.SIDE, ART_ROW=art.ROW, PEDAL_TITLE=art.PEDAL, SEL_BLOCK=SEL_BLOCK, PRESET_OBJ=PRESET_OBJ, PARAM_FN=PARAM_FN,
               EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID, FULL_PID=FULL_PID, SPILL=SPILL,
               PATH1_PID=PATH1_PID, REC_SIZE=REC_SIZE,
-              METER_WORD=settings.registry("dsp_meter.blocks").word, PICTURES_WORD=pics.PLACE.word,
+              METER_WORD=settings.registry("dsp_meter.blocks").word, PICTURES_WORD=pics.PLACE.word, REDRAW=0x2808A0AD,
               PICTURES_AT=pics.AT, PICTURES_LSB=pics.LSB, PICTURES_OFF=pics.OFF_IS,
-              NOTICE_PAINT=NOTICE_PAINT - HOME, NOTICE_END=NOTICE_END - HOME,
+              NOTICE_PAINT=NOTICE_PAINT - HOME, NOTICE_WHOLE=NOTICE_WHOLE - HOME, NOTICE_END=NOTICE_END - HOME,
               FAV_ICONS=FAV_ICONS, FAV_FIRST=FAV_FIRST, FAV_STORE=FAV_STORE,
               FAV_COUNT=FAV_COUNT, FAV_DESC=FAV_DESC,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,

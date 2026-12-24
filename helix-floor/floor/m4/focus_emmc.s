@@ -65,6 +65,9 @@
 .equ TR_SHOWS, 0x28030015           @ title_row.py HOME + 20: (preset id, Model - 1) -> nam_slot's answer, for a picture
 .equ PICTURES_AT, 0x284e8a68         @ pictures_settings.py AT: pack word 62's value, Block Pictures its bit 11
 .equ PICTURES_OFF, 21               @ OFF_IS: the word's magic and the bit at Off
+.equ FOCUS_LSB, 12                  @ Focus View's setting, in the same word
+.equ SHORT, 248                     @ Focus View's rows with Look A: y 52 .. 299
+.equ LENT, 140                      @ from dm_cfg (floor_dsp_meter.s): Focus View's flag reads off for a paint
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 
 .thumb_func
@@ -777,9 +780,8 @@ fb_seta:
     bhi fb_out
     cmp r6, r1
     bhs fb_out                      @ 0xff: none
-    ldrh r7, [r5, #14]              @ r7 rows
+    bl fe_short                     @ r7 rows
     ldrh r8, [r5, #12]              @ r8 y0
-    cmp r7, #0
     beq fb_out
     add r0, r7, r8
     cmp r0, #480
@@ -925,13 +927,59 @@ fe_rows:
     .space 128                      @ 32 words
 .thumb_func
 fe_off:                             @ -> eq: Block Pictures is Off (r1, r2 used)
-    movw r1, #:lower16:PICTURES_AT
-    movt r1, #:upper16:PICTURES_AT
+    ldr r1, =PICTURES_AT
     ldr r1, [r1]
     lsrs r2, r1, #27
     ubfx r1, r1, #11, #1
     orr r1, r1, r2, lsl #1
     cmp r1, #PICTURES_OFF
+    bx lr
+.thumb_func
+fe_focus:                           @ fe_pre's start: -> r12 dm_cfg_p, r7 dm_cfg (r0-r3 used). Focus View's setting at Off: bit 2 of
+    push {r4, lr}                   @ dm_cfg + 3 says so (dm_event leaves Home to the stock then), and an open one closes with this
+    adr.w r12, dm_cfg_p             @ paint, which then draws the chain, and one more
+    ldr r7, [r12]
+    ldr r1, =PICTURES_AT
+    ldr r1, [r1]
+    lsrs r2, r1, #27
+    ubfx r1, r1, #FOCUS_LSB, #1
+    orr r1, r1, r2, lsl #1
+    subs r1, #PICTURES_OFF
+    clz r1, r1
+    lsrs r1, r1, #5                 @ 1 at Off
+    movs r4, #0
+    cpsid i                         @ (the button task writes there too)
+    ldrb r2, [r7, #3]
+    bfi r2, r1, #2, #1
+    strb r2, [r7, #3]
+    cbz r1, ff_on
+    ldrb r4, [r7, #2]
+    movs r2, #0
+    strb r2, [r7, #2]
+    ldrb.w r3, [r7, #LENT]          @ (lent for this paint: not given back)
+    strb.w r2, [r7, #LENT]
+    orrs r4, r3
+ff_on:
+    cpsie i
+    cbz r4, ff_out
+    movs r0, #1
+    movs r1, #0
+    ldr r3, =REQUEST
+    blx r3
+    adr.w r12, dm_cfg_p
+ff_out:
+    pop {r4, pc}
+.thumb_func
+fe_short:                           @ r5 the background section -> r7 its rows, and compared with 0 (r1 used). With Look A on (its boot
+    ldrh r7, [r5, #14]              @ code has filled fe_wipe) they end above its block panel
+    adr.w r1, fe_wipe
+    ldr r1, [r1]
+    cbz r1, fs_all
+    cmp r7, #SHORT
+    it hi
+    movhi r7, #SHORT
+fs_all:
+    cmp r7, #0
     bx lr
     .space 128 - (. - fe_off)       @ (spare: what follows stays at its offset)
 fe_state:
@@ -977,12 +1025,14 @@ fe_scene:
 .org 0x9f0
 fp_ret:
     .word 0                         @ (the build fills it: the module's address after the replaced instructions, Thumb bit set)
+fe_wipe:
+    .word 0                         @ (Look A's boot code: the bytes its shorter wipe clears, look_layout.py WIPE_WORD)
 .org 0xa00
 .thumb_func
 fe_pre:
     push {r0-r3, r6-r8, r12}        @ eight words: the calls below stay 8-byte aligned
-    adr.w r12, dm_cfg_p
-    ldr r7, [r12]
+    bl fe_focus                     @ r7 dm_cfg
+    nop.w
     ldrb r2, [r7, #2]               @ Focus View now
     cbnz r2, fp_done                @ on: the paint draws the scene itself
     adr.w r2, fe_scene
@@ -1032,4 +1082,3 @@ fe_gone:                            @ r7 the slot, r8 its widget: no picture. On
     blx r3
     b.w fh_next
 .ltorg
-    .word 0                         @ (spare: the module keeps its size, and so the modules after it their places)

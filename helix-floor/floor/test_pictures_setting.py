@@ -6,6 +6,7 @@ every block has the frame and icon it has then, and NAM's blocks their types' dr
 import functools
 import re
 import struct
+from unittest import mock
 
 import pytest
 
@@ -43,6 +44,26 @@ def store(v, photos):
     v.mu.mem_write(TABLE, struct.pack("<128H", *[0 if photos else NONE] * 128))
 
 
+def steady(v):
+    """The frame when more paints change nothing: Look A's dot on a block gets fuller with each paint of the same icon."""
+    out = v.done()
+    for _ in range(12):
+        was, out = out, v.done()
+        if out == was:
+            return out
+    raise AssertionError("never the same twice")
+
+
+def no_dots(v, picture):
+    """The frame without Look A's dots on the blocks (steady())."""
+    out = bytearray(picture)
+    for block in L.NAM_BLOCKS if v.kind == "look" else ():
+        x, y = v.centre(block)
+        for row in range(y - 20, y - 14):
+            out[2 * (row * 800 + x - 20):2 * (row * 800 + x - 14)] = bytes(12)
+    return bytes(out)
+
+
 def started(kind, photos, value, grid=1):
     v = L.rig(kind, grid)
     store(v, photos)
@@ -62,7 +83,17 @@ def nam(v):
     return out
 
 
-SCREENS = {"home": L.home, "nam": nam, "panels": L.panels, "models": L.models, "folder": L.folder, "favorites": L.favorites,
+KEYS = L.keys
+
+
+def folder(v):
+    """Amp > NAM: the block types, then the captures' tab beside them, its first and its second."""
+    steps = ("bar", L.UP), ("captures", L.LEFT), ("first", L.DOWN), ("second", L.RIGHT)
+    with mock.patch.object(L, "keys", lambda v, *_: KEYS(v, *steps)):
+        return L.folder(v)
+
+
+SCREENS = {"home": L.home, "nam": nam, "panels": L.panels, "models": L.models, "folder": folder, "favorites": L.favorites,
            "focus": L.focus}
 LISTS = ("models", "folder", "favorites")
 
@@ -113,11 +144,11 @@ def test_on_off_on_leaves_nothing_behind(kind):
         for value in (OFF, ON):
             v = started(kind, 1, value)
             L.chain(v, L.ONE_ROW, L.NAM_BLOCKS, start, L.NAM, off)
-            want[value] = v.done()
+            want[value] = steady(v)
         assert want[ON] != want[OFF]
         for n, value in enumerate((OFF, ON, OFF, ON)):
             v.setting(KEY, value)
-            same(f"pictures flip {n} - {kind} {start} {off}", v.done(), want[value])
+            same(f"pictures flip {n} - {kind} {start} {off}", steady(v), want[value])
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -132,20 +163,26 @@ def test_a_change_on_the_home_screen_shows_at_once(kind):
         v.call(L.be.FAN_OUT, L.be.NOTICE_BUF, count=40_000_000)
         assert any(v.asked()), "no paint was asked for"
         got = v.settle()
-        same(f"pictures at once - {kind} {value}", got, v.done())
+        same(f"pictures at once - {kind} {value}", no_dots(v, got), no_dots(v, v.done()))
 
 
 @pytest.mark.parametrize("grid", [1, 0], ids=["grid", "list"])
 def test_the_lists_after_a_change(grid):
     """The same list opened again: a row's picture is kept with its name."""
-    for screen in LISTS:
-        v = started("look", 1, ON, grid)
-        SCREENS[screen](v)
-        for value in (OFF, ON):
+    def opened(screen, first, *then):
+        v = started("look", 1, first, grid)
+        out = SCREENS[screen](v)
+        for value in then:
             v.press(L.HOME_KEY)
             v.done()
             v.setting(KEY, value)
-            got, want = SCREENS[screen](v), frames("look", screen, 1, value, grid)
+            with mock.patch.object(L, "captures", lambda v: None):      # (the store's names are read)
+                out = SCREENS[screen](v)
+        return out
+
+    for screen in LISTS:
+        for value in (OFF, ON):
+            got, want = opened(screen, ON, OFF, value), opened(screen, value, value, value)
             for step in want:
                 same(f"pictures lists - {screen} {step} {value} {grid}", got[step], want[step])
 

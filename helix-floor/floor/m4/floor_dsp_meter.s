@@ -657,8 +657,8 @@ dm_event:
     cmp r2, #2
     bne.w line_left
     adr.w r3, dm_cfg
-    ldrb r1, [r3, #3]               @ bit 0 a repaint is due, bit 1 our own Home is being posted
-    tst r1, #2
+    ldrb r1, [r3, #3]               @ bit 0 a repaint is due, bit 1 our own Home is being posted, bit 2 Focus View's setting is Off
+    tst r1, #6                      @ (focus_emmc.s fe_focus): then Home is the stock's
     bne de_go
     ldrb r2, [r5, #4]
     cmp r2, #1

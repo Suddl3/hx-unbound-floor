@@ -39,7 +39,7 @@ def test_registry_lines():
     for key, word, lsb, width, vid, _ in PLACES:
         assert S.next_place(width, before) == (word, lsb, vid), key
         before += (S.registry(key),)
-    assert all(p.group == "browse" and not (p.legacy or p.boot_placed) for p in S.REGISTRY[first:first + 4])
+    assert all(p.group == "browse" and not p.legacy for p in S.REGISTRY[first:first + 4])
     assert S.GROUPS[S.GROUPS.index("metronome") + 1] == "browse" and S.GROUP_MODULES["browse"] == "browse_settings"
     S.check_registry()
     assert [(p.word, p.lsb, p.width, p.vid) for p in (S.registry("version_knob.lock"), KEPT)] == [(59, 11, 1, 0xDC)] * 2           # bit 11 and vid 0xDC: the version knob's

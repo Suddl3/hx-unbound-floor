@@ -56,11 +56,20 @@ def notice(ident, patched=True, kind=0x19):
     return calls, uc.reg_read(UC_ARM_REG_R0), bytes(uc.mem_read(VIEW, 0x2200))
 
 
-@pytest.mark.parametrize("word", [WORD, settings.registry("pictures.blocks").word])
-def test_the_settings_word_asks_for_a_paint(word):
-    """The meter's, and Block Pictures'."""
-    asks = [c for c in notice(word)[0] if c[0] == REQUEST]
+def test_the_settings_word_asks_for_a_paint():
+    asks = [c for c in notice(WORD)[0] if c[0] == REQUEST]
     assert asks == [(REQUEST, 1, 0)]
+    assert not [c for c in notice(WORD, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
+
+
+def test_the_pictures_word_draws_the_view_anew():
+    """Block Pictures and Focus View: both layers' request, then the stock's own answer to setting 0x80."""
+    word = settings.registry("pictures.blocks").word
+    assert settings.registry("pictures.focus_view").word == word
+    calls, _, view = notice(word)
+    want, _, stock = notice(0x80, patched=False)
+    both = [c[0] for c in calls if c[0] != 0x2808A0AC]
+    assert len(calls) == len(both) + 1 and both == [c[0] for c in want] and 0x280D5EF4 in both and view == stock
     assert not [c for c in notice(word, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
 
 

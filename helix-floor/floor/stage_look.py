@@ -268,13 +268,7 @@ def add(e0, live, p=None):
     assert bytes(seg[o:o + 8]) == paint, "the stock picture paint is not the title row's hook"
     if paint not in boot:
         raise SystemExit("Look A's boot code was made for another title row (title_row.py): run stage_look.py --prebuild")
-    # the two switches: the settings framework's vids (settings.py), which the boot code puts on Preferences; their table
-    # entries say so (shown), for HX Edit Unbound
-    assert "fs_tab" in live, "Look A's switches need the settings module (a build with the DSP meter has it)"
-    for addr, b in settings.mark_shown(int(live["fs_tab"], 16), [p.key for p in settings.REGISTRY if p.group == "look_a"],
-                                       lambda a, n: bytes(at(a, n)[0][at(a, n)[1]:at(a, n)[1] + n])).items():
-        seg, o = at(addr, 1)
-        seg[o:o + 1] = b
+    assert "fs_tab" in live, "Look A's settings need the settings module (a build with the DSP meter has it)"
     out = bytearray(e0[:0x34])
     for k, base in enumerate(bases):
         out += struct.pack("<3I", len(data[k]), base, len(out) + 12 + len(data[k])) + data[k]

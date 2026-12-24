@@ -278,8 +278,7 @@ def test_meter_and_filter_build(tmp_path):
 
 def test_look_a_builds_over_the_settings_module(tmp_path):
     """NAM Pedal + meter without the store (segment 1's tail full): the settings module goes to the reserve above Look A's
-    place, and Look A (stage_look.py) builds on it: its parts in the zeros left for them, the module untouched but for
-    the shown flags of Look A's two switches, the value-text trampoline in the form Look A's boot code checks. (The builder's PM has the store: the module is in the
+    place, and Look A (stage_look.py) builds on it: its parts in the zeros left for them, the module untouched, the value-text trampoline in the form Look A's boot code checks. (The builder's PM has the store: the module is in the
     tables' hole, test_settings_in_the_hole.)"""
     md5, log, live, out = build(tmp_path, "PM", **NO_STORE)
     assert md5 == PM_NO_STORE
@@ -298,14 +297,7 @@ def test_look_a_builds_over_the_settings_module(tmp_path):
     seg1 = lambda e0: next(e0[p:p + n] for _, p, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
     old, new = seg1(before), seg1(after)
     at = lambda a: a - stage_look.SEG01_BASES[1]
-    import settings as S  # noqa: E402
-    rd = lambda va, n: old[at(va):at(va) + n]
-    shown = S.mark_shown(int(live["fs_tab"], 16), ("look_a.model_list_view", "look_a.name_entry"), rd)
-    assert len(shown) == 2 and all(not rd(va, 1)[0] & S.F_SHOWN for va in shown), "unmarked in the build without Look A"
-    want = bytearray(old)
-    for va, b in shown.items():                     # Look A marks its two switches shown, and changes nothing else
-        want[at(va):at(va) + len(b)] = b
-    assert len(new) == len(old) and new[at(stage_main.RESERVE):] == bytes(want[at(stage_main.RESERVE):])
+    assert len(new) == len(old) and new[at(stage_main.RESERVE):] == old[at(stage_main.RESERVE):]
     assert not any(old[at(stage_main.LOOK_A):at(stage_main.RESERVE)])
     man = json.loads((FLOOR / "m4" / "look_a.json").read_text(encoding="utf-8"))
     for part in ("header", "panel"):

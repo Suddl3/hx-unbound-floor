@@ -327,9 +327,12 @@ tr_notice:
     cmp r3, #METER_WORD
     beq.w tr_n_paint
     cmp r3, #PICTURES_WORD
-    beq.w tr_n_paint
-    b.w tr_n_end
+    bne.w tr_n_end
+    ldr r3, =REDRAW                 @ the block panel's title has the block's picture too: both layers
+    blx r3
+    b.w tr_n_whole                  @ and every item of the home view, as nothing else brings them back when Focus View closes
     .equ tr_n_paint, tr_state + NOTICE_PAINT
+    .equ tr_n_whole, tr_state + NOTICE_WHOLE
     .equ tr_n_end, tr_state + NOTICE_END
 
 @ tr_word: r0 = k -> r0 = the k-th word of tr_words (r1, r2 used)
