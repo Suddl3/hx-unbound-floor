@@ -78,7 +78,7 @@ def resting():
 
 def look_field():
     """The interface setting as the boot code reads it: (its pack word's address, lsb, mask, the field that is Default)."""
-    p, (s,) = settings.registry("interface.look"), interface_settings.SETTINGS
+    p, s = settings.registry("interface.look"), interface_settings.SETTINGS[0]
     return (settings.RECORDS + settings.RECORD * p.word + settings.VALUE, p.lsb, (1 << p.width) - 1,
             interface_settings.DEFAULT - s.min ^ s.default - s.min)
 

@@ -48,7 +48,7 @@ def test_the_page_is_last_and_only_with_look_a():
     for mix in ("MNLF", "ML", None):
         got, have, _ = pages(mix, **on)
         assert got == without + [[PAGE[0], PAGE[1] + [S.EMPTY] * 5]], mix
-        assert have == keys + [KEY], mix
+        assert have == keys + [KEY, "interface.asked"], mix
     assert pages(None) == [[], [], False], "no feature of its own: no module"
 
 
@@ -84,7 +84,7 @@ def test_built_images(images):
     assert t["pages"][-1] == PAGE and t["pages"][:-1] == other["pages"], "the other pages unmoved"
     assert t["groups"] == other["groups"] + ["interface"]
     f.boot()
-    v, (s,) = V[KEY], I.SETTINGS
+    v, s = V[KEY], I.SETTINGS[0]
     assert f.rec(62) == S.PACK_WORD and f.get(v) == I.LOOK_A
     page = len(t["pages"]) - 1
     assert f.repaint(6, page, 62) == [0] and f.repaint(6, page, 58) == []
@@ -102,8 +102,8 @@ def test_built_images(images):
 
 @pytest.mark.firmware
 def test_values_kept_over_a_build_without_look_a(images):
-    """Default, through an install of the build without the page and back."""
-    word = S.PACK_WORD | 1 << 8
+    """Default, chosen in the first-time question, through an install of the build without the page and back."""
+    word = S.PACK_WORD | 1 << 8 | 1 << 10
     f, plain = Fw(images["look"]), Fw(images["plain"])
     f.boot()
     file = {i: f.rec(i) for i in S.WORD_IDS}
@@ -111,4 +111,4 @@ def test_values_kept_over_a_build_without_look_a(images):
     plain.boot(file, install=True)
     assert plain.rec(62) == word
     f.boot({i: plain.rec(i) for i in S.WORD_IDS}, install=True)
-    assert f.rec(62) == word and f.get(V[KEY]) == I.DEFAULT
+    assert f.rec(62) == word and f.get(V[KEY]) == I.DEFAULT and f.get(V["interface.asked"]) == 1
