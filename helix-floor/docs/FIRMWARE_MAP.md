@@ -202,11 +202,11 @@ below it, and the allocator refuses a module that would reach it. Segment 1 ends
 reserve above Look A's place stays free [emulator]. Without NAM Full, `stage_main.py`'s rule still holds: the cave, else
 behind segment 1 below Look A's header, else the reserve at `0x10091000`. Room left in the release: 27,336 bytes of the
 hole between FN's tail (it ends `0x100176e8`) and the settings module, 108 bytes of headroom in the info module, 852
-bytes of the seg0 cave (after the tuner trails wrapper's 100), 348 bytes of segment 1 before Look A's header, and after Look A 260 bytes up to the reserve plus
+bytes of the seg0 cave (after the tuner trails wrapper's 100), 348 bytes of segment 1 before Look A's header, and after Look A 324 bytes up to the reserve plus
 the reserve's 4,096; the FN6c 0x4f table, with its six blocks, is 211 of its 256 bytes (`unbound_info.MAX_TABLE_LITE`).
 The lite IR title names no preset id and is 12 bytes shorter, so the meter's pad after it is 344 bytes and the meter
 keeps its place. In the Full-only fallback: 33,048 bytes of the hole (FN's tail ends `0x100160c0`), 84 bytes of headroom
-in the info module, the same 852, 348, 260 and 4,096, and the 0x4f table is 180 of its 208 bytes
+in the info module, the same 852, 348, 324 and 4,096, and the 0x4f table is 180 of its 208 bytes
 (`unbound_info.MAX_TABLE`).
 
 <!-- LITE PLACEMENTS -->
@@ -238,8 +238,8 @@ in the info module, the same 852, 348, 260 and 4,096, and the 0x4f table is 180 
 | free (before Look A) | `0x1008cba4..0x1008cd00` | 348 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
-| Look A panel | `0x1008e540..0x10090efc` | 10,684 |
-| free (after Look A) | `0x10090efc..0x10091000` | 260 |
+| Look A panel | `0x1008e540..0x10090ebc` | 10,620 |
+| free (after Look A) | `0x10090ebc..0x10091000` | 324 |
 | free (reserve) | `0x10091000..0x10092000` | 4,096 |
 | model tables (Entry 2 copy) | `0x28001000..0x2800e940` | 55,616 |
 | FN SDRAM block | `0x29fc0000..0x29ff8000` | 229,376 |
@@ -276,8 +276,8 @@ The Full-only fallback:
 | free (before Look A) | `0x1008cba4..0x1008cd00` | 348 |
 | Look A header | `0x1008cd00..0x1008e4e0` | 6,112 |
 | Look A reset copy | `0x1008e4e0..0x1008e540` | 96 |
-| Look A panel | `0x1008e540..0x10090efc` | 10,684 |
-| free (after Look A) | `0x10090efc..0x10091000` | 260 |
+| Look A panel | `0x1008e540..0x10090ebc` | 10,620 |
+| free (after Look A) | `0x10090ebc..0x10091000` | 324 |
 | free (reserve) | `0x10091000..0x10092000` | 4,096 |
 | model tables (Entry 2 copy) | `0x28001000..0x2800e940` | 55,616 |
 | FN SDRAM block | `0x29fc0000..0x29ff8000` | 229,376 |
@@ -664,7 +664,7 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · · `focus-emmc-fp-ret` | `0x1008c428..0x1008c42c` | 4 B | focus-view | NAM_EMMC_ART=1 | fp_ret word (fe_pre's return into the meter) (inside the focus_emmc module) | code |
 | · · `look-a-header` | `0x1008cd00..0x1008e4e0` | 6,112 B | look-a | Look A | Look A header module (title bar, block tiles, I/O tiles; code, LUT, state words, io_row[16]); today 6,104 B (0x17D8) of the 6,112 B up to the reset stub | code |
 | · · `look-a-reset` | `0x1008e4e0..0x1008e540` | 96 B | look-a | Look A | look_reset copy stub run from the reset code (copies the LAA1 blob parts, then jumps to the stock zeroing 0x10000145); today 64 B, room 96 B, 32 B spare | code |
-| · · `look-a-panel` | `0x1008e540..0x10091000` | 10 KB | look-a | Look A | Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10684 B (0x29BC, ends 0x10090EFC), CODE_LIMIT … | code |
+| · · `look-a-panel` | `0x1008e540..0x10091000` | 10 KB | look-a | Look A | Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10620 B (0x297C, ends 0x10090EBC), CODE_LIMIT … | code |
 | · · `seg1-tail-reserve` | `0x10091000..0x10092000` | 4,096 B | nobody | Look A | The top 4 KB of bank 2, which Look A's build keeps free on purpose (stage_look.py stops the screen module at 0x10091000).; the settings module sits here, after the … | code |
 | `ahb-sram` | `0x20000000..0x20010000` | 64 KB | hardware |  | AHB SRAM (64 KB), the home of the Cortex-M0 audio core's program and data. | code |
 | · `seg3-stock` | `0x20000000..0x200066c4` | 25 KB | stock |  | Segment 3 as Line 6 ships it: the audio core's program. | stock |
@@ -1006,6 +1006,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x280afffc` | 4 | browse | `push.w {r4, r5, r6, r7, r8, sb, sl, fp, lr}` | b.w br_pick_panel_key: the block inspector's keys: no editing of a favorite that waits | build | emulator | hash |
 | `0x280b0eae` | 4 | amp-list | Favorites' Add New: its call of the block's name 0x28148dd0 | bl amp-list-jumps -> al_favname: a NAM block's favorite is named as its capture | build | emulator | hash |
 | `0x280b0f1a` | 4 | amp-list | Favorites' Replace: its call of the block's name 0x28148dd0 | bl amp-list-jumps -> al_favname, as for Add New | build | emulator | hash |
+| `0x280b1818` | 4 | browse | `strb.w r0, [r2, #0xa4]` | bl br_pick_panel_again: the block inspector shown again: no editing of favorites once the list has left Favorites | build | emulator | hash |
 | `0x280b6238` | 8 | metronome | the performance view's full redraw, first 8 bytes | ldr.w pc, [pc]; .word mm_fsp: written by mc_init at boot with PRIMASK set; mm_fsp replays the 8 bytes and rejoins (inert while Off) | runtime | code | hash |
 | `0x280bc13c` | 4 | amp-list | Pedal Edit mode's call of the block's name 0x28148dd0 for a footswitch's label | bl amp-list-jumps -> al_favname: the switch shows the capture's name | build | emulator | hash |
 | `0x280c2d54` | 8 | settings | stock Global Settings category screen code | fs_slot (Unbound category) | build | code | hash |
@@ -1052,6 +1053,8 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x280cb554` | 4 | browse | `bl 0x28139f94` | bl br_hold_split: a split type's load: held likewise | build | emulator | hash |
 | `0x280cb85a` | 4 | browse | `bl 0x2808ee38` | bl br_draw_picker: the block picker's paint: the fade on what is not loaded | build | emulator | hash |
 | `0x280cba0c` | 4 | browse | `push.w {r4, r5, r6, r7, r8, sb, sl, fp, lr}` | b.w br_pick_show: the picker shown or hidden | build | emulator | hash |
+| `0x280cbaaa` | 4 | browse | `bl 0x280c9acc` | bl br_pick_layout: the same where the picker is open already | build | emulator | hash |
+| `0x280cbc56` | 4 | browse | `bl 0x280c9acc` | bl br_pick_layout: the columns laid out as the picker opens: the old places of the dividers and arrows are forgotten, the screen is black | build | emulator | hash |
 | `0x280d02ac` | 4 | browse | `push {r4, r5, lr}`; `sub sp, #0x1c` | b.w br_move_preset: the side panel's Move Preset and snapshot knobs: held while the highlighted preset is not the loaded one | build | emulator | hash |
 | `0x280d08ae` | 4 | browse | `bl 0x2809286c` | bl br_rename_preset: Rename Preset: held likewise | build | emulator | hash |
 | `0x280d0c78` | 8 | look-a | preset list routine that sets the first preset shown (view+0x5C) and fills the eight, first 8 B 2de9f04700f59756 | ldr.w pc,[pc]; .word 0x1008E5ED (lp_window, screen module VA+172, thumb) | runtime | stock | hash |
@@ -2823,8 +2826,8 @@ Memory section's table of measured sizes. Groups:
 | `METRO_BANK` | experimental | full | small: the sound bank with CLICK's and OFF's samples only, every entry in its place (the others play CLICK's); a smaller segment 2, for the fallback image | METRONOME | helix-floor/floor/stage_metro.py:229 | test_stage_metro.py | none |
 | `BROWSE` | everyday | on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); off in other PC builds, which refuse it | Browsing settings in the image (stage_browse.py: the module in the unused DSP-program copy and its hooks; the Global Settings page Unbound: Browsing; with Look A its … |  | helix-floor/floor/build_floor2.py:909 | test_stage_browse.py, test_browse_boot.py, test_browse_core.py, test_browse_presets.py, test_browse_draw.py, tests/test_floor_settings_browse.py | none |
 | `BROWSE_COMPILE` | tool | off | Compile browsing settings' code fresh (zig) instead of taking the prebuilt parts m4/browse.json lists | BROWSE | helix-floor/floor/browse_prebuilt.py:34 | tests/test_floor_web_build.py | none |
-| `BROWSE_PARTS` | experimental | all | Test only: the parts of the module that are in, such as presets,chain (presets, picker, wheel, chain; presets always is, the wheel needs the picker). | BROWSE | helix-floor/floor/browse.py:194 | test_stage_browse.py | none |
-| `BROWSE_PHASE` | experimental | 3 | Test only: a set of parts by number: 1 presets, 2 presets, picker and wheel, 3 all | BROWSE | helix-floor/floor/browse.py:194 | test_stage_browse.py | none |
+| `BROWSE_PARTS` | experimental | all | Test only: the parts of the module that are in, such as presets,chain (presets, picker, wheel, chain; presets always is, the wheel needs the picker). | BROWSE | helix-floor/floor/browse.py:197 | test_stage_browse.py | none |
+| `BROWSE_PHASE` | experimental | 3 | Test only: a set of parts by number: 1 presets, 2 presets, picker and wheel, 3 all | BROWSE | helix-floor/floor/browse.py:197 | test_stage_browse.py | none |
 | `NAM_AMP_LIST` | experimental | on in every builder mix with NAM Full and Look A (F and L: build_floor2.py nam_features, floor-worker.js namFeatures); off in every other mix, which refuses it =1; =0 … | NAM amp list: Amp > NAM lists one entry per store number holding a healthy Lite or Pedal capture (the capture's name), then the block types; with the icon store header's … |  | helix-floor/floor/build_floor2.py:1164 | test_amp_list.py, test_amp_list_live.py, test_nam_rail.py | the kinds, tab filter and same-type pick on a Floor with NAM_VIOLET (2026-12-17/18, image c2eff10d) |
 | `HX_FLOOR_BUILD` | tool | unset | A --mix SMNLFIV image as the build hands it to amp_list.py (its input file: Look A with NAM in the rail, no amp list yet), for test_amp_list.py (which applies the amp … |  | helix-floor/floor/test_amp_list.py:40 |  |  |
 | `NAM_FULL_NOTE` | experimental | on in every builder mix with NAM Full and Look A (F and L: build_floor2.py nam_features, floor-worker.js namFeatures); off in every other mix, which refuses it =1; =0 … | "Used by NAM Full" on path 2's row of Look A's home view while the engine lock holds (fullnam_lock.py's LOCKED, read only); drawing only. |  | helix-floor/floor/build_floor2.py:1180 | test_full_note.py | none yet |
