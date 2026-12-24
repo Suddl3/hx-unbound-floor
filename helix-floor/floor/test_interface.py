@@ -107,6 +107,11 @@ def picking():
 
     class Default(A.P.Picking):
         def _boot_look_a(self):
+            if L.fresh():
+                L.rig("default")                        # (the layout the boot code is compiled for)
+                for at, data in L.fresh_parts(L.path_of("default")):
+                    self.mu.mem_write(at, data)
+                self.mu.ctl_flush_tb()
             L.boot_default(self, super()._boot_look_a)
     return A, A.started(rig=Default)
 
