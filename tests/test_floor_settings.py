@@ -358,8 +358,8 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
     by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
     "IR Filter", "Model Knob" (the version knob: every mix with NAM Full and Look A has the NAM features,
-    build_floor2.nam_features), the metronome's two, "Browsing" and "Interface", the switch's knob steps its vid 0xCE, marker 2 names
-    the seven groups (0x2F40007F; the interface's the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
+    build_floor2.nam_features), the metronome's two, "Browsing", "Interface" and "Model Names", the switch's knob steps its vid 0xCE, marker 2 names
+    the eight groups (0x2F4000FF; the names' the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
     is pack word 58's value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
     NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
     engine 517), and the seg0 cave ends below 0x1001ff00."""
@@ -383,21 +383,23 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     import browse_settings as BS  # noqa: E402
     import version_knob_settings as VK  # noqa: E402
     import interface_settings as INT  # noqa: E402
+    import names_settings as NS  # noqa: E402
     import fn1_arm_facts as F  # noqa: E402
     im = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0))
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
     assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR Filter"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT)])
-    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F40007F and S.groups_mask(decl) == 0b1111111
+    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT, NS)])
+    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4000FF and S.groups_mask(decl) == 0b11111111
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
                                                                ("Unbound: IR Filter", [0xCE]),
                                                                ("Unbound: NAM Knobs", [0xDC, 0xE1]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB)]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
-                                                               ("Unbound: Interface (restart to apply)", [0xE4])]
+                                                               ("Unbound: Interface (restart to apply)", [0xE4]),
+                                                               ("Unbound: Model Names", [0xE8])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)
