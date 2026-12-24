@@ -722,11 +722,12 @@ dm_seq:                             @ key, value: gear menu press and release, H
 beside:                             @ r0 an icon's bottom, r3 its centre x, r6 the slot, r8 its widget -> r8 its label's top, r3 the
     tst r6, #8                      @ label's centre x (r1, r2 used). Under the icon; on a path with two rows the line between them
     bne bs_low                      @ runs there (and with Look A the next row's blocks begin), so it is to the right of the icon,
-    ldr.w r1, [r8, #0x270]          @ over the first row's line or under the second's: clear of the split's and the merge's
-    ldr.w r2, [r8, #0x10]
-    subs r1, r1, r2                 @ to the second row: 72 or 61, or half of that if the path has one row
-    cmp r1, #40
-    blt bs_under
+    ldr.w r2, [r8, #0x10]           @ over the first row's line or under the second's: clear of the split's and the merge's
+    lsrs r1, r6, #4                 @ The first row's y says which: path 1's 126 alone and 90 with a second (Look A 119, 88), path
+    it ne                           @ 2's 270 and 234 (241, 211). (A hidden second row's own y is the view's first until a split)
+    subne r2, #134
+    cmp r2, #104                    @ (238 for path 2)
+    bhs bs_under
     subs r0, #(SIDE_LOW - SIDE_HIGH)
 bs_low:
     add.w r8, r0, #SIDE_LOW

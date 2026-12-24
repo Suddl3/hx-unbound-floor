@@ -292,6 +292,38 @@ def test_a_blocks_dsp_number_stands_clear_of_the_chain(home, layout, rows):
         home.costs({})
 
 
+def test_dsp_numbers_are_under_the_icons_before_any_split(home):
+    """A one-row preset right after start-up: the hidden second rows have still the places the view began with, as the stock
+    moves them with the first split."""
+    read = bytes(home.mu.mem_read(home.meter + 0x24, 2))
+    kept = bytes(home.mu.mem_read(home.meter + CFG, 1))
+    second = [HOME + 0x64 + 0x4C * k + 0x10 for k in (*range(8, 16), *range(24, 32))]
+    places = [home.get(at) for at in second]
+    home.mu.mem_write(home.meter + 0x24, b"\x00\xbf")
+    home.mu.ctl_flush_tb()
+    try:
+        home.grid(ONE_ROW, BLOCKS, 1)
+        home.costs({k: 8800 for k in range(32)})
+        seen = {}
+        for on, start in ((0, 0), (1, 0), (1, 1)):
+            for k, at in enumerate(second):
+                home.put(at, (162 if k < 8 else 306) if start else places[k])
+            home.mu.mem_write(home.meter + CFG, bytes([on]))
+            home.render()
+            seen[on, start] = pixels(home.render())
+        assert seen[1, 1] == seen[1, 0] != seen[0, 0]
+        rows = {k // dc.WIDE for k, (a, b) in enumerate(zip(seen[0, 0], seen[1, 1])) if a != b}
+        icon = [home.get(HOME + 0x64 + 0x4C * k + 0x10) + 24 for k in (0, 16)]        # the first rows' icons end here
+        assert rows == {y + 6 + j for y in icon for j in range(10)}, "6 px under them"
+    finally:
+        for at, y in zip(second, places):
+            home.put(at, y)
+        home.mu.mem_write(home.meter + 0x24, read)
+        home.mu.mem_write(home.meter + CFG, kept)
+        home.mu.ctl_flush_tb()
+        home.costs({})
+
+
 def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
     """Action on an empty block, then joystick down: with a NAM Full on path 1 the selection setter does nothing for path 2.
     A paint has to be asked for (the menu's line goes with it), and once."""
