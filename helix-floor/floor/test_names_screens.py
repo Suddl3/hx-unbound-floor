@@ -153,3 +153,77 @@ def test_the_blocks_title_follows_at_once():
     v.setting(KEY, 0)
     v.tick(3)
     assert L.difference(v.done(), default) is None
+
+
+def started(real=0):
+    clear()
+    v = L.rig("look")
+    v.setting(KEY, real)
+    boot(v)
+    v.grid(dc.LAYOUT, dc.BLOCKS, 2)
+    v.show(0, 0)
+    v.show(0, 1)
+    v.done()
+    return v
+
+
+@functools.lru_cache(None)
+def always(real, where):
+    """The home screen or the model list of a rig that had this set from its start; the list opened a second time, as in the
+    test it is for (its rail of categories is drawn a little differently then, whatever the names)."""
+    v = started(real)
+    if where == "models":
+        v.picker(1, (2, 0, 1))
+        v.done()
+        v.tick(3)
+        v.done()
+        v.press(L.HOME_KEY)
+        v.done()
+        v.tick(2)
+        v.picker(1, (2, 0, 1))
+    return v.done()
+
+
+@pytest.mark.parametrize("real", [1, 0], ids=["to real", "to default"])
+def test_changed_on_its_page(real):
+    """Global Settings open, the setting turned, back home: the home screen has the new title."""
+    v = started(1 - real)
+    v.go(L.SETTINGS_VIEW, L.SETTINGS_LAYER)
+    v.done()
+    v.setting(KEY, real)
+    v.tick()
+    assert v.get(STATE) == real, "at once, in Global Settings"
+    v.go(0, 1)
+    assert L.difference(v.done(), always(real, "home")) is None
+
+
+@pytest.mark.parametrize("real", [1, 0], ids=["to real", "to default"])
+def test_changed_from_the_editor_while_the_model_list_is_open(real):
+    """The open list stays as it is; the names change once it is closed, and it opens with the new ones and right pictures."""
+    v = started(1 - real)
+    v.picker(1, (2, 0, 1))
+    open_ = v.done()
+    v.setting(KEY, real)
+    v.tick(3)
+    assert v.get(STATE) == 1 - real and L.difference(v.done(), open_) is None
+    v.press(L.HOME_KEY)
+    v.done()
+    v.tick(2)
+    assert v.view() == 0 and v.get(STATE) == real
+    v.picker(1, (2, 0, 1))
+    now = v.done()
+    assert now != open_ and L.difference(now, always(real, "models")) is None
+
+
+def test_the_captures_in_the_amp_list_stay():
+    """The amp list's own items (the captures and block types, made while the unit runs) are not written."""
+    v = started()
+    L.captures(v)
+    n = v.get(L.al.FOLDER_PTR + 0x130)
+    at = v.get(L.al.FOLDER_PTR)
+    was = v.read(at, 48 * n)
+    assert n > len(L.CAPTURES) and b"EVH 5150" in was
+    for real in (1, 0):
+        v.setting(KEY, real)
+        v.tick()
+        assert v.get(STATE) == real and v.read(at, 48 * n) == was
