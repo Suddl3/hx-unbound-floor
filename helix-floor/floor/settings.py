@@ -80,10 +80,10 @@ class Place:
 
 
 # The groups, in marker 2's bit order and the Unbound pages' order; the module that declares each one's SETTINGS.
-GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse", "interface")
+GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse", "interface", "pictures")
 GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings",
                  "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings",
-                 "interface": "interface_settings"}
+                 "interface": "interface_settings", "pictures": "pictures_settings"}
 # Groups whose settings every build with the module has (their feature switches itself on at boot: Look A)
 ALWAYS = ("look_a",)
 
@@ -118,6 +118,7 @@ REGISTRY = (
     # (62 bits 1..7 and vids 0xE2, 0xE3 stay free: a unit may hold a trial build's values there)
     Place("interface.look", "interface", 62, 8, 2, 0xE4, 0),           # (a bit more than its 2 looks need)
     Place("interface.asked", "interface", 62, 10, 1, 0xE5, None),
+    Place("pictures.blocks", "pictures", 62, 11, 1, 0xE6, 0),
 )
 KEPT_VIDS = (0xDC, 0xE2, 0xE3)      # used before, or promised to a line that is not here yet: next_place passes over them
 

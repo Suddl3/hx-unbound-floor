@@ -63,6 +63,8 @@
 .equ NAM_RGB, 0x3d9f                @ NAM's colour (title_row.py NAM_COLOUR), RGB555
 .equ COLOURS, 2304                  @ header: u16 category colour[1024] by stock frame image index
 .equ TR_SHOWS, 0x28030015           @ title_row.py HOME + 20: (preset id, Model - 1) -> nam_slot's answer, for a picture
+.equ PICTURES_AT, 0x284e8a68         @ pictures_settings.py AT: pack word 62's value, Block Pictures its bit 11
+.equ PICTURES_OFF, 21               @ OFF_IS: the word's magic and the bit at Off
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 
 .thumb_func
@@ -218,12 +220,12 @@ fh_isblk:                           @ the block lifted with the Action button (t
     movwlo r3, #NAM_RGB             @ r3 (0 from nam_slot): its outline's colour, or 0: the category's
     ldrh r10, [r2, r0, lsl #1]      @ its picture
 fh_pic:
-    movw r1, #0xffff
-    cmp r10, r1
-    beq fe_gone
+    bl fe_off                       @ Block Pictures at Off: no block has a picture
+    beq.w fe_gone
+    nop                             @ (what follows stays at its offset)
     ldrh r1, [r6, #12]
     cmp r10, r1
-    bhs fe_gone                     @ a map entry past the stored pictures
+    bhs fe_gone                     @ no picture (0xffff), or a map entry past the stored ones
     lsrs r0, r9, #3
     add r0, r6
     ldrb r0, [r0, #16]
@@ -921,7 +923,17 @@ fe_fbs:
     .word 0, 0                      @ (spare)
 fe_rows:
     .space 128                      @ 32 words
-    .space 128                      @ (spare: what follows stays at its offset)
+.thumb_func
+fe_off:                             @ -> eq: Block Pictures is Off (r1, r2 used)
+    movw r1, #:lower16:PICTURES_AT
+    movt r1, #:upper16:PICTURES_AT
+    ldr r1, [r1]
+    lsrs r2, r1, #27
+    ubfx r1, r1, #11, #1
+    orr r1, r1, r2, lsl #1
+    cmp r1, #PICTURES_OFF
+    bx lr
+    .space 128 - (. - fe_off)       @ (spare: what follows stays at its offset)
 fe_state:
     .word 0                         @ 0 header not read yet, 1 ready, 2 no store
 fe_cached:

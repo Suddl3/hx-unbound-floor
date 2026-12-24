@@ -102,6 +102,7 @@ var SOURCES = [
   "helix-floor/floor/settings.py",
   "helix-floor/floor/look_settings.py",
   "helix-floor/floor/interface_settings.py",
+  "helix-floor/floor/pictures_settings.py",
   "helix-floor/floor/version_knob_settings.py",
   "helix-floor/floor/metro_settings.py",
   "helix-floor/floor/stage_metro.py",                // the metronome (every build)

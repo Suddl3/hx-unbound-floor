@@ -50,6 +50,7 @@ import metro_settings  # noqa: E402
 METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
 import interface_settings  # noqa: E402,F401  (likewise: its page is in a build with Look A)
+import pictures_settings  # noqa: E402,F401  (likewise: in a build with the picture store)
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)

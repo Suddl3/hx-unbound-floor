@@ -21,6 +21,8 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nam_shown_emu  # noqa: E402
 import nam_store as NS  # noqa: E402
+import pictures_settings as P  # noqa: E402
+import settings  # noqa: E402
 import title_row as TR  # noqa: E402
 
 BLK, NAME, STACK = 0x20300000, 0x20301000, 0x20310000
@@ -397,13 +399,15 @@ class Pick:
     """tr_picture (Look A calls it at HOME + 4) with the icon store at ICONS; SEL_BLOCK, PRESET_OBJ and PARAM_FN are
     stubs giving the selected block and its Model. pic: the picture's address (0 none), side: what it wrote."""
 
-    def __init__(self, model=5, store=True, table=None, marker=380, pid=380, holds=None, versions=(), unscanned=()):
+    def __init__(self, model=5, store=True, table=None, marker=380, pid=380, holds=None, versions=(), unscanned=(), word=0):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
         for lo in (0x28100000, 0x28120000, 0x20300000):
             uc.mem_map(lo, 0x20000)
         uc.mem_map(ICONS, 0x40000)
+        uc.mem_map(P.AT & ~0xFFF, 0x1000)
+        uc.mem_write(P.AT, struct.pack("<I", word))
         if store:
             uc.mem_write(ICONS, struct.pack("<I2H", 0x49505848, 36, 800))
             uc.mem_write(ICONS + 12, struct.pack("<2H", 4, SECS))
@@ -501,7 +505,7 @@ class After:
     every block Model `model`."""
 
     def __init__(self, widget, canvas=FB0, state=TR.AMP_ICON << 16 | 1, icon_id=TR.AMP_ICON, shown=1, rect=None,
-                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0, holds=None):
+                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0, holds=None, word=0):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
@@ -509,6 +513,8 @@ class After:
         for lo in (0x28100000, 0x28120000, 0x28140000, 0x28180000, 0x281a0000, 0x20300000):
             uc.mem_map(lo, 0x20000)
         uc.mem_map(0x285A0000, 0x180000)
+        uc.mem_map(P.AT & ~0xFFF, 0x1000)
+        uc.mem_write(P.AT, struct.pack("<I", word))
         uc.mem_map(ICONS, 0x40000)
         uc.mem_map(NS.SB, 0x40000)
         if holds is not None:
@@ -728,6 +734,18 @@ def test_tile_left_alone(kw):
     kw.setdefault("paint", stock_box(29))
     a = After(slot_widget(0, 0), **kw)
     assert a.read() == a.before
+
+
+PICTURES_OFF = settings.PACK_WORD | 1 << P.LSB
+
+
+@pytest.mark.parametrize("word, off", [(PICTURES_OFF, 1), (settings.PACK_WORD, 0), (0, 0), (1 << P.LSB, 0), (0xFFFFFFFF, 0)])
+def test_block_pictures_off(word, off):
+    """A capture with a picture: the tile (the lifted block's too) and the title show its type's drawing, as with none."""
+    assert (Pick(word=word).pic == 0) == off
+    for rect in (None, (100, 100, 52, 68, 0)):
+        a = After(slot_widget(0, 3), pids={block_id(0, 3): 383}, rect=rect, paint=stock_box(29), store=True, model=5, word=word)
+        assert a.read() == ([tc(29) if MASKS[1][j][i] else 0 for j in range(38) for i in range(38)] if off else a.before)
 
 
 @pytest.mark.parametrize("model", [1, 8, 9, 32, 33, 100, 128])

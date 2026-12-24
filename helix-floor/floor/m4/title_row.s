@@ -321,10 +321,12 @@ tr_shows:
     pop {r4-r6, pc}
 
 @ tr_notice: the home view's handler comes here with a setting notice of an ID it does not answer (r3 the ID; the DSP
-@ meter's build points the branch at NOTICE_SITE here): the meter's settings word goes to the handler's own request for a
-@ paint of the view, any other ID to the handler's end, as in the stock.
+@ meter's build points the branch at NOTICE_SITE here): the meter's settings word and Block Pictures' go to the handler's own
+@ request for a paint of the view, any other ID to the handler's end, as in the stock.
 tr_notice:
     cmp r3, #METER_WORD
+    beq.w tr_n_paint
+    cmp r3, #PICTURES_WORD
     beq.w tr_n_paint
     b.w tr_n_end
     .equ tr_n_paint, tr_state + NOTICE_PAINT
@@ -363,12 +365,19 @@ tr_picture:
 1:  add sp, #8
     pop {r4, pc}
 
-@ tp_of: r0 = a block id, r1 = its preset id -> r0 = its capture's picture (0: none), r1 = its side
+@ tp_of: r0 = a block id, r1 = its preset id -> r0 = its capture's picture (0: none, or Block Pictures at Off), r1 = its side
 tp_of:
     push {r4-r6, lr}
     sub sp, #0x20
     mov r6, r0
     mov r4, r1
+    ldr r5, =PICTURES_AT                @ pictures_settings.py
+    ldr r0, [r5]
+    lsrs r1, r0, #27
+    ubfx r0, r0, #PICTURES_LSB, #1
+    orr r0, r0, r1, lsl #1
+    cmp r0, #PICTURES_OFF
+    beq tp_none
     ldr r5, =ICONS
     ldr r0, [r5]
     ldr r1, =ICONS_MAGIC

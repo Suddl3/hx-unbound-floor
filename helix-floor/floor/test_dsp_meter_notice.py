@@ -56,10 +56,12 @@ def notice(ident, patched=True, kind=0x19):
     return calls, uc.reg_read(UC_ARM_REG_R0), bytes(uc.mem_read(VIEW, 0x2200))
 
 
-def test_the_settings_word_asks_for_a_paint():
-    asks = [c for c in notice(WORD)[0] if c[0] == REQUEST]
+@pytest.mark.parametrize("word", [WORD, settings.registry("pictures.blocks").word])
+def test_the_settings_word_asks_for_a_paint(word):
+    """The meter's, and Block Pictures'."""
+    asks = [c for c in notice(word)[0] if c[0] == REQUEST]
     assert asks == [(REQUEST, 1, 0)]
-    assert not [c for c in notice(WORD, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
+    assert not [c for c in notice(word, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
 
 
 def test_both_settings_are_in_that_word():

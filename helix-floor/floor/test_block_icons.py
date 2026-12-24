@@ -263,6 +263,30 @@ fb = run()
 assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
 print("block icons: a capture slot table changed in RAM shows at the next paint: OK")
+# Block Pictures (pictures_settings.py) at Off: no block shows a picture, a NAM block's capture's, a bypassed and a lifted
+# one's neither; the frames that showed one are painted again, once; Focus View's own fill is called as before; On: all back
+import pictures_settings as pics
+import settings
+OFF_WORD = settings.PACK_WORD | 1 << pics.LSB
+st["ids"], st["knob"], st["frames"] = {1: 3, 2: 380, 11: 7, 38: 7}, {2: 5}, []
+widget(0, 2, 10, 273, 126 + 8, w=52, h=68)                                   # lifted
+st["ids"][3] = 7
+on = run()
+shown = sum(any(on[((y - 3) * 800 + x - 3) * 2:][:6]) for x, y in ((103, 126), (188, 126), (103, 270), (700, 400), (273, 126)))
+assert shown == 5, shown
+st["repaints"].clear(), st["asks"].clear()
+mu.mem_write(pics.AT, struct.pack("<I", OFF_WORD))
+assert not any(run()), "nothing is drawn"
+assert len(st["repaints"]) == shown and len({w for w, _ in st["repaints"]}) == shown, st["repaints"]
+run(keep=True)
+assert len(st["repaints"]) == shown, "once"
+run(focus=1)
+assert "focus_fill" in st["calls"]
+for word in (settings.PACK_WORD, 0, 1 << pics.LSB):
+    mu.mem_write(pics.AT, struct.pack("<I", word))
+    assert run() == on, hex(word)
+widget(0, 2, 10, 273, 126, visible=0)
+print("block icons: Block Pictures at Off: OK")
 st["ids"] = {1: 3, 2: 9, 11: 7, 21: 99, 38: 7}
 
 

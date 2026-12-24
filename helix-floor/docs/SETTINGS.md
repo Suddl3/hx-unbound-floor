@@ -64,6 +64,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
 | `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface (restart to apply), slot 1 | - |
 | `interface.asked` | 0xE5 | 62 | 10 | 1 | hidden: on no page (a look has been chosen) | - |
+| `pictures.blocks` | 0xE6 | 62 | 11 | 1 | Unbound: Pictures, slot 1 | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 
@@ -87,7 +88,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 11, 2, 0xE6, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 12, 2, 0xE7, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -272,7 +273,7 @@ Floor with Look A; with the original screens in the emulator only.
 
 ## Worked example: the interface
 
-`interface_settings.py` declares one setting on the last page, "Unbound: Interface (restart to apply)": Interface / Look, Default (the stock
+`interface_settings.py` declares one setting on a page after Browsing's, "Unbound: Interface (restart to apply)": Interface / Look, Default (the stock
 firmware's screens) or Look A (its default value), and a hidden one, `interface.asked`: whether a look has been chosen. The page is in every build with Look A (`L` in `METRO_MIX`) and in a
 build without `--mix` that has the DSP meter, which `stage_look.py` may follow. Look A added with `stage_look.py` to a
 `--mix` build without `L` has no page and is always on.
@@ -305,6 +306,23 @@ While it asks, the home view's paint pointer and the event post's first instruct
 target from 0x2808bdc4 in place of the word behind it, which stays the metronome's to change. Both go back before a look
 starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the longest background Focus View reads.
 
+## Worked example: the pictures
+
+`pictures_settings.py` declares the settings of the last page, "Unbound: Pictures", in every build with the picture store
+(`NAM_EMMC_ART=1`), with and without Look A.
+
+**Block Pictures** (`pictures.blocks`, On unless set to Off). At Off no block shows a picture of the store on the signal
+chain, in Look A's lists and in its title: a stock block has its stock icon, with the frame and colours of a block that the
+store has no picture for, and a NAM block, or a capture in a list, its NAM type's own drawing, also where the capture has a picture. Focus
+View is not affected.
+
+The code that draws reads the pack word itself, at each paint, so a change needs no restart: `m4/focus_emmc.s` (the
+chain), `m4/title_row.s` (the NAM types' drawings), `m4/amp_list.s` and `m4/look_panel.c` (Look A's lists and title).
+`m4/look_header.c` gets it from `look_panel.c` (its word at +84), for the ring round the selected block. A frame that showed a
+picture is painted again the way it is for a capture without one (`fe_gone`). The word's notice asks for a paint of the
+home view (`title_row.s` `tr_notice`), so a change from the editor shows at once. The store's copy in RAM stays as it is: the
+editor's live look compares it with the card.
+
 ## Tests
 
 - `floor/test_settings.py`: the declarations, the rules, the registry (fixed places, append only, `next_place`), the
@@ -325,6 +343,8 @@ starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the lon
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
   Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
 - `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
+- `floor/test_pictures_setting.py`: Block Pictures on whole screens, with Look A, at Default and without Look A: Off is the
+  picture of a store that holds none, and a change leaves nothing behind.
 - `tests/test_floor_settings_interface.py`: the "Unbound: Interface (restart to apply)" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)

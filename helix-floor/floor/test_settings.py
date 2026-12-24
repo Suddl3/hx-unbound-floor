@@ -27,8 +27,8 @@ LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1,
          ("browse.presets", 59, 12, 4, 0xDD, 0, 0), ("browse.blocks", 59, 16, 4, 0xDE, 1, 0),
          ("browse.chain", 59, 20, 4, 0xDF, 2, 0), ("browse.back", 59, 24, 3, 0xE0, 3, 0),
          ("version_knob.version_lock", 62, 0, 1, 0xE1, 1, 0), ("interface.look", 62, 8, 2, 0xE4, 0, 0),
-         ("interface.asked", 62, 10, 1, 0xE5, None, 0)]
-NEXT = (62, 11, 0xE6)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
+         ("interface.asked", 62, 10, 1, 0xE5, None, 0), ("pictures.blocks", 62, 11, 1, 0xE6, 0, 0)]
+NEXT = (62, 12, 0xE7)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
 
 
 class FakeImage:
@@ -117,7 +117,7 @@ def test_registry_lines():
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
-    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), 0xE4, 0xE5]
+    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), 0xE4, 0xE5, 0xE6]
     assert [p.key for p in S.REGISTRY if p.word == 59 and p.lsb <= 11 < p.lsb + p.width] == ["version_knob.lock"]
     assert S.next_place(1, S.REGISTRY[:16]) == (59, 11, 0xDD), "and so is vid 0xDC: never given out"
     assert S.next_place(1) == NEXT, "a new setting: the next free bits and vid"
@@ -127,15 +127,15 @@ def test_registry_lines():
     full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 0, 27, 0x180 + w, None) for w in S.PACK_WORDS[2:])
     assert raises(lambda: S.next_place(1, full_up)), "every pack word full: the shipped IDs are not taken"
     no129 = tuple(p for p in full_up if p.word not in (129, 130))
-    assert S.next_place(1, no129) == (130, 0, 0xE6), "HX Edit's restore writes over 129: passed over"
+    assert S.next_place(1, no129) == (130, 0, 0xE7), "HX Edit's restore writes over 129: passed over"
     assert raises(lambda: S.check_registry(S.REGISTRY + (S.Place("look_a.x", "look_a", 129, 0, 1, NEXT[2], None),)))
 
 
 def test_interface():
-    """The interface (interface_settings.py): Look A unless set to Default, on a page of its own, the last group, only in a
+    """The interface (interface_settings.py): Look A unless set to Default, on a page of its own, after Browsing, only in a
     build that can carry Look A; room for two more looks in its field."""
     import interface_settings as I
-    assert S.GROUPS[-1] == "interface" and "interface" not in S.ALWAYS
+    assert S.GROUPS[-2] == "interface" and "interface" not in S.ALWAYS
     s, asked = I.SETTINGS
     S.check(s)
     S.check(asked)
@@ -150,6 +150,20 @@ def test_interface():
     entries = S.collect([m, module(True, FILTER)])
     assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Interface (restart to apply)", [0xE4] + [S.EMPTY] * 5)
     assert "interface.look" not in full(S.collect([module(True, FILTER)]))
+
+
+def test_pictures():
+    """Block Pictures (pictures_settings.py): On unless set to Off, on the last page, in every build with the picture store."""
+    import pictures_settings as P
+    assert S.GROUPS[-1] == "pictures" and "pictures" not in S.ALWAYS
+    s, = P.SETTINGS
+    S.check(s)
+    assert (s.key, s.choices[P.OFF], s.choices[P.ON], s.default, s.category) == ("pictures.blocks", "Off", "On", P.ON, S.UNBOUND)
+    assert P.wanted({"NAM_EMMC_ART": "1"}) and not P.wanted({})
+    assert P.AT == 0x284E8A68 and P.OFF_IS == (S.PACK_WORD | 1 << P.LSB) >> 27 << 1 | 1
+    m = types.SimpleNamespace(ENABLED=True, SETTINGS=P.SETTINGS, SETTINGS_TITLE=P.SETTINGS_TITLE, __name__=P.__name__)
+    entries = S.collect([m, module(True, FILTER)])
+    assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Pictures", [0xE6] + [S.EMPTY] * 5)
 
 
 def test_marker():

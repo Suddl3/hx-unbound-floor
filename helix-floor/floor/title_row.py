@@ -125,6 +125,7 @@ def plays():
 
 def preamble():
     import settings
+    import pictures_settings as pics
     import nam_afb
     import nam_store as NS
     import nam_title_art as art
@@ -133,7 +134,8 @@ def preamble():
               NAM_COLOUR=NAM_COLOUR, ART_SIDE=art.SIDE, ART_ROW=art.ROW, PEDAL_TITLE=art.PEDAL, SEL_BLOCK=SEL_BLOCK, PRESET_OBJ=PRESET_OBJ, PARAM_FN=PARAM_FN,
               EDITED=EDITED, PANEL=PANEL, ENGINE_PID=ENGINE_PID, FULL_PID=FULL_PID, SPILL=SPILL,
               PATH1_PID=PATH1_PID, REC_SIZE=REC_SIZE,
-              METER_WORD=settings.registry("dsp_meter.blocks").word,
+              METER_WORD=settings.registry("dsp_meter.blocks").word, PICTURES_WORD=pics.PLACE.word,
+              PICTURES_AT=pics.AT, PICTURES_LSB=pics.LSB, PICTURES_OFF=pics.OFF_IS,
               NOTICE_PAINT=NOTICE_PAINT - HOME, NOTICE_END=NOTICE_END - HOME,
               FAV_ICONS=FAV_ICONS, FAV_FIRST=FAV_FIRST, FAV_STORE=FAV_STORE,
               FAV_COUNT=FAV_COUNT, FAV_DESC=FAV_DESC,
