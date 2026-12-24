@@ -13,7 +13,8 @@ BASE is a Floor 3.80.0 build with the DSP meter and the Focus View pictures. Onl
     puts in place before the reset code zeroes there;
   - segment 3 (the audio core) gets the receive hooks (m4/m0_idle.s) and their three branches;
   - two words: the reset code's call of its zeroing goes by the copy, and the system delay's branch by the boot code
-    (m4/look_boot.c), which switches the screens on once the home screen is up, with the RAM loaders' checks.
+    (m4/look_boot.c), which switches the screens on once the home screen is up, with the RAM loaders' checks, unless
+    the interface is set to Default (interface_settings.py).
 The output goes through floor_hxf.pack, so the partition guard runs on it.
 
 The parts are compiled ahead of time (--prebuild, listed in m4/look_a.json) so that a build needs no compiler: the
@@ -69,7 +70,7 @@ M0_STOP_LITERAL, M0_STOP_STOCK = 0x200009B8, 0x200045C9         # the I2S stop p
 M0_END_AT, M0_END_STOCK = 0x200009A6, bytes.fromhex("012003b0")  # movs r0, #1; add sp, #12
 # What the parts are made from: m4/look_a.json records their MD5s, and test_look_prebuilt.py says when they are stale
 SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_reset.s", "m4/m0_idle.s",
-           "look_header.py", "look_panel.py", "look_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
+           "look_header.py", "look_panel.py", "look_settings.py", "interface_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
            "auto/look_panel_live.py", "auto/io_meter_live.py", "m4/title_row.json")
 PART_FILES = {"header": "look_header.bin", "font": "look_font.bin", "panel": "look_panel.bin", "far": "look_panel_far.bin",
               "meter": "io_meter.bin"}

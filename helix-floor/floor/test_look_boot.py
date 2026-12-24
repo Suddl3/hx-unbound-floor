@@ -6,7 +6,8 @@
 2. The image's own reset code puts the SDRAM parts in place and zeroes as before; run again it copies nothing.
 3. The boot code, started as on the unit, leaves memory as the three RAM loaders leave it; it stays off without a home
    screen, and writes nothing on a unit that is not as expected.
-4. The audio core's start-up ends with the receive running, and its interrupt then writes only where it should."""
+4. The interface set to Default (interface_settings.py): the stock is left as it is, and the delay gets its branch back.
+5. The audio core's start-up ends with the receive running, and its interrupt then writes only where it should."""
 import json
 import os
 import struct
@@ -346,6 +347,51 @@ def boot():
     print("no home screen or one free task: nothing started")
 
 
+def interface():
+    """Default writes one word, the delay's branch back to the stock's; every other value, and a word that was never set
+    or can't be read, is Look A."""
+    pack, (at, lsb, mask, default) = settings.PACK_WORD, lb.look_field()
+    assert (at, lsb, mask, default) == (0x284E80AC + 0x28 * 62 + 0xC, 8, 3, 1)
+    others = 0x7FFFFFF & ~(mask << lsb)                      # the word's other fields
+    for word in (pack | 1 << 8, pack | others | 1 << 8):
+        b = Boot()
+        mu = b.f.mu
+        mu.mem_write(at, struct.pack("<I", word))
+        for _ in range(2999):
+            b.delay()
+        assert b.status() == 0
+        before = [bytes(mu.mem_read(lo, hi - lo)) for lo, hi in SAME]
+        b.delay()
+        assert b.status() == 5 and not b.created and not b.started, hex(b.status())
+        assert b.f.word(ml.DELAY_SLOT) == ml.DELAY_STOCK
+        ran = []
+        hook = mu.hook_add(UC_HOOK_CODE, lambda m, a, *_: ran.append(a), begin=lb.VA, end=im.VA + 0x2000)
+        for _ in range(100):
+            b.delay()
+        mu.hook_del(hook)
+        assert not ran, "nothing of Look A's runs any more"
+        for (lo, hi), old in zip(SAME, before):
+            new = bytes(mu.mem_read(lo, hi - lo))
+            for page in range(0, hi - lo, 4096):
+                if new[page:page + 4096] != old[page:page + 4096]:
+                    bad = [lo + i for i in range(page, min(page + 4096, hi - lo)) if new[i] != old[i]
+                           and not lb.VA <= lo + i < lb.VA + len(BOOT) and not 0 <= lo + i - ml.DELAY_SLOT < 4]
+                    assert not bad, [hex(x) for x in bad[:8]]
+        for a, n in [(lp.HOOKS[k][0], 8) for k in lp.HOOKS] + [(x[0], 4) for x in pl.PAINTS] + \
+                [(pl.SLOT_AT, 4), (pl.PRESENT_LITERAL, 4), (pl.POST_LITERAL, 4), (pl.TEXT_LITERAL, 4)]:
+            want = built_rd(a, n) if a < 0x28156D20 else None          # (the layer nodes are made at run time)
+            assert want is None or bytes(mu.mem_read(a, n)) == want, hex(a)
+        assert [b.f.word(x[0]) for x in pl.PAINTS] == [x[1] for x in pl.PAINTS]
+        assert bytes(mu.mem_read(pl.SLOT_AT, 4)) == pl.NO_SETTING * 2, "Look A's two switches are not on Preferences"
+    for word in (pack, pack | others, pack | 2 << 8, pack | 3 << 8, 0, 0xFFFFFFFF, 0x3FF, 1 << 8, 0xD0000000 | 1 << 8):
+        b = Boot()
+        b.f.mu.mem_write(at, struct.pack("<I", word))
+        for _ in range(3000):
+            b.delay()
+        assert b.status() == 1 and len(b.created) == 1, hex(word)
+    print("interface: Default leaves the stock as it is; Look A for every other value and a word never set")
+
+
 def audio(segments, patched):
     """The audio core from the image: its start-up, then the interrupt, a stream's start and stop."""
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
@@ -429,5 +475,6 @@ if __name__ == "__main__":
     image()
     reset()
     boot()
+    interface()
     sound()
     print("PASS")
