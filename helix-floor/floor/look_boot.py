@@ -92,6 +92,23 @@ def asked_bit():
     return 1 << p.lsb
 
 
+# What the first-time question's answer sets besides the look (m4/look_ask.h): (setting, its value with Default, the value it
+# gets with Look A where it has Default's)
+ANSWER = (("dsp_meter.blocks", "Off", "On"), ("dsp_meter.paths", "Off", "Numbers"),
+          ("pictures.blocks", "Off", "On"), ("pictures.focus_view", "Off", "On"))
+
+
+def answer_set():
+    """-> (the words in the order they are written, the look's last; ANSWER's rows as those hold them)."""
+    rows = []
+    for key, off, on in ANSWER:
+        p, s = settings.registry(key), settings.declared()[key]
+        field = lambda name: (s.choices.index(name) ^ s.default) << p.lsb
+        rows.append((p.word, (1 << p.width) - 1 << p.lsb, field(off), field(on)))
+    look = settings.registry("interface.look").word
+    return sorted({r[0] for r in rows} - {look}) + [look], rows
+
+
 def config(dm_cfg, built):
     """look_boot_cfg.h's text."""
     kinds = ("text", "image", "rect", "size", "slider")
@@ -152,6 +169,9 @@ def config(dm_cfg, built):
         d(name, v)
     d("LOOK_ID", settings.registry("interface.look").word)
     d("ASKED", asked_bit())
+    words, rows = answer_set()
+    array("ANSWER_WORDS", words)
+    table("ANSWER_SET", rows)
     d("PACK", settings.PACK)
     d("PACK_LSB", settings.PACK_LSB)
     d("ASK_KEEP", ASK_KEEP)

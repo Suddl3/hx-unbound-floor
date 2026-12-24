@@ -211,20 +211,49 @@ static void rest(void)
 
 /* ---- the answer ---- */
 
-/* both fields in one write through the stock's setter, as a knob does it (metro_core.c's save): written to the card with
- * the other settings, some seconds later. Another task may write the word at the same time: read back, and again */
-static void choose(u32 field)
+/* a pack word's bits `clear` made `set`, in one write through the stock's setter, as a knob does it (metro_core.c's save):
+ * written to the card with the other settings, some seconds later, and the screens that show it are told. Another task may
+ * write the word at the same time: read back, and again. No write when they are so already */
+static void store(u32 id, u32 clear, u32 set)
 {
-    const u32 clear = ASKED | LOOK_MASK << LOOK_LSB, set = ASKED | field << LOOK_LSB;
-    for (int n = 0; n < 3; n++) {
-        u32 w = R32(LOOK_WORD);
+    for (int n = 0; n < 4; n++) {
+        u32 w = R32(LOOK_WORD + 0x28 * (id - LOOK_ID));
         if (w >> PACK_LSB != PACK)
             w = PACK << PACK_LSB;
-        u32 q[2] = { 2, (w & ~clear) | set };
-        SET_GLOBAL(GLOBALS(), LOOK_ID, q, 1);
-        w = R32(LOOK_WORD);
-        if (w >> PACK_LSB == PACK && (w & clear) == set)
+        else if ((w & clear) == set)
             return;
+        u32 q[2] = { 2, (w & ~clear) | set };
+        SET_GLOBAL(GLOBALS(), id, q, 1);
+    }
+}
+
+/* the look chosen, and `more` of its word's fields (clear, set) */
+static void choose(u32 field, u32 more, u32 more_set)
+{
+    store(LOOK_ID, ASKED | LOOK_MASK << LOOK_LSB | more, ASKED | field << LOOK_LSB | more_set);
+}
+
+/* the answer: the look, and what is on and off with it (ANSWER_SET: a row a setting, {its word, its bits there, them at
+ * off, them at on}; look_boot.py answer_set). Default: every one off. Look A: those that are off go on, any other value
+ * stays. A word is written once, the look's, which says that there was an answer, last: without power in between, the
+ * question comes again */
+static void answered(int look_a)
+{
+    for (u32 k = 0; k < sizeof ANSWER_WORDS / 4; k++) {
+        u32 id = ANSWER_WORDS[k], w = R32(LOOK_WORD + 0x28 * (id - LOOK_ID)), bits = 0, set = 0;
+        if (w >> PACK_LSB != PACK)
+            w = 0;                      /* (every field at its default) */
+        for (u32 n = 0; n < sizeof ANSWER_SET / sizeof ANSWER_SET[0]; n++) {
+            const u32 *row = ANSWER_SET[n];
+            if (row[0] == id && (!look_a || (w & row[1]) == row[2])) {
+                bits |= row[1];
+                set |= row[look_a ? 3 : 2];
+            }
+        }
+        if (id == LOOK_ID)
+            choose(look_a ? 0 : LOOK_DEFAULT, bits, set);
+        else
+            store(id, bits, set);
     }
 }
 
@@ -232,7 +261,7 @@ static void choose(u32 field)
 static int ask(void)
 {
     if (default_look()) {               /* set by hand before it could be asked */
-        choose(LOOK_DEFAULT);
+        choose(LOOK_DEFAULT, 0, 0);
         return 1;
     }
     if (check() || R32(ASK_PAD))
@@ -249,8 +278,10 @@ static int ask(void)
             REPAINT();
         DELAY(ASK_POLL);
     }
-    if (!asked())
-        choose(ask_answer == KNOB_6 ? 0 : LOOK_DEFAULT);
+    if (ask_answer)
+        answered(ask_answer == KNOB_6);
+    else if (!asked())
+        choose(LOOK_DEFAULT, 0, 0);     /* (set by hand meanwhile) */
     ask_over = 1;
     while (lb_drawn && home()) {        /* (another view has painted over the box) */
         REPAINT();

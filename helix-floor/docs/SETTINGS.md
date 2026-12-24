@@ -290,8 +290,13 @@ do nothing. Every build with the module knows their vids (`ALWAYS`), so a build 
 **The first-time question** (`m4/look_ask.h`, a part of the boot code). While `interface.asked` is 0, the boot code asks on
 the home screen, after the same three seconds: "Choose your screens", Default with knob 1, Look A with knob 6. Status 6.
 
-- The answer is the release of one of the two knobs. It stores both settings in one write of word 62 through the stock
-  setter, and the look starts at once. The stock writes its settings file when its own counter comes round, at most 300 ticks
+- The answer is the release of one of the two knobs. It is stored in word 62 through the stock setter, and the look starts
+  at once.
+- The answer also sets what comes with the look. Default: Block Pictures, Focus View, DSP Meter Blocks and DSP Meter Paths
+  Off. Look A: those of the four that are Off go On (the paths to Numbers; Meters stays). The meter's word 58 is written first
+  and only when it changes, word 62 with the pictures' bits and `interface.asked` last, so without power in between the
+  question comes again. Nothing else changes the four together: Look on its page, or from the editor, changes the look alone.
+- The stock writes its settings file when its own counter comes round, at most 300 ticks
   (a few seconds) after a change: a power-off before that asks again.
 - Only the presses of knobs 1 and 6 are held back from the stock, with their releases, and only while the box is on the
   screen. Every other key, knob, foot switch, pedal and message goes where it always goes. Remote keys answer it too.
