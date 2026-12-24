@@ -701,12 +701,14 @@ int br_pick_notice(u32 view, u32 notice)
     return result;
 }
 
-/* The inspector while the highlighted favorite isn't the one the block came from: ACTION doesn't open the favorite's editing, and
- * where that is open already its keys and knobs do nothing: all of it is for the highlighted favorite. The highlight itself is
- * asked, not what waits. Of a key everything is held back (pressed, held and let go, which is what the firmware acts on). */
+/* The inspector while the highlighted favorite isn't the one the block came from: with a wait, ACTION doesn't open the favorite's
+ * editing, and where that is open already its keys and knobs do nothing: all of it is for the highlighted favorite. That holds on
+ * Default too: between Clear Favorite and the list's leaving, the next favorite stands at the cleared one's place, and the block
+ * came from none. (What is changed in the block, a move and a new name leave it the favorite's.) The highlight itself is asked,
+ * not what waits. Of a key everything is held back (pressed, held and let go, which is what the firmware acts on). */
 static int bp_favorite_other(void)
 {
-    return bp_held() && VIEW == 1 && R8(BP + 0x40u) && BP_COLUMN == BP_FAVORITES && R32(BP + 0x54u) != bp_favorites_loaded();
+    return VIEW == 1 && R8(BP + 0x40u) && BP_COLUMN == BP_FAVORITES && R32(BP + 0x54u) != bp_favorites_loaded();
 }
 
 /* The favorite's editing is over: the list has left Favorites under it (Clear Favorite took away the one the block came from), and
@@ -737,7 +739,7 @@ void br_pick_panel_key(u32 event, u32 panel)
 {
     u8 code = R8(event + 1), mode = R8(panel + BP_INSPECTOR_MODE);
     if (bp_edit_left()) return;
-    if (((mode == 0 && code == 5) || (mode == 5 && code >= 12 && code <= 17)) && bp_favorite_other()) return;
+    if (((mode == 0 && code == 5 && bp_held()) || (mode == 5 && code >= 12 && code <= 17)) && bp_favorite_other()) return;
     BP_PANEL_KEY(event, panel);
 }
 
