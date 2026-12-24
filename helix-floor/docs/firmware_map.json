@@ -20420,7 +20420,7 @@
   {
    "name": "HX_FLOOR_BUILD",
    "default": "unset",
-   "what": "A built SMNLFIV image without the amp list or Browsing (--mix SMNLFIV with NAM_AMP_LIST=0 NAM_FULL_NOTE=0 BROWSE=0: Browsing changes the stub calls the amp list checks), for test_amp_list.py (which applies the amp list to it itself)",
+   "what": "A --mix SMNLFIV image as the build hands it to amp_list.py (its input file: Look A with NAM in the rail, no amp list yet), for test_amp_list.py (which applies the amp list to it itself)",
    "needs": [],
    "excludes": [],
    "group": "tool",
