@@ -193,17 +193,17 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "b1e00e0d0a771175fe3a26a0b74f70de"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "75e19638db8837a771fd4f02cca9501a"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "b42d481af667f5f6fdcf2bce8a3770b8"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "edbf6a04b22786c0b839fda892b6cbc5"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "bacaa69fb96a5d816234dd75206110c8"
-LITE_RELEASE_MD5 = "efbe4716955f271865afc787c9e87f52"
-FULL_ONLY_RELEASE_S4_MD5 = "8dd95354d0f9eb65bc319c3a4db79870"
-FULL_ONLY_RELEASE_MD5 = "b9f27e2d9ab808568dcdb1f86688e4ac"
+LITE_RELEASE_S4_MD5 = "29405bdec3175d0d2e3d7046b7fcf186"
+LITE_RELEASE_MD5 = "ec6076369090128a396b10efef144750"
+FULL_ONLY_RELEASE_S4_MD5 = "3a70b39e3eb7bf578de6bc9d9c18929a"
+FULL_ONLY_RELEASE_MD5 = "15e97e4bc3916e60e035dd24bdd46949"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "70ac1cf6d4e3ae072cf9d60bfd59791a"
+LITE_NOFILTER_S4_MD5 = "74febad2559bd525e4358b990df199c4"
 FULL_ONLY_NOFILTER_S4_MD5 = "9366bc5a3908d93b1caa7139a53d435d"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
@@ -1277,7 +1277,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "680882894dcfe3e7d0a49fb9673dfbf0"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "19729ead9c1b7d229c2208f6b3482cfa"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
@@ -3631,12 +3631,14 @@ if sett >= sm.RESERVE:          # the reserve: the module ends segment 1
     mod = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)
 else:                           # the tables' hole (NAM Full): reserved right below the info module's room
     mod = im.rd(sett, R.image_fn_hole(im, lite=LT).at("info") - sett)
-meter = S.collect([__import__("dsp_meter"), __import__("interface_settings")])   # the meter's and the interface's declarations (and Look A's, in every build): no filter's
+meter = S.collect([__import__(m) for m in ("dsp_meter", "interface_settings", "pictures_settings", "names_settings")])   # every declaration but the filter's (Look A's is in every build)
 blob = S.read_blob(lambda va, n: im.rd(va, n))
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
                                      ir_cls="ir_cls" in live,
-                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "interface"]
-                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Interface (restart to apply)", [0xE4])],
+                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "interface", "pictures", "names"]
+                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Interface (restart to apply)", [0xE4]),
+                                                                ("Unbound: Look A", [0xCF, 0xD0]), ("Unbound: Pictures", [0xE6, 0xE7]),
+                                                                ("Unbound: Model Names", [0xE8])],
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3669,14 +3671,14 @@ def test_filter_off_mix():
         s4 = os.path.join(stage, "floor2_s4.l6ia")
         assert md5(s4) == pin, (prof, md5(s4), pin)
         tmp = os.path.dirname(stage)
-        env = dict(base_env(), NAM_DSP_METER="1")
+        env = dict(base_env(), NAM_DSP_METER="1", NAM_EMMC_ART="1", NAM_NAMES="1")     # (the switches the declarations are read by)
         r = run_child(_FILTER_OFF, env, s4, os.path.join(tmp, "fn6c.hxf.live.json"), prof, timeout=600)
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 3064 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 3276 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's and the interface's pages), the info module at {d['info']}")
+              f"zeros, the settings module {d['size']} B (every page but the filter's), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full
