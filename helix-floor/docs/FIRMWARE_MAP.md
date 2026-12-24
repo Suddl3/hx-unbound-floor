@@ -2908,12 +2908,12 @@ carries a tested mark [code] (the Floor builds table below).
 | C | `ac050d0069fadfebdcebe51a81cc4722` | no |
 | SPMC | `83e9ce52a70e8c351c4a859a2d41b466` | no |
 | F | `7676ab702b9dabfa2cd09b3e415ca79c` | no |
-| SMNLF | `efd1a88319aed8bf1e1b1ddddd6b8b0d` | no |
+| SMNLF | `08c73adb416229122e11864bc80f3683` | no |
 | SPMLI | `5213df9ae4694f0022b95677536bc96c` | no |
-| MNLFI | `504e4bc810cc8566bdd52cde4d7ff127` | no |
+| MNLFI | `0ba532df1917a09fb21570b4225f814b` | no |
 | SPMNLV | `17bbf4ae2999faa669ea0adefe2841c8` | no |
 | PMNLCIV | `8285f820dab1978b55b38016267a4c55` | no |
-| SMNLFIV | `35e2def11691bc2cfe012b467d5fb180` | no |
+| SMNLFIV | `867c2516984d8ff409f21ee86049eb9b` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
