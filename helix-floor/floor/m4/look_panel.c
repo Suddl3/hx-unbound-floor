@@ -444,7 +444,6 @@ enum { UP = 8, DOWN, LEFT, RIGHT };
 #define SPLITS 3                        /* the model list's columns for the pickers of a split, an input and an output */
 #define INPUTS 4
 #define OUTPUTS 5
-#define FAVORITES_COLUMN 6              /* and for the favorites */
 #define KEYS_SLOT 0x28188edcu           /* the model list view's key routine: set once the list has shown */
 #define KEYS_STOCK 0x280cb231u
 #define KEYS_VIEW 0x28188eb8u           /* that view: +0x43 the column the joystick is in */
@@ -3521,8 +3520,8 @@ FAR __attribute__((used)) static u32 lp_models(u32 frame, u32 b, u32 c, u32 d)
     colours();
     if (grid)
         plain(fb, 800, BAR_ROWS - 1, TOPBAR);
-    else if (column == SPLITS || column == FAVORITES_COLUMN) {      /* the names the stock wrote left of the cards when it */
-        int x = column == SPLITS ? 344 : 296;                       /* showed the list, before place_models moved them */
+    else if (column == SPLITS || column > OUTPUTS) {              /* the names the stock wrote left of the cards when it */
+        int x = column == SPLITS ? 344 : 296;                       /* showed the list (over 5: favorites, to load or replace) */
         plain(fb + 14 * 800 + x, 472 - x, 316, 0);
     }
     model_pills(fb, 0);

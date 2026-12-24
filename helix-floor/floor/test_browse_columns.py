@@ -15,6 +15,7 @@ import browse_emu as be  # noqa: E402
 import test_browse_copy as copy_  # noqa: E402
 
 VIEW, SHOW_SLOT = be.BROWSER, 0x28175360                # the picker's view; its show / hide routine's pointer
+REPLACE = 0x280C934C                                    # sets the view up for the favorites: (view, row, to replace one)
 HOME_KEY, UP, DOWN, LEFT, RIGHT = 2, 8, 9, 10, 11
 CLICK, SECOND = 1, 4                                    # Browsing's Blocks: loads on a press; after a delay. 0: as the stock
 PLACES = {"amp": (1, (11, 0, 0)), "third type": (1, (11, 2, 0)), "delay": (3, (6, 1, 2)), "empty": (2, None),
@@ -161,14 +162,25 @@ def strip(p, x):
     return [(k, y) for y in range(345) for k in range(x, 472) if p[1600 * y + 2 * k:1600 * y + 2 * k + 2] != bytes(2)]
 
 
-@pytest.mark.parametrize("place,x,names", [("split", 336, 350), ("favorite", 292, 298)], ids=["split", "favorite"])
+def replace_list(v):
+    """The favorites once more, to choose the one a new favorite takes the place of (the view's column 7)."""
+    v._call(REPLACE, VIEW, 0, 1)
+    v.call(be.REQUEST_VIEW, 1)
+    v.flush()
+    assert v.byte(VIEW + 0x43) == 7
+    return v.settle()
+
+
+@pytest.mark.parametrize("place,x,names", [("split", 336, 350), ("favorite", 292, 298), ("replace", 292, 298)],
+                         ids=["split", "favorite", "replace"])
 def test_the_names_are_only_in_look_as_cards(place, x, names):
     """Look A's list has the names in its cards. The firmware writes a split's and the favorites' further left when it shows
     them: nothing of those stays, with the keys, in the other columns or when the list is opened again."""
-    assert strip(list_of(rig("stock"), place), x)[0][0] >= names    # the firmware's own are there
+    show = replace_list if place == "replace" else lambda v: list_of(v, place)
+    assert strip(show(rig("stock")), x)[0][0] >= names    # the firmware's own are there
     v = rig("list")
     for _ in range(2):
-        assert not strip(list_of(v, place), x)
+        assert not strip(show(v), x)
         for key in (DOWN, UP) + ((LEFT, RIGHT) if place == "favorite" else ()):
             v.press(key)
             assert not strip(v.settle(), x), key
