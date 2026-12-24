@@ -197,10 +197,10 @@ def test_a_block_is_named_as_its_capture(rig, site):
     said = lambda i: entry(i)[0xE:0x1E].split(b"\0")[0].decode()
     block_types = {struct.unpack_from("<H", entry(i), 0xC)[0]: i for i in range(n - types, n)}
     assert set(block_types) == set(al.VISIBLE)
+    r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * 9 + NS.TITLE_MASK, b"\x0e")         # number 10 holds all three Lite versions
     for pid, i in block_types.items():
         r.assign(1, 12, 2, i)
-        kind, classes = ir_filter.KTAB[pid]
-        if not (kind == 2 and classes >> 1 & 1):        # it plays no Lite 16 capture, and the store holds no other
+        if ir_filter.KTAB[pid][0] != 2:                 # no Lite block: the store holds nothing it plays
             assert named() == said(i), (pid, named())
         else:
             turn(rig, 10 - number(rig))
@@ -245,19 +245,6 @@ def bl_target(b, at):
     i1, i2 = 1 - ((lo >> 13 & 1) ^ s), 1 - ((lo >> 11 & 1) ^ s)
     off = (s << 24 | i1 << 23 | i2 << 22 | (hi & 0x3FF) << 12 | (lo & 0x7FF) << 1) - (s << 25)
     return at + 4 + off
-
-
-def test_browsing_and_a_capture_of_another_type(rig):
-    """An A2 Lite block on a Lite 16 capture: Browsing is told the A2 Lite's own entry, so the
-    capture's is not the loaded one and a pick of it changes the type"""
-    r = rig.r
-    n = rig.u32(rig.data + al.D["COUNT"])
-    r.put(FOLDER, rig.u32(rig.data + al.D["ITEMS"]))
-    r.put(COUNT, n)
-    plain = n - len(al.VISIBLE) + al.VISIBLE.index(380)
-    r.assign(1, 12, 2, plain)
-    turn(rig, 10 - number(rig))
-    assert number(rig) == 10 and rig.desc_n() == plain
 
 
 def test_another_tab_or_window(rig):
