@@ -55,6 +55,8 @@ enum { BP_DUAL = 11, BP_CAB = 14, BP_LOOPER = 18 };     /* categories: Amp+Cab, 
 #define BP_DRAW_OUTPUT F(0x280c8fd0u, void (*)(u32))
 #define BP_DRAW_MODELS F(0x280c9798u, void (*)(u32))
 #define BP_DRAW_FAVORITES F(0x280c992cu, void (*)(u32))
+#define BP_WIDGETS_LOCK F(0x2808ee38u, void (*)(void))
+#define BP_WIDGETS_UNLOCK F(0x2808ee44u, void (*)(void))
 #define BP_LOCK F(0x2808c268u, void (*)(void))          /* the event post's lock, which listeners run in; a task that has it */
 #define BP_UNLOCK F(0x2808c274u, void (*)(void))        /* can take it again */
 #define BP_RENDER F(0x2808a060u, void (*)(int, int))
@@ -643,6 +645,23 @@ __attribute__((used)) static void bp_show(u32 layer, u32 show, u32 view)
     bp_marks();
     if (br_marks.model_row != row) bp_draw();
     BP_UNLOCK();
+}
+
+/* The view's columns laid out, as it is shown. The screen has just been made black, but each divider and arrow still knows the
+ * place it had, and the paint would black that out again: over the types' names after a split's list (its divider is further
+ * right), over a split's name where the types' arrow was. So those places are forgotten first; the layout and the paint note
+ * the new ones. A tail call, and nothing of Browsing's is asked: this is for every setting. */
+#define BP_REDRAW(i) (view + ((i) < 2 ? 0x94u : 0x16cu) + 0x28u * (i))  /* the two dividers' redraw areas, the six arrows' */
+void br_pick_layout(u32 view)
+{
+    BP_WIDGETS_LOCK();
+    for (u32 i = 0; i < 8; i++) {
+        u32 at = BP_REDRAW(i);
+        R32(at) = R32(at + 4) = 0;                      /* what is blacked out: width, height */
+        R32(at + 0x10) = R32(at + 0x14) = 0;            /* the place before: likewise */
+    }
+    BP_WIDGETS_UNLOCK();
+    BP_LAYOUT(view);
 }
 
 /* in place of `the next notice is our own` after right opened the models (r4: 1, r6: the view) */

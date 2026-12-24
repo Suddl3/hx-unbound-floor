@@ -26,6 +26,7 @@ FB0, FB1 = tp.FB0, tp.FB1
 PRESETS, PRESETS_PAINT, PRESETS_SLOT = 0x2818AD84, 0x280D12B8, 0x28175374
 NUMBERS, NAMES = 0x2818BA20, 0x2818BDB8             # eight labels, their redraw areas (+0x180) and their list (+0x2c0)
 MEASURE, DRAW_TEXT, DIRTY = 0x2808C4D0, 0x2808C760, 0x2808EE28
+CLEAR = 0x2808A0E0                                      # makes the next frame black
 MUTEX = (0x281567E0, 0x281569F8)
 INIT, SET_TEXT, SELECT = 0x2808E43C, 0x2808E390, 0x2808E3F4
 FADED, WHITE = 0x999999, 0xFFFFFF
@@ -1032,6 +1033,12 @@ def off_rig(feature, grid):
             dc.Screen._replace(self)
             self._at(MEASURE, lambda u, *_: Screen.measure(self, u))
             self._at(DRAW_TEXT, lambda u, *_: Screen.draw(self, u))
+            self._at(CLEAR, self.clear)
+
+        def clear(self, u, *_):
+            """The next frame made black (the firmware's is a DMA), as a view does before it is drawn whole."""
+            u.mem_write(dc.FRAMES + dc.SIZE * self.get(dc.FRAME_NOW), bytes(dc.SIZE))
+            self._back(u)
 
     return Rig()
 

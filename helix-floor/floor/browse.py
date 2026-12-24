@@ -82,6 +82,8 @@ PICKER_HOOKS = (
     (0x280CB054, "b", "2de9f041", "br_pick_output", 2),
     (0x280C9D78, "b", "f0b583b0", "br_pick_notice", 2),
     (0x280CBA0C, "b", "2de9f04f", "br_pick_show", 2),           # the view shown or hidden
+    (0x280CBC56, "bl", "fdf739ff", "br_pick_layout", 2),        # its columns laid out: as it opens
+    (0x280CBAAA, "bl", "fef70ff8", "br_pick_layout", 2),        # and where it is open already
     # in the key routine: the press, and the own-notice flag after right opened the models
     (0x280CB3B8, "b", "40f05d81", "br_pick_press", 2),
     (0x280CB396, "b", "86f84a40", "br_pick_own", 2),
