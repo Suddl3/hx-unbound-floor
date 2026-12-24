@@ -2923,12 +2923,12 @@ carries a tested mark [code] (the Floor builds table below).
 | C | `55108c791b268f3735294df11ff946b0` | no |
 | SPMC | `01c1f6fe66425bd2efc354284707a3b3` | no |
 | F | `3d6f4de9c2acf57463ea969cdf39b9e8` | no |
-| SMNLF | `c1e74620e784ae2155a9b86ff97a830e` | no |
-| SPMLI | `0f721a3afd78e8b89439ec8add97fd5c` | no |
-| MNLFI | `4a22e9a141b49dc2f1f7fb78267ccdd3` | no |
-| SPMNLV | `4d81837d83d2855a3b99626a88eae26f` | no |
-| PMNLCIV | `cce5b3a3d13ab4a30c57f6eab9c98335` | no |
-| SMNLFIV | `ccabdc3b654422ffba421ed73858fc56` | no |
+| SMNLF | `cdb330e8ab2db44e7acd9e19386c5fa6` | no |
+| SPMLI | `8d0bcb0f3bc6c8d82394f4dee18f4635` | no |
+| MNLFI | `e0b94f18e3d33463a13f8d36190f2cde` | no |
+| SPMNLV | `81198ebeb1bc5bf6d45b7488f29f66c2` | no |
+| PMNLCIV | `b7af5c4f78f8937addbb35e9c9b84a11` | no |
+| SMNLFIV | `25d74dce684cf48b5b1c653f589c6ee0` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
