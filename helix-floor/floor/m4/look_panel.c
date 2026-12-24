@@ -1904,6 +1904,8 @@ FAR static int listed(int *type)
 
 static u32 carded[2][8] __attribute__((section(".data"))) = { { 0 } };  /* what each frame's grid card shows */
 
+static SLOW u8 favorite_cat = 0;        /* the category of the last favorite_entry() */
+
 /* a favorite's model (the row's place in the favorites): its entry in the model table, or 0 */
 FAR static u32 favorite_entry(int row)
 {
@@ -1916,6 +1918,7 @@ FAR static u32 favorite_entry(int row)
     u32 cat = ((volatile u8 *)out)[12], type = ((volatile u8 *)out)[13], at = out[4];
     if (cat >= CATEGORY_COUNT || type >= 4 || at >= R32(MODEL_COUNTS + 4 * (4 * cat + type)))
         return 0;
+    favorite_cat = (u8)cat;
     return R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at;
 }
 
@@ -2554,6 +2557,39 @@ static u32 inked[2][8] __attribute__((section(".data"))) = { { 0 } };   /* each 
  * pixels it copies back) */
 FAR static void label(u16 *fb, u32 s, int len, int cx, int y, int wide, u16 colour, u16 ground);
 
+static void stock_picture(u32 canvas, u32 clip, u32 w);
+
+/* a category's own picture as the stock's list has it (its grey one for a model it cannot offer): its number */
+FAR static u32 category_picture(int cat, int can)
+{
+    u32 d[11];
+    if (cat < 0 || ((int (*)(u32, u32 *))0x280f827d)((u32)cat, d) < 0)
+        return 0;
+    return ((volatile u32 *)d)[can ? 9 : 10];
+}
+
+/* stock picture `id` with its middle at (x, y), its black as ground */
+FAR static void stock_sign(u16 *fb, u32 id, int x, int y, u16 ground)
+{
+    u32 w[9];                                               /* a picture widget with no surface of its own */
+    for (int k = 0; k < 9; k++)
+        ((volatile u32 *)w)[k] = 0;
+    w[2] = ~0u;
+    w[3] = (u32)x;
+    w[4] = (u32)y;
+    w[7] = 4 | 1 << 8;                                      /* placed by its middle, shown */
+    ((void (*)(u32 *, u32))0x2808e605)(w, id);
+    int wide = (int)((volatile u32 *)w)[5], high = (int)((volatile u32 *)w)[6];
+    if (wide < 1 || high < 1 || wide > 72 || high > 72)
+        return;
+    stock_picture((u32)fb, 0, (u32)w);
+    u16 *p = fb + (y - high / 2) * 800 + x - wide / 2;
+    for (int j = 0; j < high; j++, p += 800)
+        for (int i = 0; i < wide; i++)
+            if (!p[i])
+                p[i] = ground;
+}
+
 FAR static void model_grid(u16 *fb, int n)
 {
     int type, cat = listed(&type), column = R8(KEYS_VIEW + 0x43), preview = column < 2 && cat >= 0, top = 0;
@@ -2603,7 +2639,13 @@ FAR static void model_grid(u16 *fb, int n)
             carded[n][i] = 0;
             continue;
         }
-        u32 now = (((hash * 31 + ground) * 31 + edge) * 31 + can) * 31 + picture + 1;
+        u32 sign = 0;                                       /* Block Pictures at Off: the category's own in the picture's place */
+        if (s && !picture && pictures_off()) {
+            int fav = preview ? cat == FAVORITES : column > OUTPUTS;
+            if (!fav || preview || favorite_entry(R8(KEYS_VIEW + 0x49) + i))
+                sign = category_picture(fav ? favorite_cat : cat, can);
+        }
+        u32 now = (((hash * 31 + ground) * 31 + edge) * 31 + can) * 31 + picture + sign + 1;
 #ifdef BROWSE
         /* a plain card and one in dashes differ in the border alone, which the marks leave out, and the firmware copies each
          * finished frame into the other. Before any dash, a name the stock wrote over the border is no reason to draw */
@@ -2619,6 +2661,8 @@ FAR static void model_grid(u16 *fb, int n)
             enlarge(fb + (y + PICTURE_Y) * 800 + x + 37, (const volatile u16 *)picture, ground);
             if (!can)
                 fade(fb + (y + PICTURE_Y) * 800 + x + 37, 72, 72, ground);
+        } else if (sign) {
+            stock_sign(fb, sign, x + 73, y + PICTURE_Y + 36, ground);
         }
         ink = can ? C5(31, 31, 31) : C5(12, 12, 13);
         if (s)
@@ -4922,8 +4966,7 @@ FAR static void violet_tiles(u16 *fb, u32 view)
         if (!violet_nam(pid))
             continue;
         int off = R8(ICONS + 16 + (image >> 3)) >> (image & 7) & 1;
-        int sel = id == selected && pid < *(volatile u16 *)(ICONS + 6) &&      /* the header's pictured() */
-                  (pid == *(volatile u16 *)(ICONS + 1912) || (u16)(*(volatile u16 *)(ICONS + 144 + 2 * pid) + 1) > (pictures_off() ? 0xfffeu : 0));
+        int sel = id == selected;
         if (off && !sel)
             continue;                           /* grey underline and dot, no ring: nothing of it is violet */
         violet_tile(fb, x, y, sel, off ? VT_GREY : VIOLET5, off ? VT_GREY : colour);
@@ -4933,8 +4976,8 @@ FAR static void violet_tiles(u16 *fb, u32 view)
 
 /* the picture module's 32 words (fe_rows, m4/focus_emmc.s), one list for both frame buffers: where the border round a
  * slot's frame is drawn, from the buffer's start, which it wipes before the next paint (fe_old). It notes the borders of the
- * blocks it has a picture for; the header module rings the selected block without one too (a NAM block whose capture has
- * none), so the selected block's is noted here, after the paint */
+ * blocks it has a picture for; the header module rings the selected block without one too (Block Pictures at Off, a NAM block
+ * whose capture has none), so the selected block's is noted here, after the paint */
 #define FE_ROWS 0x1008c2ecu
 FAR static void note_ring(void)
 {
@@ -4949,8 +4992,6 @@ FAR static void note_ring(void)
         return;                                 /* (the header's own conditions for a tile) */
     R32(FE_ROWS + 4 * i) = 2 * (u32)(y * 800 + x);
 }
-
-#define LH_NO_PICTURE (LH + 84)         /* the header's NO_PICTURE */
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
  * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
@@ -4982,7 +5023,6 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 #ifdef NAM_VIOLET
     violet_panel();
 #endif
-    R32(LH_NO_PICTURE) = pictures_off() ? 0xfffe : 0;
     u32 result = ((u32 (*)(u32, u32, u32, u32))R32(VA + 148))(a, b, c, d);
     int chain = settings && !*focus;            /* the chain was drawn, not Focus View's scene: the switch as the paint
                                                  * saw it, so before it is put back */

@@ -1,6 +1,7 @@
 """Block Pictures (pictures_settings.py) on whole screens (look_interface_emu.py), with Look A, at Default and in the mix
 without Look A. Off is the picture of the same screen, at On, with a store that holds no picture of any model or capture:
-every block has the frame and icon it has then, and NAM's blocks their types' drawings.
+every block has the frame and icon it has then, and NAM's blocks their types' drawings; the cards of Look A's model
+list have the category's sign.
 
   python -m pytest -n 6 test_pictures_setting.py       the environment is in look_interface_emu.py"""
 import functools
@@ -18,6 +19,7 @@ import focus_emmc  # noqa: E402
 import pictures_settings as P  # noqa: E402
 import settings as S  # noqa: E402
 import title_row  # noqa: E402
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1  # noqa: E402
 
 KEY, OFF, ON = "pictures.blocks", P.OFF, P.ON
 STORE = 0x29A00000
@@ -109,7 +111,8 @@ def frames(kind, screen, photos, value, grid=1):
 def test_off_is_a_store_without_pictures(kind, screen, grid):
     if not grid and (kind != "look" or screen not in LISTS):
         pytest.skip("Look A's model list's own setting")
-    got, want = frames(kind, screen, 1, OFF, grid), frames(kind, screen, 0, ON, grid)
+    signs = kind == "look" and grid and screen in LISTS         # (its cards have the category's sign then, at Off alone)
+    got, want = frames(kind, screen, 1, OFF, grid), frames(kind, screen, 0, OFF if signs else ON, grid)
     for step in want:
         same(f"pictures off - {kind} {screen} {step}", got[step], want[step])
 
@@ -185,6 +188,131 @@ def test_the_lists_after_a_change(grid):
             got, want = opened(screen, ON, OFF, value), opened(screen, value, value, value)
             for step in want:
                 same(f"pictures lists - {screen} {step} {value} {grid}", got[step], want[step])
+
+
+def ring(v, picture, block):
+    """What is drawn round the block's frame, 48 x 48: the 3 pixels outside it above and below, and at its sides but for the
+    path's rows; None where that is all black."""
+    x, y = v.centre(block)
+    p = L.dc.pixels(picture)
+    out = [p[(y + j) * 800 + x + i] for j in range(-27, 27) for i in range(-27, 27)
+           if not (-24 <= i < 24 and -24 <= j < 24) and not -3 <= j < 3]
+    return out if any(out) else None
+
+
+def rings(v, picture, selected, blocks=L.NAM_BLOCKS):
+    """The selected block's ring; no other block has one."""
+    assert [b for b in blocks if ring(v, picture, b)] == ([selected] if selected in blocks else []), selected
+    return ring(v, picture, selected)
+
+
+@pytest.mark.parametrize("off", [(), tuple(L.NAM_BLOCKS)], ids=["on", "bypassed"])
+@pytest.mark.parametrize("photos, value", [(1, OFF), (0, ON), (0, OFF)], ids=["off", "on, no picture", "off, no picture"])
+def test_the_selected_block_has_its_ring(photos, value, off):
+    """The one it has with a picture, for the stock's blocks and NAM's, as the selection moves from block to block."""
+    v = started("look", 1, ON)
+    want = {}
+    for block in L.NAM_BLOCKS:
+        L.chain(v, L.ONE_ROW, L.NAM_BLOCKS, block, L.NAM, off)
+        want[block] = rings(v, v.done(), block)
+    v = started("look", photos, value)
+    for block in (*L.NAM_BLOCKS, *reversed(L.NAM_BLOCKS)):
+        L.chain(v, L.ONE_ROW, L.NAM_BLOCKS, block, L.NAM, off)
+        assert rings(v, v.done(), block) == want[block], block
+
+
+def test_the_ring_as_the_joystick_moves_and_the_setting_changes():
+    v = started("look", 1, OFF)
+    L.chain(v, L.ONE_ROW, L.FILLED, 1)
+    first = rings(v, v.done(), 1, L.FILLED)
+    v.press(L.RIGHT)
+    assert rings(v, v.done(), 2, L.FILLED) != first, "another category's colour"
+    v.press(L.LEFT)
+    for value in (OFF, ON, OFF):
+        v.setting(KEY, value)
+        assert rings(v, v.done(), 1, L.FILLED) == first, value
+
+
+def test_the_ring_after_another_preset():
+    v = started("look", 1, OFF)
+    L.chain(v, L.ONE_ROW, L.FILLED, 1)
+    v.done()
+    v.external_preset(1, 5)
+    L.ready.cache_clear()                               # (it has no preset to load: this one opens no list any more)
+    v.grid(L.dc.LAYOUT, L.dc.BLOCKS, 14)
+    assert rings(v, v.done(), 14, [b for b in L.dc.BLOCKS if b % 10 not in (0, 9)])
+
+
+SET_PICTURE, CATEGORY = 0x2808E604, 0x280F827C          # (widget, picture), (category, its description: +0x24 its picture)
+
+
+def signs(v, draw):
+    """[(x, y, picture)] of the category pictures the grid's cards ask the stock for during draw()."""
+    out = []
+
+    def asked(u, *_):
+        w = struct.unpack("<9I", u.mem_read(u.reg_read(UC_ARM_REG_R0), 36))
+        if w[7] == 0x104 and not w[8]:                  # placed by its middle, shown, no surface: none of the stock's own
+            out.append((w[3], w[4], u.reg_read(UC_ARM_REG_R1)))
+    hook = v.mu.hook_add(L.UC_HOOK_CODE, asked, begin=SET_PICTURE, end=SET_PICTURE)
+    v.mu.ctl_flush_tb()
+    picture = draw()
+    v.mu.hook_del(hook)
+    v.mu.ctl_flush_tb()
+    return out, picture
+
+
+def category_picture(v, category):
+    v.mu.mem_write(L.be.NOTICE_BUF, bytes(0x2C))
+    assert v.call(CATEGORY, category, L.be.NOTICE_BUF) == 0
+    return v.get(L.be.NOTICE_BUF + 0x24)
+
+
+def lit(picture, x, y):
+    """The pixels of the 72 x 72 round (x, y) that are not the card's ground (its corner)."""
+    p = L.dc.pixels(picture)
+    box = [p[(y + j) * 800 + x + i] for j in range(-36, 36) for i in range(-36, 36)]
+    return sum(c != box[0] for c in box)
+
+
+@pytest.mark.parametrize("category", [L.dc.DIST, L.dc.AMP, L.dc.DELAY, L.dc.REVERB, L.dc.MOD])
+def test_a_cards_place_has_the_categorys_sign(category):
+    """Off: the stock's own picture of the list's category in the middle of each card's picture, in both frames. On: none."""
+    v = started("look", 1, OFF)
+    got, picture = signs(v, lambda: (v.picker(1, (category, 0, 0)), v.done())[1])
+    want = category_picture(v, category)
+    assert got and {g[2] for g in got} == {want}
+    places = {g[:2] for g in got}
+    assert len(places) == min(8, v.models[category][0])
+    assert all(100 < lit(picture, x, y) < 1500 for x, y in places)
+    v = started("look", 1, ON)
+    assert signs(v, lambda: (v.picker(1, (category, 0, 0)), v.done()))[0] == []
+
+
+def test_the_favorites_cards_have_their_own_categorys_sign():
+    """In the list and in its preview; a NAM block keeps its type's drawing, a captures' card ours."""
+    v = started("look", 1, OFF)
+    picks = [(L.dc.AMP, 0, 0), (L.dc.DELAY, 0, 1), (L.dc.REVERB, 0, 0)]
+    nam = L.nam_model(v.kind, L.LITE)
+    v.favorites(picks + [(nam[L.be.SIDE_A], nam[L.be.SIDE_A + 1], struct.unpack_from("<I", nam, L.be.SIDE_A + 4)[0])])
+    want = [category_picture(v, m[0]) for m in picks]
+    for preview in (True, False):
+        got, _ = signs(v, lambda: (v.picker(1, (L.dc.DIST, 0, 0)), v.done(), [v.press(k) or v.done() for k in (
+            (L.LEFT, L.LEFT, L.UP) if preview else (L.LEFT, L.LEFT, L.UP, L.RIGHT))]))
+        row = {x: g for x, y, g in got if g in want and y < 200}
+        assert [row[x] for x in sorted(row)][:3] == want, (preview, got)
+        v.press(L.HOME_KEY)
+        v.done()
+
+
+@pytest.mark.parametrize("grid", [1, 0], ids=["grid", "list"])
+def test_nams_cards_have_no_sign(grid):
+    v = started("look", 1, OFF, grid)
+    pictures = {category_picture(v, L.dc.AMP)}
+    got, _ = signs(v, lambda: folder(v))
+    if not grid:
+        assert not got, "the list has rows, no cards"
+    assert not [g for g in got if g[2] not in pictures], got
 
 
 @pytest.mark.parametrize("word", [0, 0xFFFFFFFF, 0x0800, S.PACK_WORD])
