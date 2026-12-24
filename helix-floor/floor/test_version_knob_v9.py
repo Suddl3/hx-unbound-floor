@@ -269,6 +269,14 @@ class TestKeep(unittest.TestCase):
         self.assertEqual([(x[2], x[5] & 0xFF, x[5] >> 8 & 0xFF, x[5] >> 16) for x in t3c],
                          [(0, 0b11111101, 0, 1), (1, 0b11111101, 0, 1)], "every record but the playing one written")
 
+    def test_number_128_kept_on_every_snapshot_stubbed_body(self):
+        """The store's last number, on the playing snapshot and on the others."""
+        for now in (0, 1):
+            models = [128, 9] * 4
+            f, _ = self.keep([SNAP_MODEL], {0: models}, now=now)
+            self.assertEqual(codes(f, 0x39), [])
+            self.assertEqual(f.values(0), models)
+
     def test_playing_snapshot_left_as_the_late_restore_made_it_stubbed_body(self):
         """The playing snapshot's record holds the value playing (the re-create's), never a write."""
         f, _ = self.keep([SNAP_INPUT], {0: INPUTS}, now=2)
@@ -724,8 +732,8 @@ class TestRefused(unittest.TestCase):
         self.assertEqual(f.assigned, [])
         return r[0]
 
-    def test_model_outside_1_127_stubbed_body(self):
-        for bad in (0, 128):
+    def test_model_outside_1_128_stubbed_body(self):
+        for bad in (0, 129):
             self.refused([SNAP_MODEL], {0: MODELS[:4] + [bad] + MODELS[5:]}, 4)
 
     def test_record_not_as_its_row_stubbed_body(self):

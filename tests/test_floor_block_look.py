@@ -38,7 +38,7 @@ PEDAL = {"NAM_KERNEL": "nam_floor5", "NAM_DIAG": "1", "NAM_PEDAL": "1", "NAM_LAY
 MODEL_KEYS = ("NAM_KERNEL", "NAM_DIAG", "NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_PEDAL", "NAM_LAYERS", "NAM_DSP_COST")
 # mix -> (stage_main environment, Entry 0's MD5 with NAM_BLOCK_LOOK=0 = the image before per-block looks, or None)
 MIXES = {
-    "web_MN": (WEB, "ec9c1bb3d584a6a053547d43d3d53b92"),           # test_floor_tables_sdram's pin (flag off)
+    "web_MN": (WEB, "12c0e613abd48f87462178a746394932"),           # test_floor_tables_sdram's pin (flag off)
     "web_PMN": ({**WEB, **PEDAL}, None),                            # the module in the seg0 cave
 }
 

@@ -367,9 +367,9 @@ class TestNote(unittest.TestCase):
         self.both(f)
         f.u.mem_write(FOCUS, bytes([0, 0, 1, 0]))
         f.w32(lp.VA + 152, FOCUS)
-        # empty_selected(): the selection (0x281043e8), the preset (0x28114a1c), the block's description (0x28148ccc,
-        # -1 here: not an empty block, so Focus View shows): stand-ins
-        for at, r0 in ((0x281043E8, 3), (0x28114A1C, 0x28700000), (0x28148CCC, 0xFFFFFFFF)):
+        # no_picture(): the selection (0x281043e8), the preset (0x28114a1c), the block's description (0x28148ccc,
+        # 0 and no word of it -1 here: a block with a picture, so Focus View shows): stand-ins
+        for at, r0 in ((0x281043E8, 3), (0x28114A1C, 0x28700000), (0x28148CCC, 0)):
             f.u.hook_add(UC_HOOK_CODE, lambda uc, a, s, ud, r=r0: (uc.reg_write(UC_ARM_REG_R0, r),
                                                                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))),
                          begin=at, end=at)

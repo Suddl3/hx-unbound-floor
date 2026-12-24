@@ -349,7 +349,7 @@ def test_meter_declares_its_settings():
     assert [e.setting for e in entries if e.full and e.place.group == "dsp_meter"] == list(dsp_meter.SETTINGS)
     assert S.unbound_pages([m], entries) == [("Unbound: DSP Meter", [0xCC, 0xCD] + [S.EMPTY] * 4)]
     p = dsp_meter.patches(0x1001F000, dsp_meter.load()[1])
-    assert dsp_meter.TEXT_FN not in p and not any(0x28097C58 <= va < 0x2809A000 or 0x280C3E08 <= va < 0x280C3EA4
+    assert not any(0x28097C58 <= va < 0x2809A000 or 0x280C3E08 <= va < 0x280C3EA4
                                                   for va in p), "labels, slots and value text are the framework's"
 
 

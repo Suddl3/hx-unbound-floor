@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import amp_list as al  # noqa: E402
 
 TBASE, TITEMS = 0x28060000, 0x28061000          # the trial's module and list (e2-copy, clear of the tables and bridge)
-TNAMES, TEND = 0x28062800, 0x28063800           # its NAMES (128 x 26 B), and the end of what it may use
+TNAMES, TEND = 0x28062900, 0x28063900           # its NAMES (133 x 26 B), and the end of what it may use
 MARK = b"nam_alist\0Capture "                    # in every version of the module (al_lname, al_cap)
 SITE_NAMES = {0x29F91946: "Look A grid picture call", 0x29F9347C: "Look A name picture call",
               0x29F9329C: "Look A row_name entry", 0x29F91A78: "Look A preview name"}
@@ -90,8 +90,8 @@ class Plan:
         assert info["far"], "the image has no Look A"
         self.module = al.with_data(code, syms, TBASE, TITEMS, info["folder"], info["ntypes"], 0, info["oldassign"],
                                    al.SPIC | 1, info["anchors"], TNAMES)
-        assert TBASE + len(self.module) <= TITEMS and TITEMS + al.MAXN * al.ISIZE <= TNAMES
-        assert TNAMES + al.MAXN * (al.ROOM + 1) <= TEND <= 0x28078000
+        assert TBASE + len(self.module) <= TITEMS and TITEMS + al.MAXE * al.ISIZE <= TNAMES
+        assert TNAMES + al.MAXE * (al.ROOM + 1) <= TEND <= 0x28078000
         self.veneers = al.veneers(TBASE, syms)
         blob = al.look_blob(self.im)
         q = [q for a, _, q in blob[1] if a == al.FAR_AT][0]

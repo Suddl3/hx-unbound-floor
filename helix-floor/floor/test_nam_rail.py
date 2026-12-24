@@ -1416,19 +1416,23 @@ class TestCardPictures(unittest.TestCase):
             f.u.mem_write(at, code)
 
     def test_favorites(self):
-        """a favorite of a capture: the picture its name finds, else its model's drawing whatever it is called (the row's name and
-        picture as both views take them; the painted cards are not checked: the emulator loses its IT state in the card's edge)"""
+        """a favorite of a capture: the picture of the Model saved in it, else its type's drawing, whatever it is called (the row's
+        name and picture as both views take them; the painted cards are not checked: the emulator loses its IT state in the
+        card's edge)"""
         for grid in (True, False):
             f = self.floor(grid=grid)
             f.open(2, 12, 2, top=7)
             items = f.full_list()
             at = {it[0x29]: k for k, it in enumerate(items) if it[0x2A:0x2C] == bytes(al.TAG)}
             name = lambda n: items[at[n]][14:30].split(b"\0")[0]
-            fav = [(name(1), at[1]), (name(5), at[5]), (b"My lead", at[5]), (b"My drive", at[2]), (name(20), at[20])]
+            fav = [(name(1), at[1]), (name(5), at[5]), (b"My lead", at[5]), (b"My drive", at[2]), (name(20), at[20]),
+                   (name(1), at[2]), (name(5), at[1])]          # another capture's name
             f.open(0, 12, 2, top=7)                               # out of the models: the list whole again
             f.paint = lambda: None
             f.open(6, 1, 0, top=0)
             self.favorites(f, fav)
+            for i, (_, k) in enumerate(fav):                      # the saved block: its first parameter, a whole number
+                f.u.mem_write(FAVORITES_AT + 0x150 * i + 0x2C + 18, struct.pack("<BI", 2, items[k][0x29]))
             for i, (label, k) in enumerate(fav):
                 f.call(f.base + f.syms["al_row"], i, EV)
                 got = f.call(f.places["row_picture"], i, f.u32(EV), int(grid))

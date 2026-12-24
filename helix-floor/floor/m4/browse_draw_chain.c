@@ -113,9 +113,7 @@ static void chain_put_back(volatile u16 *fb)
             fb[chain_drawn.px[k].at] = chain_drawn.px[k].under;
 }
 
-static int chain_look_a(void) { return R32(CH_HOME_NODE + 4) != METER_PAINT; }    /* it has put its own paint there */
-
-/* Focus View's picture is where the chain is. (Look A shows the chain all the same while the selected block is empty.) */
+/* Focus View's picture is where the chain is. (The chain is shown all the same while the selected block is empty.) */
 static int chain_hidden(void)
 {
     u32 cfg = br_meter();
@@ -123,13 +121,13 @@ static int chain_hidden(void)
         return 0;
     u8 half;
     u32 id = CH_SELECTED(&half), k = id % 20 % 10 - 1;
-    return !chain_look_a() || id >= 40 || k > 7 || CH_CATEGORY(id / 20, k + (id % 20 > 10 ? 8 : 0)) != 0;
+    return id >= 40 || k > 7 || CH_CATEGORY(id / 20, k + (id % 20 > 10 ? 8 : 0)) != 0;
 }
 
 /* Is Focus View switched on? For the input task, which may come in the middle of a paint. If the selected block was empty
- * as it began, Look A has set the switch to off until the paint's end: so off counts only outside a frame, or in one that
+ * as it began, the paint has set the switch to off until its end: so off counts only outside a frame, or in one that
  * began with it off, or once Home was pressed in it. */
-static volatile u32 chain_focus_began;                  /* from a frame's start to its end, if it was on, with Look A: 1, or 2 if
+static volatile u32 chain_focus_began;                  /* from a frame's start to its end, if it was on: 1, or 2 if
                                                          * Home was held then; 0 otherwise. Only the render task writes it */
 
 __attribute__((used)) int br_chain_focus(void)
@@ -228,7 +226,7 @@ static void chain_draw(volatile u16 *fb)
 __attribute__((used)) u32 br_chain_before(u32 lock)     /* the requests are read, no paint yet */
 {
     u32 r = CH_GIVE(lock), cfg = br_meter();
-    chain_focus_began = cfg && R8(cfg + 2) == 1 && chain_look_a() ? 1 + (R8(cfg + 3) & 1u) : 0;
+    chain_focus_began = cfg && R8(cfg + 2) == 1 ? 1 + (R8(cfg + 3) & 1u) : 0;
     chain_put_back(CH_FRAME(CH_FRAME_NOW));
     return r;
 }

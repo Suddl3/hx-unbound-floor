@@ -32,7 +32,7 @@ the defaults), each snapshot's own value of a parameter on a footswitch, and eve
 Snapshot controller entries (v9, the keep): a block with one (a snapshot-controlled Model, "[9]", or Input, Bass ..)
 keeps every snapshot's value across a version change. Before the type change vk_snapped checks that each such entry
 can be kept (the keep on, vk_skeep; at most 8 rows to keep; every snapshot record has an entry for its row, of one
-type; a Model 1..127 in each); vk_esave saves the row as v7 saves an EXP row and vk_ssave the 8 records' values; after
+type; a Model 1..128 in each); vk_esave saves the row as v7 saves an EXP row and vk_ssave the 8 records' values; after
 the late restore the row is re-created as press-and-turn makes it (0x280a8d68 with 0x13, at the first free row: looked
 up, never assumed; the stock appends its entry to every record's list) and vk_sfix writes the saved values into every
 record but the playing snapshot's. v9.2: the records are compact lists (snapshot_store.py: the stock's append / remove
@@ -160,8 +160,8 @@ out (controller, slot, the word); 36 a draw waited for the step's drop (draws, t
 38 i a footswitch's Momentary type restored (controller, the type, the switch's type byte read back); 35 done
 (entries, rows found); 39 p=reason refused (block, the first snapshot entry's slot, the target; v9 reasons: 1 the
 keep off, 2 more than 8 rows, 3 a snapshot record without an entry for its row (v9.2: found by row among the list's
-COUNT), 4 a Model outside 1..127, 5 the snapshot byte, 6 a keep still pending (states 1..3; any block's, any
-entries: v9.3, v9.4), 7 (step 2) a
+COUNT), 4 a Model outside 1..128, 5 the snapshot byte, 6 a keep still pending (states 1..3; any block's, any
+entries: v9.3, v9.4; or its values: the type change did not land yet), 7 (step 2) a
 version some snapshot's Model number lacks (vk_vok: a browser card)); 3A i a
 snapshot entry saved (slot, row, the playing snapshot); v9.2: 3C i snapshot values written or waited for in the
 step's draw (slot, the row or -1, written | waiting << 8 | playing << 16), 3E i the same in a later draw (an entry
@@ -540,7 +540,7 @@ def check_params(e4):
     first = names["HD2_AmpNAMLite"]
     assert len(first) == NPARAM and all(v == first for v in names.values()), f"version knob: the parameters differ {names}"
     for m in names:                                     # the Model (Index, an int stored as its float's bits): 1..128,
-        p0 = sm.pa.find_model(info, m)["params"][0]     # vk_set's guard (MODEL_MIN..MODEL_MAX, 128 left out) inside it
+        p0 = sm.pa.find_model(info, m)["params"][0]     # vk_set's guard (MODEL_MIN..MODEL_MAX)
         lo, hi = (struct.unpack("<I", struct.pack("<f", p0[k]))[0] for k in ("min", "max"))
         assert (p0["name"], p0["type"], lo, hi) == ("Index", 2, 1, 128), f"version knob: {m}'s Model range {lo}..{hi}"
     return [n for n, _ in first]

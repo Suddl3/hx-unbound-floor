@@ -306,3 +306,44 @@ def test_off_while_down_and_the_status_block():
     f.post(1, 0x24, 2)
     f.post(1, 0x24, 3)
     assert f.got[n:] == [(1, 0x24, 2), (1, 0x24, 3)]                            # the lift reaches stock (a lone one)
+
+
+# ---- a finger resting on the switch (touch codes 0x14+k) ----
+
+HELD_TOUCH_ASKS = 0x28092920           # the first thing the listener asks once a held touch (5) may assign the switch
+
+
+def touch_held(on, steps):
+    """A touch of MK, `steps` (run()), then stock's long-touch event. -> does the listener go on to Bypass Assign."""
+    f = floor(on)
+    asked = []
+    f.post(1, 0x14 + MK, 1)
+    run(f, steps)
+    f.mu.mem_write(f.call(0x280928CC) + 4 + 2 * MK, b"\x02")                  # the function table: MK a stomp switch
+    f.setting(0x11, 2, 1)                                                     # touch select on
+
+    def ask(u, a, s, _):                                                      # (answered no: nothing more happens)
+        asked.append(u.reg_read(UC_ARM_REG_R0))
+        u.reg_write(UC_ARM_REG_R0, 0)
+        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+    f.mu.hook_add(UC_HOOK_CODE, ask, begin=HELD_TOUCH_ASKS, end=HELD_TOUCH_ASKS)
+    f.post(1, 0x14 + MK, 5)
+    return f, bool(asked)
+
+
+def test_touched_tap_is_stock():
+    off, on = floor(False), floor(True)
+    for f in (off, on):
+        f.post(1, 0x14 + MK, 1)
+    r_off, r_on = (run(f, (1, ("us", 300_000), 2, 3)) for f in (off, on))
+    assert r_on == r_off and data(on)["replays"] == 1
+
+
+def test_held_touch_assigns_only_without_a_press():
+    assert touch_held(False, ())[1] and touch_held(True, ())[1]               # a touch alone: stock's Bypass Assign
+    assert not touch_held(False, (1,))[1]                                     # pressed as well: stock does not ask
+    f, asked = touch_held(True, (1,))                                         # the press held back, the mode not open yet
+    assert data(f)["mode"] == 0 and not asked
+    for steps in ((1, ("us", 700_000)), (1, ("us", 700_000), 2)):             # MK held (and let go): only the mode opens
+        f, asked = touch_held(True, steps)
+        assert data(f)["mode"] == 1 and not asked, steps

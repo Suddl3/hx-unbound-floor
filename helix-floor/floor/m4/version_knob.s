@@ -65,7 +65,7 @@
 .equ STORE_SET, 0x28120ea5          @ (engine + 0x505c, id, 0, index; flag, &record, 1): the store's set (0x2814ad70's)
 .equ REC_IN, 0x281439b5             @ (outer {type, value at +1}, out): the store's form {u8 type, pad, u32 at +4}
 .equ MODEL_MIN, 1                   @ the Model numbers vk_set stores: Entry 4's Index range for the three Lite types is
-.equ MODEL_MAX, 127                 @ 1..128 (version_knob.check_params); 128 is left out: version slot 128 is never used
+.equ MODEL_MAX, 128                 @ 1..128 (version_knob.check_params), the store's numbers
 .equ SEL_WORD, 0x281f2030           @ the selection the store writes: the block (word), its path (byte at +4)
 .equ PANEL, 0x28185254              @ the knob panel's state (the listener's r5, the draw's panel)
 .equ FOLDER_PTR, 0x281342e8         @ the NAM folder's list pointer (amp_list.s), its count at +0x130
@@ -303,6 +303,7 @@ vk_step:                            @ r0 the delta (its sign)
     cmp r0, #2
     bne step_ret
     mov r6, r1                      @ the block's version
+    bl vk_catch                     @ (the last step's values first, when its type landed since)
     mvn r0, #1                      @ its capture number: parameter 0
     str r0, [sp, #32]
     mov r0, r4
@@ -379,6 +380,9 @@ step_go:
     strb r0, [sp, #6]
     strb r0, [sp, #7]
     strb r0, [sp, #8]
+    bl vk_held                      @ vk_keep refuses this one: the number memory stays as it is
+    cmp r0, #0
+    bne 7f
     adr r0, vk_mem                  @ the number memory: this block's number from before its first step, kept while
     ldrb r1, [r0, #5]               @ the block stays selected and its number is the one the last step left (else
     cbz r1, 6f                      @ the number now starts it again)
@@ -504,6 +508,41 @@ vk_present:                         @ -> r0 the versions with a folder item (vk_
 @ loaded, or the block changes; another block selected no longer ends it).
 @ Every stage leaves a record in the trace ring (vk_tr, TRACE): see version_knob.py TRACE_DOC.
 @ frame: sp+0 8 x 8 B saved records (bytes 0..4 the record, byte 7 1 = read), sp+64 the query (12 B), sp+76 out (12 B)
+@ -> r0 6 while the last keep still needs what it saved (its entries, states 1..3; or its values: the type change did not
+@ land yet), else 0. (keeps r1, r4-r11)
+vk_held:
+    push {r1, r4, r5, lr}
+    adr r4, vk_pend
+    ldrb r0, [r4]
+    cbz r0, 1f
+    ldrb r0, [r4, #2]
+    cbnz r0, 1f                     @ the type showed at once, or the values were written
+    ldr r0, [r4, #4]
+    bl vk_pidof
+    ldr r1, [r4, #8]
+    cmp r0, r1
+    bne 2f                          @ not landed
+1:  adr r0, vk_ents
+    ldrb r0, [r0]
+    cbz r0, 3f
+    cmp r0, #4                      @ v9.2: the re-check after the keep (state 4) never holds a step
+    bne 2f
+    movs r0, #0
+    b 3f
+2:  movs r0, #6
+3:  pop {r1, r4, r5, pc}
+
+@ Before a version change reads the block: a type that landed since the last one, before any draw, gets its values back
+@ here (a late look), or this change would save the new type's defaults over them. (r0-r3, r12)
+vk_catch:
+    adr r0, vk_pend
+    ldrb r1, [r0]
+    cbz r1, 1f
+    ldrb r1, [r0, #2]
+    cbnz r1, 1f
+    b.w vk_late
+1:  bx lr
+
 vk_keep:
     push {r4-r11, lr}
     sub sp, #92
@@ -517,12 +556,8 @@ vk_keep:
     cbnz r0, 1f
     bl vk_vok                       @ (step 2: 7 a version some snapshot's Model number lacks)
     cbnz r0, 1f                     @ the caller sees a refusal, as the stock's when the DSP is full (T 39 p=the
-    adr r0, vk_ents                 @ reason: block, the first snapshot entry's slot, the target)
-    ldrb r2, [r0]
-    cbz r2, 0f
-    cmp r2, #4                      @ v9.2: the re-check after the keep (state 4) never holds a step
-    beq 0f
-    movs r0, #6                     @ v9.3: any block's step, not only this block's (its save would drop the pending one);
+    bl vk_held                      @ reason: block, the first snapshot entry's slot, the target)
+    cbz r0, 0f                      @ v9.3: any block's step, not only this block's (its save would drop the pending one);
                                     @ review 4: any pending keep, EXP / footswitch entries only too
 1:  mov r2, r1
     lsls r0, r0, #8
@@ -649,6 +684,10 @@ vk_keep:
     mov r2, sp
     movs r3, #0x10
     bl vk_restore
+    adr r0, vk_pend                 @ the new type did not show yet: a number settled just now was the old type's, not one
+    ldrb r1, [r0, #2]               @ the late restore may take as in place
+    cbnz r1, keep_ret
+    strb r1, [r0, #3]
 keep_ret:
     adr r0, vk_lockb
     movs r1, #0
@@ -1646,6 +1685,7 @@ vk_assign:                          @ al_assign's call for an entry not of its c
     bl vk_blockkind
     cmp r0, #2
     bne as_old
+    bl vk_catch
     pop {r0-r3}
     adr r12, vk_old
     ldr r12, [r12]
@@ -1864,7 +1904,8 @@ vk_sdone:   .space ENT_N                @ v9.2: entry i's records done (bit k), 
 @ vk_idx), so a filtered number no longer runs it out of looks; the snapshot records keep their own numbers. A step
 @ refused by vk_keep draws the panel again.
 @ Trace: T 39 p=reason a refusal (1 keep off, 2 more rows than ENT_N, 3 a record without its row's entry, 4 a Model
-@ outside 1..127, 5 the snapshot byte, 6 a keep still pending (any block's, any entries), 7 a version some snapshot's Model
+@ outside 1..128, 5 the snapshot byte, 6 a keep still pending (any block's: entries, or values
+@ whose type did not land), 7 a version some snapshot's Model
 @ number lacks (vk_vok, step 2)); T 3A i saved (slot, row, the playing
 @ snapshot); T 3C i written or waiting in the step's draw (slot, the row or -1, written | waiting << 8 | playing << 16);
 @ T 3E i the same in a later draw; T 3F i the re-check's writes; T 3D done (draws, entries, block); T 37 6 an entry

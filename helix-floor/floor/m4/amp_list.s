@@ -48,6 +48,20 @@
 @   the picture of its number: so the grid draws the whole name, and two captures of one name their own pictures.
 @ al_pname: Look A's preview (the joystick on the categories) takes an item's name at 0x29f91a78 (add.w r0, r4,
 @   #0xe, now a bl here): our entry's 25-character name, any other item's own.
+@ al_favname: a favorite's name when it is made (Add New, Replace): in place of these two calls of the block's name
+@   (BLOCK_NAME: by its preset id, so the first entry's). A NAM block with a capture of the list at its Model: that
+@   entry's 16-character name; every other block, and before the list is written: BLOCK_NAME, as it came.
+@ The joystick wheel on a selected block (the home screen; Blocks on Default, Click or a delay): the stock finds the
+@   block's place in the lists by its preset id, and the next / previous model's place from that model's id: with
+@   several entries of one id both are the first one's. In place of its calls of the two (NEXT, PREV):
+@ al_next / al_prev: the place the block is at (al_here: al_desc's answer, or what waits in Browsing), told to the
+@   stock's search by al_search (in place of its two calls of SEARCH), then the stock; when it lands in the folder, the
+@   result's index is the entry it means: the next / previous that fits, from outside the first / last that fits.
+@ al_jassign: the wheel's assign (the stub 0x28148a8c), from the wheel or Browsing's own wheel load: an entry of ours as
+@   in al_assign (with the stub's r3 = 1). After a block type of the folder: the block, that entry and the Model it
+@   starts on are kept (D_PLACED ..): the same block type and Model is a capture's entry too, and al_desc then answers
+@   the block type's, while that holds (another block, model, Model or stored preset: the capture; another assignment:
+@   forgotten) and the model list is closed, so the wheel goes on from there. Every other call: the old target, as it came.
 .syntax unified
 .thumb
 
@@ -66,6 +80,7 @@
 .equ BODY, 0x28148909               @ the assignment body (ctx, block, key, r3)
 .equ GET_PARAM, 0x2813AAB9          @ (ctx, block, query, out): out byte 0 the type, bytes 1..4 the value
 .equ BLOCK_DESC, 0x28148CCD         @ (ctx, block, out 52 B) -> < 0 none: out bytes 1..4 the model's preset id
+.equ BLOCK_NAME, 0x28148DD1         @ (ctx, block, 1, out; [sp] room 0x11): the name of the block's model
 .equ CORE_ADJUST, 0x2814B135        @ (ctx, block, query, delta; [sp] accel): a knob turn
 .equ AL_RET1, 0x280CA499            @ the browser's three calls of the stub (their return addresses)
 .equ AL_RET2, 0x280CAAB3
@@ -83,8 +98,10 @@
 .equ TRYLOCK, 0x28156C91            @ (mutex) -> 0 taken, -1 busy (as nam_afb.s)
 .equ MUNLOCK, 0x281569F9
 .equ CARD_MUTEX, 0x10080000         @ the card driver's mutex
-.equ MAXN, 128                      @ entries in the folder, at most
+.equ MAXN, 128                      @ store numbers
+.equ MAXE, 133                      @ entries in the folder, at most: every number's capture, and the five block types
 .equ ISIZE, 48
+.equ ISPAN, 0x1900                  @ ITEMS' MAXE x ISIZE bytes, to the next value a cmp takes (no item starts in the last 16)
 .equ TAG0, 0xA1                     @ an entry of ours: +0x2a, +0x2b
 .equ TAG1, 0x5E
 .equ ROOM, 25                       @ NAMES' room (26 bytes with the NUL), for Look A
@@ -105,7 +122,7 @@
 .equ D_STATE, 40
 .equ D_COUNT, 44
 .equ D_LSN, 48                      @ the listener (0x1c bytes)
-.equ D_NAMES, 76                    @ NAMES (MAXN x 26 B), the build's
+.equ D_NAMES, 76                    @ NAMES (MAXE x 26 B), the build's
 .equ D_NAMED, 80                    @ Look A's named[8] and pictured[8] (its row_name keeps them) and its
 .equ D_PICTURED, 84                 @ picture_of_name(name): the build's, as its far part has them
 .equ D_PON, 88
@@ -115,8 +132,22 @@
 .equ D_KINDS, 104                   @ 128 B: the kinds, 0..4, by store number - 1
 .equ D_RET4, 232                    @ the build's: a fourth caller's return address (Browsing's held pick), 0 none
 .equ D_OLDDESC, 236                 @ the build's: the block description's old target (0x28148ccc's jump word, or al_desc_rest)
+.equ TAGS, TAG0 | TAG1 << 8
 .equ BR_LO, 0x28050000              @ Browsing's module (stage_browse BASE .. END): al_desc's callers to answer
 .equ BR_HI, 0x28060000
+.equ D_WDESC, 240                   @ the build's: the block's description as the wheel reads it (Browsing's, or the stock's)
+.equ D_OLDJ, 244                    @ the build's: the old target of the stub 0x28148a8c
+.equ D_HERE, 248                    @ while NEXT / PREV runs: the block's index in the folder + 1, 0 not in it
+.equ D_PLACED, 252                  @ the block type the wheel placed last: its index + 1 (0 none), the block, its preset
+.equ D_PBLOCK, 256                  @   id, the Model after the assignment, the stored preset
+.equ D_PPID, 260
+.equ D_PMODEL, 264
+.equ D_PSTORED, 268
+.equ STORED_WORD, 0x281EE64C        @ setlist * 128 + preset (focus_emmc.s)
+.equ NEXT, 0x28149581               @ (ctx, block, out 52 B, half) -> < 0 none: the next model's description
+.equ PREV, 0x28149E31
+.equ SEARCH, 0x281272C1             @ (element, first, type out, category out; [sp] sub out, [sp+4] index out)
+.equ WHEEL_RET, 0x28092269          @ the wheel's call of the stub 0x28148a8c (its return address)
 .equ DESC_CONT, 0x28148CD5          @ the description after its first four instructions
 
     .text
@@ -129,6 +160,8 @@ al_init:                            @ () -> 0
     str r0, [r4, #D_KSTATE]
     str r0, [r4, #D_KBUSY]
     str r0, [r4, #D_KMODE]
+    str r0, [r4, #D_HERE]
+    str r0, [r4, #D_PLACED]
     add r1, r4, #D_LSN
     movs r2, #7
 1:  str r0, [r1], #4
@@ -261,7 +294,7 @@ f_ok:
     bne f_next                      @ not this pass's group
     str r3, [sp, #72]
     ldr r0, [r8, #D_NTYPES]
-    rsb r0, r0, #MAXN
+    rsb r0, r0, #MAXE
     cmp r6, r0
     bhs f_full                      @ room for the block types after the entries
     add r11, r6, r6, lsl #1
@@ -470,7 +503,13 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     mov r6, r1
     mov r7, r2
     mov r8, r3
+    adr.w r0, al_data
     movs r4, #0                     @ the entry's store number (0: not ours)
+    str r4, [r0, #D_PLACED]
+    str r4, [sp, #4]                @ ours: the body's r3 (no settle: the Model is set below)
+    str r4, [sp, #92]               @ not the wheel
+    ldr r1, [r0, #D_OLDASSIGN]
+    str r1, [sp, #36]               @ not ours: the stub's old target
     ldr r0, =AL_RET1
     cmp lr, r0
     beq 1f
@@ -484,7 +523,9 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     ldr r0, [r0, #D_RET4]
     cmp lr, r0
     bne a_go
-1:  ldrb r0, [r7, #0xc]
+1:
+a_key:
+    ldrb r0, [r7, #0xc]
     cmp r0, #12
     bne a_go
     ldrb r0, [r7, #0xd]
@@ -496,19 +537,20 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     adr.w r1, al_data
     ldr r1, [r1, #D_ITEMS]
     subs r3, r0, r1
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs a_go
     ldr r3, [r12, #CNT_OFF]
     cmp r2, r3
     bhs a_go
+    adds r3, r2, #1
     add r2, r2, r2, lsl #1
     add r2, r0, r2, lsl #4
     ldrb r0, [r2, #0x2a]
     cmp r0, #TAG0
-    bne a_go
+    bne a_type
     ldrb r0, [r2, #0x2b]
     cmp r0, #TAG1
-    bne a_go
+    bne a_type
     ldrb r4, [r2, #0x29]
     ldrh r0, [r2, #0xc]
     str r0, [sp, #32]
@@ -531,25 +573,64 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     orr r0, r0, r1, lsl #24
     ldr r1, [sp, #32]
     cmp r0, r1
+    beq 4f
+    ldr r1, [sp, #92]               @ another type: from the wheel, back on the capture the block plays, nothing (its
+    cbz r1, a_go                    @ knobs and assignments stay); a pick in the list changes the type
+    str r0, [sp, #32]
+    mov r0, r5
+    mov r1, r6
+    bl al_model
+    cmp r0, #0
+    blt a_go
+    cmp r1, r4
     bne a_go
-    movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
+    ldr r0, [sp, #32]
+    bl al_find                      @ (not when the block does not play the capture of that number)
+    cbz r0, a_go
+    movs r7, #0
+    b a_ret
+4:  movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
     b a_num                         @ (no re-assign: its controllers and snapshot rows stay)
+a_type:                             @ a block type's entry (r2, its index + 1 in r3)
+    ldr r0, [sp, #92]
+    cbz r0, a_go
+    add r3, r3, r0
+    str r3, [sp, #92]               @ from the wheel (0x100): its index + 1 added, and
+    ldrh r0, [r2, #0xc]
+    str r0, [sp, #32]               @ its preset id
 a_go:
     mov r0, r5
     mov r1, r6
     mov r2, r7
     cbz r4, 2f
-    movs r3, #0                     @ ours: the body, as the stub calls it (no settle: the Model is set below)
+    ldr r3, [sp, #4]                @ ours: the body, as the stub calls it
     ldr r12, =BODY
     b 3f
 2:  mov r3, r8                      @ not ours: the stub's old target, as it came
-    adr.w r12, al_data
-    ldr r12, [r12, #D_OLDASSIGN]
+    ldr r12, [sp, #36]
 3:  blx r12
     mov r7, r0
     cmp r0, #0
     blt a_ret
-    cbz r4, a_ret
+    cbnz r4, a_num
+    ldr r8, [sp, #92]
+    subs r8, r8, #0x100             @ the wheel placed a block type (its index + 1)
+    ble a_ret
+    mov r0, r5
+    mov r1, r6
+    bl al_model
+    cmp r0, #0
+    blt a_ret
+    adr.w r12, al_data
+    str r8, [r12, #D_PLACED]
+    str r6, [r12, #D_PBLOCK]
+    str r1, [r12, #D_PMODEL]
+    ldr r0, [sp, #32]
+    str r0, [r12, #D_PPID]
+    ldr r0, =STORED_WORD
+    ldr r0, [r0]
+    str r0, [r12, #D_PSTORED]
+    b a_ret
 a_num:
     mvn r0, #1                      @ the query {-2: the block's model, 0: parameter 0, 0}
     str r0, [sp, #8]
@@ -589,6 +670,43 @@ a_ret:
     add sp, #96
     pop {r4, r5, r6, r7, r8, pc}
 
+al_jassign:                         @ (ctx, block, key, r3), lr the caller's: the stub 0x28148a8c's jump
+    push {r4, r5, r6, r7, r8, lr}
+    sub sp, #96                     @ (al_assign's frame)
+    mov r5, r0
+    mov r6, r1
+    mov r7, r2
+    mov r8, r3
+    adr.w r0, al_data
+    movs r4, #0
+    str r4, [r0, #D_PLACED]
+    ldr r1, [r0, #D_OLDJ]
+    str r1, [sp, #36]
+    movs r1, #1
+    str r1, [sp, #4]
+    mov.w r1, #0x100
+    str r1, [sp, #92]
+    ldr r0, =WHEEL_RET
+    cmp lr, r0
+    beq a_key
+    ldr r0, =BR_LO                  @ Browsing's wheel load
+    cmp lr, r0
+    blo 1f
+    ldr r0, =BR_HI
+    cmp lr, r0
+    blo a_key
+1:  mov r0, r5                      @ any other: on as it came (r2, r3 are)
+    mov r1, r6
+    add sp, #96
+    pop {r4, r5, r6, r7, r8, lr}
+    adr.w r12, al_data
+    ldr r12, [r12, #D_OLDJ]
+    bx r12
+
+al_stock_jassign:                   @ that stub's stock bytes, for a build without another hook there
+    movs r3, #1
+    ldr pc, =BODY
+
 al_stock_assign:                    @ the stub's stock bytes, for a build without another hook there
     movs r3, #0
     ldr pc, =BODY
@@ -603,7 +721,7 @@ al_pic:
     adr.w r12, al_data
     ldr r3, [r12, #D_ITEMS]
     subs r3, r2, r3
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs p_stock
     ldrb r3, [r2, #0x2a]
     cmp r3, #TAG0
@@ -718,7 +836,7 @@ al_rowitem:                         @ (row i, its string) -> the entry of ours r
     adr.w r12, al_data
     ldr r0, [r12, #D_ITEMS]
     subs r0, r3, r0
-    cmp r0, #(MAXN * ISIZE)
+    cmp r0, #ISPAN
     bhs ri_no
     add r2, r2, #0x130
     ldr r2, [r2, r1, lsl #2]        @ its count
@@ -832,7 +950,7 @@ al_pname:                           @ r4 an item -> r0 its name for the preview;
     adr.w r12, al_data
     ldr r1, [r12, #D_ITEMS]
     subs r2, r4, r1
-    cmp r2, #(MAXN * ISIZE)
+    cmp r2, #ISPAN
     bhs 1f
     ldrb r3, [r4, #0x2a]
     cmp r3, #TAG0
@@ -864,12 +982,15 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     ldr r0, =BR_HI
     cmp lr, r0
     blo 2f
-1:  pop {r0, r1}
+1:  adr.w r0, al_here_ret           @ (and the wheel's own, al_here)
+    adds r0, #1
+    cmp lr, r0
+    beq 2f
+    pop {r0, r1}
     adr.w r12, al_data
     ldr.w pc, [r12, #D_OLDDESC]
 2:  pop {r0, r1}
     push.w {r4, r5, r6, r7, r8, lr}
-    sub sp, #24                     @ sp+0 the query (12 B), sp+12 get_param's out (12 B)
     mov r4, r0
     mov r5, r1
     mov r6, r2
@@ -898,85 +1019,288 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     adr.w r1, al_data
     ldr r1, [r1, #D_ITEMS]
     subs r3, r0, r1
-    cmp r3, #(MAXN * ISIZE)
+    cmp r3, #ISPAN
     bhs d_ret
-    mvn r0, #1                      @ the block's Model: {-2, 0, 0}
-    str r0, [sp]
-    movs r0, #0
-    str r0, [sp, #4]
-    str r0, [sp, #8]
-    str r0, [sp, #12]
-    str r0, [sp, #16]
     mov r0, r4
     mov r1, r5
+    bl al_model                     @ r1 the block's Model
+    cmp r0, #0
+    blt d_ret
+    adr.w r12, al_data
+    ldr r2, [r12, #D_PLACED]        @ the block type the wheel placed there, while it holds
+    cbz r2, 1f
+    ldr r0, [r12, #D_PBLOCK]
+    cmp r0, r5
+    bne 1f
+    ldr r0, [r12, #D_PPID]
+    cmp r0, r8
+    bne 1f
+    ldr r0, [r12, #D_PMODEL]
+    cmp r0, r1
+    bne 1f
+    ldr r0, [r12, #D_PSTORED]
+    ldr r3, =STORED_WORD
+    ldr r3, [r3]
+    cmp r0, r3
+    bne 1f
+    ldr r0, =MODELS_NODE
+    ldr r0, [r0]
+    tst r0, #1
+    bne 1f
+    subs r2, #1
+    str r2, [r6, #0x10]
+    b d_ret
+1:  mov r0, r8
+    bl al_find                      @ the capture it plays; none: the plain block's entry, as Look A's list opens
+    cbnz r0, 3f                     @ (nam_open)
+    mov r0, r8
+    bl al_plain
+3:  ldr r12, =FOLDER_PTR            @ its place in the list; not in this one (another tab shows it): none of its places
+    ldr r1, [r12]
+    ldr r2, [r12, #CNT_OFF]
+    subs r0, r0, r1
+    movs r1, #ISIZE
+    udiv r0, r0, r1                 @ (before the list, or no entry: far past its count)
+    cmp r0, r2
+    it hs
+    movhs r0, #0xff
+    str r0, [r6, #0x10]
+d_ret:
+    mov r0, r7
+    pop.w {r4, r5, r6, r7, r8, pc}
+
+al_model:                           @ (ctx, block) -> r0 < 0 none, r1 the block's Model (parameter 0)
+    push {lr}
+    sub sp, #28                     @ sp+0 the query {-2, 0, 0}, sp+12 get_param's out (12 B)
+    mvn r2, #1
+    str r2, [sp]
+    movs r2, #0
+    str r2, [sp, #4]
+    str r2, [sp, #8]
+    str r2, [sp, #12]
+    str r2, [sp, #16]
     mov r2, sp
     add r3, sp, #12
     ldr r12, =GET_PARAM
     blx r12
-    cmp r0, #0
-    blt d_ret
-    ldr r1, [sp, #12]               @ the value: bytes 1..4
-    lsrs r1, r1, #8
-    ldrb r0, [sp, #16]
-    orr r1, r1, r0, lsl #24
-    mov r12, r8                     @ r5: the block's id for our entries, one for the three Lite versions (al_one): an
-    bl al_one                       @ entry carries its number's first version, the block may be on another (Version knob)
+    ldr r1, [sp, #13]               @ the value: bytes 1..4
+    add sp, #28
+    pop {pc}
+
+al_find:                            @ (a block's preset id, its Model) -> the whole list's entry of the capture it plays
+    push {r4, r5, lr}               @ there, 0 none (r1 kept). A number has one entry, with its first version's id; the
+    mov r12, r0                     @ block may be on another (Version knob): the three Lite versions count as one
+    bl al_one
     mov r5, r12
-    ldr r12, =FOLDER_PTR
-    ldr r0, [r12]
-    ldr r2, [r12, #CNT_OFF]
-    movs r3, #0
-    mov r4, #-1                     @ the plain block's entry (that preset id, not ours): none yet
-3:  cmp r3, r2
-    bhs 6f
-    ldrh r12, [r0, #0x2a]
-    movw lr, #(TAG0 | TAG1 << 8)
-    cmp r12, lr
+    adr.w r12, al_data
+    ldr r2, [r12, #D_ITEMS]
+    ldr r3, [r12, #D_COUNT]         @ (0: the list is not written)
+    movw r4, #TAGS
+1:  subs r3, #1
+    bmi 3f
+    ldrh r12, [r2, #0x2a]
+    cmp r12, r4
+    bne 2f
+    ldrb r12, [r2, #0x29]
+    cmp r12, r1
+    bne 2f
+    ldrh r12, [r2, #0xc]
+    bl al_one
+    cmp r12, r5
+    beq 4f
+2:  adds r2, #ISIZE
+    b 1b
+3:  movs r2, #0
+4:  mov r0, r2
+    pop {r4, r5, pc}
+
+al_plain:                           @ (preset id) -> the whole list's entry of that block type, 0 none
+    adr.w r12, al_data
+    ldr r2, [r12, #D_ITEMS]
+    ldr r3, [r12, #D_COUNT]
+    movw r12, #TAGS
+1:  subs r3, #1
+    bmi 3f
+    ldrh r1, [r2, #0xc]
+    cmp r1, r0
+    bne 2f
+    ldrh r1, [r2, #0x2a]
+    cmp r1, r12
     bne 4f
-    ldrb r12, [r0, #0x29]
-    cmp r12, r1
-    bne 5f
-    ldrh r12, [r0, #0xc]
-    bl al_one
-    cmp r12, r5
-    bne 5f
-    str r3, [r6, #0x10]             @ the capture at the block's Model: its place in the list
-    b d_ret
-4:  ldrh r12, [r0, #0xc]
-    cmp r12, r8
-    bne 5f
-    cmp r4, #0
-    it lt
-    movlt r4, r3
-5:  adds r0, #ISIZE
+2:  adds r2, #ISIZE
+    b 1b
+3:  movs r2, #0
+4:  mov r0, r2
+    bx lr
+
+al_favname:                         @ (ctx, block, 1, out; [sp] room): BLOCK_NAME's arguments
+    push {r0, r1, r2, r3, r4, lr}
+    sub sp, #56                     @ the block's description (52 B)
+    movs r2, #0
+    movs r3, #0
+1:  str r2, [sp, r3]
+    adds r3, #4
+    cmp r3, #56
+    blo 1b
+    mov r2, sp
+    ldr r12, =BLOCK_DESC
+    blx r12
+    cmp r0, #0
+    blt 3f
+    ldrb r0, [sp]                   @ one model, of Amp > NAM's list
+    cbnz r0, 3f
+    ldrh r0, [sp, #0xc]             @ (category 12, type 2)
+    movw r1, #0x020C
+    cmp r0, r1
+    bne 3f
+    ldrd r0, r1, [sp, #56]
+    bl al_model
+    cmp r0, #0
+    blt 3f
+    ldrh r0, [sp, #1]               @ its preset id
+    bl al_find
+    cbnz r0, 4f
+    ldrh r0, [sp, #1]               @ no capture there: the block type's name (the stock takes the id's first entry, a
+    bl al_plain                     @ capture)
+    cbz r0, 3f
+4:
+    ldr r1, [sp, #68]
+    movs r3, #0
+    strb r3, [r1, #SROOM]
+2:  add r2, r0, r3
+    ldrb r2, [r2, #0xe]
+    strb r2, [r1, r3]
     adds r3, #1
-    b 3b
-6:  adr.w r12, al_data              @ not in this list: is it in the whole one (another tab shows it)?
-    ldr r0, [r12, #D_ITEMS]
-    ldr r2, [r12, #D_COUNT]
-7:  subs r2, #1
-    bmi 9f
-    ldrh r12, [r0, #0x2a]
-    movw lr, #(TAG0 | TAG1 << 8)
-    cmp r12, lr
-    bne 8f
-    ldrb r12, [r0, #0x29]
-    cmp r12, r1
-    bne 8f
-    ldrh r12, [r0, #0xc]
-    bl al_one
-    cmp r12, r5
-    beq 10f                         @ yes: none of this list's places is the loaded one
-8:  adds r0, #ISIZE
-    b 7b
-9:  cmp r4, #0                      @ no capture at that Model: the plain block's entry, as Look A's list opens
-    bge 11f                         @ (nam_open); not in this list either: none of its places
-10: movs r4, #0xff
-11: str r4, [r6, #0x10]
-d_ret:
-    mov r0, r7
-    add sp, #24
-    pop.w {r4, r5, r6, r7, r8, pc}
+    cmp r3, #SROOM
+    blo 2b
+    add sp, #56
+    pop {r0, r1, r2, r3, r4, lr}
+    movs r0, #0
+    bx lr
+3:  add sp, #56
+    pop {r0, r1, r2, r3, r4, lr}
+    ldr pc, =BLOCK_NAME
+
+al_next:                            @ (ctx, block, out, half): in place of the wheel's call of NEXT
+    push {r3, r4, r5, r6, r7, r8, r9, lr}
+    ldr r8, =NEXT
+    movs r9, #1
+    b 1f
+al_prev:                            @ and of PREV
+    push {r3, r4, r5, r6, r7, r8, r9, lr}
+    ldr r8, =PREV
+    mov r9, #-1
+1:  mov r4, r0
+    mov r5, r1
+    mov r6, r2
+    mov r7, r3
+    bl al_here
+    adr.w r12, al_data
+    str r0, [r12, #D_HERE]
+    mov r0, r4
+    mov r1, r5
+    mov r2, r6
+    mov r3, r7
+    blx r8
+    adr.w r12, al_data
+    ldr r3, [r12, #D_HERE]          @ the index + 1 it began at, 0 outside
+    movs r1, #0
+    str r1, [r12, #D_HERE]
+    cmp r0, #0
+    blt 4f
+    ldrb r1, [r6]
+    cbnz r1, 4f
+    ldrh r1, [r6, #0xc]
+    movw r2, #0x020C
+    cmp r1, r2
+    bne 4f                          @ (not in the folder)
+    ldr r2, =FOLDER_PTR
+    ldr r1, [r2]
+    ldr r12, [r12, #D_ITEMS]
+    cmp r1, r12
+    bne 4f                          @ not the whole list of ours
+    ldr r2, [r2, #CNT_OFF]
+    subs r3, #1
+    bpl 2f
+    cmp r9, #0                      @ from outside: the first, or the last
+    it lt
+    movlt r3, r2
+2:  add r3, r9
+    cmp r3, r2
+    bhs 4f                          @ (none: as the stock has it)
+    add r12, r3, r3, lsl #1
+    add r12, r1, r12, lsl #4
+    ldrb r7, [r12, #0x28]           @ it fits
+    cmp r7, #0
+    beq 2b
+    ldrh r12, [r12, #0xc]           @ (the model the stock came to)
+    ldrh r7, [r6, #1]
+    cmp r7, r12
+    bne 4f
+    str r3, [r6, #0x10]
+4:  pop {r3, r4, r5, r6, r7, r8, r9, pc}
+
+al_here:                            @ r4 ctx, r5 the block, r7 half -> r0 its index in the folder + 1, 0 not in it
+    push {r6, lr}
+    sub sp, #56
+    movs r0, #0
+    movs r1, #0
+1:  str r0, [sp, r1]
+    adds r1, #4
+    cmp r1, #56
+    blo 1b
+    cbnz r7, 2f
+    adr.w r12, al_data
+    ldr r0, =FOLDER_PTR
+    ldr r1, [r0]
+    ldr r2, [r12, #D_ITEMS]
+    cmp r1, r2
+    bne 2f
+    ldr r6, [r0, #CNT_OFF]
+    mov r0, r4
+    mov r1, r5
+    mov r2, sp
+    ldr r12, [r12, #D_WDESC]
+    blx r12                         @ (al_desc knows this return address)
+al_here_ret:
+    cmp r0, #0
+    blt 2f
+    ldrb r0, [sp]
+    cbnz r0, 2f
+    ldrh r0, [sp, #0xc]
+    movw r1, #0x020C
+    cmp r0, r1
+    bne 2f
+    ldr r0, [sp, #0x10]
+    cmp r0, r6
+    bhs 2f
+    adds r0, #1
+    b 3f
+2:  movs r0, #0
+3:  add sp, #56
+    pop {r6, pc}
+
+al_search:                          @ in place of NEXT's and PREV's calls of SEARCH: where the block is, in the folder
+    push {r3, r4, r5, lr}
+    sub sp, #8
+    ldrd r4, r5, [sp, #24]          @ the caller's two on the stack
+    strd r4, r5, [sp]
+    ldr r12, =SEARCH
+    blx r12
+    ldr r1, [sp, #8]                @ (category out)
+    ldrb r1, [r1]
+    cmp r1, #12
+    bne 1f
+    ldrb r1, [r4]
+    cmp r1, #2
+    bne 1f
+    adr.w r1, al_data
+    ldr r1, [r1, #D_HERE]
+    subs r1, #1
+    bmi 1f
+    str r1, [r5]
+1:  add sp, #8
+    pop {r3, r4, r5, pc}
 
 al_one:                             @ r12 a preset id -> r12 the same, A2 Lite's for Lite 16 / 14 (one number's versions)
     cmp r12, #516
@@ -1002,6 +1326,6 @@ al_cap:
 al_trim:
     .asciz " -_,/("
     .align 2
-al_data:                            @ the build writes D_ITEMS .. D_ANC + 12, D_NAMES .. D_PON, D_RET4 and D_OLDDESC; the rest run time
-    .space 48 + 0x1c + 16 + 12 + MAXN + 8
+al_data:                            @ the build writes D_ITEMS .. D_ANC + 12, D_NAMES .. D_PON, D_RET4 .. D_OLDJ; the rest run time
+    .space 48 + 0x1c + 16 + 12 + MAXN + 16 + 24
 al_end:

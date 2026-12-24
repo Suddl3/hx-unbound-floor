@@ -13,8 +13,8 @@
  * installed picture store's tables, so nothing is read from the frame to find them. Not in Focus View.
  *
  * Inputs and outputs: each shown input / output picture is covered by a tile like the blocks': IN or OUT, a small
- * drawing and the source's or destination's name; a selected one (the stock's lit picture) gets a white border. Which
- * one it is comes from the stock's picture table; where several share a picture, from the path's input / output type.
+ * drawing and the source's or destination's name; the selected one gets a white border (not every lit picture of the
+ * stock's: it lights an output for signal too). Which one it is comes from the stock's picture table; where several share a picture, from the path's input / output type.
  * Path 2 fed from path 1 (the stock's hook arrow) reads "From 1". Not in Focus View.
  *
  * A preset name has at most 16 characters, a snapshot name 10; one wider than its card is drawn narrower.
@@ -500,6 +500,7 @@ static void io_tiles(u16 *fb, int buffer)
 {
     if (R32(ICONS) != ICONS_MAGIC || R32(FONT) != MAGIC || !DM_CFG || R8(DM_CFG + 2)) return;
     const struct font *f = (const struct font *)FONT;
+    u32 half = 0, chosen = SEL_BLOCK(&half);        /* half: a path's own second input or output, on its split's or merge's id */
     for (int n = 0; n < 16; n++) {      /* first every erasing, then the tiles: none cuts another */
         int k = n & 7;
         u32 w = IO_FIRST + 0x4c * k, image = R32(w), arrow = IO_ARROW + 0x24 * (k & 1);
@@ -519,10 +520,11 @@ static void io_tiles(u16 *fb, int buffer)
             continue;
         }
         if (!shown) continue;
-        int g = at / 6, selected = image - IO_PICTURES[6 * g] >= 3;
+        int g = at / 6, id = 10 * (k & 3) + 9 * out;
+        int selected = chosen == (u32)id && (half | (~k & 1));
         if (g < 29 && IO_PICTURES[6 * g] == IO_PICTURES[6 * g + 6]) {      /* a shared picture: ask the type */
             u8 type = 0xff;
-            int ok = (out ? OUT_TYPE : IN_TYPE)(PRESET_OBJ(), 20 * path + 10 * (k & 1) + (out ? 9 : 0), &type);
+            int ok = (out ? OUT_TYPE : IN_TYPE)(PRESET_OBJ(), (u32)id, &type);
             int want = type + (out ? 17 : 0);
             if (ok >= 0 && type < (out ? 13 : 17) && IO_PICTURES[6 * want] == IO_PICTURES[6 * g]) g = want;
         }

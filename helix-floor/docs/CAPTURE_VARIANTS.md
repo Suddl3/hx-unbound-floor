@@ -66,8 +66,8 @@ stays for v0.10.0 captures. A read-only read of all 164,096 sectors of the regio
 
 **Done (local, not on a Floor):** the parser reads request keys 0..23 (`PR_KEYS` 24; it ignored 16 and up before).
 
-**Code room.** With the version ops built (2026-12-18), the release's FN tail is 19,800 B
-(`0x1001291c..0x10017674`) and 27,556 B of the hole stay free (FIRMWARE_MAP.md, LITE PLACEMENTS).
+**Code room.** With the version ops built (2026-12-18), the release's FN tail is 19,876 B
+(`0x10012944..0x100176e8`) and 27,336 B of the hole stay free (FIRMWARE_MAP.md, LITE PLACEMENTS).
 
 **SDRAM room is the tight part.** The store's own 4 KB (`nam_store.REGION`) is full to `ST + 0xF80`. A second rJFS
 volume needs its own fs object (0x7C B), handle (0x58 B) and two lock bytes per file: 1,282 B for 641 files, against

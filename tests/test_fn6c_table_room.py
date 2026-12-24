@@ -85,8 +85,8 @@ def test_six_blocks_rooms_in_the_hole(monkeypatch):
     assert [p for p, _ in blocks] == [380, 383, 517, 768, 516, 572] and stage_full.fn6a_keys() == tuple(six)
     assert fullnam_route.info_room() == 428
     p6 = fullnam_route.fn6a_place(six, 383, 517)
-    assert (p3["route"] - p3["pre"], p6["route"] - p6["pre"]) == (784, 916)
-    assert (p6["guard"], p6["pre"]) == (p3["guard"], p3["pre"]) and p6["lock"] == p3["lock"] + 132
+    assert (p3["route"] - p3["pre"], p6["route"] - p6["pre"]) == (784, 956)
+    assert (p6["guard"], p6["pre"]) == (p3["guard"], p3["pre"]) and p6["lock"] == p3["lock"] + 172
     names = [n for n, _ in unbound_info.FEATURES]
     for debug in (False, True):
         env = dict(FN6C_ON, **({"NAM_STORE_DEBUG": "1"} if debug else {"NAM_RELEASE": "1"}))

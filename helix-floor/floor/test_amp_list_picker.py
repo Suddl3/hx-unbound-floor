@@ -61,17 +61,21 @@ class Rig:
 
 
 @functools.lru_cache(None)
-def started(pedals=0, many=False):
-    """pedals: how many of PEDALS are stored"""
+def started(pedals=0, many=False, rig=P.Picking, more=()):
+    """pedals: how many of PEDALS are stored; more: other captures, (number, state's kind and class bits, name)"""
     caps = {**CAPS, **dict(list(PEDALS.items())[:pedals])} if pedals else {n: f"Cap {n:02d}" for n in range(20, 40)} if many else CAPS
-    r = P.Picking(core.Own(IMAGE))
+    r = rig(core.Own(IMAGE))
     g = Rig(r)
     if not g.u32(g.data + al.D["RET4"]) or not g.u32(g.data + al.D["OLDDESC"]):
         pytest.skip("the image has no al_desc (built before it, or without Browsing's picker)")
     for n in range(1, NS.NCAP + 1):
         state = (NS.TITLE_STATE["NAMED"] | (2 << 2 if n in PEDALS else 1 << 2 | 1 << 4)) if n in caps else NS.TITLE_STATE["EMPTY"]
+        name = caps.get(n, "")
+        for at, bits, other in more:
+            if at == n:
+                state, name = NS.TITLE_STATE["NAMED"] | bits, other
         r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", NS.TITLE_TAG << 24 | 1 << 8 | state)
-                       + caps.get(n, "").encode().ljust(60, b"\0"))
+                       + name.encode().ljust(60, b"\0"))
     r.put(NS.SB, NS.FN6C_MAGIC)
     r.put(NS.SB + NS.SB_OFF["TREADY"], 1)
     r.put(g.data + al.D["KSTATE"], 1)                   # the kind table read: none (no groups)
@@ -83,7 +87,7 @@ def started(pedals=0, many=False):
     assert r.call(g.base + g.syms["al_fill"]) == 1
     for a, v in keep:
         r.mu.mem_write(a, v)
-    assert g.names()[:len(caps)] == list(caps.values())
+    assert more or g.names()[:len(caps)] == list(caps.values())
     r.mu.mem_write(CALLER, bytes.fromhex("10b5 014c a047 10bd") + struct.pack("<I", 0x28148CCD))
     return r.keep()
 
@@ -99,6 +103,15 @@ def number(g):
     r.mu.mem_write(P.SCRATCH + 0x340, struct.pack("<I", 0xFFFFFFFE) + bytes(20))
     r.quiet(0x2813AAB8, r.quiet(0x28114A1C), 1, P.SCRATCH + 0x340, P.SCRATCH + 0x34C)
     return struct.unpack_from("<I", r.read(P.SCRATCH + 0x34C, 8), 1)[0]
+
+
+def turn(g, by):
+    """the Model knob, by so many"""
+    r, code, query = g.r, P.SCRATCH + 0x400, P.SCRATCH + 0x340
+    r.mu.mem_write(query, (0xFFFFFFFE).to_bytes(4, "little") + bytes(20))
+    # push {r4, lr}; sub sp, #8; movs r4, #0; str r4, [sp]; ldr r4, [pc, #4]; blx r4; add sp, #8; pop {r4, pc}
+    r.mu.mem_write(code, bytes.fromhex("10b5 82b0 0024 0094 014c a047 02b0 10bd") + (0x2814B135).to_bytes(4, "little"))
+    r.quiet(code, r.quiet(0x28114A1C), 1, query, by & 0xFFFFFFFF)
 
 
 def holding_brit50(g):
@@ -152,6 +165,86 @@ def test_browsing_is_told_the_capture_others_the_stock_entry(rig):
 def rigs_desc_stock(r):
     assert r.quiet(P.DESC, 0, 1, P.SCRATCH + 0x300) == 0
     return struct.unpack("<I", r.read(P.SCRATCH + 0x310, 4))[0]
+
+
+@pytest.mark.parametrize("site", [*al.FAVNAME_SITES, al.LABEL_SITE], ids=["Add New", "Replace", "footswitch label"])
+def test_a_block_is_named_as_its_capture(rig, site):
+    """What the favorites' Add New and Replace name a new favorite, and the footswitches' labels in Pedal Edit mode: the
+    capture at the block's Model, whatever tab is open and whichever block type that plays it; a NAM block at a number
+    without a capture by its block type's name; any other block as the firmware does."""
+    import ir_filter
+    r, code, out = rig.r, P.SCRATCH + 0x380, P.SCRATCH + 0x3C0
+
+    def named():
+        target = bl_target(r.read(site, 4), site)
+        # push {r4, lr}; sub sp, #8; movs r4, #0x11; str r4, [sp]; ldr r4, [pc, #4]; blx r4; add sp, #8; pop {r4, pc}
+        r.mu.mem_write(code, bytes.fromhex("10b5 82b0 1124 0094 014c a047 02b0 10bd") + struct.pack("<I", target | 1))
+        r.mu.mem_write(out, b"\xee" * 0x20)
+        assert r.quiet(code, r.quiet(0x28114A1C), 1, 1, out) == 0
+        got = r.read(out, 0x20)
+        assert got[0x11:] == b"\xee" * 0xF, "past the name's room"
+        return got.split(b"\0")[0].decode()
+    holding_brit50(rig)
+    assert named() == "BRIT50 Plexi"
+    r.open(1).tick(3)
+    r.press(P.UP)                                       # another tab: the list is a part that hasn't it
+    r.tick(1)
+    assert named() == "BRIT50 Plexi"
+    r.put(FOLDER, rig.u32(rig.data + al.D["ITEMS"]))
+    r.put(COUNT, rig.u32(rig.data + al.D["COUNT"]))
+    n, types = rig.u32(COUNT), len(al.VISIBLE)
+    entry = lambda i: r.read(rig.u32(FOLDER) + 48 * i, 48)
+    said = lambda i: entry(i)[0xE:0x1E].split(b"\0")[0].decode()
+    block_types = {struct.unpack_from("<H", entry(i), 0xC)[0]: i for i in range(n - types, n)}
+    assert set(block_types) == set(al.VISIBLE)
+    r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * 9 + NS.TITLE_MASK, b"\x0e")         # number 10 holds all three Lite versions
+    for pid, i in block_types.items():
+        r.assign(1, 12, 2, i)
+        if ir_filter.KTAB[pid][0] != 2:                 # no Lite block: the store holds nothing it plays
+            assert named() == said(i), (pid, named())
+        else:
+            turn(rig, 10 - number(rig))
+            assert (number(rig), named()) == (10, "BRIT50 Plexi"), pid
+            gone = rig.u32(FOLDER) + 48 + 0x29
+            r.mu.mem_write(gone, b"\x63")                # that capture no longer in the list
+            assert named() == said(i), (pid, named())
+            r.mu.mem_write(gone, b"\x0a")
+    r.assign(1, 12, 0, 3)                               # an ordinary amp
+    assert named() and named() not in CAPS.values()
+
+
+def test_the_favorites_list_shows_nam_blocks_with_nams_icon(rig):
+    """The stock's Favorites list (a build without Look A): it sets a NAM favorite's icon to the Amp icon, as an ordinary
+    amp's; the title row's tr_after then draws the one in NAM's colour and leaves the other."""
+    import title_row as TR
+    r = rig.r
+    r.favorites([(2, 0, 1), (12, 1, 2), (12, 2, 0)])        # a distortion, an ordinary amp, a NAM block
+    r.quiet(0x280C992C, 0x28188EB8)
+    assert rig.u32(0x28188EB8 + 0x794 + 0x20) == TR.FAV_ICONS, "not the list's icons"
+    for page in range(TR.FB0 >> 12 << 12, TR.FB0 + TR.FB_SIZE, 0x1000):
+        try:
+            r.mu.mem_map(page, 0x1000)
+        except Exception:                                   # there already
+            pass
+    red, got = struct.pack("<H", 29 << 10 | 3 << 5 | 4), []
+    for i in range(4):
+        w = TR.FAV_ICONS + 0x24 * i
+        icon, shown = rig.u32(w), r.read(w + 0x1D, 1)[0]
+        r.mu.mem_write(w + 0xC, struct.pack("<4i", 273, 25 + 39 * i, 30, 30))   # the stock paint fills in the size
+        at = TR.FB0 + 2 * ((40 + 39 * i) * 800 + 273)
+        r.mu.mem_write(at, red)
+        r.quiet(TR.HOME + 8, TR.FB0, w)
+        got.append((icon == TR.AMP_ICON, shown, r.read(at, 2) != red))
+    r.favorites([])
+    assert got == [(False, 1, False), (True, 1, False), (True, 1, True), (False, 0, False)]
+
+
+def bl_target(b, at):
+    hi, lo = struct.unpack("<2H", b)
+    s = hi >> 10 & 1
+    i1, i2 = 1 - ((lo >> 13 & 1) ^ s), 1 - ((lo >> 11 & 1) ^ s)
+    off = (s << 24 | i1 << 23 | i2 << 22 | (hi & 0x3FF) << 12 | (lo & 0x7FF) << 1) - (s << 25)
+    return at + 4 + off
 
 
 def test_another_tab_or_window(rig):

@@ -19,6 +19,8 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_R11, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nam_shown_emu  # noqa: E402
+import nam_store as NS  # noqa: E402
 import title_row as TR  # noqa: E402
 
 BLK, NAME, STACK = 0x20300000, 0x20301000, 0x20310000
@@ -173,7 +175,8 @@ def test_long_name_fits_after_any_previous_title(before, pid):
     name = "Some Very Long Capture Name That Goes On And On, Mid Shift 3"
     r = Row(pid, name=name, before=before)
     shown = r.title(TR.TITLE2)
-    assert shown.endswith("...") and name.startswith(shown[:-3])
+    head, tail = shown.split("...")                           # the middle goes, as the stock does it: the ending tells takes apart
+    assert name.startswith(head) and name.endswith(tail) and len(tail) == 5
     assert r.x2() + W2 * len(shown) <= TR.RIGHT
     assert r.x2() + W2 * (len(shown) + 1) > TR.RIGHT          # one character more would not fit
 
@@ -184,10 +187,13 @@ def test_short_name_kept():
 
 
 def test_name_already_shortened_by_stock():
-    r = Row(383, name="Some Very Long Capture Name That Goes On And On, Mid Shi...")
+    """The stock measures against the title before (a shorter word: too few characters taken out): more of the middle goes,
+    the dots stay one set and the ending stays."""
+    r = Row(383, name="Some Very Long Capture Name That Goes On And On, Mid S...eak A2")
     shown = r.title(TR.TITLE2)
-    assert shown.endswith("...") and not shown.endswith("....")
-    assert r.x2() + W2 * len(shown) <= TR.RIGHT
+    assert shown.endswith("...ak A2") and shown.count(".") == 3
+    assert r.x2() + W2 * len(shown) <= TR.RIGHT < r.x2() + W2 * (len(shown) + 1)
+    assert Row(383, name=shown).title(TR.TITLE2) == shown     # built again: the same
 
 
 def test_long_message_does_nothing():
@@ -234,7 +240,7 @@ def test_buffer_bounds():
     name = ("Capture " * 8)[:63]
     r = Row(380, name=name, sentinel=True)
     assert bytes(r.uc.mem_read(NAME + 64, 4)) == b"\xa5" * 4
-    assert r.title(TR.TITLE2).endswith("...")
+    assert r.title(TR.TITLE2).count("...") == 1 and r.title(TR.TITLE2).endswith(name[-5:])
 
 
 STOCK_HXF = os.environ.get("HX_FLOOR_HXF")
@@ -275,15 +281,20 @@ def test_install_refuses_a_changed_window():
         TR.install(im)
 
 
-def notice(pid=380, sub=0x14, param=0, home=1, panel=1, edited=0, found=0):
-    """tr_param, called as the home view's handler calls the stock's EDITED -> its answer."""
+def notice(pid=380, sub=0x14, param=0, home=1, panel=1, edited=0, found=0, block=7, marks=True,
+           cls=6, entry="tr_param", path1=(100, 383), spill=0):
+    """tr_param, called as the home view's handler calls the stock's EDITED -> its answer. marks: EDITED must run (once)."""
     uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
     uc.mem_write(TR.HOME, TR.load()[0])
-    for lo in (0x280c0000, 0x28100000, 0x28140000, 0x28180000, 0x20300000):
+    for lo in (0x280c0000, 0x28100000, 0x28140000, 0x28180000, 0x284e0000, 0x20300000):
         uc.mem_map(lo, 0x20000)
+    for k in range(32):                                # the core's block records: path 1's from the first, path 2's from 16
+        there = path1[k] if k < len(path1) else pid if k == 16 else -1
+        uc.mem_write(0x284E03E4 + 0x54 * k, struct.pack("<i", there))
+    uc.mem_write(0x2818F624, bytes([spill]))
     event, view = 0x20300800, 0x2818C21C
-    uc.mem_write(event, struct.pack("<I2BH4I", 0, 6, sub, 0, 7, 0, param, 0))
+    uc.mem_write(event, struct.pack("<I2BH4I", 0, cls, sub, 0, block, 0, param, 0))
     uc.mem_write(view, struct.pack("<I", home))
     uc.mem_write(TR.PANEL, bytes([panel]))
     seen = []
@@ -300,7 +311,7 @@ def notice(pid=380, sub=0x14, param=0, home=1, panel=1, edited=0, found=0):
         return edited
 
     def desc(u):
-        assert u.reg_read(UC_ARM_REG_R1) == 7
+        assert u.reg_read(UC_ARM_REG_R1) == block
         u.mem_write(u.reg_read(UC_ARM_REG_R2) + 1, struct.pack("<I", pid))
         return found & 0xFFFFFFFF
 
@@ -313,9 +324,9 @@ def notice(pid=380, sub=0x14, param=0, home=1, panel=1, edited=0, found=0):
                  (UC_ARM_REG_LR, 0x20300101)):
         uc.reg_write(r, v)
     keep[UC_ARM_REG_R4] = event
-    uc.emu_start(TR.HOME + TR.load()[1]["tr_param"] | 1, 0x20300100, count=2000)
+    uc.emu_start(TR.HOME + TR.load()[1][entry] | 1, 0x20300100, count=2000)
     assert uc.reg_read(UC_ARM_REG_PC) == 0x20300100 and uc.reg_read(UC_ARM_REG_SP) == STACK - 0x100
-    assert seen == [(view, 1)] and all(uc.reg_read(r) == v for r, v in keep.items())
+    assert seen == [(view, 1)] * marks and all(uc.reg_read(r) == v for r, v in keep.items())
     return uc.reg_read(UC_ARM_REG_R0)
 
 
@@ -329,6 +340,24 @@ def test_a_nam_blocks_model_paints_the_home_view(pid):
 def test_other_notices_as_the_stock(kw):
     assert notice(**kw) == 0
     assert notice(edited=1, **kw) == 1
+
+
+@pytest.mark.parametrize("home", [0, 1])
+def test_the_hidden_engines_model_is_no_edit(home):
+    """The build sets the Model of NAM Full's hidden block on path 2 itself, as a preset with another capture loads: the
+    preset is not edited by that. Every other notice of path 2 marks it as in the stock, and so does the Model while the
+    block can be reached (the engine lock is off): Preset Spillover on, or no NAM Full on path 1."""
+    import fn1_arm_facts
+    engine = fn1_arm_facts.FN6A_PIDS["engine"]
+    assert notice(engine, block=21, home=home, edited=1, marks=False) == 0
+    assert notice(engine, block=21, home=home, edited=1, marks=False, entry="tr_edit") == 0
+    assert notice(engine, block=21, home=home, edited=1, marks=False, path1=(100,) * 15 + (383,)) == 0
+    for kw in (dict(pid=engine, param=1), dict(pid=engine, sub=0x15), dict(pid=engine, found=-1), dict(pid=100), dict(pid=380),
+               dict(pid=engine, cls=5), dict(pid=engine, spill=1), dict(pid=engine, path1=()),
+               dict(pid=engine, path1=(380,) * 16)):
+        for entry in ("tr_param", "tr_edit"):
+            assert notice(block=21, home=home, edited=1, entry=entry, **kw) == 1
+            assert notice(block=21, home=0, edited=0, entry=entry, **kw) == 0
 
 
 # ---- the title picture: the state the window leaves, the shared lookup, the picture paint hook ----------
@@ -368,7 +397,7 @@ class Pick:
     """tr_picture (Look A calls it at HOME + 4) with the icon store at ICONS; SEL_BLOCK, PRESET_OBJ and PARAM_FN are
     stubs giving the selected block and its Model. pic: the picture's address (0 none), side: what it wrote."""
 
-    def __init__(self, model=5, store=True, table=None, marker=380):
+    def __init__(self, model=5, store=True, table=None, marker=380, pid=380, holds=None, versions=(), unscanned=()):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
@@ -382,8 +411,13 @@ class Pick:
             uc.mem_write(ICONS + 1920, struct.pack("<128H", *[0xFFFF] * 128))
             for m, p in (table or {4: 2}).items():
                 uc.mem_write(ICONS + 1920 + 2 * m, struct.pack("<H", p))
-        self.model = model
-        for a, f in {TR.SEL_BLOCK: self._sel, TR.PRESET_OBJ: self._ctx, TR.PARAM_FN: self._param}.items():
+        self.model, self.pid = model, pid
+        uc.mem_map(0x28140000, 0x20000)
+        uc.mem_map(NS.SB, 0x40000)
+        if holds is not None:
+            nam_shown_emu.store(uc, holds, versions, unscanned=unscanned)
+        for a, f in {TR.SEL_BLOCK: self._sel, TR.PRESET_OBJ: self._ctx, TR.PARAM_FN: self._param,
+                     TR.BLOCK_DESC: self._desc}.items():
             uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
         side_at = 0x20302000
         uc.mem_write(side_at, struct.pack("<I", 0xDEAD))
@@ -407,6 +441,11 @@ class Pick:
     def _ctx(self, uc, a, s, _):
         self._ret(0x20304000)
 
+    def _desc(self, uc, a, s, _):
+        assert uc.reg_read(UC_ARM_REG_R1) == 0x77 and uc.reg_read(UC_ARM_REG_SP) % 8 == 0
+        uc.mem_write(uc.reg_read(UC_ARM_REG_R2) + 1, struct.pack("<I", self.pid))
+        self._ret(0)
+
     def _param(self, uc, a, s, _):
         assert uc.reg_read(UC_ARM_REG_R1) == 0x77
         assert struct.unpack("<i", uc.mem_read(uc.reg_read(UC_ARM_REG_R2), 4))[0] == -2
@@ -426,6 +465,18 @@ def test_no_picture_without_a_capture_picture(kw):
     """No store, no marker, no Model in 1..128, no table entry, an entry past the pictures: 0, and Look A keeps the
     stock icon (the IR path's squiggle)."""
     assert Pick(**kw).pic == 0
+
+
+@pytest.mark.parametrize("pid", sorted(TR.WORDS))
+def test_the_title_picture_is_of_a_capture_the_block_plays(pid):
+    """With the capture store: an empty number or another type's capture gives none, one not read yet keeps it, a version
+    the block plays counts."""
+    for what in nam_shown_emu.KIND:
+        assert bool(Pick(pid=pid, holds={5: what}).pic) == (what in nam_shown_emu.PLAYS[pid]), what
+    assert Pick(pid=pid, holds={4: "lite", 6: "full"}).pic == 0
+    assert Pick(pid=pid, holds={5: None}).pic
+    assert bool(Pick(pid=pid, holds={}, versions={5: [3]}).pic) == (pid == 572)
+    assert bool(Pick(pid=pid, holds={}, versions={5: [4]}).pic) == (pid == 768)
 
 
 import nam_title_art as ART                                       # noqa: E402
@@ -450,7 +501,7 @@ class After:
     every block Model `model`."""
 
     def __init__(self, widget, canvas=FB0, state=TR.AMP_ICON << 16 | 1, icon_id=TR.AMP_ICON, shown=1, rect=None,
-                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0):
+                 paint=None, pids=None, store=False, model=6, desc_ok=True, pic=0, holds=None):
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, TR.load()[0])
@@ -459,6 +510,9 @@ class After:
             uc.mem_map(lo, 0x20000)
         uc.mem_map(0x285A0000, 0x180000)
         uc.mem_map(ICONS, 0x40000)
+        uc.mem_map(NS.SB, 0x40000)
+        if holds is not None:
+            nam_shown_emu.store(uc, holds)
         uc.mem_map(0x280D0000, 0x10000)                     # the stock's tile pictures (TILE_PICTURES), as shipped
         uc.mem_write(TR.TILE_PICTURES, stock_image().rd(TR.TILE_PICTURES, 24 * 19))
         if store:
@@ -544,6 +598,60 @@ def amp_icon(i, j):                          # the stock Amp icon, as drawn: ful
     return rgb(29, 3, 4) if (i + j) % 3 == 0 else rgb(8, 0, 0) if (i + j) % 3 == 1 else 0
 
 
+class Favorite(After):
+    """a row's icon of the Favorites list: `favs` the favorites' preset ids, `first` the view's first row"""
+
+    def __init__(self, row, favs, first=0, icon=TR.AMP_ICON, **kw):
+        self.favs, self.first = favs, first
+        super().__init__(TR.FAV_ICONS + 0x24 * row, rect=(273, 25 + 39 * row, 38, 38, 1), pic=icon, state=0, **kw)
+
+    def _count(self, uc, a, s, _):
+        if not self.steps:
+            uc.mem_map(0x280B0000, 0x10000)
+            uc.mem_write(TR.FAV_FIRST, bytes([self.first]))
+            for at, f in ((TR.FAV_STORE, lambda *_: self._ret(0x20305000)), (TR.FAV_COUNT, self._many),
+                          (TR.FAV_DESC, self._favorite)):
+                uc.hook_add(UC_HOOK_CODE, f, begin=at, end=at)
+        super()._count(uc, a, s, _)
+
+    def _many(self, uc, *_):
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        self._ret(len(self.favs))
+
+    def _favorite(self, uc, *_):
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        i, out = uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)
+        uc.mem_write(out, bytes(1) + struct.pack("<I", self.favs[i]) + bytes(47))
+        self._ret(0)
+
+
+def test_favorites_of_nam_blocks_have_nam_icons():
+    amp, stock = TR.AMP_IDS[0], 100
+    icon = [tc(29) if (i + j) % 3 == 0 else 0 for j in range(38) for i in range(38)]
+    pedal = [tc(29) if p else 0 for row in MASKS[ART.PEDAL - 1] for p in row]       # the chain tile's: it fills the icon
+    for pid in TR.AMP_IDS:
+        assert Favorite(0, [pid], paint=amp_icon).read() == icon, pid
+    assert Favorite(1, [stock, TR.PEDAL_PID], paint=amp_icon).read() == pedal != icon
+    few = [amp if i == 3 else stock for i in range(7)]
+    many = [amp if i == 5 else stock for i in range(12)]
+    for row in range(7):                                    # up to seven: from the first, whatever the view's row says
+        a = Favorite(row, few, first=2, paint=amp_icon)
+        assert (a.read() == icon) if row == 3 else (a.read() == a.before), row
+    for row in range(8):                                    # more: from the view's first row
+        a = Favorite(row, many, first=2, paint=amp_icon)
+        assert (a.read() == icon) if row == 3 else (a.read() == a.before), row
+
+
+def test_other_favorites_as_before():
+    amp = TR.AMP_IDS[0]
+    for a in (Favorite(0, [amp], icon=0x17C, paint=amp_icon),       # greyed: no room for it
+              Favorite(0, [amp], shown=0, paint=amp_icon),
+              Favorite(1, [amp], paint=amp_icon),                   # a row past the last favorite
+              Favorite(0, [100], paint=amp_icon)):
+        assert a.read() == a.before
+    Favorite(0, [amp], canvas=0x20302000)                           # not a frame
+
+
 def test_title_amp_icon_in_nam_colour():
     a = After(TR.ICON_A, paint=amp_icon)
     want = [tc(29) if (i + j) % 3 == 0 else 0 for j in range(28) for i in range(28)]
@@ -622,12 +730,42 @@ def test_tile_left_alone(kw):
     assert a.read() == a.before
 
 
+@pytest.mark.parametrize("model", [1, 8, 9, 32, 33, 100, 128])
+def test_a_picture_stays_until_the_numbers_versions_are_read(model):
+    """A Lite 14 block at a number with a Full and a Lite 14 version, after a start: the names come first."""
+    kw = dict(pid=572, model=model, table={model - 1: 2}, holds={model: "full"})
+    assert Pick(unscanned=[model], **kw).pic and Pick(versions={model: [3]}, **kw).pic
+    assert not Pick(unscanned=[n for n in range(1, 129) if n != model], **kw).pic
+    assert not Pick(unscanned=[model], **dict(kw, pid=383, holds={model: "lite"})).pic       # (a Full plays no version)
+
+
+def test_the_scan_bits_are_where_the_store_feed_keeps_them():
+    s = open(os.path.join(TR.M4, "nam_afb.s"), encoding="utf-8").read()
+    assert ".equ V_SCAN, 0x180" in s and TR.preamble().count(".equ V_SCAN, 0x180") == 1
+
+
+def test_a_build_whose_numbers_are_ir_slots_keeps_every_picture(monkeypatch):
+    """title_row.blob(store=False): the store's state, there or left in RAM, says nothing about a Model that is an IR slot."""
+    code, syms = TR.load()
+    monkeypatch.setattr(TR, "load", lambda b=TR.blob(store=False)[:len(code)]: (b, syms))
+    assert Pick(holds={}).pic and Pick(holds={5: "full"}).pic
+
+
+def test_tile_of_a_number_the_block_cannot_play():
+    """With the capture store, a number that is empty or holds another type's capture: the type's drawing, though the
+    icon store has a picture for the number (fe_hook leaves that one out too)."""
+    for holds, picture in (({}, False), ({5: "full"}, False), ({5: "pedal"}, False), ({5: "l16"}, True), ({5: None}, True)):
+        a = After(slot_widget(0, 0), pids={1: 516}, store=True, model=5, holds=holds, paint=stock_box(29))
+        want = a.before if picture else [tc(29) if MASKS[2][j][i] else 0 for j in range(38) for i in range(38)]
+        assert a.read() == want, holds
+
+
 @pytest.mark.parametrize("w", [FRAME0 + 2, FRAME0 + 0x980, FRAME0 - 0x4C, TR.ICON_A + 0x24, 0x20302000])
 def test_other_widgets_cost_a_few_steps(w):
     a = After(w, pids={b: 380 for b in range(1, 40)}, rect=(100, 100, 48, 48, 0), paint=stock_box(29))
     assert a.read() == a.before
     if w != FRAME0 + 2:
-        assert a.steps <= 9, a.steps                              # the head's branch, then two compares
+        assert a.steps <= 13, a.steps                              # the head's branch, then three compares
 
 
 def test_card_pictures():
@@ -666,7 +804,7 @@ def test_art_file_matches_its_drawing():
 
 def test_home_holds_only_the_module():
     code, syms = TR.load()
-    assert TR.HOME_END - TR.HOME == 0xC00 and len(code) <= TR.HOME_END - TR.HOME
+    assert TR.HOME_END - TR.HOME == 0x1000 and len(code) <= TR.HOME_END - TR.HOME
     assert TR.blob() == code + bytes(TR.HOME_END - TR.HOME - len(code))
     assert not hasattr(TR, "fallback") and not hasattr(TR, "FALLBACK_OFF")
 

@@ -37,16 +37,16 @@ HOME = sm.TABLES_HOME
 # without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
 # settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
 # The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
-# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 784 B).
-# the stock Entry 2 copy's MD5 without the title row's 3 KB at 0x28030000 (title_row.HOME..HOME_END)
-E2_COPY_BUT_TITLE_ROW_MD5 = "4688638c31f784414cde312eb6645bad"
+# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 892 B).
+# the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
+E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
 MIXES = {
-    "plain": ({}, "e80a7636688c80ffaac67aaf9b2252f6"),
+    "plain": ({}, "a766925d0c94a7dd78a355a5dc8c3db2"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "c89e1a068526ccdae7896efebcaa54e1"),
+                                   "NAM_NAMES": str(NAMES)}, "f2fa8e4b24cdf34b8e3550aba5f5158d"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "ec9c1bb3d584a6a053547d43d3d53b92"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "12c0e613abd48f87462178a746394932"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
@@ -180,7 +180,7 @@ def test_flag_on_differs_only_where_it_should(builds, mix):
     off_copy = im_off.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])   # title row (every build, title_row.py)
     tr = title_row.HOME - sm.E2_COPY[0]
     n_tr = title_row.HOME_END - title_row.HOME
-    assert off_copy[tr:tr + n_tr] == title_row.blob()
+    assert off_copy[tr:tr + n_tr] == title_row.blob(store=False)
     assert hashlib.md5(off_copy[:tr] + off_copy[tr + n_tr:]).hexdigest() == E2_COPY_BUT_TITLE_ROW_MD5
     copy = im_on.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])
     at = HOME - sm.E2_COPY[0]

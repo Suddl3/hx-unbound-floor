@@ -229,8 +229,8 @@ __attribute__((used)) static int move_y(u32 w, int y, int kind)
 {
     if (w == ARROW)
         return row(y + 48) - 48;
-    if (in_home(w))
-        return y >= 62 && y < 340 ? row(y) : y;
+    if (in_home(w))             /* (0x10a4: path 2's four upright lines, 306 only until a split: over the panel's line here) */
+        return y >= 62 && y < 340 ? row(kind == RECT && y == 306 && w - HOME_VIEW - 0x10a4 < 4 * 0x44 ? 270 : y) : y;
     if (w - PANEL_LO >= PANEL_HI - PANEL_LO)
         return y;
     int title = w - TITLE_PICTURES < 4 * 0x24 || w - TITLE_TEXTS < 3 * 0x30;
@@ -1203,7 +1203,8 @@ FAR static void page_letters(u16 *fb, int right, int mid, u32 marker, int erase)
 static u32 page_drawn[2] __attribute__((section(".far.data"))) = { 0 };
 static u32 page_left __attribute__((section(".far.data"))) = 0;
 
-/* "Page n of m" ending at right, its middle on row mid, over a black box from left to right + 2 and half rows each way.
+/* "Page n of m" ending at right, its middle on row mid, over a black box from left to right + 2 and half rows each way (with
+ * `wipe` one less at the top: the rail's last pill ends there).
  * With one page: with `wipe` the box left black (the model list), else (the settings' box, which the stock paints only
  * when it draws its own indicator, never for one page) the numbers drawn before taken away, in both frames as either
  * drew them (the stock copies the shown frame across); likewise when Global Settings goes (issue 100: Unbound's
@@ -1227,7 +1228,7 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
         page_drawn[n] = (u32)x << 16 | (u32)w;
         page_left = 3;
     }
-    plain(fb + (mid - half) * 800 + left, right + 2 - left, 2 * half, 0);
+    plain(fb + (mid - half + wipe) * 800 + left, right + 2 - left, 2 * half - wipe, 0);
     if (!one)
         page_letters(fb, right, mid, (u32)x << 16 | (u32)w, 0);
 }
@@ -1505,18 +1506,25 @@ FAR __attribute__((used)) static u32 lp_settings(u32 frame, u32 b, u32 c, u32 d)
                                          * preset ids, +12 u16 pictures, +14 u16 sectors a picture, +144 u16 picture[id],
                                          * +1912 the NAM marker (a NAM preset id); the pictures from 5120 on */
 
-/* preset id's picture in the store (its address and side), or 0; the NAM block has none of its own */
-FAR static u32 stored_picture(u32 id, int *side)
+/* the picture that the store's word at `word` names (its address and side), or 0 */
+FAR static u32 picture_at(u32 word, int *side)
 {
     int s = *(volatile u16 *)(ICONS + 4);
-    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38 || id >= *(volatile u16 *)(ICONS + 6) ||
-        id == *(volatile u16 *)(ICONS + 1912))
+    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38)
         return 0;
-    u32 p = *(volatile u16 *)(ICONS + 144 + 2 * id);
+    u32 p = *(volatile u16 *)word;
     if (p >= *(volatile u16 *)(ICONS + 12))
         return 0;
     *side = s;
     return ICONS + 5120 + p * *(volatile u16 *)(ICONS + 14) * 512;
+}
+
+/* preset id's picture in the store (its address and side), or 0; the NAM block has none of its own */
+FAR static u32 stored_picture(u32 id, int *side)
+{
+    if (id >= *(volatile u16 *)(ICONS + 6) || id == *(volatile u16 *)(ICONS + 1912))
+        return 0;
+    return picture_at(ICONS + 144 + 2 * id, side);
 }
 
 #define MODEL_TABLE 0x28134220u         /* the stock's models: a list per category and type (19 x 4) of 48-byte entries, */
@@ -1595,8 +1603,20 @@ FAR static u32 type_card(u32 e)
     return nam_card(*(volatile u16 *)(e + 12));
 }
 
-/* the picture of the first model called name (0: none); a NAM block type's is its card, whatever the store holds under its
- * id, from any list's entry of that name (the first may be another list's, whose id is not the model's) */
+/* entry e's picture for a card, or 0: a NAM block type's is its card, whatever the store holds under its id */
+FAR static u32 card_of(u32 e)
+{
+    int side = 0;
+    u32 at = type_card(e);
+    if (at)
+        return at;
+    at = entry_picture(e, &side);
+    return side == 36 ? at : 0;
+}
+
+/* the picture of the first model called name (0: none), for a row that is no model of the list on show; a NAM block type's
+ * is its card, whatever the store holds under its id, from any list's entry of that name (the first may be another list's,
+ * whose id is not the model's) */
 FAR static u32 picture_of_name(u32 name)
 {
     int seen = 0, nam = R8(name) == 'N' && R8(name + 1) == 'A' && R8(name + 2) == 'M';
@@ -1615,9 +1635,7 @@ FAR static u32 picture_of_name(u32 name)
             if (card)
                 return card;
             if (!seen) {
-                int side = 0;
-                u32 at = entry_picture(e, &side);
-                first = side == 36 ? at : 0;
+                first = card_of(e);
                 seen = 1;
             }
             if (!nam)
@@ -1802,34 +1820,25 @@ FAR static u32 row_name(int i, u32 *hash)
     return s;
 }
 
-FAR static u32 favorite_entry(int row);
-static u32 liked[8] __attribute__((section(".data"))) = { 0 };      /* each favorite row's name hash and picture (bit 0: a */
-static u32 liked_picture[8] __attribute__((section(".data"))) = { 0 };  /* NAM drawing, for a row whose name finds none) */
+FAR static u32 favorite_picture(int row);
+FAR static int listed(int *type);
 
-/* row i's picture. A favorite may be named anything: by its model (in the list view only a NAM drawing, where its name finds no
- * picture) */
-FAR __attribute__((used, noinline)) static u32 row_picture(int i, u32 hash, int grid)
+/* row i's picture: its own model's, as many models share a name (mono and stereo, an amp alone and with its cab, one IR and
+ * two); by its name (row_name) only while the row does not show the list's model at its place */
+FAR __attribute__((used, noinline)) static u32 row_picture(int i)
 {
-    u32 picture = pictured[i];
-    if (R8(KEYS_VIEW + 0x43) != 6)
-        return picture;
-    if (liked[i] != hash) {
-        u32 e = favorite_entry(R8(KEYS_VIEW + 0x49) + i), id = e ? *(volatile u16 *)(e + 12) : 0;
-        int side = 0;
-        u32 at = e ? type_card(e) : 0;
-        if (e && !at) {
-            at = stored_picture(id, &side);
-            at = side == 36 ? at : 0;
-            if (!at && (at = nam_card(id)))
-                at |= 1;
-        }
-        liked_picture[i] = at;
-        liked[i] = hash;
+    int type, cat = listed(&type), column = R8(KEYS_VIEW + 0x43), at = R8(KEYS_VIEW + 0x49) + i;
+    if (column > OUTPUTS)                       /* the favorites, and one to replace */
+        return favorite_picture(at);
+    if (column < SPLITS && cat >= 0 && at < (int)R32(MODEL_COUNTS + 4 * (4 * cat + type))) {
+        u32 e = R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at, s = R32(MODELS + 0x30 * i);
+        int j = 0;
+        while (j < 25 && R8(s + j) && R8(e + 14 + j) == R8(s + j))
+            j++;
+        if (R8(e + 14 + j) == R8(s + j))
+            return card_of(e);
     }
-    u32 at = liked_picture[i] & ~1u;
-    if (liked_picture[i] & 1 || !grid)
-        return picture || at - TR_CARDS >= 5 * 2592 ? picture : at;
-    return at ? at : picture;
+    return pictured[i];
 }
 
 static SLOW u8 row_pictures[2] = { 0, 0 };      /* the rows whose picture is in each frame, a bit each */
@@ -1852,7 +1861,7 @@ FAR static void model_pictures(u16 *fb)
         if (ground && row_name(i, &hash)) {
             row_pictures[0] |= row;
             row_pictures[1] |= row;
-            u32 picture = row_picture(i, hash, 0);
+            u32 picture = row_picture(i);
             thumb(at, (const volatile u16 *)(picture == PEDAL_CARD ? PEDAL_ROW : picture), ground);
             if (!offered(MODELS + 0x30 * i))
                 fade(at, 36, 32, ground);
@@ -1900,6 +1909,32 @@ FAR static u32 favorite_entry(int row)
     if (cat >= CATEGORY_COUNT || type >= 4 || at >= R32(MODEL_COUNTS + 4 * (4 * cat + type)))
         return 0;
     return R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at;
+}
+
+/* title_row.s tr_shows (r0 = a NAM block's preset id, r1 = its Model - 1): r1, or -1 when that number's picture is not this
+ * block's */
+FAR static u32 capture_shown(u32 id, u32 n)
+{
+    register u32 r0 __asm__("r0") = id;
+    register u32 r1 __asm__("r1") = n;
+    __asm__ volatile("blx %2" : "+r"(r0), "+r"(r1) : "r"(TR_STATE + 20 + 1) : "r2", "r3", "r12", "lr", "cc", "memory");
+    return r1;
+}
+
+/* a favorite's picture (the row's place in the favorites), whatever it is called: a NAM block's its capture's, as the chain's
+ * tile has it, by the Model saved in the favorite, else its type's drawing */
+FAR static u32 favorite_picture(int row)
+{
+    u32 e = favorite_entry(row), id = e ? *(volatile u16 *)(e + 12) : 0, card = nam_card(id), at;
+    int side = 0;
+    if (!card) {
+        at = e ? stored_picture(id, &side) : 0;
+        return side == 36 ? at : 0;
+    }
+    u32 record = ((u32 (*)(void))0x280b2dd9)() + 0x150 * row + 0x2c;    /* the block's: +18 its first parameter's kind, 2 */
+    u32 n = R8(record + 18) == 2 ? capture_shown(id, R32(record + 19) - 1) : ~0u;       /* a whole number, then its value */
+    at = n < 128 && *(volatile u16 *)(ICONS + 1912) ? picture_at(ICONS + 1920 + 2 * n, &side) : 0;
+    return at && side == 36 ? at : card;
 }
 
 #ifdef NAM_RAIL
@@ -2540,13 +2575,8 @@ FAR static void model_grid(u16 *fb, int n)
                      top + i < (int)R32(MODEL_COUNTS + 4 * list))
                 m = e + 48 * (top + i);
             if (m) {
-                int side = 0;
                 s = entry_name(m);
-                picture = type_card(m);
-                if (!picture) {
-                    picture = entry_picture(m, &side);
-                    picture = side == 36 ? picture : 0;
-                }
+                picture = cat == FAVORITES ? favorite_picture(i) : card_of(m);
                 ground = CARD;
                 if (cat == FAVORITES)                       /* by the name it was saved under */
                     s = ((u32 (*)(void))0x280b2dd9)() + 0x150 * i + 1;
@@ -2556,7 +2586,7 @@ FAR static void model_grid(u16 *fb, int n)
         } else {
             ground = model_ground(2, i, &edge);
             s = ground ? row_name(i, &hash) : 0;
-            picture = s ? row_picture(i, hash, 1) : pictured[i];
+            picture = s ? row_picture(i) : pictured[i];
             can = offered(MODELS + 0x30 * i);
         }
         volatile u16 *p = fb + y * 800 + x;
@@ -2751,6 +2781,14 @@ FAR static void model_pills(u16 *fb, int first)
             /* the stock writes rows again on black, a box a letter: a row of pixels through them tells. The list draws its
              * category picture and its arrow on black too: their corners tell */
             /* in the grid's bar, just filled, the chosen type's pill is drawn every time */
+            /* a pill's own colour goes from ours() when the rail scrolls its category away: what is left of one (the
+             * right end of a row no letter or picture reaches tells) goes here */
+            u16 old = p[2 * 800 + w - 12];
+            if (grid && !side && old && old != col && !ours(old, 1))
+                for (int j = 0; j < h; j++)
+                    for (int k = 0; k < w; k++)
+                        if (p[j * 800 + k] == old)
+                            p[j * 800 + k] = 0;
             int hole = col && (holes(p + 8 * 800 + 3, w - 6) ||
                                (grid ? holes(p + (h - 9) * 800 + 3, w - 6)
                                      : side < 2 && (!p[4 * 800 + (side ? 189 : 219)] || (!side && !p[4 * 800 + 8]))));
@@ -3518,6 +3556,10 @@ FAR __attribute__((used)) static u32 lp_models(u32 frame, u32 b, u32 c, u32 d)
     colours();
     if (grid)
         plain(fb, 800, BAR_ROWS - 1, TOPBAR);
+    else if (column == SPLITS || column > OUTPUTS) {              /* the names the stock wrote left of the cards when it */
+        int x = column == SPLITS ? 344 : 296;                       /* showed the list (over 5: favorites, to load or replace) */
+        plain(fb + 14 * 800 + x, 472 - x, 316, 0);
+    }
     model_pills(fb, 0);
     if (grid) {
         grid_bar(fb, frame != FB0);
@@ -3528,6 +3570,11 @@ FAR __attribute__((used)) static u32 lp_models(u32 frame, u32 b, u32 c, u32 d)
             strips(fb, frame != FB0, column, 1);
         else
             places(fb);
+        for (int k = 0; k < 2 && !picking; k++) {   /* the lower ends of the stock's lines between the columns, across the */
+            u32 at = R32(KEYS_VIEW + 0x60 + 0x1c * k);          /* panel's top line: as it is beside them */
+            for (u16 *p = fb + 330 * 800 + at; at - 1 < 799 && p < fb + DIAL_Y * 800; p += 800)
+                *p = p[-1];
+        }
         plain(fb + 54 * 800, 800, 2, 0);        /* and the ends of the stock's lines above the cards */
     }
     else
@@ -3893,15 +3940,37 @@ static void hide_track(u16 *fb, int i)
     }
 }
 
+/* the shown menu button (a favorite's Clear, Rename, ..) that covers the pixel, or 0 */
+FAR static u32 button_at(int x, int y)
+{
+    for (u32 w = BUTTONS; w < BUTTONS + 6 * 0x24; w += 0x24) {
+        int top = (int)R32(w + 0x10);
+        if (R8(w + 0x1d) == 1 && x - (int)R32(w + 0xc) + 64 >= 0 && x - (int)R32(w + 0xc) < 64 && y >= top && y < top + 85)
+            return w;
+    }
+    return 0;
+}
+
 static u32 seen[2][6][3] __attribute__((section(".data"))) = { { { 0 } } };
 
 /* dial i left frame n: black the pixels that are still ours, from either frame's drawing (the stock may copy across).
  * here: the box's probe when it matches a drawing's (0 none): that drawing is erased too, its frame's bit set or not */
 static void gone(u16 *fb, int n, int i, u32 here)
 {
+    int x = DIAL_X(i), last = DIAL_ROWS - 1;
+    u32 button = button_at(x + DIAL / 2, DIAL_Y + last);
+    if (button)                                 /* a menu's button covers the lowest rows: its picture is not ours */
+        last = (int)R32(button + 0x10) - DIAL_Y - 1;
+    /* a stock slider's track there now (it shows beside our dial's place): its rest has the ring's colour, its rows stand */
+    const volatile u16 *track = fb + (SLIDER_Y + 1) * 800 + x;
+    int from = track[-STRIP / 2] && track[DIAL + STRIP / 2] ? SLIDER_Y - DIAL_Y : last + 1;
     for (int m = 0; m < 2; m++)
-        if (m == n || DRAWN >> (8 * m + i) & 1 || (here && seen[m][i][1] == here))
-            dial(fb, DIAL_X(i), DIAL_Y, (int)(seen[m][i][0] >> 16), (u16)seen[m][i][0], 0, DIAL_ROWS - 1, 1);
+        if (m == n || DRAWN >> (8 * m + i) & 1 || (here && seen[m][i][1] == here)) {
+            int value = (int)(seen[m][i][0] >> 16);
+            dial(fb, x, DIAL_Y, value, (u16)seen[m][i][0], 0, from - 1, 1);
+            if (from + 4 <= last)
+                dial(fb, x, DIAL_Y, value, (u16)seen[m][i][0], from + 4, last, 1);
+        }
 }
 
 #define PRESET_OBJ ((u32 (*)(void))0x28114a1d)
@@ -3938,7 +4007,7 @@ FAR static u32 picture_of_selected(int *side)
 
 /* another screen or none: black what is still our picture (what the stock drew over it stays), and on the home view's
  * menus ask for the stock icon again */
-FAR static int empty_selected(void);
+FAR static int no_picture(void);
 
 FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen itself is drawn, under no menu */
 {
@@ -4003,8 +4072,13 @@ NEAR static void untitle(u16 *fb)
         volatile u16 *p = fb + DIAL_Y * 800;
         for (int j = 0; j < DIAL_ROWS; j++, p += 800)
             for (int k = from; k < to; k++)
-                if (p[k])
-                    p[k] = 0;
+                if (p[k]) {
+                    u32 button = button_at(k, DIAL_Y + j);
+                    if (button)                 /* on to its right edge */
+                        k = (int)R32(button + 0xc) + 63;
+                    else
+                        p[k] = 0;
+                }
     }
 }
 
@@ -4462,14 +4536,14 @@ FAR __attribute__((used)) static int grid_text(u32 id, const volatile u32 *value
     return 0;
 }
 
-FAR static int empty_selected(void)
+FAR static int no_picture(void)          /* the selection has no Focus View picture, as the meter module has it (shown) */
 {
     u32 spare, d[13];
     for (int k = 0; k < 13; k++)
         ((volatile u32 *)d)[k] = 0;
     u32 id = SEL_BLOCK(&spare);
     if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0)
-        return 0;
+        return 1;                               /* no description at all */
     return (d[0] >> 8 | (u32)((u8 *)d)[4] << 24) == 0xffffffffu;     /* no model in it */
 }
 
@@ -4847,12 +4921,12 @@ FAR static void violet_tiles(u16 *fb, u32 view)
 }
 #endif
 
-/* the picture module's two frame buffers seen (fe_fbs, m4/focus_emmc.s) and, after them, 32 words for each: where the
- * border round a slot's frame is drawn, which it wipes at its next paint of that buffer (fe_old). It notes the borders of the
+/* the picture module's 32 words (fe_rows, m4/focus_emmc.s), one list for both frame buffers: where the border round a
+ * slot's frame is drawn, from the buffer's start, which it wipes before the next paint (fe_old). It notes the borders of the
  * blocks it has a picture for; the header module rings the selected block without one too (a NAM block whose capture has
  * none), so the selected block's is noted here, after the paint */
-#define FE_FBS 0x1008c2e4u
-FAR static void note_ring(u32 fb)
+#define FE_ROWS 0x1008c2ecu
+FAR static void note_ring(void)
 {
     u32 spare, id = SEL_BLOCK(&spare) - 1, slot = id % 10, i = id / 10 * 8 + slot;
     if (id >= 40 || slot > 7 || R32(ICONS) != 0x49505848u)
@@ -4863,12 +4937,15 @@ FAR static void note_ring(u32 fb)
     if (!R8(w + 0x1d) || R32(w + 0x14) != 48 || R32(w + 0x18) != 48 || anchor > 8 || x < 3 || x > 800 - 51 || y < 64 ||
         y > 480 - 51)
         return;                                 /* (the header's own conditions for a tile) */
-    R32(FE_FBS + 8 + (R32(FE_FBS) == fb ? 0 : 128) + 4 * i) = fb + 2 * (u32)(y * 800 + x);
+    R32(FE_ROWS + 4 * i) = 2 * (u32)(y * 800 + x);
 }
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
- * has no picture for an empty block and showed black where the paths are, so for such a paint it reads off: the paths
- * are drawn, and the block chosen can be seen */
+ * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
+ * such a paint it reads off: the paths are drawn, and the block chosen can be seen. (An input or an output has a picture:
+ * the scene stays.) The byte at FOCUS_LENT from the settings says so meanwhile: Home pressed during the paint takes it
+ * (plain_home, m4/floor_dsp_meter.s), and the switch is left as pressed */
+#define FOCUS_LENT 140
 FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 {
 #ifdef NAM_RAIL
@@ -4876,7 +4953,7 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 #endif
     u32 settings = R32(VA + 152);
     volatile u8 *focus = (volatile u8 *)(settings + 2);
-    int hidden = settings && *focus == 1 && empty_selected();
+    int hidden = settings && *focus == 1 && (R8(STATE60) - 1u < 2u || no_picture());
 #ifdef FULL_NOTE
     int n = R32(PAINT_FRAME) & 1;
     u16 *fb = (u16 *)(FB0 + FB_SIZE * (u32)n);
@@ -4886,18 +4963,25 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
         noted[0] = noted[1] = 0;
     }
 #endif
-    if (hidden)
+    if (hidden) {
+        focus[FOCUS_LENT - 2] = 1;
         *focus = 0;
+    }
 #ifdef NAM_VIOLET
     violet_panel();
 #endif
     u32 result = ((u32 (*)(u32, u32, u32, u32))R32(VA + 148))(a, b, c, d);
     int chain = settings && !*focus;            /* the chain was drawn, not Focus View's scene: the switch as the paint
                                                  * saw it, so before it is put back */
-    if (hidden && chain)                        /* (pressed meanwhile: left as pressed) */
-        *focus = 1;
+    if (hidden) {
+        __asm__ volatile("cpsid i" ::: "memory");
+        if (focus[FOCUS_LENT - 2])              /* (pressed meanwhile: left as pressed) */
+            *focus = 1;
+        focus[FOCUS_LENT - 2] = 0;
+        __asm__ volatile("cpsie i" ::: "memory");
+    }
     if (chain && (a == FB0 || a == FB0 + FB_SIZE)) {
-        note_ring(a);
+        note_ring();
 #ifdef NAM_VIOLET
         violet_tiles((u16 *)a, b);
 #endif

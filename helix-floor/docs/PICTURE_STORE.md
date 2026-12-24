@@ -65,7 +65,8 @@ A background is `rows` rows of 800 RGB555 pixels, ordered dither anchored at abs
 before it reads (magic, count, slot, rows, sectors); a bad header draws no background and the picture still shows.
 
 Assignment JSON (the input of `write --assign`): `{"scenes": [names in slot order], "default": name or null, "category":
-{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. `auto/assign_default.json` is
+{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. Every NAM block (Lite, Lite 16,
+Lite 14, Full, its engine, Pedal) is of the category `amp`. `auto/assign_default.json` is
 the default look.
 
 ## Per-preset scenes (the scene table)
@@ -420,6 +421,15 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - `nam_slot` (shared by the three below): a block whose preset id is a NAM block's (`nam_ids`: 380, 383, 516, 517, 572,
   768), with the header's NAM marker set, gives its Model number: knob 0, read with the block title's parameter reader, as
   the title reads it (the store Model number in a build with the NAM store, the User IR slot in a build without).
+- `tr_shows` (the title row's module, `0x28030014`): whether the slot table's picture for a number is the block's. The table
+  goes by number alone, so in a build with the capture store the number must hold something the block plays: a capture of
+  its kind and layer class by the store's name cache (the rule by which the title shows a name or `<EMPTY>`), or a
+  version in one of the block's places. An empty number, or one with another type's capture, counts as one without a
+  picture. A number whose name, or whose versions, are not read yet (after a start, a save or a delete) keeps its
+  picture, an empty one too, until the first paint after they are; a build without the store shows the table as it is. The
+  title, the chain tile, `fe_img` and `fe_hook` (through `nam_shown`) all ask it; the block table goes by the number alone.
+  It can't tell two captures of the same type apart: after another capture is stored at a number, the number shows the
+  old picture until a look writes the slot table.
 - `tr_picture` (the title row, `m4/title_row.s`, called by Look A): the title of a selected NAM block (380, 383, 516,
   572, 768) gets `nam[Model - 1]`, with Model read as `nam_slot` reads it, when the header is there, its side is 1..38,
   the NAM marker is set and the entry is a stored picture; else none, and the title keeps its icon (the Amp icon in

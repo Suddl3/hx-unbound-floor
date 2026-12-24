@@ -177,7 +177,10 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   number added (the 25-character names in a table of their own);
   the folder's pointer word is written after them and its count word last. The items the boot scan saw are never
   written, so every preset, HX Edit and the joystick find their blocks as before.
-- A store change after boot shows after a restart. Up to 123 captures are listed (128 entries with the block types).
+- A store change after boot shows after a restart. A capture at every one of the 128 store
+  numbers is listed (133 entries with the block types).
+- The joystick wheel on a selected NAM block steps through the captures in the list's order, then the block types,
+  with Blocks on Default, Click and a delay alike.
 - With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
   entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
   other row is as before. The stock models' names are 16 characters or fewer and look as before.
@@ -214,6 +217,9 @@ pixels), about 460 instructions a steady home paint, about 105,000 when it is dr
 path 2's row A slots (all eight, laid out on one line), not by their pictures: the lock leaves path 2's slots empty, and
 the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
 View. Tests: `floor/test_full_note.py`.
+Without the new screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter and without L, `0` leaves it
+out) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 284 byte module
+in the tables' hole (`m4/path_note.s`). It is not drawn on Focus View's picture (it is on the chain shown there for an empty block or the Action menu) or while path 2 has two rows.
 
 ## Install and recovery
 

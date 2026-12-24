@@ -10,11 +10,12 @@
 @ - title 1 = the block's word;
 @ - title 2 at (title 1's x + the widest + GAP, title 1's y) for an amp type; the Pedal: + its own word's width, as the
 @   stock (whose own place call takes x 50 while title 1 is hidden);
-@ - while title 2's x + width > RIGHT and the name has more than 3 characters before its "...": one character fewer
-@   and "..." (at most 60 + "..." in the buffer), title 2 set again.
+@ - while title 2's x + width > RIGHT: the name loses one character of its middle, "..." before its last 5 characters
+@   as the stock shortens it, title 2 set again.
 @ tr_state is written first (see the head). Back to BACK with r4-r11 and sp as they were. Calls go through a register (the stock code is out of BL range),
 @ to the Thumb address (+ 1).
-@ The module's head, at fixed offsets (Look A names them): HOME + 0 tr_state, HOME + 4 a branch to tr_picture.
+@ The module's head, at fixed offsets (Look A names them): HOME + 0 tr_state, HOME + 4 a branch to tr_picture; HOME + 20
+@ a branch to tr_shows, which the picture module calls (focus_emmc.s nam_shown).
 @ tr_state: written by the window: bit 0 = the title is a NAM block's, bit 1 = the Pedal's, bits 16..31 = the picture
 @ id icon A then held (the Amp icon, which the window sets).
 @ The title picture (Look A's thumbnail) is the capture's only while both still hold: any other title (a stock
@@ -30,6 +31,8 @@ tr_card_v:
     b.w tr_card
 tr_colour:
     .word NAM_COLOUR                    @ NAM's colour, 0xRRGGBB: the word, the title icon, the tiles, Look A's cards
+tr_shows_v:
+    b.w tr_shows
 
 tr_entry:
     push {r4-r8, lr}
@@ -138,33 +141,19 @@ tr_entry:
     cbz r2, 8f
     adds r1, #1
     b 7b
-8:  mov r2, r1                          @ r2 = where the kept text ends: before a "..." it already has
-    cmp r1, #3
-    blo 9f
-    add r3, r0, r1
-    ldrb r8, [r3, #-1]
-    cmp r8, #'.'
-    bne 9f
-    ldrb r8, [r3, #-2]
-    cmp r8, #'.'
-    bne 9f
-    ldrb r8, [r3, #-3]
-    cmp r8, #'.'
-    bne 9f
-    subs r2, #3
-9:  subs r2, #1                         @ one character fewer
-    cmp r2, #1
-    blt tr_out
-    cmp r2, #60
-    it gt
-    movgt r2, #60
-    add r3, r0, r2
-    movs r1, #'.'
-    strb r1, [r3]
-    strb r1, [r3, #1]
-    strb r1, [r3, #2]
-    movs r1, #0
-    strb r1, [r3, #3]
+8:  cmp r1, #12
+    blo tr_out
+    add r3, r0, r1                      @ as the stock's own shortening: "..." before the last 5 characters, one character
+    movs r2, #'.'                       @ fewer (a name it has shortened already loses the one before its dots)
+    strb r2, [r3, #-9]
+    strb r2, [r3, #-8]
+    strb r2, [r3, #-7]
+    ldr r2, [r3, #-5]
+    str r2, [r3, #-6]
+    ldrb r2, [r3, #-1]
+    strb r2, [r3, #-2]
+    movs r2, #0
+    strb r2, [r3, #-1]
     ldr r3, =SET2 + 1
     blx r3
     b 6b
@@ -179,24 +168,75 @@ tr_out:
 @ tile's and Focus View's pictures are the capture's. Not with another screen in the view's place (HOME_VIEW + 0) or over the
 @ title and knob panel (PANEL + 0): the stock paints the home view again on the way back.
 tr_param:
+    push {r4, lr}
+    bl tr_edit                          @ r1 the Model's block's place in tr_ids (-1: no Model's notice)
+    cbnz r0, 9f
+    ldr r2, =HOME_VIEW
+    ldr r2, [r2]
+    cmp r2, #1
+    bne 8f
+    ldr r2, =PANEL
+    ldrb r2, [r2]
+    cmp r2, #1
+    bne 8f
+    cmp r1, #NWORDS
+    bhs 8f
+    movs r0, #1
+9:  pop {r4, pc}
+8:  movs r0, #0
+    pop {r4, pc}
+
+@ tr_edit: r4 = a notice, r0 = the home view, r1 = 1 -> r0 = the stock's EDITED(r0, r1), r1 = tp_type's place of the block whose
+@ Model it names, else -1. In place of the app's own call of EDITED (FAN_SITE: another view than home is on show), and
+@ tr_param's. The Model of NAM Full's hidden block on path 2 (ENGINE_PID), which only the build itself sets (a preset with
+@ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0. Only while the engine lock
+@ hides that block (fullnam_lock.py's LOCKED: Preset Spillover off, a NAM Full on path 1); else its Model can be turned.
+tr_edit:
     push {r4-r6, lr}
-    sub sp, #56                         @ the block's description, 13 words
+    mov r5, r0
+    mov r6, r1
+    ldrh r1, [r4, #4]
+    movw r0, #0x1406                    @ class 6 (a parameter), kind 0x14 (a block's)
+    cmp r1, r0
+    bne 8f
+    ldr r1, [r4, #16]
+    cbnz r1, 8f
+    ldr r0, [r4, #8]
+    bl tp_type
+    mov r4, r0
+    cmp r0, #0
+    blt 7f                              @ no block
+    movw r2, #ENGINE_PID
+    cmp r1, r2
+    bne 7f
+    ldr r1, =SPILL
+    ldrb r1, [r1]
+    cbnz r1, 7f
+    ldr r1, =PATH1_PID
+    movw r3, #FULL_PID
+    movs r2, #16
+2:  ldr r0, [r1], #REC_SIZE
+    cmp r0, r3
+    beq 6f
+    subs r2, #1
+    bne 2b
+    b 7f
+6:  movs r0, #0
+    b 9f
+8:  mov r4, #-1
+7:  mov r0, r5
+    mov r1, r6
     ldr r3, =EDITED + 1
     blx r3
-    cbnz r0, 9f
-    ldrb r1, [r4, #5]
-    cmp r1, #0x14
-    bne 9f
-    ldr r1, [r4, #16]
-    cbnz r1, 9f
-    ldr r1, =HOME_VIEW
-    ldr r1, [r1]
-    cmp r1, #1
-    bne 8f
-    ldr r1, =PANEL
-    ldrb r1, [r1]
-    cmp r1, #1
-    bne 8f
+9:  mov r1, r4
+    pop {r4-r6, pc}
+
+@ tp_type: r0 = a block id -> r0 = its place in tr_ids (NWORDS or more: not a NAM block, or none), r1 = its preset id
+tp_type:
+    push {r4, lr}
+    sub sp, #56                         @ the block's description, 13 words
+    mov r4, r0
+    movs r0, #0
     mov r1, sp
     movs r2, #13
 1:  str r0, [r1], #4
@@ -204,25 +244,91 @@ tr_param:
     bne 1b
     ldr r3, =PRESET_OBJ + 1
     blx r3
-    ldr r1, [r4, #8]
+    mov r1, r4
     mov r2, sp
     ldr r3, =BLOCK_DESC + 1
     blx r3
-    cmp r0, #0
-    blt 8f
-    ldr r0, [sp, #1]                    @ its preset id
-    adr.w r1, tr_ids
-    movs r5, #NWORDS
-2:  ldrh r2, [r1], #2
-    cmp r2, r0
-    beq 7f
-    subs r5, #1
-    bne 2b
-8:  movs r0, #0
+    asrs r0, r0, #31                    @ (< 0, no block: -1)
+    bne 9f
+    ldr r1, [sp, #1]                    @ its preset id
+    adr.w r3, tr_ids
+2:  ldrh r2, [r3, r0, lsl #1]
+    cmp r2, r1
+    beq 9f
+    adds r0, #1
+    cmp r0, #NWORDS
+    blo 2b
 9:  add sp, #56
+    pop {r4, pc}
+
+@ tr_shows (HOME + 20): r0 = a NAM block's preset id, r1 = its Model - 1 -> r1 kept when the capture table's picture for
+@ that number is this block's, else -1; r0 kept, r3 0, the flags of `cmp r1, #128` (lo: the table's picture; r2, r12 used).
+@ The table goes by number alone, so in a build with the capture store (its state block's magic) the number must hold
+@ what the block plays: by the store's name cache a capture of the block's kind and layer class (tr_plays, the title's
+@ own rule), or, in the version tables, a version in one of the block's places. An entry or versions not read yet, and a build
+@ without the store (there the number is an IR slot; the build then writes a tr_magic that matches nothing): kept.
+tr_shows:
+    push {r4-r6, lr}
+    cmp r1, #128
+    bhs 9f
+    ldr r2, =STORE_SB
+    ldr r3, [r2]
+    ldr.w r4, tr_magic
+    cmp r3, r4
+    bne 9f
+    adr.w r3, tr_ids
+    movs r4, #0
+1:  ldrh r5, [r3], #2
+    cmp r5, r0
+    beq 2f
+    adds r4, #1
+    cmp r4, #NPLAYS
+    blo 1b
+    b 9f
+2:  ldrh r5, [r3, #2 * NPLAYS - 2]      @ tr_plays: bits 0..1 kind - 1, 2..4 the layer classes, 8.. the version places
+    add.w r3, r2, #T_OFF
+    add.w r3, r3, r1, lsl #T_SHIFT
+    ldr r3, [r3]                        @ the number's word in the name cache
+    lsrs r4, r3, #24
+    cmp r4, #T_TAG
+    bne 9f                              @ not read yet
+    lsls r4, r3, #31
+    bpl 3f                              @ no capture that plays
+    eor.w r4, r5, r3, lsr #T_KSHIFT
+    lsls r4, r4, #30
+    bne 3f                              @ another kind
+    ubfx r4, r3, #T_CSHIFT, #2
+    adds r4, #2
+    lsr.w r4, r5, r4
+    lsls r4, r4, #31
+    bmi 9f                              @ the kind and the class: the block plays it
+3:  lsrs r5, r5, #8                     @ the block's version places, bit k: place k (a Full: none)
+    beq 4f
+    add.w r3, r2, #V_OFF
+    lsrs r4, r1, #3
+    adds r4, #V_SCAN
+    ldrb r4, [r3, r4]                   @ the number's versions not read yet (its scan bit, cleared after they are written)
+    and r6, r1, #7
+    lsrs r4, r6
+    lsls r4, r4, #31
+    bmi 9f
+    ldrb r3, [r3, r1]
+    tst r3, r5
+    bne 9f
+4:  mvn r1, #0
+9:  movs r3, #0
+    cmp r1, #128
     pop {r4-r6, pc}
-7:  movs r0, #1
-    b 9b
+
+@ tr_notice: the home view's handler comes here with a setting notice of an ID it does not answer (r3 the ID; the DSP
+@ meter's build points the branch at NOTICE_SITE here): the meter's settings word goes to the handler's own request for a
+@ paint of the view, any other ID to the handler's end, as in the stock.
+tr_notice:
+    cmp r3, #METER_WORD
+    beq.w tr_n_paint
+    b.w tr_n_end
+    .equ tr_n_paint, tr_state + NOTICE_PAINT
+    .equ tr_n_end, tr_state + NOTICE_END
 
 @ tr_word: r0 = k -> r0 = the k-th word of tr_words (r1, r2 used)
 tr_word:
@@ -239,7 +345,8 @@ tr_word:
 @ tr_picture (AAPCS; Look A calls it at HOME + 4): r0 = int *side -> r0 = the selected block's title picture, 16-bit
 @ RGB555 rows, side x side: its capture's picture in the icon store (ICONS, as the chain tile finds it: the Model, knob
 @ 0, read as the tiles' nam_slot reads it, then the store's NAM table at +1920, entry Model - 1, 0xffff none), else 0
-@ (the stock icon stays). The store counts when it starts "HXPI" with a side of 1..38 and a NAM marker.
+@ (the stock icon stays). The store counts when it starts "HXPI" with a side of 1..38 and a NAM marker, and the picture
+@ when it is of a capture the block plays (tr_shows).
 tr_picture:
     push {r4, lr}
     sub sp, #8
@@ -247,17 +354,21 @@ tr_picture:
     mov r0, sp
     ldr r3, =SEL_BLOCK + 1
     blx r3
+    str r0, [sp]
+    bl tp_type
+    ldr r0, [sp]
     bl tp_of
     cbz r0, 1f
     str r1, [r4]
 1:  add sp, #8
     pop {r4, pc}
 
-@ tp_of: r0 = a block id -> r0 = its capture's picture (0: none), r1 = its side
+@ tp_of: r0 = a block id, r1 = its preset id -> r0 = its capture's picture (0: none), r1 = its side
 tp_of:
     push {r4-r6, lr}
     sub sp, #0x20
     mov r6, r0
+    mov r4, r1
     ldr r5, =ICONS
     ldr r0, [r5]
     ldr r1, =ICONS_MAGIC
@@ -290,7 +401,8 @@ tp_of:
     lsls r0, r0, #24
     orr r1, r0, r1, lsr #8
     subs r1, #1                       @ Model - 1
-    cmp r1, #128
+    mov r0, r4
+    bl tr_shows
     bhs tp_none
     add.w r0, r5, #1920
     ldrh r0, [r0, r1, lsl #1]           @ its picture
@@ -310,8 +422,8 @@ tp_out:
     pop {r4-r6, pc}
 
 @ tr_after (AAPCS; HOME + 8): r0 = the canvas, r1 = a picture widget the stock paint has just drawn (the paint hook here,
-@ or Look A's own picture hook, calls it). One compare leaves for any widget but title icon A, one more for any but
-@ the 32 block frames (HOME_VIEW + 0x64 + 0x4c0 path + 0x4c slot, as the home view paints them).
+@ or Look A's own picture hook, calls it). Title icon A, the 32 block frames (HOME_VIEW + 0x64 + 0x4c0 path +
+@ 0x4c slot, as the home view paints them), the Favorites list's eight icons; three compares leave for any other widget.
 tr_after:
     ldr r2, =ICON_A
     cmp r1, r2
@@ -320,12 +432,57 @@ tr_after:
     subs r2, r1, r2
     cmp r2, #FRAMES_LEN
     blo ta_tile
+    ldr r2, =FAV_ICONS
+    subs r2, r1, r2
+    cmp r2, #8 * 0x24
+    blo ta_fav
     bx lr
 
 @ ta_title: a NAM block's title icon, while tr_state still says so (bit 0 or 2, and icon A's picture id), shown, on a frame
 @ buffer: the Amp icon the stock drew, in NAM's colour (a pixel at half the icon's brightest or more: NAM's colour, the
 @ rest black); the Pedal's: its own drawing (tr_art PEDAL_TITLE from its pixel (1, 1), pixel for pixel) in NAM's
-@ colour on black.
+@ colour on black. A favorite's Pedal: the chain tile's drawing, which fills the list's 38 x 38 icon.
+@ ta_fav (r0 canvas, r1 widget, r2 its offset from the first icon): the icon of a favorite made of a NAM block, in the
+@ stock's Favorites list (the stock shows these widgets for that list only): the same. The Amp icon only: a greyed favorite keeps its grey.
+ta_fav:
+    push {r4-r11, lr}
+    sub sp, #12
+    mov r4, r0
+    mov r5, r1
+    ldrh r0, [r5]
+    movw r1, #AMP_ICON
+    cmp r0, r1
+    bne ta_out
+    movs r0, #0x24
+    udiv r7, r2, r0                     @ the row
+    ldr r6, =FAV_COUNT + 1
+    addw r3, r6, #FAV_STORE - FAV_COUNT
+    blx r3
+    mov r8, r0
+    blx r6
+    cmp r0, #7                          @ up to seven: the list starts at the first, else at the view's first row
+    itt hi
+    ldrhi r3, =FAV_FIRST
+    ldrbhi r3, [r3]
+    it hi
+    addhi r7, r3
+    cmp r7, r0
+    bhs ta_out
+    sub sp, #0x34
+    mov r0, r8
+    mov r1, r7
+    mov r2, sp
+    adds r6, #FAV_DESC - FAV_COUNT
+    blx r6
+    mov r0, sp
+    bl tc_type
+    add sp, #0x34
+    cmp r0, #NAMP                       @ the Pedal is the last
+    bhi ta_out
+    ite eq
+    moveq r6, #2
+    movne r6, #0
+    b ta_shown
 ta_title:
     push {r4-r11, lr}
     sub sp, #12
@@ -338,6 +495,7 @@ ta_title:
     ldrh r0, [r5]
     cmp r0, r6, lsr #16
     bne ta_out
+ta_shown:
     ldrb r0, [r5, #0x1d]
     cmp r0, #1
     bne ta_out
@@ -345,13 +503,17 @@ ta_title:
     bl tc_fb
     cmp r0, #0
     beq ta_out
-    ldr r7, [r5, #0x14]                 @ r7 w, r8 h: 1..37 (a drawing is 38 x 38)
+    ldr r7, [r5, #0x14]                 @ r7 w, r8 h: 1..37, a favorite's 1..38 (a drawing is 38 x 38)
     ldr r8, [r5, #0x18]
+    tst r6, #5
+    ite ne
+    movne r1, #37
+    moveq r1, #38
     subs r0, r7, #1
-    cmp r0, #37
+    cmp r0, r1
     bhs ta_out
     subs r0, r8, #1
-    cmp r0, #37
+    cmp r0, r1
     bhs ta_out
     ldrb r0, [r5, #0x1c]                @ the anchor: the rect's place, as the stock places it
     cmp r0, #8
@@ -409,11 +571,14 @@ ta_title:
     blo 1b
     b ta_out
 ta_pedal:
+    ands r9, r6, #5                     @ r9 = 1: the title's drawing, from its pixel (1, 1); 0: a favorite's, the tile's
+    it ne
+    movne r9, #1
     movs r10, #0                        @ y
 1:  movs r6, #0                         @ x
-2:  add r2, r10, #1
-    adds r1, r6, #1
-    movs r0, #PEDAL_TITLE
+2:  add r2, r10, r9
+    add r1, r6, r9
+    add r0, r9, #(PEDAL_TITLE - 1)
     bl tm_bit
     cmp r0, #0
     ite ne
@@ -438,7 +603,7 @@ ta_out:
 @ (11 / 29), on black.
 ta_tile:
     push {r4-r11, lr}
-    sub sp, #0x3c
+    sub sp, #4
     mov r4, r0
     mov r5, r1
     movs r3, #0x4c
@@ -459,34 +624,12 @@ ta_tile:
     and r1, r6, #7
     add r0, r1
     adds r6, r0, #1
-    movs r0, #0
-    mov r1, sp
-    movs r2, #13
-1:  str r0, [r1], #4
-    subs r2, #1
-    bne 1b
-    ldr r3, =PRESET_OBJ + 1
-    blx r3
-    mov r1, r6
-    mov r2, sp
-    ldr r3, =BLOCK_DESC + 1
-    blx r3
-    cmp r0, #0
-    blt tt_out
-    ldr r0, [sp]
-    lsrs r0, r0, #8
-    ldrb r1, [sp, #4]
-    orr r0, r0, r1, lsl #24             @ its preset id
-    adr.w r1, tr_ids
-    movs r7, #0
-2:  ldrh r2, [r1, r7, lsl #1]
-    cmp r2, r0
-    beq 3f
-    adds r7, #1
-    cmp r7, #NWORDS
-    blo 2b
-    b tt_out
-3:  mov r0, r6                          @ r7 = the type (its drawing)
+    mov r0, r6
+    bl tp_type                          @ r1 its preset id
+    mov r7, r0                          @ r7 = the type (its drawing)
+    cmp r0, #NWORDS
+    bhs tt_out
+    mov r0, r6
     bl tp_of
     cmp r0, #0
     bne tt_out
@@ -566,7 +709,7 @@ ta_tile:
     cmp r9, #ART_SIDE
     blo 4b
 tt_out:
-    add sp, #0x3c
+    add sp, #4
     pop {r4-r11, pc}
 
 @ tr_card (AAPCS; HOME + 12): r0 = a type (tr_ids' order), r1 = 36 x 36 RGB555 out: its drawing's middle 36 x 36 in
@@ -611,6 +754,23 @@ tm_bit:
     lsrs r0, r0, r1
     and r0, r0, #1
     bx lr
+
+@ tc_type: r0 = a block's description -> r0 = the place of its preset id in tr_ids (the Pedal's: NAMP), NWORDS for any
+@ other block; r1-r3 used
+tc_type:
+    ldr r1, [r0]
+    ldrb r2, [r0, #4]
+    lsrs r1, r1, #8
+    orr r1, r1, r2, lsl #24
+    adr.w r3, tr_ids
+    movs r0, #0
+1:  ldrh r2, [r3], #2
+    cmp r2, r1
+    beq 2f
+    adds r0, #1
+    cmp r0, #NWORDS
+    blo 1b
+2:  bx lr
 
 @ tc_colour: r0 = a strength 0..29 (29 full) -> r0 = NAM's colour (tr_colour, 0xRRGGBB) at it, RGB555; r1-r3, r12 used
 tc_colour:

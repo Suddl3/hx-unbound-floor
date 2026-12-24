@@ -3,10 +3,10 @@
 
     0..3  an amp box (handle, feet) with the type's word inside: Lite, Full, L16, L14 (title_row.AMP_IDS order)
     4     a stompbox (two knobs, a footswitch) with "NAM" across it
-    5     the same stompbox without the word (the Pedal's title icon)
+    5     the Pedal's title icon: a small stompbox without the word (_pedal_title)
 
-The chain tile draws a mask over its 38 x 38 inside; a Look A model card takes the middle 36 x 36; the title scales the
-middle 36 x 36 to the icon's size. A mask is SIDE rows of ROW bytes, the leftmost pixel in a byte's top bit; MASKS of
+The chain tile draws a mask over its 38 x 38 inside; a Look A model card takes the middle 36 x 36; the title draws
+its own from pixel (1, 1), and a Pedal's icon in the Favorites list is the chain tile's. A mask is SIDE rows of ROW bytes, the leftmost pixel in a byte's top bit; MASKS of
 them make m4/title_art.bin, which the build reads (the words need the font, so the file is made ahead of time):
 
     python nam_title_art.py --prebuild       write m4/title_art.bin (needs Roboto-Bold.ttf, LOOK_FONT)

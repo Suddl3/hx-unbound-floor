@@ -6,9 +6,10 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_LR,
                                UC_ARM_REG_SP)
 import focus_emmc
+import nam_shown_emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
+CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46, 0x20000201)          # (fe_pre's end)
 BASE, FB, VIEW, TBL, STORE = focus_emmc.VA, 0x285A3F50, 0x20004000, 0x29A00000, 0x440000
 CFG = 0x1001FE00
 STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill", 0x2808E604: "repaint", 0x2808A060: "ask"}
@@ -24,9 +25,12 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
     for b, s in ((0x10000000, 0x100000), (0x28000000, 0x2000000), (0x20000000, 0x10000)):
         mu.mem_map(b, s)
     mu.mem_write(BASE, CODE)
+    nam_shown_emu.module(mu)
     for a in STUBS:
         mu.mem_write(a, b"\x70\x47")
     mu.mem_write(0x20000100, b"\x70\x47")
+    mu.mem_write(0x20000200, b"\x70\x47")
+    mu.mem_write(0x280D6BE8, b"\x70\x47")                 # the stock paint
     emmc = {}
     if built:
         hdr, data, spp = built
@@ -118,6 +122,10 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
         st["calls"].clear(); st["reads"].clear(); st["asked"].clear()
         if not keep:
             mu.mem_write(FB, bytes(800 * 480 * 2))
+        mu.reg_write(UC_ARM_REG_R4, FB)                   # fe_pre, before the stock paint: the last paint's borders go
+        mu.reg_write(UC_ARM_REG_R5, VIEW)
+        mu.reg_write(UC_ARM_REG_SP, 0x20008000)
+        mu.emu_start((BASE + focus_emmc.PRE) | 1, 0x20000200)
         for cx, cy, grey in ([] if keep else st["frames"]):                 # a stock frame: a 2 pixel outline of this grey (5 bits), black inside
             for y in range(48):
                 for x in range(48):
@@ -224,6 +232,19 @@ assert len(st["repaints"]) == len(st["asks"]) == 1, "asked again on every paint"
 st["knob"][1] = 1
 drawn(run(), 103, 126, 0x40)               # the picture is back
 assert len(st["repaints"]) == 1
+nam_shown_emu.store(mu, {5: "lite"})                                           # the store: number 1 is empty, then a Full's
+run(keep=True)
+assert st["repaints"].pop() == (slot1, 10) and len(st["repaints"]) == len(st["asks"]) - 1 == 1
+nam_shown_emu.store(mu, {1: "full", 5: "lite"})
+fb = run()
+assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
+drawn(fb, 188, 126, 0x20)
+nam_shown_emu.store(mu, {1: "lite", 5: "l14"})
+fb = run()
+drawn(fb, 103, 126, 0x40)
+assert not any(fb[((126 - 3) * 800 + 188 - 3) * 2:][:6])                       # (a Lite 14's: an A2 Lite block's title says <EMPTY>)
+assert st["repaints"].pop()[0] == slot1 + 0x4C                                 # (its stock icon came back)
+mu.mem_write(nam_shown_emu.NS.SB, bytes(4))                                    # (a build without the store again)
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", NPIC))                       # the other way out: past the stored pictures
 run(keep=True)
 assert [w for w, _ in st["repaints"]] == [slot1, slot1], st["repaints"]

@@ -650,6 +650,7 @@ def model_cards(segs):
     mu.mem_write(0x28780000, b"A model" + bytes(1))                 # every model row has a name
     for i in range(8):
         mu.mem_write(models + 0x30 * i, struct.pack("<I", 0x28780000))
+    mu.mem_write(0x281043E8, bytes.fromhex("7047"))             # the selected block: DSP 0
 
     def run():
         assert f.call(lp.VA + lp.MODELS_AT, FB0, 0, 0, count=60_000_000) == 0x77
@@ -1049,6 +1050,7 @@ def list_pictures(segs, stored_nam=False):
     for k in range(8):
         for base in (0x281897CC, 0x28189C14):
             mu.mem_write(base + 0x30 * k + 0x2A, bytes(1))
+    mu.mem_write(0x281043E8, bytes.fromhex("7047"))             # the selected block: DSP 0
     mu.mem_write(lp.VA + lp.OLD_MODELS_AT, struct.pack("<I", OLD | 1))
     mu.mem_write(FB0, bytes(768000))
 
@@ -1125,6 +1127,90 @@ def list_pictures(segs, stored_nam=False):
     next_frame([])
     assert struct.unpack("<H", mu.mem_read(now[0] + 2 * (40 * 800 + 490), 2))[0] == other, "wiped again and again"
     print("model list pictures: found by name, follow scrolling, names moved right of them, gone with their rows")
+
+
+def own_pictures(segs, tell=None):
+    """Every model of every category in both views: its tile has its own preset id's picture, not that of another model of the
+    same name (mono and stereo, an amp alone and with its cab, one IR and two), from one list to the next too; and a
+    favorite its model's, whatever it is called. tell: called with (view, category, type, place, the row whose picture it
+    has or None) in place of the check."""
+    import look_header as lh
+    views = {1: lambda i: (198 + 150 * (i & 3) + 37 + 36, 58 + 138 * (i >> 2) + 8 + 36), 0: lambda i: (484 + 18, 24 + 39 * i + 16)}
+    icons, models, table, counts, view = 0x29A00000, 0x28189FF4, 0x28134220, 0x28134350, 0x28188EB8
+    of_row = [0x0421 * (3 * i + 4) for i in range(9)]            # a colour for each row's own picture, the last any other id's
+    for grid, at in views.items():
+        f = Floor(segs, True)
+        mu = f.mu
+        mu.mem_write(lh.FONT_VA, lh.font_blob())
+        mu.mem_write(icons, struct.pack("<I2H", 0x49505848, 36, 833))
+        mu.mem_write(icons + 12, struct.pack("<2H", 9, 6))
+        mu.mem_write(icons + 1912, struct.pack("<H", 380))
+        for k, c in enumerate(of_row):
+            mu.mem_write(icons + 5120 + k * 3072, struct.pack("<H", c) * 1296)
+        mu.mem_write(0x28175358, struct.pack("<I", 1))
+        mu.mem_write(lp.VA + lp.OLD_MODELS_AT, struct.pack("<I", OLD | 1))
+        mu.mem_write(lp.PACK_AT, struct.pack("<I", lp.word(grid=grid)))
+        mu.mem_write(0x281043E8, bytes.fromhex("7047"))
+        for i in range(8):
+            for base in (0x281897CC, 0x28189C14, models):
+                mu.mem_write(base + 0x30 * i, struct.pack("<I3i", 0x28700000 + 32 * i, 0, 483, 25 + 39 * i))
+                mu.mem_write(base + 0x30 * i + 0x18, bytes([3]))
+                mu.mem_write(base + 0x30 * i + 0x2A, bytes(1))
+
+        def shown(column, cat, type_, top, rows):
+            """[the row whose picture row i has, or None], for rows of (name, preset id)"""
+            mu.mem_write(view + 0x43, bytes([column]))
+            mu.mem_write(view + 0x49, bytes([top]))
+            mu.mem_write(view + 0x4F, bytes([cat, 0, type_, 0]))
+            mu.mem_write(icons + 144, struct.pack("<H", 8) * 833)
+            for i, (name, pid) in reversed(list(enumerate(rows))):
+                mu.mem_write(icons + 144 + 2 * pid, struct.pack("<H", i))
+                mu.mem_write(0x28700000 + 32 * i, name.ljust(32, b"\0"))
+            for i in range(8):
+                mu.mem_write(models + 0x30 * i + 0x2A, bytes([i < len(rows)]))
+            mu.ctl_flush_tb()
+            assert f.call(lp.VA + lp.MODELS_AT, FB0, 0, 0, count=400_000_000) == 0x77
+            got = [struct.unpack("<H", mu.mem_read(FB0 + 2 * (y * 800 + x), 2))[0] for x, y in map(at, range(len(rows)))]
+            return [of_row.index(c) if c in of_row[:8] else None for c in got]
+
+        def entry(cat, type_, n):
+            e = bytes(mu.mem_read(f.word(table + 4 * (4 * cat + type_)) + 48 * n, 48))
+            return e[14:39].split(b"\0")[0], struct.unpack_from("<H", e, 12)[0]
+
+        tiles, lists = 0, {}
+        for k in range(19 * 4):
+            n = f.word(counts + 4 * k)
+            if 0 < n <= 200:
+                lists[divmod(k, 4)] = n
+        for (cat, type_), n in lists.items():
+            for top in range(0, n, 8):
+                rows = [entry(cat, type_, j) for j in range(top, min(top + 8, n))]
+                got = shown(2, cat, type_, top, rows)
+                for i, (name, pid) in enumerate(rows):
+                    if tell:
+                        tell(grid, cat, type_, top + i, got[i])
+                    elif pid in (380, 383, 516, 572, 768):       # a NAM type: its drawing (test_nam_rail.py)
+                        assert got[i] is None, (grid, cat, type_, name, got[i])
+                    else:
+                        assert got[i] is not None and rows[got[i]][1] == pid, (grid, cat, type_, name, got[i])
+                tiles += len(rows)
+        if tell:
+            continue
+        assert tiles > 700 and {(2, 1), (11, 3), (12, 1), (14, 2), (15, 1)} < set(lists), (tiles, lists)
+        # the favorites: 0x280b21d0 (them, i, out) as code: out + 12 the category and type, + 16 the place
+        favorites = [(15, 1, 0), (2, 1, 0), (12, 0, 5), (15, 0, 0), (2, 0, 0)]
+        where = 0x28702000
+        for i, (cat, type_, n) in enumerate(favorites):
+            mu.mem_write(where + 8 * i, struct.pack("<2I", cat | type_ << 8, n))
+        mu.mem_write(0x280B2DD8, bytes.fromhex("00487047") + struct.pack("<I", 0x28710000))
+        mu.mem_write(0x280B20F0, bytes([len(favorites)]) + bytes.fromhex("207047"))
+        # ldr r3, =where; add r1, r3, r1, lsl #3; ldrd r3, r1, [r1]; strd r3, r1, [r2, #12]; bx lr
+        mu.mem_write(0x280B21D0, bytes.fromhex("034b03ebc101d1e90031c2e903317047") + struct.pack("<I", where))
+        for names in ((b"1024-sample IR", b"Kinky Boost", b"Mine", b"1024-sample IR", b"Kinky Boost"), (b"Minotaur",) * 5):
+            got = shown(6, 1, 0, 0, [(name, entry(*m)[1]) for name, m in zip(names, favorites)])
+            assert got == list(range(5)), ("the favorites", grid, names, got)
+    if not tell:
+        print(f"model pictures: {tiles} models in both views and the favorites, each its own")
 
 
 def model_grid(segs, shot=None):
@@ -1232,6 +1318,33 @@ def model_grid(segs, shot=None):
     mu.mem_write(cats + 0x30 * 3 + 0x18, bytes([1]))
     mu.mem_write(cats + 0x30 * 4 + 0x18, bytes([3]))
     paint()
+    foot = [px(xx, 154 + 31) for xx in range(192)]              # the last pill of the rail is as whole as the others
+    chosen = lambda i, on: mu.mem_write(cats + 0x30 * i + 0x18, bytes([1 if on else 3]))
+    look = lambda i, rgb: mu.mem_write(cats + 0x30 * i + 0x1C, struct.pack("<I", rgb))
+    chosen(3, False), look(3, 0xFFFFFF), chosen(7, True), look(7, yellow)
+    paint()
+    assert any(foot) and [px(xx, 286 + 31) for xx in range(192)] == foot, "the last pill's lower edge cut"
+    chosen(7, False), look(7, 0xFFFFFF), chosen(0, True), look(0, 0xC0C0D0)
+    paint()
+    grey = px(20, 59)
+    assert grey and grey != tint and px(180, 70) == grey
+    chosen(0, False), look(0, 0x2060F0), chosen(3, True), look(3, yellow)      # the rail scrolls that category away
+    paint()
+    left = [(xx, yy) for yy in range(55, 87) for xx in range(192) if px(xx, yy) == grey]
+    assert not left, f"the old pill of a category scrolled away stayed: {len(left)} pixels from {left[:1]}"
+    look(0, 0xFFFFFF)
+    for k, at in enumerate((248, 466)):                         # the stock's lines between the columns end on the top line
+        mu.mem_write(0x28188EB8 + 0x60 + 0x1C * k, struct.pack("<I", at))
+    for yy in (336, 337):
+        mu.mem_write(FB0 + 2 * (yy * 800), struct.pack("<H", 0x1234) * 800)
+    for yy in range(332, 345):
+        for at in (248, 466):
+            mu.mem_write(FB0 + 2 * (yy * 800 + at), struct.pack("<H", 0x2108))
+    paint()
+    ticks = [yy for yy in range(330, 345) for at in (248, 466) if px(at, yy) != (0x1234 if yy in (336, 337) else 0)]
+    assert not ticks, f"ends of the stock's lines on the panel's top line: rows {ticks}"
+    for yy in (336, 337):
+        mu.mem_write(FB0 + 2 * (yy * 800), bytes(1600))
     x, y = cell(7)
     mu.mem_write(FB0 + 2 * (343 * 800), struct.pack("<H", 0x1234) * 800)    # the panel's top line under the grid
     mu.mem_write(0x28700800 + 32 * 1, b"Red Squeeze" + bytes(5))
@@ -1900,9 +2013,34 @@ def list_dials(segs):
         mu.mem_write(FB0 + 2 * (yy * 800 + 564), struct.pack("<H", 0x2108 if yy in (369, 370) else 0) * 72)
     paint_once()
     assert box() == clean, "the meter's bar left on a dial"
+    menu_buttons(f, paint_once)
     mu.mem_write(0x28175358, bytes(4))
     event(0)
     print("model list knobs: lifted and drawn as dials while shown, stock after")
+
+
+def menu_buttons(f, present):
+    """The favorites' buttons (Clear, Rename, ..) shown under the model list, in place of the knobs: whole, as the stock
+    drew them, with what lay beside them wiped; also where a dial was."""
+    mu = f.mu
+    for i in range(6):
+        mu.mem_write(SLIDERS + 0x5C * i + 0x3D, bytes(1))
+        w = 0x281B8E28 + 0x24 * i
+        mu.mem_write(w + 0xC, struct.pack("<4i", 64 + 134 * i, 391, 128, 85))
+        mu.mem_write(w + 0x1C, bytes([1, i != 4]))              # the fifth is not shown
+    green, line = 20 << 5, struct.unpack("<800H", mu.mem_read(FB0 + 2 * 372 * 800, 1600))
+    assert any(line), "no dials before"
+    for y in range(391, 476):
+        for i in (0, 1, 2, 3, 5):
+            mu.mem_write(FB0 + 2 * (y * 800 + 134 * i), struct.pack("<H", green) * 128)
+    mu.mem_write(FB0 + 2 * (400 * 800 + 130), struct.pack("<H", 0x7FFF))    # between two buttons
+    mu.mem_write(FB0 + 2 * (400 * 800 + 600), struct.pack("<H", 0x7FFF))    # where the hidden one would be
+    present()
+    row = lambda y: struct.unpack("<800H", mu.mem_read(FB0 + 2 * y * 800, 1600))
+    want = [green if x % 134 < 128 and x // 134 != 4 else 0 for x in range(800)]
+    cut = [y for y in range(391, 410) if list(row(y)) != want]
+    assert not cut, f"the buttons cut in rows {cut[:3]}.. ({len(cut)})"
+    assert not any(any(row(y)) for y in range(345, 391)), "the dials or the title left over the buttons"
 
 
 def headers_and_buttons(segs):
@@ -2509,6 +2647,37 @@ def copied_dials(segs):
     print("copied dials: a dial the stock copied into the other frame is wiped there when its slider goes")
 
 
+def stock_tracks(segs):
+    """A screen with the stock's own sliders (the Tempo menu) over the place of our dials: these are wiped, the track,
+    which has the colour of a dial's ring, has no gaps."""
+    f = Floor(segs, True)
+    mu = f.mu
+    mu.mem_write(HOME_VIEW, struct.pack("<I", 1))
+    mu.mem_write(SCREEN0, b"\x01")
+    f.call(LAYOUT)
+    for i in range(6):
+        s = SLIDERS + 0x5C * i
+        mu.mem_write(s + 0x1C, struct.pack("<I", 0xB1B1B1))
+        mu.mem_write(s + 0x30, struct.pack("<f", 0.1 * i))
+        mu.mem_write(s + 0x3D, b"\x01")
+    mu.mem_write(FB0, bytes(768000))
+    f.call(lp.VA + lp.PRESENT_AT, FB0, count=40_000_000)
+    row = lambda y: struct.unpack("<800H", mu.mem_read(FB0 + 2 * y * 800, 1600))
+    ring = max(set(row(360)) - {0}, key=row(360).count)
+    assert f.word(lp.VA + 28) & 63 == 63, "no dials"
+    for y in range(369, 373):
+        for i in range(2, 6):
+            mu.mem_write(FB0 + 2 * (y * 800 + 6 + 134 * i), struct.pack("<H", ring) * 118)
+    track = [row(y) for y in range(369, 373)]
+    mu.mem_write(0x281852B4, b"\x01")                           # a menu
+    f.call(lp.VA + lp.PRESENT_AT, FB0, count=40_000_000)
+    gaps = [(x, y) for y in range(369, 373) for x in range(6 + 268, 800) if row(y)[x] != track[y - 369][x]]
+    assert not gaps, f"gaps in the stock's tracks: {len(gaps)} pixels from {gaps[:2]}"
+    assert not any(any(row(y)[268:]) for y in (*range(345, 369), *range(373, 410))), "dials left round the tracks"
+    assert not any(any(row(y)[:268]) for y in range(345, 410)), "a dial left where no track is"
+    print("stock sliders over our dials: the dials wiped, the tracks whole")
+
+
 def settings_page_text(segs):
     """Global Settings' "Page n of m" goes when the tile has one page or the settings go, in both frames (issue 100: Unbound,
     six pages, then Displays, one: "Page 1 of 6" stayed). With one page the stock sets the marker to x 0, width 800
@@ -2633,6 +2802,7 @@ if __name__ == "__main__":
     tuner_screen(segs)
     list_pictures(segs)
     list_pictures(segs, stored_nam=True)
+    own_pictures(segs)
     model_grid(segs, os.environ.get("GRID_SHOT"))
     global_eq(segs, os.environ.get("GEQ_SHOT"))
     list_dials(segs)
@@ -2641,5 +2811,6 @@ if __name__ == "__main__":
     keyboard(segs)
     dials(segs, sys.argv[2] if len(sys.argv) > 2 else None)
     copied_dials(segs)
+    stock_tracks(segs)
     settings_page_text(segs)
     print("OK")

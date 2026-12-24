@@ -24,7 +24,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
 BASE = 0x1001F000
 NAM_PID, LITE_PID, PEDAL_PID, OTHER_AMP = 380, 516, 768, 100
 KERNEL, STEP, RET = 0x1000DFA0, 0x28122A48, f.WINDOW_RET
-BODY, ADJUST = 0x28148908, 0x2814B134
+BODY, ADJUST, BLOCK_DESC = 0x28148908, 0x2814B134, 0x28148CCC
 CORE_REST, CORE7_REST = f.CORE + 8, f.CORE7 + 8
 CTX, BLOCK, DESC = 0x20005000, 0x0A, 0x20006000
 STACK, MSG, BUF, QUERY, META = 0x20008000, 0x20001000, 0x20002000, 0x20003000, 0x20004000
@@ -54,6 +54,8 @@ class Machine:
         self.body_ret = 0
         u.hook_add(UC_HOOK_CODE, self._body, begin=BODY, end=BODY + 1)
         u.hook_add(UC_HOOK_CODE, self._adjust, begin=ADJUST, end=ADJUST + 1)
+        self.desc, self.desc_ret = (12, 0), 0             # the assigned block's category and type
+        u.hook_add(UC_HOOK_CODE, self._desc, begin=BLOCK_DESC, end=BLOCK_DESC + 1)
         u.hook_add(UC_HOOK_CODE, self._core_rest, begin=CORE_REST, end=CORE_REST + 1)
         u.hook_add(UC_HOOK_CODE, self._core_rest, begin=CORE7_REST, end=CORE7_REST + 1)
 
@@ -89,6 +91,15 @@ class Machine:
         u.reg_write(UC_ARM_REG_SP, sp + frame + 4 * n)
         u.reg_write(UC_ARM_REG_R0, self.body_ret & 0xFFFFFFFF)
         u.reg_write(UC_ARM_REG_PC, saved[-1])
+
+    def _desc(self, u, addr, size, _):
+        """The block's description (0x34 bytes): its category at +12, its type at +13."""
+        assert (u.reg_read(UC_ARM_REG_R0), u.reg_read(UC_ARM_REG_R1), u.reg_read(UC_ARM_REG_SP) % 8) == (CTX, BLOCK, 0)
+        out = bytearray(b"\xff" * 0x34)
+        out[12:14] = self.desc
+        u.mem_write(u.reg_read(UC_ARM_REG_R2), bytes(out))
+        u.reg_write(UC_ARM_REG_R0, self.desc_ret & 0xFFFFFFFF)
+        u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
 
     def _adjust(self, u, addr, size, _):
         sp = u.reg_read(UC_ARM_REG_SP)
@@ -205,6 +216,18 @@ class TestStep(unittest.TestCase):
         self.assertEqual(s(15, 0, old=0, new=1), 1)               # from unset onto an IR
         self.assertEqual(s(15, 0, old=1, new=3, delta=3), 5)      # an accelerated step lands on an empty slot
 
+    def test_fast_turn_past_the_last_one(self):
+        """Nothing from where the turn lands on: back to the last slot of the class it jumped over."""
+        s = self.m.step
+        for new in (6, 9, 60, 128):
+            self.assertEqual(s(15, 0, old=1, new=new, delta=new - 1), 5)
+            self.assertEqual(s(12, 0, old=1, new=new, delta=new - 1, pid=PEDAL_PID), 6)
+        self.assertEqual(s(12, 0, old=2, new=128, delta=31, pid=NAM_PID), 8)      # the last of several, not the next
+        self.assertEqual(s(12, 0, old=8, new=1, delta=-7, pid=NAM_PID), 2)        # (a turn down likewise)
+        self.assertEqual(s(15, 6, old=1, new=128, delta=31, sub=1), 5)            # a Dual IR's second
+        self.assertEqual(s(15, 0, old=5, new=128, delta=31), 5)                   # none jumped over: stays
+        self.assertEqual(s(15, 0, old=5, new=140, delta=31), 5)
+
     def test_nam_blocks(self):
         s = self.m.step
         self.assertEqual(s(12, 0, old=2, new=3, pid=NAM_PID), 4)
@@ -277,6 +300,17 @@ class TestSettle(unittest.TestCase):
         r0, calls = self.m.assign(ret=7)
         self.assertEqual(r0, 7)
         self.assertEqual(calls, [("body", CTX, BLOCK, DESC, 0), ("adjust", CTX, BLOCK, (-2, 0, 0), 0, 1, 0)])
+
+    def test_assign_settles_both_halves_of_a_dual_ir(self):
+        first, second = (("adjust", CTX, BLOCK, (-2, k, 0), 0, 1, 0) for k in (0, 6))
+        for entry in ("if_assign", "if_assign1", "if_core", "if_core7"):
+            for desc, ret, want in (((15, 1), 0, [first, second]), ((15, 0), 0, [first]), ((14, 1), 0, [first]),
+                                    ((12, 1), 0, [first]), ((15, 1), -3, [first])):
+                self.m.desc, self.m.desc_ret = desc, ret
+                r0, calls = self.m.assign(ret=5, entry=entry)
+                self.assertEqual((r0, calls[1:]), (5, want), (entry, desc, ret))
+        self.assertEqual(self.m.step(15, 6, old=1, new=1, delta=0, sub=1), 3)     # slot 1 is empty: the first IR
+        self.assertEqual(self.m.step(15, 0, old=1, new=1, delta=0, sub=1), 3)
 
     def test_assign1_passes_r3_1(self):
         r0, calls = self.m.assign(ret=0, entry="if_assign1")
@@ -471,6 +505,20 @@ class TestFullStore(unittest.TestCase):
         self.assertEqual(m.full(0, 1), 3)
         self.assertEqual(m.full(1, 0, delta=-1), 1)                   # below 1: stays
         self.assertEqual(m.full(3, 4, ret=-5), 4)                     # the stock step failed: untouched
+
+    def test_fast_turn_past_the_last_one(self):
+        """Nothing from where the turn lands on: back to the last number it jumped over."""
+        m = self.m
+        m.store((1, 4, 9))
+        for new in (10, 40, 128, 129):
+            self.assertEqual(m.full(1, new, delta=new - 1), 9)
+            self.assertEqual(m.full(9, new, delta=new - 9), 9)        # none jumped over: stays
+        self.assertEqual(m.full(20, 0, delta=-20), 1)
+        m.word(m.NS.NCAP + 1, m.NS.TITLE_TAG << 24 | 1 << 8 | m.NS.TITLE_STATE["NAMED"])   # just outside the cache: never read
+        self.assertEqual(m.full(1, 131, delta=130), 9)
+        m.store((4, 9))
+        self.assertEqual(m.full(9, 1, delta=-8), 4)
+        self.assertEqual(m.full(4, 1, delta=-3), 4)
 
     def test_filled_states(self):
         """Filled: tag 0x4E and state bit 0 (NAMED, NONAME); not filled: EMPTY, not read yet (0, gen only), another
@@ -734,6 +782,15 @@ class TestLiteStore(unittest.TestCase):
         self.assertEqual((f.KTAB[380], f.KTAB[516]), ((2, 0b001), (2, 0b010)))
         self.assertEqual(f.KTAB[572], (2, 0b100))
 
+    def test_fast_turn_past_the_last_one(self):
+        """Back to the last number of the block's own kind and classes that the turn jumped over."""
+        for pid, want in self.WANT.items():
+            self.assertEqual(self.at(pid, want[0], 128, 31), want[-1], pid)
+            self.assertEqual(self.at(pid, want[-1], 1, -31), want[0], pid)
+            self.assertEqual(self.at(pid, want[-1], 128, 31), want[-1], pid)     # none jumped over: stays
+        self.assertEqual(self.at(self.L14, 1, 128, 31), 30)
+        self.assertEqual(self.at(self.PEDAL, 5, 40, 31), 11)
+
     def test_traps_are_nobodys(self):
         for pid in self.WANT:
             for n in (6, 13, 14, 15, 16, 17, 18, 19, 21, 29, 31, 127):
@@ -822,6 +879,7 @@ class TestLiteStore(unittest.TestCase):
             self.assertEqual(m.step(15, 0, old=1, new=2), up)             # Off: onto the NAM in slot 2, as stock
             self.assertEqual(m.step(15, 6, old=1, new=2, sub=1), up)      # a Dual IR's second
             self.assertEqual(m.step(15, 0, old=2, new=2, delta=0), settled)
+            self.assertEqual(m.step(15, 6, old=2, new=2, delta=0, sub=1), settled)
 
     def test_switch_off_every_assignment_settles(self):
         """The assignment does not know the block's kind: its step of 0 runs always, if_step moves NAM blocks only."""
@@ -965,13 +1023,18 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
      "    add.w r0, r0, #(T_OFF + 0x1000)\n    ldr r5", "the cache at the wrong place"),
     ("    mvnle r4, #0\n3:", "    movle r4, #1\n3:", "a turn down scans up"),
     ("4:  adds r5, r5, r4", "4:  adds r5, r5, #1", "the scan always up"),
-    ("    cmp r2, #T_TAG\n    bne 4f", "    cmp r2, #T_TAG\n    nop", "a word without the tag taken"),
-    ("    lsls r1, r1, #31\n    bmi if_found", "    lsls r1, r1, #30\n    bmi if_found", "an empty number taken"),
-    ("    cmp r5, #NCAP\n    bgt if_stay\n    subs r2, r5, #1", "    cmp r5, #NCAP\n    bgt if_found\n    subs r2, r5, #1",
+    ("(a word without the tag: not read yet)\n    bne 1f", "\n    nop", "a word without the tag taken"),
+    ("    lsls r1, r1, #31                @ state bit 0", "    lsls r1, r1, #30                @ state bit 0", "an empty number taken"),
+    ("6:  subs r5, r5, r4", "6:  adds r5, r5, r4", "a turn past the last one searches on instead of back"),
+    ("    bhs 6b                          @ (not a store number)", "    nop", "the way back reads past the last number"),
+    ("    beq if_stay                     @ (a settle: it stays)", "    nop", "a settle with none filled searches back"),
+    ("1:  subs r5, r5, r4", "1:  adds r5, r5, r4", "a turn past the last slot searches on instead of back"),
+    ("    cmp r5, #NCAP\n    bgt 5f\n    subs r2, r5, #1", "    cmp r5, #NCAP\n    bgt if_found\n    subs r2, r5, #1",
      "past the last number: lands there"),
     ("3:  cmp r5, #1                      @ r5 the number tried", "3:  cmp r5, #0                      @ r5 the number tried",
      "number 0 taken"),
-    ("    bmi if_keep                     @ already on a number that holds a capture", "    nop", "the settle leaves a filled number"),
+    ("    bne if_keep                     @ already on a number that holds a capture", "    nop                             @ already on a number that holds a capture",
+     "the settle leaves a filled number"),
     ("1:  movs r5, #1                     @ from number 1", "1:  movs r5, #2                     @ from number 1",
      "the settle skips number 1"),
     ("    ldr r1, [sp, #SAVED + F_DELTA]  @ no change: only a step of 0 (the settle) goes on\n    cmp r1, #0\n    bne if_keep\n    subs r2, r6, #1",
@@ -1022,6 +1085,8 @@ LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled 
     ("    ands r1, r3\n    bx lr", "    ands r1, r1, #7\n    bx lr", "a Lite block takes every Lite place"),
     ("    cmp r7, #2\n    bne 1f", "    cmp r7, #2\n    nop", "a Full takes the Pedal's place"),
     ("    bne 1f\n    lsls r2, r1, #31", "    bne 2f\n    lsls r2, r1, #31", "a word without the tag: its mask taken"),
+    ("    bl if_okn\n    beq 6b", "    nop\n    nop", "the way back takes any number"),
+    ("6:  subs r5, r5, r4", "6:  adds r5, r5, r4", "a turn past the last one searches on instead of back"),
     ("    bl if_okn\n    bne if_keep ", "    bl if_okn\n    beq if_keep ", "the settle's test inverted"),
     (".ifeq LITE\n    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n    beq if_back\n.endif\n",
      "    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n    beq if_back\n",
@@ -1074,6 +1139,15 @@ class TestLiteVersions(unittest.TestCase):
         for pid in (self.FULL, *self.PLACE):
             self.assertEqual(self.sweep(pid), self.want(pid), pid)
             self.assertEqual(self.sweep(pid, up=False), self.want(pid)[::-1], pid)
+
+    def test_fast_turn_past_the_last_one(self):
+        """Back to the last number that holds the block's version, at file n or as a version, never to another's."""
+        for pid in (self.FULL, *self.PLACE):
+            first, *_, last = self.want(pid)
+            for new in (last + 1, 128, 129):
+                self.assertEqual(self.at(pid, first, new, new - first), last, (pid, new))
+                self.assertEqual(self.at(pid, last, new, new - last), last, (pid, new))   # none jumped over: stays
+            self.assertEqual(self.at(pid, last, 1 if first > 1 else 0, -last), first, pid)
 
     def test_settle_stays_on_a_version_number(self):
         for pid, n in ((self.A2, 21), (self.L16, 22), (self.L14, 23), (self.PEDAL, 24)):

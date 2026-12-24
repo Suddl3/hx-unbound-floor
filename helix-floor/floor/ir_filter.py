@@ -22,7 +22,7 @@ Six patches:
   kernel's send unchanged;
 - the 8-byte window 0x2814ae30 (`add r1,sp,#0x4c; mov r0,sb; bl 0x28122a48`, the parameter step in 0x2814ad70) becomes
   `ldr.w pc,[pc]; .word if_step`: the step runs as before, then the slot knob's new value moves on to the next slot of
-  the block's class in the direction of the turn (or stays when there is none);
+  the block's class in the direction of the turn (else back to the last one it jumped over, or stays);
 - the model assignment stubs 0x28148a84 / 0x28148a8c (the browser; the joystick on a selected block and the editor's
   set-model command) become `ldr.w pc,[pc]; .word if_assign / if_assign1`: after
   the stock assignment, knob 1 is adjusted by a step of 0 through the knob's own path, which if_step turns into "the
@@ -37,7 +37,7 @@ m4/ir_filter.json (and the NAM_STORE_LITE variant's m4/ir_filter_lite.bin / .jso
 NAM_STORE_LITE (the store holds Lite / Pedal captures too): the lite variant (build(ktab=...)) filters every NAM block the
 store serves (Full, A2 Lite, Lite 16 / 14, Pedal) by the kind and layer class in the name cache's state byte, so the Full's
 knob no longer steps onto Lite numbers; the Full store module is untouched with NAM_STORE_LITE off. The on-unit switch does
-not reach these blocks. A turn with no held number that way stays where it is; a number whose cache entry is not read yet
+not reach these blocks. A turn with no held number that way goes back to the last one it jumped over, else stays; a number whose cache entry is not read yet
 counts as not held (a turn stays on, or reaches, numbers known to hold one), and a new block settles once every number of
 the mount is read (SB_TREADY).
 """
@@ -87,6 +87,7 @@ STOCK = {
     CORE7: bytes.fromhex("2de9f04188b00027"),             # push.w {r4-r8, lr} ; sub sp, #0x20 ; movs r7, #0
     0x28148908: bytes.fromhex("2de9f043"),                # push.w {r4-r9, lr}: the assignment's body
     0x2814B134: bytes.fromhex("2de9f047"),                # push.w {r4-sl, lr}: the knob's parameter adjust
+    0x28148CCC: bytes.fromhex("f0b50646"),                # push {r4-r7, lr}; mov r6, r0: a block's description
 }
 
 

@@ -4,7 +4,8 @@
  * A place is in one of three states: nothing waits (w.s 0), waiting without a clock (after br_arrive, or in Click mode with
  * Goes Back off), waiting with a clock. Any change of what was loaded when the last move was made drops the wait.
  *
- * The clock is a listener of our own for the firmware's 10 ms tick (event class 3). It is added on the first move that is
+ * The clock is a listener of our own for the firmware's tick (event class 3) that reads the microsecond counter: a tick comes
+ * 10 ms after the last one's listeners are done, and what ours asks of the core takes a few more. It is added on the first move that is
  * held, so nothing runs at start-up and nothing runs at all while every setting is Default. Whether it is there is always read
  * from the firmware's list: where the memory outlives a restart, the list doesn't, and what waited then is forgotten. */
 
@@ -12,7 +13,7 @@ struct br_field { u8 word, lsb, mask, max, dflt; };
 static const struct br_field br_fields[4] = { F_PRESETS, F_BLOCKS, F_CHAIN, F_BACK };
 static const u16 br_delay_ms[] = { DELAY_MS };          /* by the setting's value; 0 Default, 1 Click */
 static const u16 br_back_ms[] = { BACK_MS };            /* 0 Never */
-#define TICK_MS 10
+#define NOW F(0x10009bccu, u32 (*)(void))()             /* the firmware's microsecond counter (timer 1) */
 #define PANEL_LOCKED R8(0x28177adcu)                    /* the event post drops keys and knobs, not ticks: the editor
                                                          * transfers data, an update begins, or the Floor starts */
 #define LISTS R32(0x2808c244u)                          /* the listener lists: {first, last}, 8 bytes a class */
@@ -29,7 +30,8 @@ static struct {
 static struct br_wait {
     const struct br_source *s;                          /* 0: nothing waits */
     u32 item, loaded, context, count;                   /* what waits, and how things stood at the last move */
-    u16 ticks;                                          /* left; 0: no clock */
+    u32 due;                                            /* NOW when the time is up */
+    u8 clock;                                           /* 0: no clock */
     u8 moved;                                           /* 0: only arrived, which starts no clock */
     u8 pressed;                                         /* the next tick loads it (a preset) */
     u8 set, back;                                       /* the two settings the clock was started with */
@@ -123,7 +125,8 @@ static void br_clock(struct br_wait *w, const struct br_source *s)      /* start
     w->set = (u8)br_setting(s->place);
     w->back = (u8)br_setting(3);
     ms = w->set != BR_CLICK ? br_delay_ms[w->set] : s->back ? br_back_ms[w->back] : 0;
-    w->ticks = (u16)(w->moved ? ms / TICK_MS : 0);
+    w->clock = w->moved && ms;
+    w->due = NOW + ms * 1000u;
 }
 
 static const struct br_source *br_source_of(const struct br_wait *w)
@@ -178,7 +181,8 @@ __attribute__((used)) static u32 br_tick(void)
         }
         if (w->pressed) return br_go(s);
         if (w->set != br_setting((u32)p) || w->back != br_setting(3)) br_clock(w, s);
-        if (!w->ticks || --w->ticks) continue;
+        if (!w->clock || (int)(NOW - w->due) < 0) continue;
+        w->clock = 0;
         if (w->set != BR_CLICK && (!s->pause_ok || s->pause_ok(w->item))) {
             u32 item = br_go(s);
             if (item != BR_NO_LOAD) return item;

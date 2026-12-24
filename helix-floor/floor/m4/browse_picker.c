@@ -55,6 +55,8 @@ enum { BP_DUAL = 11, BP_CAB = 14, BP_LOOPER = 18 };     /* categories: Amp+Cab, 
 #define BP_DRAW_OUTPUT F(0x280c8fd0u, void (*)(u32))
 #define BP_DRAW_MODELS F(0x280c9798u, void (*)(u32))
 #define BP_DRAW_FAVORITES F(0x280c992cu, void (*)(u32))
+#define BP_WIDGETS_LOCK F(0x2808ee38u, void (*)(void))
+#define BP_WIDGETS_UNLOCK F(0x2808ee44u, void (*)(void))
 #define BP_LOCK F(0x2808c268u, void (*)(void))          /* the event post's lock, which listeners run in; a task that has it */
 #define BP_UNLOCK F(0x2808c274u, void (*)(void))        /* can take it again */
 #define BP_RENDER F(0x2808a060u, void (*)(int, int))
@@ -645,6 +647,23 @@ __attribute__((used)) static void bp_show(u32 layer, u32 show, u32 view)
     BP_UNLOCK();
 }
 
+/* The view's columns laid out, as it is shown. The screen has just been made black, but each divider and arrow still knows the
+ * place it had, and the paint would black that out again: over the types' names after a split's list (its divider is further
+ * right), over a split's name where the types' arrow was. So those places are forgotten first; the layout and the paint note
+ * the new ones. A tail call, and nothing of Browsing's is asked: this is for every setting. */
+#define BP_REDRAW(i) (view + ((i) < 2 ? 0x94u : 0x16cu) + 0x28u * (i))  /* the two dividers' redraw areas, the six arrows' */
+void br_pick_layout(u32 view)
+{
+    BP_WIDGETS_LOCK();
+    for (u32 i = 0; i < 8; i++) {
+        u32 at = BP_REDRAW(i);
+        R32(at) = R32(at + 4) = 0;                      /* what is blacked out: width, height */
+        R32(at + 0x10) = R32(at + 0x14) = 0;            /* the place before: likewise */
+    }
+    BP_WIDGETS_UNLOCK();
+    BP_LAYOUT(view);
+}
+
 /* in place of `the next notice is our own` after right opened the models (r4: 1, r6: the view) */
 __attribute__((naked)) void br_pick_own(void)
 {
@@ -669,31 +688,64 @@ __attribute__((naked)) void br_pick_press(void)
 /* The core's notices (on another task). While something waits here the picker doesn't follow them: a change that matters is in
  * the context, and the next tick drops what waits and puts the highlight back. The preset manager's own pass: they close the
  * picker. */
+static int bp_edit_left(void);
+
 int br_pick_notice(u32 view, u32 notice)
 {
+    int result;
     u8 kind = R8(notice + 4);
     int preset = R16(notice + 4) == 0xd3c8u && R32(notice + 8);
     if (!preset && (kind == 5 || kind == 7 || kind == 8) && bp_waiting()) return 0;
-    return BP_NOTICE(view, notice);
+    result = BP_NOTICE(view, notice);
+    bp_edit_left();                                     /* (the list can have left Favorites) */
+    return result;
 }
 
-/* The inspector while the highlighted favorite isn't the one the block came from: ACTION doesn't open the favorite's editing, and
- * where that is open already its keys and knobs do nothing: all of it is for the highlighted favorite. The highlight itself is
- * asked, not what waits. Of a key everything is held back (pressed, held and let go, which is what the firmware acts on). */
+/* The inspector while the highlighted favorite isn't the one the block came from: with a wait, ACTION doesn't open the favorite's
+ * editing, and where that is open already its keys and knobs do nothing: all of it is for the highlighted favorite. That holds on
+ * Default too: between Clear Favorite and the list's leaving, the next favorite stands at the cleared one's place, and the block
+ * came from none. (What is changed in the block, a move and a new name leave it the favorite's.) The highlight itself is asked,
+ * not what waits. Of a key everything is held back (pressed, held and let go, which is what the firmware acts on). */
 static int bp_favorite_other(void)
 {
-    return bp_held() && VIEW == 1 && R8(BP + 0x40u) && BP_COLUMN == BP_FAVORITES && R32(BP + 0x54u) != bp_favorites_loaded();
+    return VIEW == 1 && R8(BP + 0x40u) && BP_COLUMN == BP_FAVORITES && R32(BP + 0x54u) != bp_favorites_loaded();
+}
+
+/* The favorite's editing is over: the list has left Favorites under it (Clear Favorite took away the one the block came from), and
+ * its keys and knobs would take the highlighted model's place for a favorite's. 1: it was on still. */
+#define BP_PANEL_MODE R8(0x28185254u + BP_INSPECTOR_MODE)
+static int bp_edit_over(void)
+{
+    if (BP_PANEL_MODE != 5 || VIEW != 1 || !R8(BP + 0x40u) || BP_COLUMN == BP_FAVORITES) return 0;
+    BP_PANEL_MODE = 0;
+    return 1;
+}
+
+/* in place of the inspector's `strb.w r0, [r2, #0xa4]` where it is shown again, as after Clear: what it lays out next is the
+ * block's knobs then, not the favorite's buttons */
+__attribute__((naked)) void br_pick_panel_again(void)
+{
+    __asm__("strb.w r0, [r2, #0xa4]\n push {r2, lr}\n bl %c0\n pop {r2, pc}\n" : : "i"(bp_edit_over));
+}
+
+static int bp_edit_left(void)                           /* likewise where nothing has shown it again since */
+{
+    if (!bp_edit_over()) return 0;
+    BP_RESHOW_LAYER();
+    return 1;
 }
 
 void br_pick_panel_key(u32 event, u32 panel)
 {
     u8 code = R8(event + 1), mode = R8(panel + BP_INSPECTOR_MODE);
-    if (((mode == 0 && code == 5) || (mode == 5 && code >= 12 && code <= 17)) && bp_favorite_other()) return;
+    if (bp_edit_left()) return;
+    if (((mode == 0 && code == 5 && bp_held()) || (mode == 5 && code >= 12 && code <= 17)) && bp_favorite_other()) return;
     BP_PANEL_KEY(event, panel);
 }
 
 void br_pick_panel_knob(u32 event, u32 panel)
 {
+    if (bp_edit_left()) return;
     if (R8(panel + BP_INSPECTOR_MODE) == 5 && R8(event + 1) < 6 && bp_favorite_other()) return;
     BP_PANEL_KNOB(event, panel);
 }

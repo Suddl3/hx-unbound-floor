@@ -8,8 +8,10 @@ header's kind table, TestKinds).
 
 Needs two images (not in the repository), skipped without them:
   HX_FLOOR_HXF    the stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf
-  HX_FLOOR_BUILD  a --mix SMNLFIV image without the amp list or Browsing (NAM_AMP_LIST=0 NAM_FULL_NOTE=0 BROWSE=0); the
-                  test applies the amp list to it itself, and runs the same scenarios on it as it is ("without the module")
+  HX_FLOOR_BUILD  a --mix SMNLFIV image as the build hands it to amp_list.py (its input file: Look A with NAM in the
+                  rail, no amp list yet); the test applies the amp list to it itself, and runs the same scenarios on it
+                  as it is ("without the module"). Not one built with NAM_AMP_LIST=0: its Look A has no calls of the
+                  module, and amp_list.py refuses it
 
     HX_FLOOR_HXF=... HX_FLOOR_BUILD=... python test_amp_list.py [--without]
 
@@ -38,6 +40,7 @@ STOCK_HXF = os.environ.get("HX_FLOOR_HXF")
 WITHOUT = "--without" in sys.argv       # every machine on the image without the module: the module's tests must fail
 BUILD = os.environ.get("HX_FLOOR_BUILD")
 NEED = unittest.skipUnless(STOCK_HXF and BUILD, "HX_FLOOR_HXF (stock) and HX_FLOOR_BUILD (SMNLFIV) not set")
+BSS, BSS_END = 0x28156D20, 0x285A3210    # the stock's zeroed data in SDRAM, cleared by the reset code
 STACK, BUF, RET = 0x20080000, 0x20090000, 0x20098000
 CTX, BLOCK, KEY = 0x20060000, 0x0A, 0x20061000
 MAP, MAP_N = 0x284E575C, 833
@@ -46,8 +49,12 @@ BODY, GET_PARAM, ADJUST, UI_ADD = 0x28148908, 0x2813AAB8, 0x2814B134, 0x2808C1E4
 JOYSTICK_RET = 0x28092649               # the joystick's call of the stub (0x28092644)
 _FP = settings.registry("ir_filter.enabled")   # IR/NAM Slot Filter: pack word 58's bit (stored inverted: 0 = On)
 FILTER = settings.RECORDS + settings.RECORD * _FP.word + settings.VALUE
-PICTURE_OF_NAME, GRID_AT, GRID_END = 0x29F93456, 0x29F9198E, 0x29F91996
+# Look A's three functions that call the module through its veneers, by their first bytes (their places differ by variant)
+LOOK_CALLS = {"entry_name": "41f60001c2f6fa1109684ff6df02cff2000291421cbf0e30",
+              "entry_picture": "80b541f6000cc2f6fa1c8646", "row_name": "f0b581b00c4641f60001c2f6fa110a68"}
 ICONS, SIDE, SECTORS = 0x29A00000, 36, 6
+CARDS = {"lite": 0x28031000, "full": 0x28031A20, "l16": 0x28032440, "l14": 0x28032E60, "pedal": 0x28033880}
+#       Look A's drawing of each NAM type (m4/look_panel.c nam_card: 36 x 36), for an entry without a picture of its own
 EMMC_READ, TRYLOCK, MUNLOCK, CARD_MUTEX = 0x1000504C, 0x28156C90, 0x281569F8, 0x10080000
 KEPT = (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10,
         UC_ARM_REG_R11)
@@ -85,6 +92,21 @@ def images(path=None):
     return _IMAGES[path]
 
 
+def look(path=None):
+    """{name: address} in Look A's far part of BUILD (or path): m4/look_a_nam*.json's places and LOOK_CALLS."""
+    import hashlib
+    import stage_main as sm
+    im = sm.Image(images(path)["base"])
+    (n, q), = [(n, q) for a, n, q in al.look_blob(im)[1] if a == al.FAR_AT]
+    far = bytes(im.b[q:q + 4 * n])
+    out = dict(al.nam_looks()[hashlib.md5(far).hexdigest()])
+    for name, head in LOOK_CALLS.items():
+        head = bytes.fromhex(head)
+        assert far.count(head) == 1, name
+        out[name] = al.FAR_AT + far.index(head)
+    return out
+
+
 def word(kind, cls=0, state="NAMED", gen=1):
     k, _ = KINDS[kind]
     return NS.TITLE_TAG << 24 | gen << 8 | NS.TITLE_STATE[state] | (k - 1) << 2 | cls << 4
@@ -111,6 +133,7 @@ class Floor:
         for a, w, q in blob[1]:                             # Look A's reset copy
             u.mem_write(a, bytes(im.b[q:q + 4 * w]))
         self.parts = {a for a, _, _ in blob[1]}
+        u.mem_write(BSS, bytes(BSS_END - BSS))              # as the reset code does: Look A's stored parts lie in there
         u.mem_write(RET, b"\x00\xbf\x00\xbf")
         lit = self.u32(0x28137B00)
         u.mem_write(lit + 8, b"\x02")                       # the app's ready byte (0x28137af0)
@@ -302,25 +325,22 @@ class TestImage(unittest.TestCase):
         self.assertEqual(eq["T_TAG"], NS.TITLE_TAG)
         self.assertEqual(eq["T_MASK"], NS.TITLE_MASK)
         self.assertEqual((eq["FOLDER_PTR"], eq["FOLDER_PTR"] + eq["CNT_OFF"]), (al.FOLDER_PTR, al.FOLDER_CNT))
-        self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["ISIZE"], eq["ROOM"]), al.TAG + (al.MAXN, al.ISIZE, al.ROOM))
+        self.assertEqual((eq["TAG0"], eq["TAG1"], eq["MAXN"], eq["MAXE"], eq["ISIZE"], eq["ROOM"]),
+                         al.TAG + (al.MAXN, al.MAXE, al.ISIZE, al.ROOM))
         self.assertEqual([eq["AL_RET1"], eq["AL_RET2"], eq["AL_RET3"]], list(al.RETS))
         self.assertEqual(NS.TITLE_KIND_SHIFT, 2)
         self.assertEqual(NS.TITLE_CLASS_SHIFT, 4)
-        import look_panel  # noqa: F401  (the far part the patches go into is the one the build pins)
-        import json
-        with open(os.path.join(al.HERE, "m4", "look_a.json"), encoding="utf-8") as fh:
-            man = json.load(fh)
-        self.assertEqual([p["md5"] for p in man["parts"].values() if int(p["at"], 16) == al.FAR_AT], [al.FAR_MD5])
+        self.assertTrue(0x29F90000 <= look()["card_picture"] < 0x29FA0000)      # the image's far part is a NAM one
 
     def test_layout(self):
         info = images()["info"]
         self.assertTrue(info["far"])
         self.assertEqual((info["items"], info["names"]), (al.ITEMS_AT, al.NAMES_AT), "in the NAM block")
-        self.assertTrue(al.BLOCK <= al.ITEMS_AT and al.NAMES_AT + al.MAXN * (al.ROOM + 1) <= al.LISTS_END)
+        self.assertTrue(al.BLOCK <= al.ITEMS_AT and al.NAMES_AT + al.MAXE * (al.ROOM + 1) <= al.LISTS_END)
         self.assertTrue(0x28000000 <= al.BLOCK and al.BLOCK_END <= 0x29000000, "where Look A takes a list")
         self.assertTrue(0x10000000 <= info["base"] and info["base"] + info["size"] < 0x10100000)
         amp = __import__("stage_main").Image(images()["amp"])
-        self.assertFalse(any(amp.rd(al.ITEMS_AT, al.NAMES_AT + al.MAXN * (al.ROOM + 1) - al.ITEMS_AT)), "zeros")
+        self.assertFalse(any(amp.rd(al.ITEMS_AT, al.NAMES_AT + al.MAXE * (al.ROOM + 1) - al.ITEMS_AT)), "zeros")
         self.assertEqual(info["ntypes"], 5)
 
     def test_block_must_be_stock(self):
@@ -408,7 +428,7 @@ class TestFill(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<i", it, 8)[0], -1)
         self.assertEqual([pid_of(i) for i in its[len(want):]], list(al.VISIBLE))
         self.assertTrue(all(i[0x29:0x2C] == b"\0\0\0" for i in its[len(want):]))
-        self.assertLessEqual(len(its), al.MAXN)
+        self.assertLessEqual(len(its), al.MAXE)
         return its
 
     def test_one(self):
@@ -418,10 +438,17 @@ class TestFill(unittest.TestCase):
         e = {n: ("lite", 0, "NAMED", f"Capture name {n:03d}") for n in range(1, 61, 2)}
         self.check(e, [(n, 380, f"Capture name {n:03d}") for n in range(1, 61, 2)])
 
-    def test_128_capped_to_keep_the_types(self):
-        e = {n: ("pedal", 0, "NAMED", f"P{n}") for n in range(1, 129)}
-        its = self.check(e, [(n, 768, f"P{n}") for n in range(1, 124)])
-        self.assertEqual(len(its), 128)
+    def test_a_capture_at_every_number(self):
+        """All 128 are listed, the pedals after the amps too, then the block types; the last one is picked like the first"""
+        e = {n: ("pedal" if n % 3 == 0 else "lite", 0, "NAMED", f"P{n}") for n in range(1, 129)}
+        order = [n for n in e if n % 3] + [n for n in e if n % 3 == 0]
+        its = self.check(e, [(n, 768 if n % 3 == 0 else 380, f"P{n}") for n in order])
+        self.assertEqual(len(its), 133)
+        f = self.f
+        self.assertEqual([f.long_name(k) for k in (0, 127)], ["P1", "P126"])
+        for idx in (0, 122, 123, 127):
+            _, calls = TestAssign.run_assign(None, f, al.RETS[0], idx=idx, cur=200)
+            self.assertEqual(calls[-1][:5], ("adjust", CTX, BLOCK, (-2, 0, 0), order[idx] - 200), idx)
 
     def test_mixed_kinds_damaged_and_empty(self):
         e = {1: ("lite", 0, "NAMED", "A2"), 2: ("l16", 1, "NAMED", "Sixteen"), 3: ("l14", 2, "NAMED", "Fourteen"),
@@ -526,13 +553,13 @@ class TestFill(unittest.TestCase):
         seq = [(a, n) for a, n, _ in f.writes if not 0x20000000 <= a < 0x20100000]
         kinds = []
         for a, n in seq:
-            if items <= a < items + al.MAXN * al.ISIZE:
+            if items <= a < items + al.MAXE * al.ISIZE:
                 kinds.append("item")
             elif a == al.FOLDER_PTR:
                 kinds.append("ptr")
             elif a == al.FOLDER_CNT:
                 kinds.append("count")
-            elif names <= a < names + al.MAXN * (al.ROOM + 1):
+            elif names <= a < names + al.MAXE * (al.ROOM + 1):
                 kinds.append("name")
             elif data <= a < data + al.D["LSN"]:
                 kinds.append("data")
@@ -715,8 +742,54 @@ class TestAssign(unittest.TestCase):
                 self.assertNotIn("get", [c[0] for c in with_m[1]])
         f = Floor()
         g = Floor(False)
-        for a, n in ((0x28148A8C, 8), (0x28147DC8, 8), (0x28147E94, 8), (0x281272C0, 16), (0x28149174, 16)):
+        for a, n in ((0x28147DC8, 8), (0x28147E94, 8), (0x281272C0, 16), (0x28149174, 16)):
             self.assertEqual(f.rd(a, n), g.rd(a, n), hex(a))
+
+    def run_jassign(self, f, ret, idx=0, cur=1, filt=1, cat=12):
+        f.w32(FILTER, settings.PACK_WORD | (filt ^ 1) << _FP.lsb)
+        f.u.mem_write(KEY, bytes(0x20))
+        f.u.mem_write(KEY + 0xC, bytes([cat, 2]))
+        f.w32(KEY + 0x10, idx)
+        f.calls.clear()
+        f.cur = cur
+        r = f.call(al.JASSIGN_STUB, CTX, BLOCK, KEY, 0x33, lr=ret)
+        return r, list(f.calls)
+
+    def test_the_wheels_assign_sets_the_number(self):
+        """The stub 0x28148a8c from the wheel, and from Browsing's wheel load: an entry's Model after the body (r3 = 1)"""
+        for ret in (0x28092269, 0x28050EC3):
+            for idx, n in ((0, 5), (1, 9), (2, 12)):
+                r, calls = self.run_jassign(self.filled(), ret, idx=idx, cur=1)
+                self.assertEqual((r, calls), (0, [("body", CTX, BLOCK, KEY, 1), ("get", CTX, BLOCK, (-2, 0, 0)),
+                                                  ("adjust", CTX, BLOCK, (-2, 0, 0), n - 1, 0, 0)]), (hex(ret), idx))
+
+    def test_the_wheel_back_on_the_capture_the_block_plays(self):
+        """A Lite block at a Lite entry's number is on it, whichever versions the two are: the wheel's assign does nothing. A
+        Pedal or a Full there, an A2 Lite at the Pedal's number, or another number: the body. The list's pick of the entry: the body"""
+        def block(f, pid):
+            f.stubs[0x28148CCC] = lambda: (f.u.mem_write(f.u.reg_read(UC_ARM_REG_R2), bytes(1) + struct.pack("<I", pid)),
+                                           f._zero())
+            return f
+        for ret in (0x28092269, 0x28050EC3):
+            for pid, idx, cur, nothing in ((380, 1, 9, True), (380, 1, 5, False), (572, 1, 9, True), (768, 1, 9, False),
+                                           (383, 1, 9, False), (380, 2, 12, False), (516, 0, 5, True)):
+                r, calls = self.run_jassign(block(self.filled(), pid), ret, idx=idx, cur=cur)
+                self.assertEqual(r, 0)
+                self.assertEqual("body" not in [c[0] for c in calls], nothing, (hex(ret), pid, idx, cur))
+                self.assertFalse(nothing and "adjust" in [c[0] for c in calls])
+        r, calls = self.run_assign(block(self.filled(), 380), al.RETS[0], idx=1, cur=9)
+        self.assertIn("body", [c[0] for c in calls])
+
+    def test_the_wheels_other_assigns_unchanged(self):
+        """Another caller (the editor's set-model command), another folder, a block type (whose Model is only read, to
+        know the place by)"""
+        for filt in (1, 0):
+            for kw in (dict(ret=0x280F25AF), dict(ret=0x28092269, cat=11), dict(ret=0x28092269, idx=3),
+                       dict(ret=0x28092269, idx=60)):
+                with_m, without = (self.run_jassign(self.filled(amp), filt=filt, **kw) for amp in (True, False))
+                calls = [c for c in with_m[1] if c[0] != "get"]
+                self.assertEqual((with_m[0], calls), without, kw)
+                self.assertEqual(len(with_m[1]) - len(calls), kw.get("idx") == 3, kw)
 
     def test_without_module_no_number(self):
         f = self.filled(False)
@@ -763,18 +836,11 @@ class TestPictures(unittest.TestCase):
 
     def by_name(self, f, name):
         f.u.mem_write(BUF, name.encode() + b"\0")
-        return f.call(PICTURE_OF_NAME, BUF) & 0xFFFFFFFF
+        return f.call(look()["picture_of_name"], BUF) & 0xFFFFFFFF
 
     def grid(self, f, item):
-        u = f.u
-        sp = STACK - 0x100
-        u.mem_write(sp, bytes(0x100))
-        u.reg_write(UC_ARM_REG_R4, item)
-        u.reg_write(UC_ARM_REG_SP, sp)
-        u.emu_start(GRID_AT | 1, GRID_END, count=2000)
-        self.assertEqual(u.reg_read(UC_ARM_REG_PC), GRID_END)
-        self.assertEqual(u.reg_read(UC_ARM_REG_R4), item)
-        return u.reg_read(UC_ARM_REG_R0), struct.unpack("<i", u.mem_read(sp + 0x4C, 4))[0]
+        f.w32(BUF, 0)
+        return f.call(look()["entry_picture"], item, BUF) & 0xFFFFFFFF, f.u32(BUF)
 
     def at(self, p):
         return ICONS + 5120 + p * SECTORS * 512
@@ -782,29 +848,28 @@ class TestPictures(unittest.TestCase):
     def test_by_number(self):
         f = self.setup(True)
         self.assertEqual(self.by_name(f, "Pic Three"), self.at(7))
-        self.assertEqual(self.by_name(f, "Pic Five"), 0, "no picture for the number: as today (none for NAM)")
+        self.assertEqual(self.by_name(f, "Pic Five"), CARDS["lite"], "no picture for the number: its type's drawing")
         self.assertEqual(self.by_name(f, "Same"), self.at(2), "equal names: the first one's (a known limit)")
         p = f.folder()[0]
         self.assertEqual(self.grid(f, p), (self.at(7), SIDE))
-        self.assertEqual(self.grid(f, p + al.ISIZE)[0], 0)
+        self.assertEqual(self.grid(f, p + al.ISIZE), (CARDS["lite"], SIDE))
         self.assertEqual(self.grid(f, p + 3 * al.ISIZE), (self.at(4), SIDE), "the grid: by the item, exact")
-        self.assertEqual(self.grid(f, p + 4 * al.ISIZE)[0], 0, "a block type: as today")
+        self.assertEqual(self.grid(f, p + 4 * al.ISIZE), (CARDS["lite"], SIDE), "a block type: its drawing")
 
     def test_stock_look_without_pictures(self):
         f = self.setup(True)
         f.u.mem_write(ICONS, bytes(16))
-        self.assertEqual(self.by_name(f, "Pic Three"), 0)
-        self.assertEqual(self.grid(f, f.folder()[0])[0], 0)
+        self.assertEqual(self.by_name(f, "Pic Three"), CARDS["lite"])
+        self.assertEqual(self.grid(f, f.folder()[0]), (CARDS["lite"], SIDE))
 
     def test_without_module(self):
         f = self.setup(False)
         self.assertEqual(self.by_name(f, "Pic Three"), 0)
-        self.assertEqual(self.grid(f, f.folder()[0])[0], 0)
+        self.assertEqual(self.grid(f, f.folder()[0]), (CARDS["lite"], SIDE), "a block type: its drawing")
 
 
 VIEW, ROWS, ROW_TEXT = 0x28188EB8, 0x28189FF4, 0x28189F04        # the model list's view, its rows' widgets and texts
 CTOR, FILL_ROWS, SEL = 0x280CC1BC, 0x280C9798, 0x281043E8        # the stock's view build, model rows' fill, SEL_BLOCK
-ROW_NAME, NAMED, PICTURED = 0x29F932F8, 0x10090F28, 0x10090E88   # Look A's row_name and its named[] / pictured[]
 LOCKS = (0x2808EE38, 0x2808EE44, 0x2808EE28, 0x2808EE50, 0x28156C78)     # the screen lock, unlock, ... (stubbed)
 
 
@@ -842,9 +907,9 @@ class TestRows(unittest.TestCase):
 
     def row_name(self, f, i):
         f.w32(BUF, 0xDEADBEEF)
-        r = f.call(ROW_NAME, i, BUF) & 0xFFFFFFFF
+        r = f.call(look()["row_name"], i, BUF) & 0xFFFFFFFF
         s = f.rd(r, 26).split(b"\0")[0].decode("latin-1") if r else None
-        return s, f.u32(BUF), f.u32(PICTURED + 4 * i)
+        return s, f.u32(BUF), f.u32(look()["pictured"] + 4 * i)
 
     def at(self, p):
         return ICONS + 5120 + p * SECTORS * 512
@@ -877,11 +942,12 @@ class TestRows(unittest.TestCase):
         self.assertEqual(names[:6], ["FNDR BFDRI VB Clean Amp", "APP-SD1-Boost-III Amp", "Same Name Capture",
                                      "Same Name Capture", "Plexi", "Tube Screamer Gain Boost"])
         self.assertEqual(names[6:], ["NAM A2 Lite", "NAM A2 Full"])
-        self.assertEqual([g[2] for g in got[:6]], [self.at(5), 0, self.at(1), self.at(3), self.at(11), self.at(9)])
-        self.assertEqual([g[2] for g in got[6:]], [0, 0], "the block types: as today")
+        self.assertEqual([g[2] for g in got[:6]], [self.at(5), CARDS["l16"], self.at(1), self.at(3), self.at(11),
+                                                self.at(9)])
+        self.assertEqual([g[2] for g in got[6:]], [CARDS["lite"], CARDS["full"]], "the block types: their drawings")
         self.assertNotEqual(got[2][1], got[3][1], "two captures of one name: their own hash and picture")
         for i, g in enumerate(got):
-            self.assertEqual(f.u32(NAMED + 4 * i), g[1])
+            self.assertEqual(f.u32(look()["named"] + 4 * i), g[1])
 
     def test_scrolled(self):
         f = self.floor(top=3)
@@ -913,18 +979,22 @@ class TestRows(unittest.TestCase):
         f = self.floor()
         p, n = f.folder()
         u = f.u
+        name = al.veneer("al_pname")                    # Look A's entry_name counts on r1..r3 kept
         for k, want in ((0, "FNDR BFDRI VB Clean Amp"), (3, "Same Name Capture"), (n - 1, "NAM Lite 14")):
             u.reg_write(UC_ARM_REG_R4, p + al.ISIZE * k)
             for r, v in ((UC_ARM_REG_R1, 0x1111), (UC_ARM_REG_R2, 0x2222), (UC_ARM_REG_R3, 0x3333)):
                 u.reg_write(r, v)
             u.reg_write(UC_ARM_REG_SP, STACK - 0x100)
-            u.emu_start(al.PNAME_SITE | 1, al.PNAME_SITE + 4, count=500)
-            self.assertEqual(u.reg_read(UC_ARM_REG_PC), al.PNAME_SITE + 4)
+            u.reg_write(UC_ARM_REG_LR, RET | 1)
+            u.emu_start(name | 1, RET, count=500)
+            self.assertEqual(u.reg_read(UC_ARM_REG_PC), RET)
             r0 = u.reg_read(UC_ARM_REG_R0)
             self.assertEqual(f.rd(r0, 26).split(b"\0")[0].decode(), want)
             self.assertEqual([u.reg_read(r) for r in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)],
                              [0x1111, 0x2222, 0x3333])
             self.assertEqual(u.reg_read(UC_ARM_REG_SP), STACK - 0x100)
+            r0 = f.call(look()["entry_name"], p + al.ISIZE * k) & 0xFFFFFFFF
+            self.assertEqual(f.rd(r0, 26).split(b"\0")[0].decode(), want)
 
 
 # kinds: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; >4 junk (as 0)
@@ -1064,7 +1134,7 @@ class TestKinds(unittest.TestCase):
         grid = TestPictures.grid
         self.assertEqual(grid(self, f, p + al.ISIZE * at[4]), (ICONS + 5120 + 7 * SECTORS * 512, SIDE))
         self.assertEqual(grid(self, f, p + al.ISIZE * at[2]), (ICONS + 5120 + 3 * SECTORS * 512, SIDE))
-        self.assertEqual(grid(self, f, p + al.ISIZE * at[1])[0], 0, "no picture: as today")
+        self.assertEqual(grid(self, f, p + al.ISIZE * at[1]), (CARDS["lite"], SIDE), "no picture: its type's drawing")
 
 
 class TestAssembled(unittest.TestCase):

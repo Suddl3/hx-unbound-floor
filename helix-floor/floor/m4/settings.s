@@ -31,8 +31,8 @@
 @   stored at before the packs, when the old file's marker 57 says that build declared it and the value is in range.
 @   Marker 2 keeps the old groups and adds the build's own and those copied.
 @ - fs_text over the value-text function 0x280941c0 (r0 ID, r1 -> {type, -, -, -, u32 value}, r2 out, r3 size): for a
-@   vid the choice's string or the number, clamped to the range; other IDs go to fs_next (the DSP meter's dm_text when
-@   the build has it) or to the stock code.
+@   vid the choice's string or the number, clamped to the range; other IDs go to fs_next (another
+@   module's value text, 0 in every build) or to the stock code.
 @ - for a vid, in place of the stock by-ID functions: fs_gv (GET_VALUE 0x28150828: {2, value}), fs_lg (limits_get
 @   0x28150be8: the 40-byte record a plain int setting has), fs_cls (setting_class 0x28150bac: class 0), fs_lab (long
 @   label 0x28094020), fs_step (0x28150cb0: the knob's step, the stock step routine 0x28122a48 on that record, then the
@@ -615,7 +615,7 @@ fs_text:                            @ r0 ID, r1 -> value, r2 out, r3 size
     ldr r12, fs_next
     cmp r12, #0
     it ne
-    bxne r12                        @ the DSP meter's dm_text
+    bxne r12                        @ another module's value text
     push.w {r4, r5, r6, r7, r8, r9, lr}  @ the two instructions the trampoline covers
     vpush {d8}
     ldr pc, =TEXT_REST

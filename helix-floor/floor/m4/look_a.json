@@ -1,14 +1,14 @@
 {
- "font_md5": "afa7a91dadd77b23634a0fdf18c148f3",
+ "font_md5": "2dd437af13b14eb2f3b5de2e79523e65",
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
-  "m4/look_header.c": "cdded90057aea96d2c002a638e95a050",
-  "m4/look_panel.c": "d397ef6a7f1bdb66e10deb5ef64936e2",
+  "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
+  "m4/look_panel.c": "f3d48f5b39809d009cfec20a9079728d",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
-  "look_header.py": "b362b86bf97ece5fb11f3f5519e30555",
+  "look_header.py": "04c86f677697e14d3e4ed0f6faad8420",
   "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
   "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
@@ -21,22 +21,22 @@
   "header": {
    "at": "0x1008cd00",
    "file": "look_header.bin",
-   "md5": "15adbb372b2b0e386d5f76bb8ad17716"
+   "md5": "0e007d1bb348e4605f0f3a05d3c7a976"
   },
   "font": {
    "at": "0x29f80000",
    "file": "look_font.bin",
-   "md5": "b40055ab1751c0e3890846e9538b8b70"
+   "md5": "2e451b9d67cc0995fc3ccae16c57e688"
   },
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel.bin",
-   "md5": "d7efa6bcbf111bd9143f8b8773d7c8de"
+   "md5": "820b2a8b0409fd322f0a7af6bfe83424"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far.bin",
-   "md5": "065a1ee3c3ed39c3d7ddf4d00259a88c"
+   "md5": "26f06091b9c906ce264cbe02287d6fbf"
   },
   "meter": {
    "at": "0x29f70000",
@@ -67,7 +67,7 @@
  "boot": {
   "0x1001fb34": {
    "file": "look_boot_1001fb34.bin",
-   "md5": "15c8566c63401662603f0e1579850567",
+   "md5": "06a8f8c4cf904ac12060cd50b27488c3",
    "symbols": {
     "lb_background": "0x29f60f18",
     "lb_status": "0x29f60f10",
@@ -85,7 +85,7 @@
   },
   "0x1001fedc": {
    "file": "look_boot_1001fedc.bin",
-   "md5": "ad014b699d3b56d761f73cc080154d36",
+   "md5": "f09c05dc9b2d6e48824d135e6c7c8f5a",
    "symbols": {
     "lb_background": "0x29f60f18",
     "lb_status": "0x29f60f10",

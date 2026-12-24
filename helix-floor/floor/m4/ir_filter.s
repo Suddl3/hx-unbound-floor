@@ -11,18 +11,19 @@
 @ if_step replaces the window 0x2814ae30 (add r1,sp,#0x4c; mov r0,sb; bl 0x28122a48: the parameter step of a knob
 @ turn, in 0x2814ad70) by a jump. It does those, then for the slot knob of an IR block (category 15: index 0, or index
 @ 6 of a Dual IR) or of a NAM block (category 12, a preset id from if_pids / if_pedal, index 0) moves the new value on,
-@ in the direction of the turn, to the next slot of the block's class; with none that way the value stays. The stock
+@ in the direction of the turn, to the next slot of the block's class; with none that way (a fast turn, past the last
+@ one) it goes back to the last slot of the class the turn jumped over; with none there either the value stays. The stock
 @ code then stores the value and loads it as before. HX Edit and preset loads set the value elsewhere: not filtered.
 @
 @ if_assign / if_assign1 replace the 8-byte stubs 0x28148a84 / 0x28148a8c (movs r3,#0 / #1; b.w 0x28148908; nop) the
 @ model choices go through (the model browser, the joystick on a selected block, the inspector's restore default, the
 @ editor's set-model command; not preset loads, not snapshots, not favourites' own path). After the stock
-@ assignment it adjusts knob 1 with a step of 0 through the knob's own path (0x2814b134), and if_step, seeing a step
+@ assignment it adjusts knob 1 (and a Dual IR's second IR, index 6) with a step of 0 through the knob's own path (0x2814b134), and if_step, seeing a step
 @ of 0, settles the slot: when it is not of the block's class, the first slot of the class (from 1 up); with none
 @ of the class on the unit, the first empty slot (silent: never one of the other kind, so an IR block never plays a
 @ NAM capture as an IR); with no empty slot either it stays. So a new IR block starts on the first IR and a new NAM
 @ block on the first NAM capture. Blocks of other kinds see a step of 0 too, which changes nothing.
-@ A knob turn with no slot of the class that way leaves the value as it is (also when there is none at all).
+@ A knob turn with no slot of the class that way nor jumped over leaves the value as it is.
 @ Global Settings > Unbound "IR / Slot Filter" (settings.py, ID 61) switches the knob rule and the settle: Off
 @ (value 0) leaves both stock, the NAM Full block's knob too; any other value is On. if_send keeps the class table
 @ either way.
@@ -30,7 +31,7 @@
 @ them) is never filtered by these classes: its Model (index 0) is a store number 1..NCAP, and its knob steps only
 @ through the numbers that hold a capture, read lock-free from the store's name cache (if_sb + T_OFF, an entry of
 @ 1 << T_SHIFT bytes per number; filled: the word's top byte T_TAG and bit 0 set, i.e. a named capture or one without a
-@ name). A turn moves on to the next filled number that way, or stays; a step of 0 (the settle) keeps a filled number
+@ name). A turn moves on to the next filled number that way, else to the last one it jumped over, or stays; a step of 0 (the settle) keeps a filled number
 @ and else takes the first filled one, or stays when there is none. Until the store's boot init has written the state
 @ block (SB_MAGIC_V) and the cache holds every number of the mount (SB_TREADY), the Full's knob steps as stock.
 @ No card access, no store call, no lock: one aligned word per number tried.
@@ -47,7 +48,7 @@
 @ filtered. IR blocks keep the slot classes.
 @ In this variant the switch is the IR blocks' only (Nick, 2026-12-22): a block in if_ktab is filtered and settled whatever
 @ it says; Off leaves an IR block's knob and a new IR block's slot stock (a model assignment still makes its step of 0,
-@ which then changes nothing). With no number that way (or none at all) a turn stays on its number. A number whose entry
+@ which then changes nothing). With no number that way a turn goes back to the last one it jumped over, else stays on its number. A number whose entry
 @ is not read yet (no tag) counts as not held, so a turn never lands on a number nobody knows: while the first read of a
 @ mount runs it reaches the numbers read so far, or stays; numbers of an earlier read keep counting until they are read
 @ again. Before the store's boot init a turn stays. A step of 0 changes nothing until the cache holds every number
@@ -68,6 +69,7 @@
 .equ PEDAL_W4, 0x3f1cc000           @ 627 / 1024
 .equ ASSIGN_BODY, 0x28148909        @ the model assignment's body (the stub at 0x28148a84 enters it with r3 = 0)
 .equ CORE_ADJUST, 0x2814b135        @ the knob's parameter adjust (ctx, block, query, delta; [sp] accel)
+.equ BLOCK_DESC, 0x28148ccd         @ a block's description (ctx, block, out)
 .equ CORE_REST, 0x28147dd1          @ 0x28147dc8 after its first 8 bytes
 .equ CORE7_REST, 0x28147e9d         @ 0x28147e94 after its first 8 bytes
 .equ SAVED, 20                      @ push {r0, r4-r7} in if_step: the caller's frame is at sp + SAVED
@@ -260,7 +262,7 @@ if_scan:                            @ r5 the slot tried, r4 the direction, r6 th
     adds r5, r5, r4
     b if_scan
 if_none:
-    cbz r3, if_stay                 @ a turn with none that way: the value stays
+    cbz r3, if_passed               @ a turn with none that way: the last one it jumped over
     cbz r7, if_stay                 @ settling, and no empty slot either: stays
     movs r7, #0                     @ settling with none of its class: the first empty slot (silent)
     movs r5, #1
@@ -273,6 +275,18 @@ if_keep:
     pop {r0, r4-r7}
 if_back:
     ldr pc, =STEP_RET
+if_passed:                          @ back from where the turn landed; at the old value: none, it stays
+    ldr r5, [sp, #SAVED + F_NEW]
+1:  subs r5, r5, r4
+    cmp r5, r6
+    beq if_found
+    subs r2, r5, #1
+    cmp r2, #128
+    bhs 1b                          @ (not a slot)
+    ldrb r1, [r0, r2]
+    cmp r1, r7
+    bne 1b
+    b if_found
 
 if_fstep:                           @ a served block's Model (Full store: the NAM Full's; .if LITE: every if_ktab entry's, by its kind and
                                     @ class mask): the store numbers that hold a capture of its kind (the name cache)
@@ -312,18 +326,8 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     subs r2, r6, #1
     cmp r2, #NCAP
     bhs 1f                          @ (not a store number)
-.if LITE
     bl if_okn
     bne if_keep                     @ already on a number that holds a capture of its kind
-.else
-    lsls r2, r2, #T_SHIFT
-    ldr r1, [r0, r2]
-    lsrs r2, r1, #24
-    cmp r2, #T_TAG
-    bne 1f
-    lsls r1, r1, #31
-    bmi if_keep                     @ already on a number that holds a capture
-.endif
 1:  movs r5, #1                     @ from number 1 upwards to the first that holds a capture
     movs r4, #1
     b 3f
@@ -331,24 +335,26 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     movgt r4, #1                    @ the turn's direction
     mvnle r4, #0
 3:  cmp r5, #1                      @ r5 the number tried, r4 the direction, r6 the value kept when none is found
-    blt if_stay
+    blt 5f
     cmp r5, #NCAP
-    bgt if_stay
+    bgt 5f
     subs r2, r5, #1
-.if LITE
     bl if_okn
-    bne if_found                    @ a capture of the block's kind (named or without a name) in its classes
-.else
-    lsls r2, r2, #T_SHIFT
-    ldr r1, [r0, r2]
-    lsrs r2, r1, #24
-    cmp r2, #T_TAG
-    bne 4f
-    lsls r1, r1, #31
-    bmi if_found                    @ a named capture or one without a name (state bit 0)
-.endif
+    bne if_found                    @ a capture of the block's kind (named or without a name; .if LITE: in its classes)
 4:  adds r5, r5, r4
     b 3b
+5:  ldr r5, [sp, #SAVED + F_NEW]    @ none that way: back from where the turn landed to the last one it jumped over
+    cmp r5, r6
+    beq if_stay                     @ (a settle: it stays)
+6:  subs r5, r5, r4
+    cmp r5, r6
+    beq if_found                    @ at the old value: it stays
+    subs r2, r5, #1
+    cmp r2, #NCAP
+    bhs 6b                          @ (not a store number)
+    bl if_okn
+    beq 6b
+    b if_found
 .if LITE
 if_okn:                             @ r0 the name cache, r2 the entry (0-based), r7 kind - 1, r3 the class mask
     add.w r12, r0, r2, lsl #T_SHIFT @ -> NE when the entry holds a capture of that kind in a class of the mask, or its
@@ -381,9 +387,20 @@ if_okn:                             @ r0 the name cache, r2 the entry (0-based),
 3:  lsrs r1, r1, #1                 @ a Lite block: places 1..3, its classes
     ands r1, r3
     bx lr
-1:  movs r1, #0
+.else
+if_okn:                             @ r0 the name cache, r2 the entry (0-based) -> NE when the entry holds a capture
+    lsls r2, r2, #T_SHIFT
+    ldr r1, [r0, r2]
+    lsrs r2, r1, #24
+    cmp r2, #T_TAG                  @ (a word without the tag: not read yet)
+    bne 1f
+    lsls r1, r1, #31                @ state bit 0: a named capture or one without a name (EMPTY has none)
+    bpl 1f
+    movs r1, #1
     bx lr
 .endif
+1:  movs r1, #0
+    bx lr
 
 if_assign:                          @ replaces the stub 0x28148a84 (movs r3,#0; b.w the body): (ctx, block, model)
     movs r3, #0
@@ -403,24 +420,43 @@ if_settle:                          @ r0 the assignment's result; the stack: ctx
     cmp r12, #0
     beq if_assigned
 .endif
-    sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, 0: knob 1, 0}
-    movs r2, #1
-    str r2, [sp]
-    mvn r2, #1
-    str r2, [sp, #8]
     movs r2, #0
-    str r2, [sp, #12]
-    str r2, [sp, #16]
-    ldr r0, [sp, #24]               @ ctx, block (pushed)
-    ldr r1, [sp, #28]
-    add r2, sp, #8
-    movs r3, #0                     @ a step of 0: if_step settles the slot on the block's class
-    ldr r12, =CORE_ADJUST
-    blx r12                         @ as a knob turn: stored, loaded to the DSP, shown (other blocks: no change)
-    add sp, #24
+    ldrd r0, r1, [sp]               @ ctx, block (pushed)
+    bl if_adjust                    @ knob 1
+    sub sp, #56                     @ the block's description (0x34 bytes: its category at +12, its subcategory at +13)
+    ldrd r0, r1, [sp, #56]
+    mov r2, sp
+    ldr r12, =BLOCK_DESC
+    blx r12
+    ldrh r2, [sp, #12]
+    add sp, #56
+    cmp r0, #0
+    blt if_assigned
+    movw r0, #(1 << 8 | 15)
+    cmp r2, r0
+    bne if_assigned
+    movs r2, #6                     @ a Dual IR: its second IR too
+    ldrd r0, r1, [sp]
+    bl if_adjust
 if_assigned:
     mov r0, r4
     add sp, #8
+    pop {r4, pc}
+
+if_adjust:                          @ (ctx, block, parameter index): a step of 0, so that if_step settles the slot on the
+    push {r4, lr}                   @ block's class, as a knob turn: stored, loaded to the DSP, shown (other blocks: no change)
+    sub sp, #24                     @ [sp] accel; sp+8: the query {-2: the block's model, the index, 0}
+    str r2, [sp, #12]
+    movs r3, #0
+    str r3, [sp, #16]
+    mvn r2, #1
+    str r2, [sp, #8]
+    movs r2, #1
+    str r2, [sp]
+    add r2, sp, #8
+    ldr r12, =CORE_ADJUST
+    blx r12
+    add sp, #24
     pop {r4, pc}
 
 @ The core's own assignments, which favourites, the joystick's favourites mode and the editor's parameter commands call
@@ -489,8 +525,5 @@ if_pids:
 if_sb:
     .word 0                         @ the captures store's state block (the build writes it with if_full; 0: none)
     .align 2
-.if LITE
-    .space 8                        @ (free: the module keeps its 848 B, so everything placed below it stays where it was)
-.endif
 if_cls:
     .space 128                      @ per User IR slot (0-based): 0 empty, 1 IR, 2 NAM capture, 3 NAM Pedal model
