@@ -446,6 +446,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
   bypassed frame, with an outline in the category's colour, or in NAM's (RGB555 15, 12, 31) round a picture from `nam[]`;
   12/32 of it on a bypassed frame.
+- Block Pictures at Off (Global Settings > Unbound > Pictures, SETTINGS.md): `fe_hook`, `tr_picture`, `tr_after` and Look A's lists
+  take every block and capture as one without a picture. `fe_img` does not read it.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors

@@ -32,7 +32,12 @@ DEFAULT, LOOK_A = 0, 1
 WAITING, ON, IS_DEFAULT, ASKING = 0, 2, 5, 6            # the boot code's status
 WORD = lb.look_field()[0]
 UNSET, CHOSEN = S.PACK_WORD, S.PACK_WORD | lb.asked_bit()
-STORED = {KNOB_1: CHOSEN | 1 << 8, KNOB_6: CHOSEN}
+BY_HAND = CHOSEN | 1 << 8                               # Default chosen in the settings
+PICTURES = 3 << 11                                      # Block Pictures and Focus View at Off
+STORED = {KNOB_1: BY_HAND | PICTURES, KNOB_6: CHOSEN}
+METER = S.RECORDS + S.RECORD * 58 + S.VALUE             # the DSP meter's word: bit 0 its blocks (1: On), bits 1 and 2 its paths
+METERS = {KNOB_1: 0b010, KNOB_6: 0b001}                 # (0 meters, 1 Off, 3 numbers) after an answer on a new unit
+SET_GLOBAL = 0x28150914                                 # (store, id, value, 1): the stock's setter
 PAD, POST = 0x2808BDC4, 0x2808B668
 SURE = 0x28180678
 REPAINT = 0x2808A060
@@ -173,7 +178,8 @@ def ready():
     return v, {(b, k): v.read(b + k, n) for b, k, n in copy_.PARTS}, {n: copy.deepcopy(getattr(v, n)) for n in copy_.STATE}
 
 
-def unit(word=UNSET):
+def unit(word=UNSET, meters=0):
+    """meters: the DSP meter's bits of its word (0: a new unit's, the blocks Off and the paths' meters on)."""
     v, memory, state = ready()
     for h in v.hooks:
         v.mu.hook_del(h)
@@ -190,6 +196,9 @@ def unit(word=UNSET):
     v.ids, v.full, v.number, v.texts = {}, 0, 1, []
     v.made, v.slept, v.running, v.context, v.passed, v.look_a, v.present = [], [], False, None, [], False, False
     v.word(word)
+    v.put(METER, v.get(METER) & ~7 | meters)
+    v.sets = []
+    v.hook(SET_GLOBAL, lambda u, *_: v.sets.append(u.reg_read(UC_ARM_REG_R1)))
     return v
 
 
@@ -229,7 +238,8 @@ def walk(v):
 @functools.lru_cache(None)
 def chosen_before(kind):
     """The unit where this look had been chosen: its screen once it is on, some code and pointers, and a walk of screens."""
-    v = unit(STORED[KNOB_1 if kind == "default" else KNOB_6]).count()
+    key = KNOB_1 if kind == "default" else KNOB_6
+    v = unit(STORED[key], METERS[key]).count()
     if kind == "look":
         v.finish()
         assert v.status() == ON
@@ -243,7 +253,8 @@ def as_never_asked(v, kind, code=True):
     same(f"answered - {kind}", v.done(), start)
     for (at, n), want in zip(L.CODE, places) if code else ():      # (some modules' own data is in there too)
         now = v.read(at, n)
-        assert now == want, [hex(at + k) for k in range(0, n, 4) if now[k:k + 4] != want[k:k + 4]][:8]
+        other = [at + k for k in range(0, n, 4) if now[k:k + 4] != want[k:k + 4]]
+        assert set(other) <= {dc.FRAME_NOW}, [hex(a) for a in other][:8]        # (which of the two frames is next)
     assert v.read(v.get(pl.NODE_AT), 24) == node
     for (n, screen, step, want), (*_, got) in zip(screens, walk(v)):
         same(f"after the question - {kind} {n} {screen} {step}", got, want)
@@ -290,7 +301,7 @@ def test_an_answer_is_stored_and_starts_the_look(key, kind):
     clean(v)
     assert frames(v)[0] == frames(v)[1]
     if kind == "default":
-        same("answered", frames(v)[0], L.rig("default").done())
+        same("answered", frames(v)[0], without(L.rig("default")).done())
         assert v.get(be.DELAY_SLOT) == be.DELAY_STOCK
     as_never_asked(v, kind)
 
@@ -318,23 +329,101 @@ def test_the_other_fields_of_the_word_are_kept():
     assert v.word() == STORED[KNOB_1] | others
 
 
+def without(v):
+    """What the answer Default leaves off, off by its settings."""
+    for key, value in (("pictures.blocks", 0), ("pictures.focus_view", 0), ("dsp_meter.blocks", 1), ("dsp_meter.paths", 0)):
+        v.setting(key, value)
+    return v
+
+
+OTHERS = 0x7FFFFF8                                      # every other bit of the meter's word (the metronome's among them)
+
+
+@pytest.mark.parametrize("others", [0, OTHERS])
+@pytest.mark.parametrize("key, was, want", [
+    (KNOB_1, 0b000, 0b010), (KNOB_1, 0b001, 0b010), (KNOB_1, 0b110, 0b010), (KNOB_1, 0b010, 0b010),
+    (KNOB_6, 0b000, 0b001), (KNOB_6, 0b010, 0b111), (KNOB_6, 0b110, 0b111), (KNOB_6, 0b001, 0b001), (KNOB_6, 0b011, 0b111)])
+def test_an_answer_brings_its_set(key, was, want, others):
+    """Default: the four Off. Look A: those that are Off go On, the paths as numbers; meters stay meters."""
+    v = unit(UNSET | PICTURES * (key == KNOB_6))
+    v.put(METER, S.PACK_WORD | others | was)
+    v.ask()
+    v.press(key)
+    assert not v.sets
+    v.finish()
+    assert v.get(METER) == S.PACK_WORD | others | want and v.word() == STORED[key]
+    assert v.sets == [58] * (was != want) + [62], "the word with the answer last, and none for nothing"
+
+
+@pytest.mark.parametrize("word", [0, 0xFFFFFFFF])
+@pytest.mark.parametrize("key", [KNOB_1, KNOB_6])
+def test_a_meter_word_that_cannot_be_read(key, word):
+    v = unit()
+    v.put(METER, word)
+    v.ask()
+    v.press(key)
+    v.finish()
+    assert v.get(METER) == S.PACK_WORD | METERS[key]
+
+
+@pytest.mark.parametrize("first, then", [(KNOB_1, KNOB_1), (KNOB_1, KNOB_6), (KNOB_6, KNOB_1), (KNOB_6, KNOB_6)])
+def test_without_power_between_the_two_writes(first, then):
+    """The meter's word is stored, the answer is not: it asks again, and the next answer brings its whole set."""
+    v = unit(UNSET, METERS[first]).ask()
+    v.press(then)
+    v.finish()
+    want = 0b111 if (first, then) == (KNOB_1, KNOB_6) else METERS[then]       # (the paths were Off: numbers)
+    assert (v.get(METER) & 7, v.word()) == (want, STORED[then])
+
+
+@pytest.mark.parametrize("word, meters", [
+    (BY_HAND, 0b001), (CHOSEN | PICTURES, 0b010), (STORED[KNOB_1], 0b111), (CHOSEN, 0b010), (BY_HAND | 1 << 11, 0)])
+def test_after_an_answer_nothing_is_written_at_a_start(word, meters):
+    """Another look by the setting or an editor, or a change of one of the four: they stay as they are."""
+    v = unit(word, meters).count()
+    if v.status() == 1:
+        v.finish()
+    assert not v.sets and v.word() == word and v.get(METER) & 7 == meters
+
+
+def test_default_after_the_answer_has_no_pictures_and_no_meters():
+    """At once, with NAM blocks on the chain whose captures have pictures: NAM's own drawings, and no DSP meter."""
+    import test_pictures_setting as P
+    v = unit(meters=0b001)
+    P.store(v, 1)
+    L.chain(v, L.ONE_ROW, L.NAM_BLOCKS, 1, L.NAM)
+    v.ask()
+    v.press(KNOB_1)
+    v.finish()
+    got = v.done()
+    v.press(L.HOME_KEY)
+    assert v.done() == got, "Home opens nothing"
+    want = L.rig("plain")
+    P.store(want, 0)
+    want.setting("dsp_meter.blocks", 1)
+    want.setting("dsp_meter.paths", 0)
+    L.chain(want, L.ONE_ROW, L.NAM_BLOCKS, 1, L.NAM)
+    same("default without", got, want.done())
+
+
 def test_default_by_hand_before_it_could_ask():
     v = unit(UNSET | 1 << 8).count()
     assert v.status() == ASKING                         # (its task stores that a look has been chosen)
     v.finish()
-    assert v.status() == IS_DEFAULT and v.word() == STORED[KNOB_1] and v.get(be.DELAY_SLOT) == be.DELAY_STOCK
+    assert v.status() == IS_DEFAULT and v.word() == BY_HAND and v.get(be.DELAY_SLOT) == be.DELAY_STOCK
+    assert v.sets == [62] and v.get(METER) & 7 == 0, "the pictures and the meters as they were"
     clean(v)
     same("by hand", v.done(), L.rig("default").done())
 
 
 @pytest.mark.parametrize("word, stored, status", [
-    (UNSET | 1 << 8, STORED[KNOB_1], IS_DEFAULT),       # the knob in Global Settings, or an editor
+    (UNSET | 1 << 8, BY_HAND, IS_DEFAULT),              # the knob in Global Settings, or an editor
     (CHOSEN, CHOSEN, ON), (STORED[KNOB_1], STORED[KNOB_1], IS_DEFAULT)])        # a backup restored
 def test_changed_by_hand_while_it_asks(word, stored, status):
     v = unit().ask()
     v.word(word)
     v.finish()
-    assert v.status() == status and v.word() == stored
+    assert v.status() == status and v.word() == stored and 58 not in v.sets
     clean(v)
 
 
@@ -346,9 +435,10 @@ def test_on_its_page_in_global_settings():
     assert not v.get(v.at("lb_status")) == IS_DEFAULT
     v.setting(L.SETTING, DEFAULT)
     v.finish()
-    assert v.status() == IS_DEFAULT and v.word() == STORED[KNOB_1]
+    assert v.status() == IS_DEFAULT and v.word() == BY_HAND and 58 not in v.sets
     clean(v)
     v.go(0, 1)
+    without(v)
     as_never_asked(v, "default", code=False)
 
 
@@ -614,7 +704,7 @@ def test_away_on_every_other_screen(away, back):
     same(f"the box after {away.__name__}", now, asked)
     v.press(KNOB_1)
     v.finish()
-    same(f"answered after {away.__name__}", v.done(), plain.done())
+    same(f"answered after {away.__name__}", v.done(), without(plain).done())
 
 
 def test_the_stocks_own_question_comes_first():
@@ -646,7 +736,7 @@ def test_another_preset_under_it():
     picture("two_rows", frames(v)[0])
     v.press(KNOB_1)
     v.finish()
-    same("the new preset", v.done(), plain.done())
+    same("the new preset", v.done(), without(plain).done())
 
 
 def test_the_posts_next_target_changes_under_it():

@@ -121,6 +121,14 @@ static inline __attribute__((always_inline)) u32 setting(u32 lsb)
     return (w >> 27) == 0xau ? ((w >> lsb) & 1u) ^ 1u : 1u;
 }
 
+/* Block Pictures (pictures_settings.py): pack word 62's value, and the setting, its bit 11, at Off */
+#define PICTURES_AT 0x284e8a68u
+static inline __attribute__((always_inline)) u32 pictures_off(void)
+{
+    u32 w = R32(PICTURES_AT);
+    return (w & 0xf8000800u) == 0x50000800u;
+}
+
 #define HOME_VIEW 0x2818c21cu
 #define HOME_SIZE 0x16c0u               /* the title widgets start here */
 #define ARROW (HOME_VIEW + 0x1908u)     /* path 2's input hook arrow: a picture 48 above its row */
@@ -156,8 +164,8 @@ static inline __attribute__((always_inline)) u32 setting(u32 lsb)
 #define PL_ON R32(VA + 104)
 #define ML_ON R32(VA + 124)             /* 1 while the model list is shown: its knobs are dials, under a line at ML_TOP */
 #define ML_TOP 336
-#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view), shown on
-                                         * Preferences by the boot code: Grid (1, the default) or List (0) */
+#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view),
+                                         * Grid (1, the default) or List (0) */
 #define GRID_LSB 4                      /* its bit in pack word 58 (settings.py REGISTRY) */
 #define GRID (setting(GRID_LSB) != 0)    /* the model list as a grid of pictures */
 #define PL_TITLE_LIFT 354               /* the title row from y 359 into the preset list's header */
@@ -1506,11 +1514,11 @@ FAR __attribute__((used)) static u32 lp_settings(u32 frame, u32 b, u32 c, u32 d)
                                          * preset ids, +12 u16 pictures, +14 u16 sectors a picture, +144 u16 picture[id],
                                          * +1912 the NAM marker (a NAM preset id); the pictures from 5120 on */
 
-/* the picture that the store's word at `word` names (its address and side), or 0 */
+/* the picture that the store's word at `word` names (its address and side), or 0; none with Block Pictures at Off */
 FAR static u32 picture_at(u32 word, int *side)
 {
     int s = *(volatile u16 *)(ICONS + 4);
-    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38)
+    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38 || pictures_off())
         return 0;
     u32 p = *(volatile u16 *)word;
     if (p >= *(volatile u16 *)(ICONS + 12))
@@ -1807,7 +1815,7 @@ FAR static u32 row_name(int i, u32 *hash)
     if (AL_ON)
         return AL_ROW(i, hash);
 #endif
-    u32 s = R32(MODELS + 0x30 * i), h = 5381;
+    u32 s = R32(MODELS + 0x30 * i), h = 5381 + (pictures_off() << 20);     /* (another picture then) */
     if (s - 0x28000000 >= 0x2000000)
         return 0;
     for (int j = 0; j < 26 && R8(s + j); j++)
@@ -4038,6 +4046,8 @@ FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen 
         ((void (*)(void))0x2808ee39)();
         ((void (*)(u32))0x2808ee29)(R32(TITLE_PICTURES + 0x20));
         ((void (*)(void))0x2808ee45)();
+        if (pictures_off())             /* gone by the setting: nothing else asks for the paint that draws the icon */
+            ((void (*)(int, int))0x2808a061)(0, 1);
     }
 }
 
@@ -4913,7 +4923,7 @@ FAR static void violet_tiles(u16 *fb, u32 view)
             continue;
         int off = R8(ICONS + 16 + (image >> 3)) >> (image & 7) & 1;
         int sel = id == selected && pid < *(volatile u16 *)(ICONS + 6) &&      /* the header's pictured() */
-                  (pid == *(volatile u16 *)(ICONS + 1912) || *(volatile u16 *)(ICONS + 144 + 2 * pid) != 0xffff);
+                  (pid == *(volatile u16 *)(ICONS + 1912) || (u16)(*(volatile u16 *)(ICONS + 144 + 2 * pid) + 1) > (pictures_off() ? 0xfffeu : 0));
         if (off && !sel)
             continue;                           /* grey underline and dot, no ring: nothing of it is violet */
         violet_tile(fb, x, y, sel, off ? VT_GREY : VIOLET5, off ? VT_GREY : colour);
@@ -4939,6 +4949,8 @@ FAR static void note_ring(void)
         return;                                 /* (the header's own conditions for a tile) */
     R32(FE_ROWS + 4 * i) = 2 * (u32)(y * 800 + x);
 }
+
+#define LH_NO_PICTURE (LH + 84)         /* the header's NO_PICTURE */
 
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
  * has no picture for an empty block and showed black where the paths are, and the Action menu moves a block, so for
@@ -4970,6 +4982,7 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
 #ifdef NAM_VIOLET
     violet_panel();
 #endif
+    R32(LH_NO_PICTURE) = pictures_off() ? 0xfffe : 0;
     u32 result = ((u32 (*)(u32, u32, u32, u32))R32(VA + 148))(a, b, c, d);
     int chain = settings && !*focus;            /* the chain was drawn, not Focus View's scene: the switch as the paint
                                                  * saw it, so before it is put back */

@@ -67,16 +67,10 @@ def image():
     for k, ((d, old), (_, new)) in enumerate(zip(BASE, BUILT)):
         assert len(new) >= len(old)
         changed[k] = sorted({d + i & ~3 for i in range(len(old)) if old[i] != new[i]})
-    # Look A's two switches: their entries in the settings module's table say "shown" (settings.mark_shown)
-    shown = {a & ~3 for a in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd)}
-    assert len(shown) == 2, shown
-    changed = {k: [a for a in v if a not in shown] for k, v in changed.items()}
     assert changed[0] == [stage_look.RESET_CALL[0]], [hex(a) for a in changed[0]]
     # (a build with a module in the reserve left zeros where Look A's parts go: only those may change)
     assert all(lh.VA <= a < stage_look.RESERVE and not any(BASE[1][1][a - BASE[1][0]:a - BASE[1][0] + 4])
                for a in changed[1]), "segment 1's old bytes changed"
-    for a in shown:
-        assert base_rd(a, 4) != built_rd(a, 4), f"{a:#x}: the shown flag is not set"
     # the title row's hook on the stock picture paint stays: Look A's takes its place when it starts, not before
     paint = title_row.STOCK_PAINT
     assert changed[2] == [stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
@@ -90,11 +84,7 @@ def image():
     assert at(3, lb.M0_AT, len(M0)) == M0
     assert PARTS["panel"][0] + len(PARTS["panel"][1]) <= stage_look.RESERVE and BUILT[3][0] + len(BUILT[3][1]) <= lb.M0_END
     reserve = lambda segs: bytearray(segs[1][1][stage_look.RESERVE - segs[1][0]:])
-    want = reserve(BASE)                                # the reserve: as the base build left it, but the shown flags
-    for a, b in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd).items():
-        if a >= stage_look.RESERVE:
-            want[a - stage_look.RESERVE:a - stage_look.RESERVE + 1] = b
-    assert reserve(BUILT) == want, "the reserve changed"
+    assert reserve(BUILT) == reserve(BASE), "the reserve changed"
     print("image: only the reset call, the delay word and the audio core's three places changed; parts in place")
 
 
@@ -259,15 +249,14 @@ class Boot:
         return used
 
 
+PREFS_2 = settings.TABLES["Preferences"] + 2 * settings.PER_PAGE        # Preferences page 2's slots
 SAME = ((0x10000000, 0x10020000), (0x10080000, 0x10092000), (0x28000000, 0x2A000000))
 NOT_COMPARED = ((0x10000118, 0x1000011C), (0x10000200, 0x100011E0),     # the reset call; the reset's stack
                 (lb.RESET_VA, lb.RESET_END),
                 (0x29F00000, 0x29F10000),                               # the live tools' stubs
                 (lb.VA, lb.VA + 0x8000),                                # the boot code and its data
                 (0x28156770, 0x28156774),
-                (0x28156AC8, 0x28156ACC)) + tuple(      # this test's stand-ins; and the settings table's shown flags of
-    (a, a + 1) for a in settings.mark_shown(int(LIVE["fs_tab"], 16), [x.key for x in lp.SETTINGS], base_rd))  # Look A's
-#                                                 switches, which the build sets (the live loaders leave them)
+                (0x28156AC8, 0x28156ACC))               # this test's stand-ins
 
 
 def boot():
@@ -316,8 +305,7 @@ def boot():
     for what, change, code in (("a setter changed", (lp.HOOKS["rect"][0], bytes(4)), 7),
                                ("the picture paint the stock's, not the title row's", (title_row.STOCK_PAINT,
                                                                                          title_row.STOCK_PAINT_BYTES), 7),
-                               ("another home paint", (NODE + 4, struct.pack("<I", 0x1001F2DF)), 3),
-                               ("the slot taken", (pl.SLOT_AT, struct.pack("<H", 5)), 11)):
+                               ("another home paint", (NODE + 4, struct.pack("<I", 0x1001F2DF)), 3)):
         b = Boot()
         b.f.mu.mem_write(*change)
         for _ in range(3000):
@@ -380,11 +368,10 @@ def interface():
                            and not lb.VA <= lo + i < lb.VA + len(BOOT) and not 0 <= lo + i - ml.DELAY_SLOT < 4]
                     assert not bad, [hex(x) for x in bad[:8]]
         for a, n in [(lp.HOOKS[k][0], 8) for k in lp.HOOKS] + [(x[0], 4) for x in pl.PAINTS] + \
-                [(pl.SLOT_AT, 4), (pl.PRESENT_LITERAL, 4), (pl.POST_LITERAL, 4), (pl.TEXT_LITERAL, 4)]:
+                [(PREFS_2, 12), (pl.PRESENT_LITERAL, 4), (pl.POST_LITERAL, 4), (pl.TEXT_LITERAL, 4)]:
             want = built_rd(a, n) if a < 0x28156D20 else None          # (the layer nodes are made at run time)
             assert want is None or bytes(mu.mem_read(a, n)) == want, hex(a)
         assert [b.f.word(x[0]) for x in pl.PAINTS] == [x[1] for x in pl.PAINTS]
-        assert bytes(mu.mem_read(pl.SLOT_AT, 4)) == pl.NO_SETTING * 2, "Look A's two switches are not on Preferences"
     never = (pack, pack | 2 << 8, pack | 1 << 8, 0, 0xFFFFFFFF, 0x7FF, 1 << 8 | asked, 0xD0000000 | 1 << 8 | asked)
     for word in (pack | asked, pack | others, pack | asked | 2 << 8, pack | asked | 3 << 8) + never:
         b = Boot()

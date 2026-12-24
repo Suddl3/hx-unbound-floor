@@ -21,9 +21,11 @@ import settings as S  # noqa: E402
 
 KEY = "interface.look"
 PAGE = ("Unbound: Interface (restart to apply)", [0xE4])
+LOOK_A = ("Unbound: Look A", [0xCF, 0xD0])              # behind it: Look A's own settings (look_settings.py)
+PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])          # the last (pictures_settings.py)
 PAGES_OF = """
 import json
-import dsp_meter, ir_filter, version_knob_settings, metro_settings, browse_settings, interface_settings, settings as S
+import dsp_meter, ir_filter, version_knob_settings, metro_settings, browse_settings, interface_settings, pictures_settings, settings as S
 feats = S.loaded_features()
 entries = S.collect(feats)
 print(json.dumps([S.unbound_pages(feats, entries), [e.place.key for e in entries if e.full], S.has_module()]))
@@ -40,15 +42,16 @@ def pages(mix, **env):
     return json.loads(r.stdout)
 
 
-def test_the_page_is_last_and_only_with_look_a():
+def test_the_page_is_only_with_look_a():
     """A process per build: the switches are read at import. None: a build without --mix, which can get Look A later."""
-    on = dict(NAM_DSP_METER="1", METRONOME="1", BROWSE="1")
+    on = dict(NAM_DSP_METER="1", METRONOME="1", BROWSE="1", NAM_EMMC_ART="1")
+    whole = lambda *p: [[title, vids + [S.EMPTY] * (S.PER_PAGE - len(vids))] for title, vids in p]
     without, keys, _ = pages("MNF", **on)
-    assert PAGE[0] not in [t for t, _ in without] and KEY not in keys
+    assert not {PAGE[0], LOOK_A[0]} & {t for t, _ in without} and KEY not in keys and without[-1:] == whole(PICTURES)
     for mix in ("MNLF", "ML", None):
         got, have, _ = pages(mix, **on)
-        assert got == without + [[PAGE[0], PAGE[1] + [S.EMPTY] * 5]], mix
-        assert have == keys + [KEY, "interface.asked"], mix
+        assert got == without[:-1] + whole(PAGE, LOOK_A, PICTURES), mix
+        assert have == keys[:-2] + [KEY, "interface.asked"] + keys[-2:], mix
     assert pages(None) == [[], [], False], "no feature of its own: no module"
 
 
@@ -81,12 +84,12 @@ def table(f):
 def test_built_images(images):
     f, plain = Fw(images["look"]), Fw(images["plain"])
     t, other = table(f), table(plain)
-    assert t["pages"][-1] == PAGE and t["pages"][:-1] == other["pages"], "the other pages unmoved"
+    assert t["pages"][-2:] == [PAGE, LOOK_A] and t["pages"][:-2] == other["pages"], "the other pages unmoved"
     assert t["groups"] == other["groups"] + ["interface"]
     f.boot()
     v, s = V[KEY], I.SETTINGS[0]
     assert f.rec(62) == S.PACK_WORD and f.get(v) == I.LOOK_A
-    page = len(t["pages"]) - 1
+    page = len(t["pages"]) - 2
     assert f.repaint(6, page, 62) == [0] and f.repaint(6, page, 58) == []
     assert f.label(v) == "\n".join(s.label) and [f.text(v, n) for n in (0, 1)] == ["Default", "Look A"]
     f.u.mem_write(SCRATCH + 0x400, bytes(0x28))
@@ -118,7 +121,8 @@ def test_no_page_title_overruns_the_knob_panels_buffer():
     """The stock's set-title routine (0x280cd274) copies 64 bytes: every feature's page title has to fit with its NUL, and
     a longer one stops the build."""
     import importlib
-    names = ("dsp_meter", "ir_filter", "version_knob_settings", "metro_settings", "browse_settings", "interface_settings")
+    names = ("dsp_meter", "ir_filter", "version_knob_settings", "metro_settings", "browse_settings", "interface_settings",
+             "look_settings", "pictures_settings")
     for name in names:
         title = f"{S.UNBOUND}: {S.feature_title(importlib.import_module(name))}"
         assert len(title) <= S.TITLE_MAX == 63, title

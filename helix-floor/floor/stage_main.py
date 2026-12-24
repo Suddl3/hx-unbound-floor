@@ -50,6 +50,7 @@ import metro_settings  # noqa: E402
 METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
 import interface_settings  # noqa: E402,F401  (likewise: its page is in a build with Look A)
+import pictures_settings  # noqa: E402,F401  (likewise: in a build with the picture store)
 import names_settings  # noqa: E402,F401  (likewise: its page is in a build with NAM_NAMES)
 import model_names  # noqa: E402  (both sets of model names)
 E_MAIN, E_COPY, E_DB = 0, 1, 4

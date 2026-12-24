@@ -3038,19 +3038,14 @@ X, Y = sm.Image(e0), sm.Image(e1)
 swaps = [SL.RESET_CALL[0], SL.DELAY_SLOT, SL.M0_START_CALL, SL.M0_STOP_LITERAL, SL.M0_END_AT]
 hdr = int(man["parts"]["header"]["at"], 16)
 sett = int(live["settings"], 16) if int(live.get("settings", "0"), 16) >= SL.RESERVE else None   # (a module in the reserve)
-# Look A's two switches: the shown flags stage_look sets in the settings module's table, exactly those bytes
-shown = {a: v[0] for a, v in S.mark_shown(int(live["fs_tab"], 16), [p.key for p in S.REGISTRY if p.group == "look_a"],
-                                          X.rd).items()}
-grow, other, filled, marked = [], [], 0, 0
+grow, other, filled = [], [], 0
 for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)):
     assert dx == dy and ly >= lx, (hex(dx), hex(dy), lx, ly)
     xs, ys = bytes(X.b[px:px + lx]), bytes(Y.b[py:py + ly])
     for i in range(lx):
         if xs[i] == ys[i] or any(w <= dx + i < w + 4 for w in swaps):
             continue
-        if shown.get(dx + i) == ys[i]:
-            marked += 1
-        elif k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
+        if k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
             filled += 1
         else:
             other.append(hex(dx + i))
@@ -3059,7 +3054,7 @@ reserve = dict(at=hex(sett), zeros=not any(X.rd(hdr, sett - hdr)), filled=filled
 print("LOOK " + json.dumps(dict(dm_cfg=hex(dm), layout={k: hex(v) for k, v in lay.items()},
                                 prebuilt=man["boot"].get(hex(dm), {}).get("layout"), header=man["parts"]["header"]["at"],
                                 seg1_end=hex(X.segs[1][3] + X.segs[1][2]), grow=grow, other=other[:20], nother=len(other),
-                                reserve=reserve, marked=marked,
+                                reserve=reserve,
                                 entries_same=[i for i in range(1, n) if pa.get_entry_swapped(a, i) == pa.get_entry_swapped(b, i)],
                                 n=n, regall=[X.rd(U.REGALL, 8).hex(), Y.rd(U.REGALL, 8).hex()],
                                 swapped=[hex(w) for w in swaps if X.rd(w, 4) != Y.rd(w, 4)])))
@@ -3176,8 +3171,7 @@ def check_look(d, tag):
     with the settings module in the reserve above Look A's place, stage_main.RESERVE: the build's segment 1 holds zeros
     from the header to the module, and Look A writes its parts into those zeros, segment 1 keeping its length);
     Entry 0 only grows (every segment at its address, its bytes a prefix of the new one) but at the five words stage_look
-    swaps (the reset call, the system delay, the three audio-core sites), the shown flag of its two switches in the
-    settings module's table, and those zeros, the info trampoline untouched
+    swaps (the reset call, the system delay, the three audio-core sites) and those zeros, the info trampoline untouched
     (ldr.w pc, [pc, #-0]: 5ff800f0); every other entry identical."""
     assert d["dm_cfg"] == "0x1001fb34" and d["layout"] == d["prebuilt"], (tag, d["layout"], d["prebuilt"])
     if d["reserve"]:
@@ -3187,7 +3181,6 @@ def check_look(d, tag):
     else:
         assert int(d["seg1_end"], 16) <= int(d["header"], 16), (tag, d["seg1_end"])
     assert d["nother"] == 0 and len(d["swapped"]) == 5, (tag, d["other"], d["swapped"])
-    assert d["marked"] == 2, (tag, d["marked"])   # (the settings table: Look A's two switches marked shown)
     assert d["regall"][0] == d["regall"][1] and d["regall"][0].startswith("5ff800f0"), (tag, d["regall"])
     assert d["entries_same"] == list(range(1, d["n"])), (tag, d["entries_same"])
 

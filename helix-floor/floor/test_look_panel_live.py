@@ -80,10 +80,8 @@ def main(path):
     f.mu.mem_write(live.MODELS_SLOT - 4, struct.pack("<4I", 0, live.MODELS_PAINT, 0x280CBA0D, live.MODELS_VIEW))
     watched = [(live.POST_LITERAL, 4), (node + 4, 4), (node + 8, 4), (live.PRESETS_SLOT, 4), (live.SETTINGS_SLOT, 4), (live.MODELS_SLOT, 4), (live.GS_SLOT, 4), (live.PL_SLOT, 4), (live.ML_SLOT, 4), (live.KEYS_SLOT, 4), (live.PKEYS_SLOT, 4)] + [(at, 8) for at, _ in lp.HOOKS.values()] + [(live.PRESENT_LITERAL, 4),
                                                           (live.WIPE_AT, 4), (live.WIPE_WORD, 4), (live.PICTURE_AT, 4)]
-    entry = [(at, 2) for _, at in live.ENTRIES]         # the two switches' Preferences slots (the settings module's vids)
-    watched += entry + [(live.TEXT_LITERAL, 4)]
+    watched += [(live.TEXT_LITERAL, 4)]
     before = [pk.read(*w) for w in watched]
-    assert [pk.read(*w) for w in entry] == [live.NO_SETTING] * 2, "the image's slots are taken"
     code = lp.build()
     saved = os.path.join(tempfile.mkdtemp(), "positions.json")
     f.call(t.LAYOUT)                                    # the stock panel as it stands before `on`
@@ -142,7 +140,6 @@ def main(path):
         f.mu.mem_write(at, struct.pack("<I", (lp.VA + mine_at) | 1))
     assert f.word(live.ML_SLOT) == (lp.VA + lp.ML_AT) | 1 and f.word(lp.VA + lp.OLD_ML_AT) == live.ML_STOCK
     assert pk.read(live.WIPE_AT, 4) == live.WIPE_NEW and f.word(live.WIPE_WORD) == 248 * 1600
-    assert [pk.read(*w) for w in entry] == [struct.pack("<H", sid) for sid, _ in live.ENTRIES]
     # what the settings page asks for the switches, through the hooks as written: words (never the stock's endless
     # call), the settings module's (its table's choices: the meter's too) and a stock one as before
     value, out = 0x28700200, 0x28700300
@@ -204,13 +201,6 @@ def main(path):
         assert "not the stock ones" in str(e), e
     assert len(p.patched) == count
     f.mu.mem_write(lp.HOOKS["rect"][0], bytes.fromhex(live.STOCK["rect"]))
-    f.mu.mem_write(live.SLOT_AT, struct.pack("<H", 77))     # another setting holds the slot: refused, nothing written
-    try:
-        live.switch(p, pk, "on", code, read_local, saved)
-        raise AssertionError("a taken settings slot was not refused")
-    except AssertionError as e:
-        assert "slot is taken" in str(e), e
-    assert len(p.patched) == count and pk.read(live.SLOT_AT, 2) == struct.pack("<H", 77)
     print("loader: on, off, half-on clean-up and refusals as intended; patches written by the real stub\nOK")
 
 

@@ -602,12 +602,13 @@ def posted(rig):
 
 @pytest.mark.parametrize("path", METER_IMAGES)
 @pytest.mark.parametrize("phase,mode", [(2, "click"), (2, 500), (3, "click")])
-@pytest.mark.parametrize("was_on", [0, 1])
+@pytest.mark.parametrize("was_on", [0, 1, None], ids=["0", "1", "set to Off"])
 @pytest.mark.parametrize("held", [False, True], ids=["waits before", "waits while held"])
 @pytest.mark.parametrize("what", ["a model", "None"])
 def test_home_loads_nothing(path, phase, mode, was_on, held, what):
     """Home (Focus View, where the image has it) puts the loaded model back. The meter module posts a joystick press and Home
-    of its own as Home is let go: that is no press on a model that waits, also on one reached while Home was held."""
+    of its own as Home is let go: that is no press on a model that waits, also on one reached while Home was held.
+    None: Focus View's setting is Off, and Home is as in an image without it."""
     class Wheel(Wheeling):
         pass
     Wheel.phase = phase
@@ -615,6 +616,12 @@ def test_home_loads_nothing(path, phase, mode, was_on, held, what):
     rig.assign(1, 2, 0, 0)
     rig.ready()
     meter = focus(rig, was_on) is not None
+    if was_on is None:
+        if not meter:
+            pytest.skip("no Focus View")
+        note = (rig.get(0x2809372C) & ~1) + 1712 + 3                    # (its paint's note of the setting)
+        rig.mu.mem_write(note, bytes([rig.byte(note) | 4]))
+        meter = False
     if was_on and not meter:
         pytest.skip("no Focus View")
     title, joystick = rig.title(), posted(rig)
@@ -637,6 +644,7 @@ def test_home_loads_nothing(path, phase, mode, was_on, held, what):
         rig.turn(step)
     rig.tap()                                                           # the player's own press loads, as ever
     assert rig.desc(1) == ([] if what == "None" else [(2, 0, 1)]) and rig.view() == 0
+    assert was_on is not None or focus(rig) == 0
 
 
 @pytest.mark.parametrize("path", METER_IMAGES)

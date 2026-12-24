@@ -85,6 +85,8 @@
 .equ AL_RET1, 0x280CA499            @ the browser's three calls of the stub (their return addresses)
 .equ AL_RET2, 0x280CAAB3
 .equ AL_RET3, 0x280CAB8F
+.equ PICTURES_AT, 0x284E8A68         @ pictures_settings.py AT: pack word 62's value, Block Pictures its bit 11
+.equ PICTURES_OFF, 21               @ OFF_IS: the word's magic and the bit at Off
 .equ ICONS, 0x29A00000              @ the block picture store ("HXPI")
 .equ HXPI, 0x49505848
 .equ ICON_STORE, 0x440000           @ its header on the card (floor_emmc_art.py icons)
@@ -736,6 +738,13 @@ al_pic:
     subs r4, #1
     cmp r4, #MAXN
     bhs p_stock
+    ldr r5, =PICTURES_AT            @ Block Pictures at Off: its type's drawing
+    ldr r3, [r5]
+    lsrs r6, r3, #27
+    ubfx r3, r3, #11, #1
+    orr r3, r3, r6, lsl #1
+    cmp r3, #PICTURES_OFF
+    beq p_stock
     ldr r5, =ICONS
     ldr r3, [r5]
     ldr r6, =HXPI
@@ -907,7 +916,11 @@ al_row:                             @ (row i, &hash) -> its name, 0 none: Look A
     adds r0, #1
     cmp r0, #(ROOM + 1)
     bne 2b
-3:  cmp r8, #0
+3:  ldr r1, =PICTURES_AT            @ and Block Pictures: the picture kept with it is another one
+    ldr r1, [r1]
+    ubfx r1, r1, #11, #1
+    add r7, r7, r1, lsl #20
+    cmp r8, #0
     beq 4f
     ldrb r0, [r8, #0x29]            @ and ours: its number too
     add r7, r7, r7, lsl #5

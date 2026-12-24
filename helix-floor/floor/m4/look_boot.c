@@ -40,6 +40,7 @@ typedef unsigned int u32;
 #define SURE 0x28180678u                /* 1: the stock's "are you sure" is up (knobs 1 and 6 answer it) */
 #define POST ((void (*)(const u32 *))0x2808b669u)   /* the UI's event post */
 #define HOME_KEY 2
+#define JOYSTICK 19
 #define LDR_PC 0xf000f85fu              /* ldr.w pc, [pc] */
 #define ASK_PAD 0x2808bdc4u             /* look_ask.h: four zero bytes between two functions, in the load's reach */
 #define LDR_PC_PAD (0xf000f8dfu | (ASK_PAD - POST_LITERAL) << 16)       /* ldr.w pc, [pc, #...]: its key filter first */
@@ -168,11 +169,7 @@ static int check(void)
     if (R32(PRESENT_LITERAL - 4) != LDR_PC || !local_code(R32(PRESENT_LITERAL))) return 8;
     if (R32(PICTURE_AT) != PICTURE_OLD || R32(WIPE_AT) != WIPE_OLD || (R32(WIPE_WORD) && R32(WIPE_WORD) != WIPE_SIZE))
         return 10;
-    for (int e = 0; e < 2; e++) {
-        u32 slot = R8(SLOT_AT + 2 * e) | R8(SLOT_AT + 2 * e + 1) << 8;
-        if (slot != NO_SETTING && slot != SETTING_ID[e]) return 11;
-    }
-    if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): the switches' labels and values */
+    if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): Look A's own are drawn through them */
     if (R32(TEXT_FN) != LDR_PC || !local_code(R32(TEXT_LITERAL))) return 13;
     if (R32(HOME_VIEW) != 1) return 14;
     if ((R32(POST_LITERAL - 4) != LDR_PC && R32(POST_LITERAL - 4) != LDR_PC_PAD) || !local_code(R32(POST_LITERAL))) return 15;
@@ -196,10 +193,20 @@ static void background(void)
 }
 
 /* everything drawn again the stock's own way: the Home key twice (Focus View and back), which also has the stock load
- * Focus View's background. The events as the stock's key task posts them */
+ * Focus View's background. The events as the stock's key task posts them. With Focus View's setting at Off (the meter
+ * module's note of it, m4/focus_emmc.s fe_focus) Home does not do that: the joystick's press and Home, as Focus View's own end */
 static void redraw(void)
 {
     static u32 event[2] __attribute__((section(".data"))) = { 1 | HOME_KEY << 8, 0 };
+    if (R8(DM_CFG + 3) & 4) {
+        for (u32 n = 0; n < 4; n++) {
+            event[0] = 1 | (n < 2 ? JOYSTICK : HOME_KEY) << 8;
+            event[1] = 1 + (n & 1);
+            POST(event);
+        }
+        DELAY(700000);
+        return;
+    }
     for (int tap = 0; tap < 2; tap++) {
         for (u32 value = 1; value <= 2; value++) {      /* pressed, released */
             event[1] = value;
@@ -261,11 +268,7 @@ static void switch_on(void)
     for (u32 n = 0; n < PAINTS; n++)
         patch1(PAINT[n][0], (PANEL_VA + PAINT[n][3]) | 1);
     reposition();
-    patch1(TEXT_LITERAL, (PANEL_VA + TEXT_AT) | 1);          /* before the switch shows */
-    for (int e = 0; e < 2; e++) {                            /* the switches' vids (settings.py labels them) */
-        R8(SLOT_AT + 2 * e) = (u8)SETTING_ID[e];
-        R8(SLOT_AT + 2 * e + 1) = (u8)(SETTING_ID[e] >> 8);
-    }
+    patch1(TEXT_LITERAL, (PANEL_VA + TEXT_AT) | 1);
     /* Focus View stops above the raised title (its background's rows follow once the stock has loaded them) */
     patch1(PICTURE_AT, PICTURE_NEW);
     patch1(WIPE_WORD, WIPE_SIZE);

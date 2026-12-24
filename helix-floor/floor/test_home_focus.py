@@ -146,6 +146,90 @@ def test_home_under_another_layer_or_mode_does_not_flip(home):
         home.home()
 
 
+def say(s, value):
+    """Focus View's setting written as by an editor, its notice, and the frames it asks for; -> the last."""
+    s.setting("pictures.focus_view", value)
+    s.mu.mem_write(be.NOTICE_BUF, struct.pack("<I2BHI", 0, 9, 0x19, 0, 62) + bytes(16))
+    s.call(be.FAN_OUT, be.NOTICE_BUF, count=80_000_000)
+    return finished(s)
+
+
+def finished(s, most=4):
+    """The frames that are asked for; -> the finished one."""
+    out = None
+    for _ in range(most):
+        if out and not s.byte(dc.REQUESTS):
+            break
+        s.mu.mem_write(dc.REQUESTS, b"\0")
+        out = s.render()
+    return out
+
+
+@pytest.fixture
+def switched(home):
+    yield home
+    home.setting("pictures.focus_view", 1)
+    home.render()
+
+
+def test_home_with_the_setting_off_is_the_stocks(switched):
+    """Never Focus View, and no key of the module's own; with the setting On again it is there."""
+    s, seen = switched, []
+    say(s, 0)
+    s.tap(HOME_KEY)
+    was = [s.render() for _ in range(3)][-1]
+    hook = s.mu.hook_add(UC_HOOK_CODE, lambda uc, *a: seen.append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 8))),
+                         begin=dsp_meter.POST + 8, end=dsp_meter.POST + 8)
+    s.mu.ctl_flush_tb()
+    try:
+        for _ in range(3):
+            s.tap(HOME_KEY)
+            now = [s.render() for _ in range(3)][-1]
+            assert s.flag() == 0 and len(changed(now, was)) == 0
+    finally:
+        s.mu.hook_del(hook)
+        s.mu.ctl_flush_tb()
+    assert len(seen) == 6, "only the presses and releases themselves"
+    say(s, 1)
+    s.tap(HOME_KEY)
+    assert s.flag() == 1
+
+
+@pytest.mark.parametrize("where", ["a block", "an empty block", "the Action menu"])
+def test_the_setting_goes_off_while_it_is_open(switched, where):
+    """It closes with the next paint: the frame is as if it had never been open."""
+    s, block = switched, 3 if where == "an empty block" else 2
+
+    def at(on):
+        if s.byte(PANEL_MODE):
+            s.tap(HOME_KEY)
+        s.setting("pictures.focus_view", 1)
+        s.mu.mem_write(s.meter + CFG + 2, b"\0")
+        s.grid(LAYOUT, BLOCKS, block)
+        s.mu.mem_write(FRAMES, bytes(2 * SIZE))
+        s.mu.mem_write(HOME + 0x5F, b"\1")
+        s.refresh()
+        settle = [s.render() for _ in range(3)][-1]
+        if on:
+            s.tap(HOME_KEY)
+            assert s.flag() == 1
+            settle = [s.render() for _ in range(3)][-1]
+        if where == "the Action menu":
+            s.tap(ACTION_KEY)
+            settle = [s.render() for _ in range(3)][-1]
+        return settle
+    want, opened = chain_of(at(0)), at(1)
+    if where == "a block":
+        assert chain_of(opened) != want
+    got = say(s, 0)
+    assert s.flag() == 0 and s.byte(s.meter + CFG + 140) == 0
+    late = 8 if s.look == "A" else 0            # (the path corners' last pixels, a paint later)
+    assert sum(a != b for a, b in zip(chain_of(got), want)) <= late
+    assert chain_of([s.render() for _ in range(3)][-1]) == want
+    if where == "the Action menu":
+        s.tap(HOME_KEY)
+
+
 ONE_ROW = ((0, None, None, 0, 0), (0, None, None, 0, 0))
 
 

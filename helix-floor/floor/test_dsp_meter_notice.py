@@ -62,6 +62,17 @@ def test_the_settings_word_asks_for_a_paint():
     assert not [c for c in notice(WORD, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
 
 
+def test_the_pictures_word_draws_the_view_anew():
+    """Block Pictures and Focus View: both layers' request, then the stock's own answer to setting 0x80."""
+    word = settings.registry("pictures.blocks").word
+    assert settings.registry("pictures.focus_view").word == word
+    calls, _, view = notice(word)
+    want, _, stock = notice(0x80, patched=False)
+    both = [c[0] for c in calls if c[0] != 0x2808A0AC]
+    assert len(calls) == len(both) + 1 and both == [c[0] for c in want] and 0x280D5EF4 in both and view == stock
+    assert not [c for c in notice(word, patched=False)[0] if c[0] == REQUEST]      # the stock: nothing
+
+
 def test_both_settings_are_in_that_word():
     assert {settings.registry(s.key).word for s in dsp_meter.SETTINGS} == {WORD}
 

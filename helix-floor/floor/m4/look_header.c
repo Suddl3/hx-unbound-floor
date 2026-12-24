@@ -64,6 +64,9 @@ typedef unsigned int u32;
 #define MARK(k) R32(VA + 24 + 4 * (k))     /* ticks into the last drawing: DSP data, cards, preset, snapshot */
 #define LUT ((u16 *)(VA + 40))             /* 16 colours: text's background to ink */
 #define TILES_ON R32(VA + 72)
+#define NO_PICTURE R32(VA + 84)         /* the store's word for a block, + 1 (0xffff none: 0), is one without a picture up to this: 0,
+                                         * or, set by the screens' module while Block Pictures is Off, 0xfffe: all but a
+                                         * NAM block's 0xfffe, whose icon stays */
 #define DM_CFG R32(VA + 76)
 #define TILE_TICKS R32(VA + 80)
 
@@ -256,9 +259,9 @@ static int pictured(u32 id)
     u32 d[13];
     for (int k = 0; k < 13; k++) ((volatile u32 *)d)[k] = 0;
     if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0) return 0;
-    u32 pid = d[0] >> 8 | (u32)((u8 *)d)[4] << 24;
+    u32 pid = ((struct __attribute__((packed)) { u8 at; u32 pid; } *)d)->pid;
     if (pid >= *(volatile u16 *)(ICONS + 6)) return 0;
-    return pid == *(volatile u16 *)(ICONS + 1912) || *(volatile u16 *)(ICONS + 144 + 2 * pid) != 0xffff;
+    return pid == *(volatile u16 *)(ICONS + 1912) || (u16)(*(volatile u16 *)(ICONS + 144 + 2 * pid) + 1) > NO_PICTURE;
 }
 
 static void tiles(u16 *fb)

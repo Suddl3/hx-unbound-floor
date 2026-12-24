@@ -92,6 +92,24 @@ def asked_bit():
     return 1 << p.lsb
 
 
+# What the first-time question's answer sets besides the look (m4/look_ask.h): (setting, its value with Default, the value it
+# gets with Look A where it has Default's)
+ANSWER = (("dsp_meter.blocks", "Off", "On"), ("dsp_meter.paths", "Off", "Numbers"),
+          ("pictures.blocks", "Off", "On"), ("pictures.focus_view", "Off", "On"),
+          ("names.models", "Default", "Real"))
+
+
+def answer_set():
+    """-> (the words in the order they are written, the look's last; ANSWER's rows as those hold them)."""
+    rows = []
+    for key, off, on in ANSWER:
+        p, s = settings.registry(key), settings.declared()[key]
+        field = lambda name: (s.choices.index(name) ^ s.default) << p.lsb
+        rows.append((p.word, (1 << p.width) - 1 << p.lsb, field(off), field(on)))
+    look = settings.registry("interface.look").word
+    return sorted({r[0] for r in rows} - {look}) + [look], rows
+
+
 def config(dm_cfg, built):
     """look_boot_cfg.h's text."""
     kinds = ("text", "image", "rect", "size", "slider")
@@ -121,16 +139,13 @@ def config(dm_cfg, built):
     array("DIM_AT", [hl.DIM[k] for k in sorted(hl.DIM)])
     # the screens
     assert pl.HOME_VIEW == hl.OBJECT and pl.HANDLER_STOCK == hl.HANDLER and pl.NODE_AT == hl.NODE_PTR
-    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD", "SLOT_AT",
+    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD",
                  "VALUE_FN", "TEXT_FN", "TEXT_LITERAL", "POST_LITERAL", "FILL_AT", "BG_AT", "ARROW", "HOME_SIZE"):
         d(name, getattr(pl, name))
     for name, v in (("PICTURE_OLD", pl.PICTURE_OLD), ("PICTURE_NEW", pl.PICTURE_NEW), ("WIPE_OLD", pl.WIPE_OLD),
                     ("WIPE_NEW", pl.WIPE_NEW), ("WIPE_SIZE", pl.WIPE_SIZE), ("FILL_OLD", pl.FILL_OLD),
                     ("FILL_NEW", pl.FILL_NEW)):
         d(name, word(v))
-    d("NO_SETTING", struct.unpack("<H", pl.NO_SETTING)[0])
-    assert pl.SLOT_AT % 2 == 0 and [e[1] for e in pl.ENTRIES] == [pl.SLOT_AT, pl.SLOT_AT + 2]
-    array("SETTING_ID", [e[0] for e in pl.ENTRIES])
     d("PANEL_VA", lp.VA)
     d("PANEL_FAR", lp.FAR_VA)
     for name in ("PRESENT_AT", "HANDLER_AT", "HOME_AT", "POST_AT", "TEXT_AT", "OLD_POST_AT", "OLD_HOME_AT",
@@ -155,6 +170,9 @@ def config(dm_cfg, built):
         d(name, v)
     d("LOOK_ID", settings.registry("interface.look").word)
     d("ASKED", asked_bit())
+    words, rows = answer_set()
+    array("ANSWER_WORDS", words)
+    table("ANSWER_SET", rows)
     d("PACK", settings.PACK)
     d("PACK_LSB", settings.PACK_LSB)
     d("ASK_KEEP", ASK_KEEP)

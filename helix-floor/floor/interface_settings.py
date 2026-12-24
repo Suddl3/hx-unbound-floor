@@ -9,8 +9,7 @@ While nobody has chosen, it first asks for one of the two on the home screen and
 value that was never set, can't be read or is unknown counts as Look A. Its field has room for two more looks: a stored
 value is the choice's place in the list, so a new one goes at the end.
 
-Apart from look_settings.py: that group is in every build with settings (settings.ALWAYS), this one has a page of its own
-and is only where Look A is. Plain Python, so every build (the web builder's too) can read the declaration."""
+Look A's own settings have the page behind it (look_settings.py). Plain Python, so every build (the web builder's too) can read the declaration."""
 import os
 
 import settings

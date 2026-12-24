@@ -14,12 +14,14 @@ import look_interface_emu as L  # noqa: E402
 L.have()
 import browse_emu as be  # noqa: E402
 import look_panel_live as pl  # noqa: E402
+import settings as S  # noqa: E402
 import title_row  # noqa: E402
 
 # screens where Default is not the mix without Look A: why
 OTHER = {"folder": "the amp list is in builds with Look A only: the captures of the store before the block types"}
 UNBOUND_ONLY = {"Unbound: NAM Knobs": "the Version knob, and so its lock's page, is in builds with Look A only",
-                "Unbound: Interface (restart to apply)": "the setting itself"}
+                "Unbound: Interface (restart to apply)": "the setting itself",
+                "Unbound: Look A": "only used by Look A, and there when it is switched on again"}
 MARKER_ROW = range(350, 352)            # Unbound has more pages for these, so its page marker has another width and place
 
 
@@ -135,7 +137,8 @@ def test_global_settings_page_by_page():
         if place[0].startswith("Unbound: "):
             now, picture = without_marker(now), without_marker(picture)
         same("settings " + "".join(c for c in str(place) if c.isalnum() or c == " "), now, picture)
-    assert not any("Model List\nView" in t or "Name Entry\nKeyboard" in t for t, _ in got.values()), "Look A's own settings"
+    own = {k[0] for k, (t, _) in got.items() if "Model List\nView" in t or "Name Entry\nKeyboard" in t}
+    assert own <= {"Unbound: Look A"}, "Look A's own settings"
 
 
 def without_marker(picture):
@@ -155,8 +158,17 @@ def test_no_pointer_of_look_a_is_in_place():
     for name, (at, _) in L.lp.HOOKS.items():
         if at != title_row.STOCK_PAINT:                 # (the title row's: in every mix)
             assert v.read(at, 8) == bytes.fromhex(pl.STOCK[name]), name
-    for sid, at in pl.ENTRIES:
-        assert v.read(at, 2) != struct.pack("<H", sid), "a slot on Preferences page 2"
+
+
+@pytest.mark.parametrize("kind", ["look", "default"])
+def test_preferences_page_2_is_the_stocks(kind):
+    at, n = S.TABLES["Preferences"], 2 * 2 * S.PER_PAGE
+    assert L.rig(kind).read(at, n) == me_stock(at, n)
+
+
+def me_stock(at, n):
+    import metro_emu
+    return next(b[at - va:at - va + n] for va, b in metro_emu.segments(metro_emu.STOCK) if va <= at < va + len(b))
 
 
 def test_the_boot_code_changes_only_the_delay():

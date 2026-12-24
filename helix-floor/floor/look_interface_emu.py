@@ -240,6 +240,7 @@ def ready(kind, grid):
     v.mu.mem_write(dc.FRAMES, bytes(2 * dc.SIZE))
     v.mu.mem_write(dc.HOME + 0x5F, b"\1")
     v.done()
+    v.amps = [bytes(desc) for desc in amps(v)]
     return v, {(b, k): v.read(b + k, n) for b, k, n in copy_.PARTS}, {n: copy.deepcopy(getattr(v, n)) for n in copy_.STATE}
 
 
@@ -332,16 +333,16 @@ def chain(v, layout, blocks, start, ids=None, off=()):
     v.select(start)                                     # the knob panel is made anew
 
 
-@functools.lru_cache(None)
 def nam_model(kind, pid):
-    """The Amp block of this preset id, as the model list makes it."""
-    v = ready(kind, 1)[0]
+    """The Amp block of this preset id, as the model list made it at the start (captures() moves the rows)."""
+    return next(desc for desc in ready(kind, 1)[0].amps if struct.unpack_from("<I", desc, 1)[0] == pid)
+
+
+def amps(v):
+    """The Amp blocks of the model list as it is now, a list's last row first."""
     for sub, n in enumerate(v.models[dc.AMP]):
         for k in reversed(range(n)):
-            desc = v.model(dc.AMP, sub, k)
-            if struct.unpack_from("<I", desc, 1)[0] == pid:
-                return desc
-    raise AssertionError(pid)
+            yield v.model(dc.AMP, sub, k)
 
 
 def nam(v):
@@ -389,7 +390,7 @@ CAPTURES = {3: "FNDR BFDRI", 10: "BRIT50 Plexi", 12: "EVH 5150"}       # Lite 16
 def folder(v):
     """Amp > NAM: the block types, and with the amp list the captures of the store too."""
     captures(v)
-    at = nam_model(v.kind, LITE16)
+    at = next(desc for desc in amps(v) if struct.unpack_from("<I", desc, 1)[0] == LITE16)
     v.picker(1, (at[be.SIDE_A], at[be.SIDE_A + 1], struct.unpack_from("<I", at, be.SIDE_A + 4)[0]))
     return keys(v, ("up", UP), ("down", DOWN), ("types", LEFT), ("back in", RIGHT))
 
