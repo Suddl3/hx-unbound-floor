@@ -143,7 +143,8 @@ def test_the_page_is_in_browse_builds_only(images):
     for key, (_, _, browse) in BUILDS.items():
         vids = {e["vid"] for e in t[key]["entries"]}
         if browse != "0":                                       # ("": not set, so in)
-            assert t[key]["pages"][-1] == PAGE and t[key]["groups"][-1] == "browse", key
+            last = -1 if key == "alone" else -2                 # (Pictures behind it, but alone)
+            assert t[key]["pages"][last] == PAGE and t[key]["groups"][last] == "browse", key
         else:
             assert not vids & set(PAGE[1]) and "browse" not in t[key]["groups"], key
             assert not any(title == TITLE for title, _ in t[key]["pages"]), key

@@ -35,7 +35,9 @@ LOCK, UNLOCK, SLOT_PAINT = 0x2808EE38, 0x2808EE44, 0x280C2DA4
 PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb the page
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
+PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])           # with M, whose builds have the picture store
 HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob", "interface")]   # what `images` (none) can show
+GROUPS = S.MAGIC2 << 19 | sum(1 << S.GROUPS.index(g) for g in ("dsp_meter", "ir_filter", "look_a", "pictures"))
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
 
@@ -185,7 +187,7 @@ def fw(images, mix):
 def test_boot_defaults(images):
     f = fw(images, "MI")
     f.boot()
-    assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, S.MAGIC2 << 19 | 0b111]
+    assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, GROUPS]
     decl = S.declared()
     for key in HERE_KEYS:
         assert f.get(V[key]) == decl[key].default, key
@@ -240,7 +242,7 @@ def test_repaint_maps_the_pack_word(images):
 def test_install_matrix(images):
     f = fw(images, "MI")
     f.boot(install=True)                                # first install from stock: defaults
-    assert f.file_now()[58] == S.PACK_WORD and f.rec(60) == S.MAGIC2 << 19 | 0b111
+    assert f.file_now()[58] == S.PACK_WORD and f.rec(60) == GROUPS
     f.boot(OLD_MAIN, install=True)                      # from a build that stored them as plain IDs
     assert [f.get(V[k]) for k in ("dsp_meter.blocks", "dsp_meter.paths", "ir_filter.enabled",
                                   "look_a.model_list_view", "look_a.name_entry")] == [0, 2, 0, 0, 0]
@@ -314,7 +316,7 @@ def test_build_switch_keeps_shared_values(images):
     mi.boot(i.file_now(), install=True)
     assert [mi.get(V[k]) for k in ("dsp_meter.paths", "dsp_meter.blocks", "ir_filter.enabled",
                                    "look_a.model_list_view")] == [2, 0, 1, 0]
-    assert mi.rec(60) == S.MAGIC2 << 19 | 0b111
+    assert mi.rec(60) == GROUPS
 
 
 def test_same_place_in_every_build(images):
@@ -348,7 +350,7 @@ def test_restore_global_settings(images):
     f.boot(install=True)
     assert f.step(V["dsp_meter.paths"], 4) == 1
     f.restore()
-    assert f.rec(58) == S.PACK_WORD and f.get(V["dsp_meter.paths"]) == 1 and f.rec(60) == S.MAGIC2 << 19 | 0b111
+    assert f.rec(58) == S.PACK_WORD and f.get(V["dsp_meter.paths"]) == 1 and f.rec(60) == GROUPS
 
 
 def test_the_editors_table(images):
@@ -358,8 +360,8 @@ def test_the_editors_table(images):
         f = fw(images, mix)
         blobs[mix] = S.read_blob(lambda va, n: bytes(f.u.mem_read(va, n)))
     b = blobs["MI"]
-    assert b["format"] == S.FORMAT and b["groups"] == ["dsp_meter", "ir_filter", "look_a"]
-    assert b["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR/NAM Filter", [0xCE])]
+    assert b["format"] == S.FORMAT and b["groups"] == ["dsp_meter", "ir_filter", "look_a", "pictures"]
+    assert b["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR/NAM Filter", [0xCE]), PICTURES]
     e = {x["vid"]: x for x in b["entries"]}
     assert e[0xCD]["label"] == "DSP Meter\nPaths" and e[0xCD]["choices"] == ["Off", "Meters", "Numbers"]
     assert (e[0xCD]["word"], e[0xCD]["lsb"], e[0xCD]["width"], e[0xCD]["default"]) == (58, 1, 2, 1)

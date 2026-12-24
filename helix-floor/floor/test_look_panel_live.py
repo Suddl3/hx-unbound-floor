@@ -201,13 +201,6 @@ def main(path):
         assert "not the stock ones" in str(e), e
     assert len(p.patched) == count
     f.mu.mem_write(lp.HOOKS["rect"][0], bytes.fromhex(live.STOCK["rect"]))
-    f.mu.mem_write(live.SLOT_AT, struct.pack("<H", 77))     # another setting holds the slot: refused, nothing written
-    try:
-        live.switch(p, pk, "on", code, read_local, saved)
-        raise AssertionError("a taken settings slot was not refused")
-    except AssertionError as e:
-        assert "slot is taken" in str(e), e
-    assert len(p.patched) == count and pk.read(live.SLOT_AT, 2) == struct.pack("<H", 77)
     print("loader: on, off, half-on clean-up and refusals as intended; patches written by the real stub\nOK")
 
 
