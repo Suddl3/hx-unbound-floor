@@ -425,7 +425,7 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   goes by number alone, so in a build with the capture store the number must hold something the block plays: a capture of
   its kind and layer class by the store's name cache (the rule by which the title shows a name or `<EMPTY>`), or a
   version in one of the block's places. An empty number, or one with another type's capture, counts as one without a
-  picture. A number whose name, or whose versions, are not read yet after a start keeps its
+  picture. A number whose name, or whose versions, are not read yet (after a start, a save or a delete) keeps its
   picture, an empty one too, until the first paint after they are; a build without the store shows the table as it is. The
   title, the chain tile, `fe_img` and `fe_hook` (through `nam_shown`) all ask it; the block table goes by the number alone.
   It can't tell two captures of the same type apart: after another capture is stored at a number, the number shows the
