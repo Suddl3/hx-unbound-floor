@@ -37,6 +37,7 @@ STOCK_HXF = os.environ.get("HX_FLOOR_HXF")
 WITHOUT = "--without" in sys.argv       # every machine on the image without the module: the module's tests must fail
 BUILD = os.environ.get("HX_FLOOR_BUILD")
 NEED = unittest.skipUnless(STOCK_HXF and BUILD, "HX_FLOOR_HXF (stock) and HX_FLOOR_BUILD (SMNLFIV) not set")
+BSS, BSS_END = 0x28156D20, 0x285A3210    # the stock's zeroed data in SDRAM, cleared by the reset code
 STACK, BUF, RET = 0x20080000, 0x20090000, 0x20098000
 CTX, BLOCK, KEY = 0x20060000, 0x0A, 0x20061000
 MAP, MAP_N = 0x284E575C, 833
@@ -110,6 +111,7 @@ class Floor:
         for a, w, q in blob[1]:                             # Look A's reset copy
             u.mem_write(a, bytes(im.b[q:q + 4 * w]))
         self.parts = {a for a, _, _ in blob[1]}
+        u.mem_write(BSS, bytes(BSS_END - BSS))              # as the reset code does: Look A's stored parts lie in there
         u.mem_write(RET, b"\x00\xbf\x00\xbf")
         lit = self.u32(0x28137B00)
         u.mem_write(lit + 8, b"\x02")                       # the app's ready byte (0x28137af0)

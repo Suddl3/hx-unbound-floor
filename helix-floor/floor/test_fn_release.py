@@ -2379,6 +2379,13 @@ if "ir_cls" in live:
         fplace[name], flen[name] = fb, len(fcode)
     assert fplace["FN"] == R.filter_place(holes["FN"][1], LT) and fplace["FN"] + flen["FN"] == holes["FN"][1], fplace
     assert fplace["without FN"] == rm + r4(len(mcode)), "without FN the filter is not right after the mirror in the cave"
+# 6. "title row's store word": the title row's home is title_row.blob's in both images; the release holds the capture store
+#    (a block's Model is a store number), the image without FN and the Full-only fallback do not: tr_magic only
+import title_row as TRW
+trm = TRW.HOME + TRW.load()[1]["tr_magic"]
+for im, store, name in ((F, LT, "FN"), (N, False, "without FN")):
+    assert im.rd(TRW.HOME, TRW.HOME_END - TRW.HOME) == TRW.blob(bool(store)), f"{name}: the title row is not title_row.blob's"
+ex(trm, trm + 4, "title row's store word")
 # every other byte equal
 owner = lambda va: next((o for lo, hi, o in EX if lo <= va < hi), None)    # noqa: E731
 bad, hit = [], {}
@@ -2435,7 +2442,9 @@ def same_mix(mix):
       trampoline enters it.
     - "IR filter placement" (a mix with NAM_IR_FILTER=1): the filter's module is ir_filter.build with the Lite's id only
       in both images, in the hole's last bytes (fullnam_route.filter_place; the hole's zeros stop before it) with FN and
-      in the cave right after the mirror without it, and its six patch sites point at it.
+      in the cave right after the mirror without it, and its six patch sites point at it;
+    - "title row's store word": title_row's home is title_row.blob's in both, for a build with the capture store in the
+      release and without it in the other (its word tr_magic).
     Every other byte is equal."""
     stage, _rc, _log, _audit = fn6c_build(None, mix)
     tmp = os.path.dirname(stage)
