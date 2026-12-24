@@ -63,6 +63,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
 | `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface, slot 1 | - |
+| `interface.asked` | 0xE5 | 62 | 10 | 1 | hidden: on no page (a look has been chosen) | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 
@@ -86,7 +87,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 10, 2, 0xE5, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 11, 2, 0xE6, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -216,7 +217,7 @@ small by reading right before each write, and reads back after it.
   its room is reserved from the hole's top, right below the editor info module's room.
   With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
   behind the metronome's, and never after segment 1.
-- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 10 (`next_place` gives the place).
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 11 (`next_place` gives the place).
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
@@ -272,7 +273,7 @@ Floor with Look A; with the original screens in the emulator only.
 ## Worked example: the interface
 
 `interface_settings.py` declares one setting on the last page, "Unbound: Interface": Interface / Look, Default (the stock
-firmware's screens) or Look A (its default value). The page is in every build with Look A (`L` in `METRO_MIX`) and in a
+firmware's screens) or Look A (its default value), and a hidden one, `interface.asked`: whether a look has been chosen. The page is in every build with Look A (`L` in `METRO_MIX`) and in a
 build without `--mix` that has the DSP meter, which `stage_look.py` may follow. Look A added with `stage_look.py` to a
 `--mix` build without `L` has no page and is always on.
 
@@ -281,6 +282,28 @@ applies after a restart. With Default it switches nothing on: it gives the syste
 its status to 5. A word without the magic, or a value it does not know, is Look A. The two Look A switches on Preferences
 page 2 are put there as Look A is switched on, so they are not on the unit's page with Default; the editor's table marks
 them shown in every build with Look A.
+
+**The first-time question** (`m4/look_ask.h`, a part of the boot code). While `interface.asked` is 0, the boot code asks on
+the home screen, after the same three seconds: "Choose your screens", Default with knob 1, Look A with knob 6. Status 6.
+
+- The answer is the release of one of the two knobs. It stores both settings in one write of word 62 through the stock
+  setter, and the look starts at once. The stock writes its settings file when its own counter comes round, at most 300 ticks
+  (a few seconds) after a change: a power-off before that asks again.
+- Only the presses of knobs 1 and 6 are held back from the stock, with their releases, and only while the box is on the
+  screen. Every other key, knob, foot switch, pedal and message goes where it always goes. Remote keys answer it too.
+- The box is on the plain home screen only. In the tuner, the Menu, the preset list, Focus View (Home), the Action menu, on
+  the tempo's knobs and under the stock's "are you sure" it is away, and it comes back with the home screen. A preset
+  loaded under it is drawn round it.
+- Setting Look to Default by hand (on its page or from the editor), or writing `interface.asked`, ends it and counts as the
+  choice. Setting it to Look A by hand while nothing has been chosen changes no bit, so it can't be seen: write
+  `interface.asked` with it.
+- Without what it needs (its font, the hooks' places as the build made them, a free word at 0x2808bdc4) there is no
+  question, nothing is stored, and Look A starts, or refuses to, as ever.
+- Restore Global Settings brings it back at the next start; an install keeps the answer.
+
+While it asks, the home view's paint pointer and the event post's first instruction are its own: the instruction loads its
+target from 0x2808bdc4 in place of the word behind it, which stays the metronome's to change. Both go back before a look
+starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the longest background Focus View reads.
 
 ## Tests
 
@@ -301,6 +324,7 @@ them shown in every build with Look A.
   grid and the Unbound page in unicorn.
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
   Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
+- `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
 - `tests/test_floor_settings_interface.py`: the "Unbound: Interface" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)

@@ -38,6 +38,7 @@ from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R3
 IMAGES = {"look": "BROWSE_IMAGE_HXF", "before": "LOOK_BEFORE_HXF", "default": "BROWSE_IMAGE_HXF", "plain": "BROWSE_METER_HXF"}
 SETTING = "interface.look"              # 0 Default, 1 Look A
 FULL, LITE, PEDAL, LITE16 = 383, 380, 768, 516          # NAM blocks' preset ids
+FRESH_SYMBOLS = {}                      # the boot code's, as fresh_parts() compiled it
 VARIANT = "nam_note_violet_browse"                      # the screen module of a full mix (look_panel.VARIANTS)
 
 EDIT, EDIT_INSPECTOR, SETTINGS, SETTINGS_INSPECTOR = 0x2818A380, 0x2818A330, pl.SETTINGS_VIEW, 0x281887FC
@@ -75,6 +76,7 @@ def switchable():
 @functools.lru_cache(None)
 def fresh_parts(path):
     """[(address, bytes)] this folder's Look A over the image's: the header, the screens, the boot code."""
+    global FRESH_SYMBOLS
     near, far, manifest = lp.variant_paths(VARIANT)
     read = lambda name: open(name, "rb").read()
     far, live = bytearray(read(far)), json.load(open(path + ".live.json"))
@@ -83,8 +85,8 @@ def fresh_parts(path):
     parts = {"header": (lh.VA, read(lh.BIN)), "panel": (lp.VA, read(near)), "far": (lp.FAR_VA, bytes(far))}
     memory = me.base(path)
     there = lambda a: (a, next(m[a - b:a - b + 4] for b, m in memory.items() if b <= a < b + len(m)))
-    code, syms = lb.boot(int(live["dm_cfg"], 16), {**parts, "font": there(lh.FONT_VA), "meter": there(im.VA)})
-    return list(parts.values()) + [(lb.VA, code), (be.DELAY_SLOT, struct.pack("<I", syms["lb_delay"] | 1))]
+    code, FRESH_SYMBOLS = lb.boot(int(live["dm_cfg"], 16), {**parts, "font": there(lh.FONT_VA), "meter": there(im.VA)})
+    return list(parts.values()) + [(lb.VA, code), (be.DELAY_SLOT, struct.pack("<I", FRESH_SYMBOLS["lb_delay"] | 1))]
 
 
 def fresh():

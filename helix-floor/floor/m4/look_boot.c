@@ -8,6 +8,9 @@
  * stock branch back. It is read once, after the wait below (the settings are loaded and, on an install's first start,
  * carried over long before the home screen shows), so a change applies after a restart.
  *
+ * Until a look has been chosen once ("asked", the hidden setting beside it) the task first asks for one on the home
+ * screen (the part "the question" below), stores the answer and goes on with it at once.
+ *
  * It starts from the system delay's branch in SDRAM (the build points it at lb_delay): the foot switch task calls that
  * once a millisecond. When the home screen has been up for SETTLE of those calls, a task of its own is started (that
  * task's stack is 1 KB; the work gets 6 KB). A unit in update mode never shows the home screen, so never runs it.
@@ -33,12 +36,14 @@ typedef unsigned int u32;
 #define TCB 0x10086280u                 /* forty tasks of 48 bytes, +0x14 bit 0: taken */
 #define SCREEN0 0x281737d8u             /* bit 0: the home screen is the active one */
 #define STATE60 0x281852b4u             /* 1 in the Action menu / move mode */
+#define LAYER 0x28185240u               /* the layer below the view: 1 the block's knobs */
+#define SURE 0x28180678u                /* 1: the stock's "are you sure" is up (knobs 1 and 6 answer it) */
 #define POST ((void (*)(const u32 *))0x2808b669u)   /* the UI's event post */
 #define HOME_KEY 2
 #define LDR_PC 0xf000f85fu              /* ldr.w pc, [pc] */
 
 /* what a test reads: 0 waiting, 1 started, 2 on, 0x100 + n refused by check n, 3 no free task,
- * 4 the task did not start, 5 the interface is set to Default: the stock's screens */
+ * 4 the task did not start, 5 the interface is set to Default: the stock's screens, 6 the question is asked */
 volatile u32 lb_status __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_ticks __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_background __attribute__((section(".data"), used)) = 0;   /* 1: Focus View's rows set */
@@ -203,6 +208,23 @@ static void redraw(void)
     }
 }
 
+/* the interface is set to Default: its field of the pack word, read without a lock. A word without the pack's mark
+ * (never set, unreadable) and any other value are Look A */
+static int default_look(void)
+{
+    u32 w = R32(LOOK_WORD);
+    return w >> PACK_LSB == PACK && (w >> LOOK_LSB & LOOK_MASK) == LOOK_DEFAULT;
+}
+
+/* a look has been chosen: the question is never asked again */
+static int asked(void)
+{
+    u32 w = R32(LOOK_WORD);
+    return w >> PACK_LSB == PACK && (w & ASKED);
+}
+
+#include "look_ask.h"
+
 static void switch_on(void)
 {
     u32 node = R32(NODE_PTR), w[2];
@@ -260,6 +282,15 @@ static void switch_on(void)
 
 __attribute__((used)) static void run(void)
 {
+    if (lb_status == 6) {
+        if (ask()) {                    /* Default: as if it had been set before */
+            patch1(DELAY_SLOT, DELAY_STOCK);
+            lb_status = 5;
+            for (;;)
+                DELAY(100000);
+        }
+        lb_status = 1;
+    }
     int why = check();
     if (why)
         lb_status = 0x100 + why;
@@ -277,14 +308,6 @@ __attribute__((used)) static void run(void)
 __attribute__((naked, used)) static void task(void)
 {
     __asm__("bl run\n b .\n");
-}
-
-/* the interface is set to Default: its field of the pack word, read without a lock. A word without the pack's mark
- * (never set, unreadable) and any other value are Look A */
-static int default_look(void)
-{
-    u32 w = R32(LOOK_WORD);
-    return w >> PACK_LSB == PACK && (w >> LOOK_LSB & LOOK_MASK) == LOOK_DEFAULT;
 }
 
 static int free_tasks(void)
@@ -305,7 +328,7 @@ __attribute__((used)) static void tick(void)
     }
     if (++lb_ticks < SETTLE)
         return;
-    if (default_look()) {
+    if (default_look() && (asked() || free_tasks() < 2)) {
         lb_status = 5;
         patch1(DELAY_SLOT, DELAY_STOCK);
         return;
@@ -314,7 +337,7 @@ __attribute__((used)) static void tick(void)
         lb_status = 3;
         return;
     }
-    lb_status = 1;
+    lb_status = asked() ? 1 : 6;
     int id = TASK_CREATE(task, TASK_PRIORITY, stack, STACK_BYTES, 0);
     if (id < 0 || TASK_START(id) < 0)
         lb_status = 4;

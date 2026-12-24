@@ -37,13 +37,14 @@ M4 = os.path.join(HERE, "m4")
 VA = 0x29F60000                 # SDRAM, beside the live tools' stubs and under the meters: nothing else names it
 LIMIT = 0x8000
 METER_VA = im.VA
+ASK_KEEP, ASK_KEEP_END = 0x299C0000, 0x29A00000        # behind the longest background Focus View reads: what the question covers
 RESET_VA, RESET_END = 0x1008E4E0, lp.VA                 # the gap the header module leaves
 BLOB_AT = 0x28156D20            # the end of segment 2, and the start of what the reset code zeroes
 ZERO = 0x10000145               # the reset code's zeroing routine (thumb)
 MAGIC = 0x3141414C              # "LAA1"
 M0_AT, M0_END = 0x200066D0, 0x20006800                  # up to the audio core's zeroed data
 LOOPS = (0x280A1F95, 0x280A1FFF)                        # as m4/io_meter.c: the foot switch loop's delay calls
-SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay")
+SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay", "lb_drawn")
 
 LD = """ENTRY(entry)
 SECTIONS {
@@ -81,6 +82,13 @@ def look_field():
     p, s = settings.registry("interface.look"), interface_settings.SETTINGS[0]
     return (settings.RECORDS + settings.RECORD * p.word + settings.VALUE, p.lsb, (1 << p.width) - 1,
             interface_settings.DEFAULT - s.min ^ s.default - s.min)
+
+
+def asked_bit():
+    """The bit of the same pack word that says a look has been chosen."""
+    p, look, s = settings.registry("interface.asked"), settings.registry("interface.look"), interface_settings.SETTINGS[1]
+    assert (p.key, p.word, p.width, s.default) == (s.key, look.word, 1, 0), "one write stores both"
+    return 1 << p.lsb
 
 
 def config(dm_cfg, built):
@@ -144,8 +152,12 @@ def config(dm_cfg, built):
     # the interface setting
     for name, v in zip(("LOOK_WORD", "LOOK_LSB", "LOOK_MASK", "LOOK_DEFAULT"), look_field()):
         d(name, v)
+    d("LOOK_ID", settings.registry("interface.look").word)
+    d("ASKED", asked_bit())
     d("PACK", settings.PACK)
     d("PACK_LSB", settings.PACK_LSB)
+    d("ASK_KEEP", ASK_KEEP)
+    d("ASK_KEEP_SIZE", ASK_KEEP_END - ASK_KEEP)
     # the meters and the delay
     d("METER_VA", METER_VA)
     for name, v in (("METER_PRESENT_AT", im.PRESENT_AT), ("METER_OLD_PRESENT_AT", im.OLD_PRESENT_AT),

@@ -469,7 +469,9 @@ class Rig(me.Floor):
 
     def _boot_look_a(self):
         """Look A's own boot: the foot switch loop's delay runs its tick until it makes its task; the task checks the
-        firmware and switches the screens on, and is stopped once it waits."""
+        firmware and switches the screens on, and is stopped once it waits. A look has been chosen before: the first-time
+        question is test_look_ask.py's."""
+        self.setting("interface.asked", 1)
         boot, made, delays = self.get(DELAY_SLOT) & ~1, [], []
 
         def create(u, a, s, _):
