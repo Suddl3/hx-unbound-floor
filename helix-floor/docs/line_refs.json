@@ -987,7 +987,7 @@
   "helix-floor/floor/stage_splash.py:51-54": ["2427bb4406", "got = hashlib.md5(e9[off:off + length]).hexdigest()"],
   "helix-floor/floor/stage_splash.py:65-69": ["d383e0b74b", "assert len(new9) == len(e9), \"Entry 9 changed length\""],
   "helix-floor/floor/store_input.py:74": ["f38eddd408", "MAX_ICON_SIZE = 44              # the signal-flow frame's in"],
-  "helix-floor/floor/test_amp_list.py:38": ["9032be5466", "STOCK_HXF = os.environ.get(\"HX_FLOOR_HXF\")"],
+  "helix-floor/floor/test_amp_list.py:40": ["2b43a9c4a1", "BUILD = os.environ.get(\"HX_FLOOR_BUILD\")"],
   "helix-floor/floor/test_amp_list_live.py:23": ["bba5f86416", "TRIAL = os.environ.get(\"HX_FLOOR_TRIAL\") or T.BUILD"],
   "helix-floor/floor/test_cb_log_live.py:28": ["a275850b3e", "IMAGE = os.environ.get(\"HX_CB_IMAGE\") or (V6 if os.path.isfi"],
   "helix-floor/floor/test_floor_look.py:27-31": ["753e5c510b", "# Look A's change to the module (look_panel_live.PICTURE_OLD"],
