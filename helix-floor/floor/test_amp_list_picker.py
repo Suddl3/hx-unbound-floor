@@ -114,13 +114,20 @@ def turn(g, by):
     r.quiet(code, r.quiet(0x28114A1C), 1, query, by & 0xFFFFFFFF)
 
 
+def tabs(g):
+    """These are Look A's own (its grid, with the NAM bar's tabs): the stock's list is one whole list."""
+    if not g.r.look_a:
+        pytest.skip("Look A's tabs")
+
+
 def holding_brit50(g):
     """block 1 a NAM Lite 16 with capture 10, loaded as Default does (each step loads), the picker closed"""
     r = g.r
     r.set("now", 3000)
     r.assign(1, 12, 2, 4)                               # a plain NAM block, its list opens on the Blocks tab
     r.open(1).tick(3)
-    for key in (P.UP, P.LEFT, P.DOWN, P.RIGHT):         # the bar, the captures' tab, its first, the next: loads 10
+    keys = (P.UP, P.LEFT, P.DOWN, P.RIGHT)              # the bar, the captures' tab, its first, the next: loads 10
+    for key in keys if r.look_a else [P.UP] * (r.cursor()[1][2] - 1):       # (the stock's list: up to it)
         r.press(key)
         r.tick(3)
     assert number(g) == 10 and r.cursor() == (P.MODELS, (12, 2, 1))
@@ -135,7 +142,7 @@ def test_the_loaded_capture_is_the_one_at_the_blocks_model(rig, mode):
     r = holding_brit50(rig).r
     r.set(mode, 3000)
     r.open(1).tick(3)
-    assert r.cursor() == (P.MODELS, (12, 2, 1)) and rig.names() == list(CAPS.values())
+    assert r.cursor() == (P.MODELS, (12, 2, 1)) and rig.names()[:4] == list(CAPS.values())
     assert r.marks() == (0, 1), "the loaded highlight is not on BRIT50 (10)"
     r.step(1).tick(3)
     assert r.cursor() == (P.MODELS, (12, 2, 2)) and r.waiting() is not None
@@ -187,8 +194,9 @@ def test_a_block_is_named_as_its_capture(rig, site):
     holding_brit50(rig)
     assert named() == "BRIT50 Plexi"
     r.open(1).tick(3)
-    r.press(P.UP)                                       # another tab: the list is a part that hasn't it
-    r.tick(1)
+    if r.look_a:
+        r.press(P.UP)                                   # another tab: the list is a part that hasn't it
+        r.tick(1)
     assert named() == "BRIT50 Plexi"
     r.put(FOLDER, rig.u32(rig.data + al.D["ITEMS"]))
     r.put(COUNT, rig.u32(rig.data + al.D["COUNT"]))
@@ -285,7 +293,7 @@ def look(g, grid):
 
 
 def step(g, grid, dir):
-    if grid:
+    if grid and g.r.look_a:
         g.r.step(dir)
     else:
         g.r.press(P.DOWN if dir > 0 else P.UP)
@@ -382,6 +390,7 @@ def test_a_press_that_loads_nothing_goes_back_to_the_blocks_own_capture(six, gri
 @pytest.mark.parametrize("what, key", [("second Lite", P.RIGHT), ("second Pedal", P.LEFT)])
 def test_goes_back_from_another_tab(six, what, key):
     """The grid: the highlight moved into another tab, where the block's capture is not: its own tab again"""
+    tabs(six)
     name, r = with_loaded(six, what, 1), six.r
     for k in (P.UP, key, P.DOWN):                       # the bar, the tab beside, its first
         r.press(k)
@@ -394,6 +403,16 @@ def test_goes_back_from_another_tab(six, what, key):
     at = r.cursor()[1][2]
     step(six, 1, -1)                                    # the next move starts from there, the loaded one marked
     assert on(six) != name and r.waiting() is not None and r.marks() == (1, at)
+
+
+@pytest.mark.parametrize("what", LOADED)
+def test_the_list_opens_on_the_blocks_own_capture(six, what):
+    """Blocks on Default, where nothing of Browsing's looks at the list: with_loaded() looks where it opened; the next key goes
+    on from there."""
+    name, r = with_loaded(six, what, 0, "now"), six.r
+    at = r.cursor()[1][2]
+    step(six, 0, -1)
+    assert r.cursor()[1][2] == at - 1 and on(six) != name
 
 
 # ---- the grid: down from the tab bar, with a NAM block's own capture loaded ----
@@ -409,6 +428,7 @@ def keys(g, *ks):
 def test_down_into_another_tab_picks_its_first(pedals, tab, right, mode):
     """The tab's first card, also where it is the only one: it waits (Click) or is loaded (Default), as a step onto it"""
     g = Rig(started(pedals).back_to_start())
+    tabs(g)
     name, r = with_loaded(g, "second Lite", 1, mode), g.r
     first = "Klon" if tab == "Pedals" else "NAM A2 Lite"
     keys(g, P.UP, *[P.RIGHT] * right)
@@ -440,6 +460,7 @@ def test_down_into_another_tab_picks_its_first(pedals, tab, right, mode):
 @pytest.mark.parametrize("away", [0, 1])
 def test_down_into_the_blocks_own_tab_picks_nothing(six, away, what, there, back, mode):
     """The bar and down again, also over another tab: the highlight on the block's own capture, nothing loaded"""
+    tabs(six)
     name, r = with_loaded(six, what, 1, mode), six.r
     at = r.cursor()[1][2]
     keys(six, P.UP, *([there, back] if away else []), P.DOWN)
@@ -449,6 +470,7 @@ def test_down_into_the_blocks_own_tab_picks_nothing(six, away, what, there, back
 
 def test_the_own_tab_is_the_loaded_captures(six):
     """Default: a Pedal loaded from its tab makes that tab the block's own; down into the first one loads its first"""
+    tabs(six)
     with_loaded(six, "second Lite", 1, "now")
     r = six.r
     keys(six, P.UP, P.RIGHT, P.DOWN, P.RIGHT)
@@ -514,7 +536,7 @@ def test_block_on_another_version_of_its_capture(rig, pid, grid, mode):
     assert rig.desc_n() == r.cursor()[1][2] == 1
     marked = mode != "now"
     back_on(rig, name, 10, marked)
-    if grid:
+    if grid and r.look_a:
         keys(rig, P.UP, P.DOWN)
         back_on(rig, name, 10, marked)
         keys(rig, P.UP, P.RIGHT, P.LEFT, P.DOWN)
