@@ -829,7 +829,7 @@
   "helix-floor/floor/m4/unbound_info.s:45": ["97dc42bd58", ".equ MFBUF, 0x29904000              @ free SDRAM between Foc"],
   "helix-floor/floor/m4/unbound_info.s:45-47": ["b75805577d", ".equ MFBUF, 0x29904000              @ free SDRAM between Foc"],
   "helix-floor/floor/m4/unbound_info.s:96-182": ["027f41e6c9", "ui_cmd:                             @ r0 the editor's stream"],
-  "helix-floor/floor/m4/version_knob.s:96": ["a94452eee4", ".equ TRACE, 0x29f04000              @ the trace ring (1 KB t"],
+  "helix-floor/floor/m4/version_knob.s:97": ["a94452eee4", ".equ TRACE, 0x29f04000              @ the trace ring (1 KB t"],
   "helix-floor/floor/metro_bank.py:17": ["a343e59892", "BANK, END = 0x29830000, 0x29900000"],
   "helix-floor/floor/metro_prebuilt.py:45": ["c507430f61", "return os.environ.get(\"METRO_COMPILE\") == \"1\""],
   "helix-floor/floor/metro_settings.py:40": ["d809d0a47c", "settings.Setting(\"metronome.on\", (\"Metronome\", \"On/Off\"), ON"],

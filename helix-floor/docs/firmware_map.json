@@ -1419,7 +1419,7 @@
    "kind": "fixed",
    "when": "NAM_VERSION_KNOB=1, at every version step / block-type card",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/version_knob.s:96",
+   "source": "helix-floor/floor/m4/version_knob.s:97",
    "evidence": "CODE",
    "within": "sdram-top"
   },
@@ -20868,7 +20868,7 @@
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "94ae77d1af8e09f312ae7a48c1636798",
+   "reference_md5": "efd1a88319aed8bf1e1b1ddddd6b8b0d",
    "tested_mark": false
   },
   {
@@ -20878,7 +20878,7 @@
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "8422f6c207973cc6d0f8a609bc43da01",
+   "reference_md5": "504e4bc810cc8566bdd52cde4d7ff127",
    "tested_mark": false
   },
   {
@@ -20893,7 +20893,7 @@
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "5a5d43de489737ac33996692e2701225",
+   "reference_md5": "35e2def11691bc2cfe012b467d5fb180",
    "tested_mark": false
   }
  ],
