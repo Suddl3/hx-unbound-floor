@@ -146,8 +146,8 @@ if msgpack:
 assert unbound_info.pack({"feat": ["focus", "art"]})[-14:] in unbound_info.table(blocks, {"NAM_EMMC_ART": "1"})   # implied focus
 assert unbound_info.table([(380, 3600)], {}) == (bytes([0x85]) + unbound_info.pack({"fmt": 1, "blocks": [[380, 3600]], "feat": [],
                                                                           "ver": 1})[1:] + bytes.fromhex("a26d66c51000"))
-assert unbound_info.pack(["real"]) in unbound_info.table(blocks, {"NAM_NAMES": "/names.csv"})     # built with names
-assert b"real" not in tab
+assert unbound_info.pack(["line"]) in unbound_info.table(blocks, {"NAM_NAMES": "/names.csv"})     # with both sets of names
+assert b"real" not in tab and b"line" not in tab
 assert unbound_info.MANIFEST == (floor_manifest.SECTOR, floor_manifest.SECTORS) and unbound_info.VERSION == 1
 
 # alone: the stock registrations run (A, B, then the rest), then 0x4f with {ui_cmd, NO_PARAMS, 0}

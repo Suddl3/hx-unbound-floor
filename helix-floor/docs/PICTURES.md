@@ -90,7 +90,7 @@ Don't play or edit on the Floor while it is writing, and leave Focus View off.
 
 ### Real-gear pictures (when real-gear names are chosen)
 
-If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
+If you use the real-gear names (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
 products too. The real-gear pack lives in its own repository, [HX Unbound Art](https://github.com/Suddl3/hx-unbound-art):
 download `real-gear-named.zip` (with brand lettering) or `real-gear-plain.zip` (without) from its Releases and unzip
 it. It is a folder of `<render id>.png` pictures (1024 px, square, transparent background) with the same render ids as

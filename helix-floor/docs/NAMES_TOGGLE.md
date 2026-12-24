@@ -1,56 +1,47 @@
-# Switching real-gear names on the unit (design note)
+# Line 6's names or the real gear's: the setting
 
-Status: design only. Nothing here is built. This note covers how the names could become a setting on the Floor
-instead of a build choice, and what that collides with.
+A build with both sets of model names (`NAM_NAMES`, the web builder's "Real-gear names", letter N) has the page **Global
+Settings > Unbound: Model Names** with one knob:
 
-## Today
+| Model Names | The lists, the block's title and knob panel show |
+|---|---|
+| Default (the default value) | Line 6's names, as stock |
+| Real | the names of the real gear ([CUSTOM_NAMES.md](CUSTOM_NAMES.md) has the list) |
 
-The names are fixed when the firmware is built ([CUSTOM_NAMES.md](CUSTOM_NAMES.md)).
+A change shows at once, without a restart. Builds without N have Line 6's names and no page.
 
-- The builder's "Show real-gear names" box sets `NAM_NAMES` to `helix-floor/names/real_names.csv` (533 models).
-- `stage_main.rename` writes each name into the main program's image in two places:
-  - the Table 2 short name: 16 bytes per row, at the table `0x280E027C` points to (the add-block catalog);
-  - the browser list item: 26 bytes per item, through the lists at `0x28134220` / `0x28134350` (a block in a path).
-- Model ids, presets and code do not change. Only the text does.
-- The editor learns which names a build has from the identify query: `"real"` in `feat` (`unbound_info.py`). HX Edit
-  Unbound shows a names mismatch when its own setting differs, and the only fix is another build and flash.
+What stays as it is with both: NAM's own names, the names of captures and IRs, presets, model ids and the order of the
+lists. A footswitch label is part of the preset: the Floor copies the model's name into it when the switch is
+assigned, so it keeps the name it was made with. So does a favorite that was saved under its model's name.
 
-## Proposal
+The setting is `names.models` ([SETTINGS.md](SETTINGS.md): word 62 bit 13, vid 0xE8, in every build). A value that was never set
+or can't be read is Default. HX Edit Unbound can change it as any other setting. `NAM_COST_LABELS=1`, which writes into the same
+fields, can't be used together with N.
 
-An Unbound setting, "Model names: Helix / Real", that swaps the text at run time.
+## How it works
 
-1. **Where the names live.** About 22 KB of text (533 × (16 + 26) bytes). That is too big for the code caves. Keep
-   them on the eMMC as a names pack: a small header (magic, count, CRC) and rows of (name index, short name, item name),
-   written by the PC like the picture store (`floor_emmc.py`, writes allowed from `0x400000`). A free spot would be
-   picked the way the manifest's was (see PICTURE_STORE.md "Areas"). It can be loaded into free SDRAM at boot.
-2. **Swapping.** Both tables are in the main program's RAM image (`0x28...`), so they can be rewritten at run time.
-   - Before the first swap, save the stock names (same rows, about the same size) so "Helix" can come back without a
-     restart.
-   - Swap both tables together, between screen paints (on the UI task), so a list never shows half of each.
-   - The new names show at the next redraw. Screens already drawn may keep the old text until they redraw; a restart
-     always shows the new names.
-3. **Cost labels** (`NAM_COST_LABELS`, experimental) append to the same fields. A swap must re-apply them, or the
-   setting and the labels must not be used together.
-4. **HX Edit.** The editor could flip the setting over its link (a 0x4f-style command, or #38's settings channel), so
-   the names mismatch becomes one click instead of a rebuild. The identify reply's `"real"` should then follow the
-   setting at run time, not the build flag. That is a change to `ui_table` (now a fixed table written by the build),
-   so bump `ver` when it lands.
-5. **Rights.** The names list stays a separate pack the user installs. The firmware ships only the mechanism, as today
-   (see `NOTICE`).
+Code: `floor/model_names.py` (the build), `floor/m4/names.c` (on the Floor), `floor/names_settings.py` (the declaration).
 
-## Where the setting goes: headnoodle's settings framework (PR #38)
+**Where the names are.** A model has its name in its row of Table 2 (16 bytes; the word at `0x280E027C` names the table) and in its
+item of each model list that has it (26 bytes; the lists at `0x28134220`, their lengths at `0x28134350`). The image holds Line
+6's names there. The firmware reads the items each time it needs a name; it keeps no other copy that outlives a screen.
 
-PR #38 adds an "Unbound" settings page with spare setting ids (its `POOL`, claimed ids in `IDS`). A "Model names"
-choice fits there: one id, two values, applied on change and at boot. It conflicts with Look A (`look_panel.py`, `auto/look_panel_live.py`, `m4/look_boot.c`,
-`docs/look-a/`) in these places, which have to be settled before either lands on top of the other:
+**Both sets.** `0x28020000..0x28029000`, in segment 2's unused copy of the DSP program, loaded with the program at every start:
+the code (at most 1 KB), then from `0x28020400` a record of 60 bytes for each of the 533 models: its name index, the real
+name, Table 2's own name and the items' own name. The build copies the last two from the stock firmware. To change sets, the code
+walks Table 2 and every list through the firmware's own pointers and lengths and writes the name of each model it has a
+record for. So it works wherever a build puts the tables, and never writes an entry of ours.
 
-| Where | Look A | PR #38 | To settle |
-|---|---|---|---|
-| Spare setting ids 118, 119 | Grid and Keyboard settings | in `POOL`, not claimed in `IDS` | #38 should claim them (or Look A move) so the pool never hands them out twice |
-| Global Settings page | redrawn as six wide cards (`lp_gs` / `lp_settings`, `CATEGORY` widgets); replaces the show/hide handler pointer at `0x281753C0` (stock `0x280C4131`) | a 4 × 2 grid with a 7th "Unbound" cell; hooks at `0x280C3F2C`, `0x280C4128`, `0x280C41F0`, `0x280C4420`, `0x280C2D54` | one owner of the page; Look A would need a 7th card for "Unbound" |
-| Value-text hook `0x280941C0` | chains through `TEXT_LITERAL` | `fs_text` | one hook that calls the others in a fixed order (with the DSP meter's trampoline, which is there today) |
-| Preferences page 2 slots | Grid / Keyboard at `SLOT_AT` `0x280C3EA0` | moves the meter's two settings out of those slots | agree which settings own the slots |
-| The meter's settings | `SETTINGS_BYTES_AT` reads them at their current ids | renumbers them to 74 / 122 | Look A reads the new ids |
+**At start-up.** The one call of the settings' start in app init (`0x28093292`) goes to `nm_boot`: it makes that call, and
+with Real puts the names in place. No view exists yet.
 
-Order of work: settle the table above in #38 (or a follow-up), then add the names pack writer (`floor_look.py` or its own
-tool, like the pictures) and the swap module, then make identify's `"real"` follow the setting.
+**While it runs.** A listener for the UI's tick compares the setting with the set in place, so the knob, the editor, Restore Global
+Settings and the first-time question all take the same way. It waits while the model list is open, and on the home view while its
+layer is any but the block's knobs. It takes the render task's frame lock (`0x2817590C`) if it is free, else it
+tries again at the next tick, so no frame is drawn from half of each set. Then the block's knob panel, if it is
+on show, is drawn anew by its own refresh.
+
+**Which set the Floor shows.** The identify reply's `feat` has `"line"` with Line 6's names and `"real"` with the real ones; the
+module changes the word with the names. A build without N has neither.
+
+Tests: `tests/test_floor_model_names.py` (images it builds) and `floor/test_names_screens.py` (whole screens).

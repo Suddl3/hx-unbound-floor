@@ -64,8 +64,10 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
 | `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface (restart to apply), slot 1 | - |
 | `interface.asked` | 0xE5 | 62 | 10 | 1 | hidden: on no page (a look has been chosen) | - |
+| `names.models` | 0xE8 | 62 | 13 | 1 | Unbound: Model Names, slot 1 | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
+Bits 11 and 12 and vids 0xE6 and 0xE7 are kept for the pictures' settings.
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -325,6 +327,7 @@ starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the lon
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
   Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
 - `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
+- `tests/test_floor_model_names.py`: Model Names ([NAMES_TOGGLE.md](NAMES_TOGGLE.md)): its page by mix, both sets of names in built images.
 - `tests/test_floor_settings_interface.py`: the "Unbound: Interface (restart to apply)" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)
