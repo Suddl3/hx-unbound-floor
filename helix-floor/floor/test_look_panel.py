@@ -2777,6 +2777,55 @@ def settings_page_text(segs):
     print("settings page text: goes with one page and when the settings go, in both frames; a page change redraws it")
 
 
+def art_runs(segs):
+    """Every drawing as the module's own art_draw() puts it up is the drawing's 16 levels, and so is one made of blank runs
+    of every kind a run can be (lp.runs(): after 16 blank pixels a byte says how many more)."""
+    names = ("art_draw", "art", "art_at", "clip_lo", "clip_span")
+    assert lp.compiled((), lp.prebuilt_tables(), symbols=names, debug=True) == (CODE, FAR), "m4's two parts are stale"
+    at = dict(lp.LAST_SYMBOLS)
+    f = Floor(segs, True)
+    mu = f.mu
+    mu.mem_write(at["clip_lo"], struct.pack("<I", FB0))
+    mu.mem_write(at["clip_span"], struct.pack("<I", 768000))
+    shade, left = {}, 0x1234                                    # level -> pixel; what a blank pixel leaves
+
+    def shows(k, levels):
+        w, h = lp.ART_SIZES[k]
+        assert len(levels) == w * h
+        mu.mem_write(FB0, struct.pack("<H", left) * (800 * h))
+        mu.mem_write(SP, struct.pack("<3I", 0x7FFF, 0, 0))      # colour, ground, flip
+        f.call(at["art_draw"], FB0, k, 0, 0, count=20_000_000)
+        rows = [struct.unpack("<800H", mu.mem_read(FB0 + 1600 * j, 1600)) for j in range(h)]
+        assert all(v == left for row in rows for v in row[w:]), f"drawing {k}: past its right edge"
+        for i, level in enumerate(levels):
+            v = rows[i // w][i % w]
+            assert (v == left) == (not level), f"drawing {k}, pixel {i}: {v:#x} for level {level}"
+            if level:
+                assert shade.setdefault(level, v) == v, f"drawing {k}, pixel {i}: level {level}"
+
+    images = lp.art_images()
+    for k, im in enumerate(images):
+        shows(k, [(v * 15 + 127) // 255 for v in im.tobytes()])
+
+    w, h = lp.ART_SIZES[0]
+    levels = []
+    for lit, blank in enumerate((15, 16, 17, 144, 270, 271, 272, 300), 1):
+        levels += [15] * lit + [0] * blank
+    levels += [15] * (w * h - len(levels))
+
+    class Drawn:                                                # as much of an image as runs() reads
+        def tobytes(self):
+            return bytes(v * 17 for v in levels)
+
+    data = lp.runs(Drawn())
+    more = {data[i + 1] for i in range(len(data) - 1) if data[i] == 0xF0}
+    assert {0, 1, 128, 254, 255} <= more, more
+    assert lp.runs_end(data, 0, w * h) == len(data)
+    mu.mem_write(at["art"] + struct.unpack("<H", mu.mem_read(at["art_at"], 2))[0], data)
+    shows(0, levels)
+    assert len(shade) == len(set(shade.values())), "two levels in one shade"
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -2785,6 +2834,7 @@ if __name__ == "__main__":
     segs = list(segments(sys.argv[1]))
     panel_layout(segs)
     setters(segs)
+    art_runs(segs)
     screens(segs)
     colours(segs)
     cards(segs)
