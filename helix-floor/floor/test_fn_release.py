@@ -74,7 +74,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   form; the child checks the json's ARM lite is the form asked for): the IR title's caves name no id and their two exit
   words name the lite store title module (nam_title.entries(.., lite=True)), the info module at the lite room's place;
   with the filter FN's module is the lite variant (stage_full.lite_filter_build: no Full words for the FN6c step) in the
-  hole's last 804 B, the image without FN's ir_filter.build([Lite's id]).
+  hole's last 908 B, the image without FN's ir_filter.build([Lite's id]).
 - test_hole_contents: in the Full-only fallback (FULL_ONLY_EXTRA) the tables' cave hole (the json's FN6C.TABLES) holds FN's modules at its start, back to back
   (FN_HOLE: the guard, PRE, route, lock, 0x13 command, store core, AFB, boot stub and FN6c 0x4f table, each its
   builder's bytes; the only FN json ranges inside it), the editor info module filling its room (FN_INFO: the 404 B
@@ -86,7 +86,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   from the top below the info module's; zeros elsewhere.
 - test_lite_hole_contents, test_lite_hole_contents_with_filter: the same on the release build (the lite form): FN_HOLE_LITE
   (the tail's lite variants, the 0x4f table in its 256 B slot, the lite store title module), FN_INFO_LITE, the lite
-  filter in the hole's last 804 B (FN_FILTER_LITE), each its builder's bytes; zeros elsewhere.
+  filter in the hole's last 908 B (FN_FILTER_LITE), each its builder's bytes; zeros elsewhere.
 - test_ir_filter_excludes_full: NAM_IR_FILTER=1 with NAM Full filters the NAM A2 Lite only by the slot classes
   (stage_main.filter_pids; in the built Full-only fallback the module lists the build json's Lite id and neither Full's nor the
   engine's; its Full words name the Full's id and nam_store.SB: the Full steps by the store's filled numbers), placed in
@@ -94,7 +94,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   TestFullStore.
 - test_lite_ir_filter_excludes_engine: the release build with NAM_IR_FILTER=1 holds the lite filter: its bytes
   stage_full.lite_filter_build()'s, its kinds table every NAM block (the NAM A2 Lite, the Full, the NAM Pedal, the NAM
-  Lite 16 and NAM Lite 14, with ir_filter.KTAB's kind and classes), no engine, its state block word nam_store.SB, no Full words left for the FN6c step, in the hole's last 804 B
+  Lite 16 and NAM Lite 14, with ir_filter.KTAB's kind and classes), no engine, its state block word nam_store.SB, no Full words left for the FN6c step, in the hole's last 908 B
   (FN_FILTER_LITE), its six sites pointing at it.
 - test_ir_filter_refused_beside_a_full_main_row: NAM_FULL=1 without NAM_FN6A (one NAM row, the Full block itself) refuses
   NAM_IR_FILTER=1 at import, by name; --full's three models load with it.
@@ -2738,7 +2738,7 @@ def test_lite_hole_contents():
 
 def test_lite_hole_contents_with_filter():
     """test_lite_hole_contents in the F+I mix (NAM_IR_FILTER=1): the lite filter (stage_full.lite_filter_build, no Full
-    words for the FN6c step) in the hole's last 804 B (FN_FILTER_LITE), the settings module in its room below the info
+    words for the FN6c step) in the hole's last 908 B (FN_FILTER_LITE), the settings module in its room below the info
     module's; every other byte of the hole is zero."""
     res, why = build_res()
     if res is None:
@@ -2880,7 +2880,7 @@ def test_lite_ir_filter_excludes_engine():
     stage_full.lite_filter_build()'s (ir_filter's lite variant: no id list, no pedal / Full words), its kinds table lists
     every NAM block (the NAM A2 Lite, the Full, the NAM Pedal, the NAM Lite 16 and NAM Lite 14: the release rule,
     stage_full.filter_covers_every_block) with ir_filter.KTAB's kind and classes and nothing else (no engine), its state block word
-    is nam_store.SB, the FN6c step has no Full words to write, and it sits in the tables' hole's last 804 B
+    is nam_store.SB, the FN6c step has no Full words to write, and it sits in the tables' hole's last 908 B
     (FN_FILTER_LITE, fullnam_route.filter_place(.., lite=True)), past FN's tail and below segment 1, its six sites
     pointing at it."""
     res, why = build_res()

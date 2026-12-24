@@ -33,6 +33,7 @@ GV_TABLE, EXT_FLAG = 0x284E80AC, 0x2818A32C
 CORE_PTR, CORE, CORE_STATE = 0x284E5758, 0x284E03C0, 0x284C9460     # the core object and the app state (+8 == 2)
 TIMER = 0x40085008                              # the microsecond counter the tap routine reads
 APP_STARTED, TUNER_NODE = 0x28185321, 0x28175340
+BSS, BSS_END = 0x28156D20, 0x285A3210            # the stock's zeroed data in SDRAM, cleared by the reset code
 SAVED = (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10,
          UC_ARM_REG_R11)
 
@@ -44,6 +45,7 @@ class Floor:
             mu.mem_map(b, s)
         for dst, seg in E.segments(image):
             mu.mem_write(dst, seg)
+        mu.mem_write(BSS, bytes(BSS_END - BSS))             # as the reset code does: Look A's stored parts lie in there
         self.code, self.syms = E.module(image)
         self.stock_tap = E.image_stock(image)[M.HOOK_AT]
         self.data_at = self.syms["metro_data"]

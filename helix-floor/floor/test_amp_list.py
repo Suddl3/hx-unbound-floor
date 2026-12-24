@@ -8,8 +8,10 @@ header's kind table, TestKinds).
 
 Needs two images (not in the repository), skipped without them:
   HX_FLOOR_HXF    the stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf
-  HX_FLOOR_BUILD  a --mix SMNLFIV image without the amp list or Browsing (NAM_AMP_LIST=0 NAM_FULL_NOTE=0 BROWSE=0); the
-                  test applies the amp list to it itself, and runs the same scenarios on it as it is ("without the module")
+  HX_FLOOR_BUILD  a --mix SMNLFIV image as the build hands it to amp_list.py (its input file: Look A with NAM in the
+                  rail, no amp list yet); the test applies the amp list to it itself, and runs the same scenarios on it
+                  as it is ("without the module"). Not one built with NAM_AMP_LIST=0: its Look A has no calls of the
+                  module, and amp_list.py refuses it
 
     HX_FLOOR_HXF=... HX_FLOOR_BUILD=... python test_amp_list.py [--without]
 
@@ -46,8 +48,12 @@ BODY, GET_PARAM, ADJUST, UI_ADD = 0x28148908, 0x2813AAB8, 0x2814B134, 0x2808C1E4
 JOYSTICK_RET = 0x28092649               # the joystick's call of the stub (0x28092644)
 _FP = settings.registry("ir_filter.enabled")   # IR/NAM Slot Filter: pack word 58's bit (stored inverted: 0 = On)
 FILTER = settings.RECORDS + settings.RECORD * _FP.word + settings.VALUE
-PICTURE_OF_NAME, GRID_AT, GRID_END = 0x29F93456, 0x29F9198E, 0x29F91996
+# Look A's three functions that call the module through its veneers, by their first bytes (their places differ by variant)
+LOOK_CALLS = {"entry_name": "41f60001c2f6fa1109684ff6df02cff2000291421cbf0e30",
+              "entry_picture": "80b541f6000cc2f6fa1c8646", "row_name": "f0b581b00c4641f60001c2f6fa110a68"}
 ICONS, SIDE, SECTORS = 0x29A00000, 36, 6
+CARDS = {"lite": 0x28031000, "full": 0x28031A20, "l16": 0x28032440, "l14": 0x28032E60, "pedal": 0x28033880}
+#       Look A's drawing of each NAM type (m4/look_panel.c nam_card: 36 x 36), for an entry without a picture of its own
 EMMC_READ, TRYLOCK, MUNLOCK, CARD_MUTEX = 0x1000504C, 0x28156C90, 0x281569F8, 0x10080000
 KEPT = (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10,
         UC_ARM_REG_R11)
@@ -83,6 +89,21 @@ def images(path=None):
         out.update(base=base, amp=new, info=info, log=log)
         _IMAGES[path] = out
     return _IMAGES[path]
+
+
+def look(path=None):
+    """{name: address} in Look A's far part of BUILD (or path): m4/look_a_nam*.json's places and LOOK_CALLS."""
+    import hashlib
+    import stage_main as sm
+    im = sm.Image(images(path)["base"])
+    (n, q), = [(n, q) for a, n, q in al.look_blob(im)[1] if a == al.FAR_AT]
+    far = bytes(im.b[q:q + 4 * n])
+    out = dict(al.nam_looks()[hashlib.md5(far).hexdigest()])
+    for name, head in LOOK_CALLS.items():
+        head = bytes.fromhex(head)
+        assert far.count(head) == 1, name
+        out[name] = al.FAR_AT + far.index(head)
+    return out
 
 
 def word(kind, cls=0, state="NAMED", gen=1):
@@ -307,11 +328,7 @@ class TestImage(unittest.TestCase):
         self.assertEqual([eq["AL_RET1"], eq["AL_RET2"], eq["AL_RET3"]], list(al.RETS))
         self.assertEqual(NS.TITLE_KIND_SHIFT, 2)
         self.assertEqual(NS.TITLE_CLASS_SHIFT, 4)
-        import look_panel  # noqa: F401  (the far part the patches go into is the one the build pins)
-        import json
-        with open(os.path.join(al.HERE, "m4", "look_a.json"), encoding="utf-8") as fh:
-            man = json.load(fh)
-        self.assertEqual([p["md5"] for p in man["parts"].values() if int(p["at"], 16) == al.FAR_AT], [al.FAR_MD5])
+        self.assertTrue(0x29F90000 <= look()["card_picture"] < 0x29FA0000)      # the image's far part is a NAM one
 
     def test_layout(self):
         info = images()["info"]
@@ -783,18 +800,11 @@ class TestPictures(unittest.TestCase):
 
     def by_name(self, f, name):
         f.u.mem_write(BUF, name.encode() + b"\0")
-        return f.call(PICTURE_OF_NAME, BUF) & 0xFFFFFFFF
+        return f.call(look()["picture_of_name"], BUF) & 0xFFFFFFFF
 
     def grid(self, f, item):
-        u = f.u
-        sp = STACK - 0x100
-        u.mem_write(sp, bytes(0x100))
-        u.reg_write(UC_ARM_REG_R4, item)
-        u.reg_write(UC_ARM_REG_SP, sp)
-        u.emu_start(GRID_AT | 1, GRID_END, count=2000)
-        self.assertEqual(u.reg_read(UC_ARM_REG_PC), GRID_END)
-        self.assertEqual(u.reg_read(UC_ARM_REG_R4), item)
-        return u.reg_read(UC_ARM_REG_R0), struct.unpack("<i", u.mem_read(sp + 0x4C, 4))[0]
+        f.w32(BUF, 0)
+        return f.call(look()["entry_picture"], item, BUF) & 0xFFFFFFFF, f.u32(BUF)
 
     def at(self, p):
         return ICONS + 5120 + p * SECTORS * 512
@@ -802,29 +812,28 @@ class TestPictures(unittest.TestCase):
     def test_by_number(self):
         f = self.setup(True)
         self.assertEqual(self.by_name(f, "Pic Three"), self.at(7))
-        self.assertEqual(self.by_name(f, "Pic Five"), 0, "no picture for the number: as today (none for NAM)")
+        self.assertEqual(self.by_name(f, "Pic Five"), CARDS["lite"], "no picture for the number: its type's drawing")
         self.assertEqual(self.by_name(f, "Same"), self.at(2), "equal names: the first one's (a known limit)")
         p = f.folder()[0]
         self.assertEqual(self.grid(f, p), (self.at(7), SIDE))
-        self.assertEqual(self.grid(f, p + al.ISIZE)[0], 0)
+        self.assertEqual(self.grid(f, p + al.ISIZE), (CARDS["lite"], SIDE))
         self.assertEqual(self.grid(f, p + 3 * al.ISIZE), (self.at(4), SIDE), "the grid: by the item, exact")
-        self.assertEqual(self.grid(f, p + 4 * al.ISIZE)[0], 0, "a block type: as today")
+        self.assertEqual(self.grid(f, p + 4 * al.ISIZE), (CARDS["lite"], SIDE), "a block type: its drawing")
 
     def test_stock_look_without_pictures(self):
         f = self.setup(True)
         f.u.mem_write(ICONS, bytes(16))
-        self.assertEqual(self.by_name(f, "Pic Three"), 0)
-        self.assertEqual(self.grid(f, f.folder()[0])[0], 0)
+        self.assertEqual(self.by_name(f, "Pic Three"), CARDS["lite"])
+        self.assertEqual(self.grid(f, f.folder()[0]), (CARDS["lite"], SIDE))
 
     def test_without_module(self):
         f = self.setup(False)
         self.assertEqual(self.by_name(f, "Pic Three"), 0)
-        self.assertEqual(self.grid(f, f.folder()[0])[0], 0)
+        self.assertEqual(self.grid(f, f.folder()[0]), (CARDS["lite"], SIDE), "a block type: its drawing")
 
 
 VIEW, ROWS, ROW_TEXT = 0x28188EB8, 0x28189FF4, 0x28189F04        # the model list's view, its rows' widgets and texts
 CTOR, FILL_ROWS, SEL = 0x280CC1BC, 0x280C9798, 0x281043E8        # the stock's view build, model rows' fill, SEL_BLOCK
-ROW_NAME, NAMED, PICTURED = 0x29F932F8, 0x10090F28, 0x10090E88   # Look A's row_name and its named[] / pictured[]
 LOCKS = (0x2808EE38, 0x2808EE44, 0x2808EE28, 0x2808EE50, 0x28156C78)     # the screen lock, unlock, ... (stubbed)
 
 
@@ -862,9 +871,9 @@ class TestRows(unittest.TestCase):
 
     def row_name(self, f, i):
         f.w32(BUF, 0xDEADBEEF)
-        r = f.call(ROW_NAME, i, BUF) & 0xFFFFFFFF
+        r = f.call(look()["row_name"], i, BUF) & 0xFFFFFFFF
         s = f.rd(r, 26).split(b"\0")[0].decode("latin-1") if r else None
-        return s, f.u32(BUF), f.u32(PICTURED + 4 * i)
+        return s, f.u32(BUF), f.u32(look()["pictured"] + 4 * i)
 
     def at(self, p):
         return ICONS + 5120 + p * SECTORS * 512
@@ -897,11 +906,12 @@ class TestRows(unittest.TestCase):
         self.assertEqual(names[:6], ["FNDR BFDRI VB Clean Amp", "APP-SD1-Boost-III Amp", "Same Name Capture",
                                      "Same Name Capture", "Plexi", "Tube Screamer Gain Boost"])
         self.assertEqual(names[6:], ["NAM A2 Lite", "NAM A2 Full"])
-        self.assertEqual([g[2] for g in got[:6]], [self.at(5), 0, self.at(1), self.at(3), self.at(11), self.at(9)])
-        self.assertEqual([g[2] for g in got[6:]], [0, 0], "the block types: as today")
+        self.assertEqual([g[2] for g in got[:6]], [self.at(5), CARDS["l16"], self.at(1), self.at(3), self.at(11),
+                                                self.at(9)])
+        self.assertEqual([g[2] for g in got[6:]], [CARDS["lite"], CARDS["full"]], "the block types: their drawings")
         self.assertNotEqual(got[2][1], got[3][1], "two captures of one name: their own hash and picture")
         for i, g in enumerate(got):
-            self.assertEqual(f.u32(NAMED + 4 * i), g[1])
+            self.assertEqual(f.u32(look()["named"] + 4 * i), g[1])
 
     def test_scrolled(self):
         f = self.floor(top=3)
@@ -933,18 +943,22 @@ class TestRows(unittest.TestCase):
         f = self.floor()
         p, n = f.folder()
         u = f.u
+        name = al.veneer("al_pname")                    # Look A's entry_name counts on r1..r3 kept
         for k, want in ((0, "FNDR BFDRI VB Clean Amp"), (3, "Same Name Capture"), (n - 1, "NAM Lite 14")):
             u.reg_write(UC_ARM_REG_R4, p + al.ISIZE * k)
             for r, v in ((UC_ARM_REG_R1, 0x1111), (UC_ARM_REG_R2, 0x2222), (UC_ARM_REG_R3, 0x3333)):
                 u.reg_write(r, v)
             u.reg_write(UC_ARM_REG_SP, STACK - 0x100)
-            u.emu_start(al.PNAME_SITE | 1, al.PNAME_SITE + 4, count=500)
-            self.assertEqual(u.reg_read(UC_ARM_REG_PC), al.PNAME_SITE + 4)
+            u.reg_write(UC_ARM_REG_LR, RET | 1)
+            u.emu_start(name | 1, RET, count=500)
+            self.assertEqual(u.reg_read(UC_ARM_REG_PC), RET)
             r0 = u.reg_read(UC_ARM_REG_R0)
             self.assertEqual(f.rd(r0, 26).split(b"\0")[0].decode(), want)
             self.assertEqual([u.reg_read(r) for r in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)],
                              [0x1111, 0x2222, 0x3333])
             self.assertEqual(u.reg_read(UC_ARM_REG_SP), STACK - 0x100)
+            r0 = f.call(look()["entry_name"], p + al.ISIZE * k) & 0xFFFFFFFF
+            self.assertEqual(f.rd(r0, 26).split(b"\0")[0].decode(), want)
 
 
 # kinds: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; >4 junk (as 0)
@@ -1084,7 +1098,7 @@ class TestKinds(unittest.TestCase):
         grid = TestPictures.grid
         self.assertEqual(grid(self, f, p + al.ISIZE * at[4]), (ICONS + 5120 + 7 * SECTORS * 512, SIDE))
         self.assertEqual(grid(self, f, p + al.ISIZE * at[2]), (ICONS + 5120 + 3 * SECTORS * 512, SIDE))
-        self.assertEqual(grid(self, f, p + al.ISIZE * at[1])[0], 0, "no picture: as today")
+        self.assertEqual(grid(self, f, p + al.ISIZE * at[1]), (CARDS["lite"], SIDE), "no picture: its type's drawing")
 
 
 class TestAssembled(unittest.TestCase):
