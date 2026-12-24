@@ -52,12 +52,6 @@ def rig(look, blocks=0, use="test"):
     return v
 
 
-def same(look, place, now, want):
-    if look == "list" and place == "split":                 # the stock's own names lie half under Look A's cards there
-        now, want = (b"".join(p[k:k + 690] + bytes(254) + p[k + 944:k + 1600] for k in range(0, len(p), 1600)) for p in (now, want))
-    copy_.same(now, want)
-
-
 def list_of(v, place):
     pos, model = PLACES[place]
     v.picker(pos, model, favorite=0 if place == "favorite" else None)
@@ -85,7 +79,7 @@ def test_a_list_is_the_same_after_any_other(look, blocks, before):
         list_of(v, before)
         leave(v)
         for _ in range(2):                                  # and when it is opened again
-            same(look, place, list_of(v, place), first(look, place, blocks))
+            copy_.same(list_of(v, place), first(look, place, blocks))
             leave(v)
 
 
@@ -95,7 +89,7 @@ def test_opened_again_and_again(look):
     list_of(v, "split")
     leave(v)
     for place in ("amp", "amp", "amp", "third type", "split", "split", "third type", "input", "amp"):
-        same(look, place, list_of(v, place), first(look, place))
+        copy_.same(list_of(v, place), first(look, place))
         leave(v)
 
 
@@ -129,7 +123,7 @@ def test_another_layout_while_the_picker_stays_open(look, blocks, before):
         v.put(be.SEL_POS, pos)
         v.mu.mem_write(VIEW + 0x41, cursors)
         v._refresh(v.mu)
-        same(look, place, shown_again(v), want)
+        copy_.same(shown_again(v), want)
 
 
 @pytest.mark.parametrize("look", LOOKS)
@@ -140,7 +134,7 @@ def test_a_selection_from_elsewhere(look):
         v.external_select(PLACES[b][0], 0)
         v.settle()
         assert v.view() == 0
-        same(look, b, list_of(v, b), first(look, b))
+        copy_.same(list_of(v, b), first(look, b))
         leave(v)
 
 
@@ -160,3 +154,22 @@ def test_the_keys_in_the_list_after_a_split(look):
         seen.append(out)
     for a, b in zip(*seen):
         copy_.same(a, b)
+
+
+def strip(p, x):
+    """What is lit from x to Look A's cards, by row and column."""
+    return [(k, y) for y in range(345) for k in range(x, 472) if p[1600 * y + 2 * k:1600 * y + 2 * k + 2] != bytes(2)]
+
+
+@pytest.mark.parametrize("place,x,names", [("split", 336, 350), ("favorite", 292, 298)], ids=["split", "favorite"])
+def test_the_names_are_only_in_look_as_cards(place, x, names):
+    """Look A's list has the names in its cards. The firmware writes a split's and the favorites' further left when it shows
+    them: nothing of those stays, with the keys, in the other columns or when the list is opened again."""
+    assert strip(list_of(rig("stock"), place), x)[0][0] >= names    # the firmware's own are there
+    v = rig("list")
+    for _ in range(2):
+        assert not strip(list_of(v, place), x)
+        for key in (DOWN, UP) + ((LEFT, RIGHT) if place == "favorite" else ()):
+            v.press(key)
+            assert not strip(v.settle(), x), key
+        leave(v)
