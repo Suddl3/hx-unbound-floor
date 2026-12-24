@@ -16,9 +16,6 @@
 #define ASK_W 632
 #define ASK_H 206                       /* above the knob panel (row 300), below the title (row 53) */
 #define ASK_POLL 50000                  /* us */
-#define ASK_HELD_POLLS 100              /* a key held back whose release never came: five seconds */
-#define ASK_PAD 0x2808bdc4u             /* four zero bytes between two functions, in the load's reach */
-#define LDR_PC_PAD (0xf000f8dfu | (ASK_PAD - POST_LITERAL) << 16)       /* ldr.w pc, [pc, #...] */
 #define KNOB_1 12
 #define KNOB_6 17
 #define PATHS_PAINT 0x2808a061u         /* (1, 0): the view painted again, by the render task */
@@ -38,16 +35,19 @@ _Static_assert(ASK_PAD - POST_LITERAL < 4096, "the load's reach");
 #define SOFT C555(172, 178, 192)
 #define KEY_INK C555(240, 201, 74)
 
-volatile u32 lb_drawn __attribute__((section(".data"), used)) = 0;      /* the box is in the frames */
+volatile u32 lb_drawn __attribute__((section(".data"), used)) = 0;      /* the frames hold the box, ASK_KEEP what is under it */
+volatile u32 lb_up __attribute__((section(".data"), used)) = 0;         /* it is on the screen, also while it is painted again */
 static volatile u32 ask_answer __attribute__((section(".data"))) = 0;   /* the key that answered */
 static volatile u32 ask_over __attribute__((section(".data"))) = 0;     /* the box goes, for good */
 static volatile u32 ask_held __attribute__((section(".data"))) = 0;     /* keys whose press was held back, by code */
 static volatile u32 ask_tail __attribute__((section(".data"))) = 0;     /* released: their last event may follow */
 
+static int home(void) { return R32(HOME_VIEW) == 1 && (R32(SCREEN0) & 1); }
+
 /* the home screen with nothing else on it, as after the start */
 static int plain(void)
 {
-    return R32(HOME_VIEW) == 1 && (R32(SCREEN0) & 1) && !R8(STATE60) && R8(LAYER) == 1 && !R8(DM_CFG + 2) && !R8(SURE);
+    return home() && !R8(STATE60) && R8(LAYER) == 1 && !R8(DM_CFG + 2) && !R8(SURE);
 }
 
 /* ---- the box ---- */
@@ -58,11 +58,13 @@ struct font { u32 magic, size; signed char digit[8]; u8 centre[8]; u32 at[9]; };
 #define BIG 0
 #define SMALL 1                         /* the two sizes with every letter */
 
-static void fill(u16 *fb, int x, int y, int w, int h, u16 c)
+static void fill(u16 *fb, int x, int y, int w, int h, u16 c)      /* x and w even */
 {
-    for (int j = y; j < y + h; j++)
-        for (int i = x; i < x + w; i++)
-            ((volatile u16 *)fb)[j * ROW + i] = c;
+    for (int j = y; j < y + h; j++) {
+        volatile u32 *row = (volatile u32 *)(fb + j * ROW + x);
+        for (int i = 0; i < w / 2; i++)
+            row[i] = c * 0x10001u;
+    }
 }
 
 static u16 blend(u16 b, u16 c, int v)
@@ -110,7 +112,10 @@ static void choice(u16 *fb, int x, const char *name, const char *what, const cha
 
 static void box(u16 *fb)
 {
-    fill(fb, ASK_X, ASK_Y, ASK_W, ASK_H, EDGE);
+    fill(fb, ASK_X, ASK_Y, ASK_W, 2, EDGE);
+    fill(fb, ASK_X, ASK_Y + ASK_H - 2, ASK_W, 2, EDGE);
+    fill(fb, ASK_X, ASK_Y + 2, 2, ASK_H - 4, EDGE);
+    fill(fb, ASK_X + ASK_W - 2, ASK_Y + 2, 2, ASK_H - 4, EDGE);
     fill(fb, ASK_X + 2, ASK_Y + 2, ASK_W - 4, ASK_H - 4, PAPER);
     text(fb, BIG, ROW / 2, ASK_Y + 23, "Choose your screens", INK);
     choice(fb, ASK_X + 14, "Default", "The original Helix screens", "Press knob 1");
@@ -127,33 +132,35 @@ static int boxed(const u16 *fb)
     return 1;
 }
 
-/* the pixels under the box: kept aside, or back in the frame */
-static void under(u16 *fb, int back)
+_Static_assert(ASK_W % 8 == 0, "four words at a time");
+
+/* the box's place in the frame and ASK_KEEP change contents: 1.5 instructions a word */
+__attribute__((naked, noinline)) static void swap(u16 *place, u32 keep)
 {
-    volatile u32 *keep = (volatile u32 *)ASK_KEEP;
-    for (int j = ASK_Y; j < ASK_Y + ASK_H; j++) {
-        volatile u32 *row = (volatile u32 *)(fb + j * ROW + ASK_X);
-        for (int i = 0; i < ASK_W / 2; i++, keep++)
-            if (back)
-                row[i] = *keep;
-            else
-                *keep = row[i];
-    }
+    __asm__("push {r4, r5, r6, r7, r8, r9, r10, lr}\n movs r2, #" STR(ASK_H) "\n"
+            " 1: movs r3, #" STR(ASK_W) " / 8\n"
+            " 2: ldmia r0, {r4, r5, r6, r7}\n ldmia r1, {r8, r9, r10, r12}\n stmia r0!, {r8, r9, r10, r12}\n"
+            " stmia r1!, {r4, r5, r6, r7}\n subs r3, #1\n bne 2b\n"
+            " add.w r0, r0, #(" STR(ROW) " - " STR(ASK_W) ") * 2\n subs r2, #1\n bne 1b\n"
+            " pop {r4, r5, r6, r7, r8, r9, r10, pc}\n");
 }
 
-/* in the place of the home view's paint (the render task) */
-static void ask_paint(u32 frame, u32 view)
+/* in the place of the home view's paint (the render task). The box is drawn when it comes up; while it stays, the
+ * stock's paint gets its own pixels for the moment and the box as it was goes back over them */
+__attribute__((used)) static void ask_paint(u32 frame, u32 view)
 {
-    u16 *fb = (u16 *)frame;
-    if (lb_drawn && boxed(fb))
-        under(fb, 1);
-    lb_drawn = 0;
+    u16 *fb = (u16 *)frame, *place = fb + ASK_Y * ROW + ASK_X;
+    int kept = lb_drawn && boxed(fb);
+    if (kept)
+        swap(place, ASK_KEEP);
     ((void (*)(u32, u32))HOME_PAINT)(frame, view);
-    if (!ask_over && plain()) {
-        under(fb, 0);
-        box(fb);
-        lb_drawn = 1;
+    int stays = !ask_over && plain();
+    if (stays) {
+        swap(place, ASK_KEEP);
+        if (!kept)
+            box(fb);
     }
+    lb_drawn = lb_up = (u32)stays;
 }
 
 /* ---- the keys ---- */
@@ -167,7 +174,7 @@ __attribute__((used)) static int ask_key(const u8 *event)
     if (value == 1) {
         ask_tail &= ~bit;
         ask_held &= ~bit;
-        if (!lb_drawn || !plain() || ask_answer || ask_over)
+        if (!lb_up || !plain() || ask_answer || ask_over)
             return 0;
         ask_held |= bit;
         return 1;
@@ -178,7 +185,7 @@ __attribute__((used)) static int ask_key(const u8 *event)
         return 0;                       /* pressed before the question: the stock's */
     ask_held &= ~bit;
     ask_tail |= bit;
-    if (lb_drawn && plain() && !ask_answer)
+    if (lb_up && plain() && !ask_answer)
         ask_answer = code;
     return 1;
 }
@@ -187,6 +194,19 @@ __attribute__((naked, used)) static void ask_post(void)
 {
     __asm__("push {r0, r1, r2, r3, r4, lr}\n bl ask_key\n cmp r0, #0\n pop.w {r0, r1, r2, r3, r4, lr}\n"
             " it ne\n bxne lr\n ldr.w r12, 1f\n ldr.w pc, [r12]\n .p2align 2\n 1: .word " STR(POST_LITERAL) "\n");
+}
+
+/* The boot task's wait, for good. The post's first instruction goes back once no knob is down whose press was held back:
+ * its release is held back too, however late and whatever look has started (a release's last event is there at once) */
+static void rest(void)
+{
+    static u32 quiet __attribute__((section(".data"))) = 0;
+    quiet = ask_held ? 0 : quiet + 1;
+    if (quiet == 2 && R32(POST_LITERAL - 4) == LDR_PC_PAD) {
+        patch1(POST_LITERAL - 4, LDR_PC);
+        patch1(ASK_PAD, 0);
+    }
+    DELAY(100000);
 }
 
 /* ---- the answer ---- */
@@ -222,23 +242,22 @@ static int ask(void)
     patch1(ASK_PAD, (u32)ask_post | 1);
     patch1(POST_LITERAL - 4, LDR_PC_PAD);
     while (!ask_answer && !asked() && !default_look()) {
-        if ((u32)plain() != lb_drawn)
+        int now = plain();
+        if (!now)
+            lb_up = 0;                  /* (another view paints over the box itself, and gets no request) */
+        if (now ? !lb_up : lb_drawn && home())
             REPAINT();
         DELAY(ASK_POLL);
     }
     if (!asked())
         choose(ask_answer == KNOB_6 ? 0 : LOOK_DEFAULT);
     ask_over = 1;
-    do {                                /* (another view has painted over the box) */
+    while (lb_drawn && home()) {        /* (another view has painted over the box) */
         REPAINT();
         DELAY(ASK_POLL);
-    } while (lb_drawn && R32(HOME_VIEW) == 1 && (R32(SCREEN0) & 1));
-    for (int n = 0; ask_held && n < ASK_HELD_POLLS; n++)
-        DELAY(ASK_POLL);
-    patch1(POST_LITERAL - 4, LDR_PC);
-    patch1(ASK_PAD, 0);
+    }
     patch1(paint, HOME_PAINT);
-    lb_drawn = 0;
+    lb_drawn = lb_up = 0;
     if (default_look())
         return 1;
     while (!plain())                    /* Look A starts on the home screen */

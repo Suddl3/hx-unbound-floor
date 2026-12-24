@@ -35,6 +35,7 @@ UNSET, CHOSEN = S.PACK_WORD, S.PACK_WORD | lb.asked_bit()
 STORED = {KNOB_1: CHOSEN | 1 << 8, KNOB_6: CHOSEN}
 PAD, POST = 0x2808BDC4, 0x2808B668
 SURE = 0x28180678
+REPAINT = 0x2808A060
 SAVE_TICK, SAVE = 0x2814F25C, 0x2814F14C                # the settings' store: its 10 ms tick, its writing
 STORE_STATE, WRITE_STEPS, WRITE_FILE, WRITE_FILE_GATE = 0x284E80A0, (0x280FA738, 0x280FA750), 0x280FB38C, 0x284E9644
 
@@ -131,7 +132,10 @@ class Asking(L.Screen):
 
     def hook(self, at, what):
         """For this test only (unit() takes it away)."""
-        self.hooks.append(self.mu.hook_add(UC_HOOK_CODE, what, begin=at, end=at))
+        self.hook_range(at, at, what)
+
+    def hook_range(self, at, to, what):
+        self.hooks.append(self.mu.hook_add(UC_HOOK_CODE, what, begin=at, end=to))
         self.mu.ctl_flush_tb()
 
     def heard(self, u, *_):
@@ -424,6 +428,146 @@ def test_a_press_it_held_back_keeps_its_release_back():
     assert (1, KNOB_6, 2) not in v.passed
     v.turns()
     assert v.word() == UNSET and v.status() == ASKING
+
+
+def paint(v, between=lambda: None):
+    """One paint of the home view through the box's; between: what other tasks do in the middle of the stock's paint.
+    -> how many instructions of the box's own it took."""
+    mu, now, count = v.mu, v.get(dc.FRAME_NOW), [0]
+    stock = lb.hl.HOME_PAINT
+    assert v.get(v.get(pl.NODE_AT) + 4) & ~1 == v.at("ask_paint")
+    v.hook_range(lb.VA, lb.VA + lb.LIMIT, lambda *_: count.__setitem__(0, count[0] + 1))
+    for r in me.SAVED:
+        mu.reg_write(r, 0)
+    mu.reg_write(UC_ARM_REG_R0, dc.FRAMES + dc.SIZE * now)
+    mu.reg_write(UC_ARM_REG_R1, be.HOME)
+    mu.reg_write(UC_ARM_REG_SP, me.SP - 0x1000)
+    mu.reg_write(UC_ARM_REG_LR, me.RET | 1)
+    mu.emu_start(v.at("ask_paint") | 1, stock & ~1, count=20_000_000)
+    assert mu.reg_read(UC_ARM_REG_PC) == stock & ~1
+    context, before = mu.context_save(), count[0]
+    between()
+    mu.context_restore(context)
+    count[0] = before
+    mu.emu_start(stock | 1, me.RET, count=400_000_000)
+    assert mu.reg_read(UC_ARM_REG_PC) == me.RET
+    mu.mem_write(dc.FRAMES + dc.SIZE * (now ^ 1), v.read(dc.FRAMES + dc.SIZE * now, dc.SIZE))
+    return count[0]
+
+
+@pytest.mark.parametrize("key", [KNOB_1, KNOB_6])
+def test_an_answer_in_the_middle_of_a_paint(key):
+    """The key's task runs in front of the render task, while the stock has its own pixels back for its paint."""
+    v = unit().ask()
+    v.recording = False
+    v.listen()
+    paint(v, lambda: (v.post(1, key, 1), v.post(1, key, 2), v.post(1, key, 3)))
+    assert not v.passed, "the stock got a part of the press"
+    v.finish()
+    assert v.word() == STORED[key]
+
+
+def test_a_paint_under_the_box_is_cheap():
+    """The box is drawn when it comes up; after that its pixels and those under it only change places."""
+    v = unit().ask()
+    was = frames(v)
+    assert paint(v) < 300_000
+    assert frames(v) == was
+
+
+@pytest.mark.parametrize("answer, held", [(KNOB_1, KNOB_6), (KNOB_6, KNOB_1)])
+def test_the_other_knob_held_long_after_the_answer(answer, held):
+    v = unit().ask()
+    v.recording = False
+    v.post(1, held, 1)
+    v.post(1, held, 5)
+    v.press(answer)
+    v.finish()
+    assert v.word() == STORED[answer] and v.status() == (ON if answer == KNOB_6 else IS_DEFAULT), "the look does not wait"
+    for _ in range(150):
+        v.task()
+    v.listen()
+    v.post(1, held, 2)
+    v.post(1, held, 3)
+    assert not v.passed, "a release without its press"
+    v.post(1, 3, 1)
+    assert v.passed == [(1, 3, 1)]
+    v.turns(3)
+    assert v.get(PAD) == 0 and v.read(POST, 4) == L.rig("default").read(POST, 4), "then the post is as it was"
+
+
+def test_no_paint_is_asked_for_on_another_screen():
+    v = unit().ask()
+    asked_for = []
+    v.go(6, 1)
+    v.turns()
+    v.hook(REPAINT, lambda *_: asked_for.append(1))
+    for _ in range(20):
+        v.task()
+    assert not asked_for
+    v.go(0, 1)
+    v.turns()
+    assert v.drawn()
+    asked_for.clear()
+    for _ in range(20):
+        v.task()
+    assert not asked_for, "nor while the box is there"
+
+
+def test_look_a_after_other_screens():
+    v = unit().ask()
+    for away in (tuner, settings, presets):
+        away(v)
+        v.turns()
+        v.go(0, 1)
+        v.turns()
+        assert v.drawn(), away.__name__
+    focus(v)
+    v.turns()
+    focus(v)
+    v.turns()
+    v.press(KNOB_6)
+    v.finish()
+    assert v.status() == ON and v.word() == STORED[KNOB_6]
+    clean(v)
+    for (n, screen, step, want), (*_, got) in zip(BEFORE["look"][3], walk(v)):
+        if n:                                           # (the first home screen has what the other screens left)
+            same(f"look after others {n} {screen} {step}", got, want)
+
+
+@pytest.mark.parametrize("when", ["on before", "on during", "off during"])
+def test_the_real_metronome_with_the_question_up(when, monkeypatch):
+    """Its own install and removal find the post's literal as they expect it, whatever comes first."""
+    monkeypatch.setenv("METRO_BOOT_HXF", L.path_of("look"))
+    import test_metro_boot as B
+    if B.ON != L.path_of("look"):
+        pytest.skip("METRO_BOOT_HXF is another image")
+    monkeypatch.setattr(B, "UP", False)
+    symbols()
+    f = B.floor()[1]
+    f.init()
+    f.tick(3)
+    f.mu.mem_write(lb.VA, next(d for a, d in L.fresh_parts(L.path_of("look")) if a == lb.VA))
+    literal, stock = f.get(pl.POST_LITERAL), f.get(POST)
+
+    def switch(on):
+        f.set("on", on)
+        f.tick(12)
+    if when != "on during":
+        switch(1)
+    f.put(PAD, L.FRESH_SYMBOLS["ask_post"] | 1)         # as ask() does
+    f.put(POST, 0xF000F8DF | PAD - pl.POST_LITERAL << 16)
+    f.mu.ctl_flush_tb()
+    switch(when != "off during")
+    assert f.get(pl.POST_LITERAL) == (literal if when == "off during" else f.syms["mm_filter"] | 1)
+    assert f.post(1, 3, 1) == [(1, 3, 1)], "events come through both"
+    f.put(POST, stock)
+    f.put(PAD, 0)
+    f.mu.ctl_flush_tb()
+    f.tick(3)
+    s = f.status()
+    assert (s["mask"], s["refused"], s["chained"]) == (0 if when == "off during" else 0x7F, 0, 0)
+    assert f.post(1, 3, 1) == [(1, 3, 1)]
 
 
 def tuner(v):

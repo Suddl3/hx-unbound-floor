@@ -44,7 +44,8 @@ ZERO = 0x10000145               # the reset code's zeroing routine (thumb)
 MAGIC = 0x3141414C              # "LAA1"
 M0_AT, M0_END = 0x200066D0, 0x20006800                  # up to the audio core's zeroed data
 LOOPS = (0x280A1F95, 0x280A1FFF)                        # as m4/io_meter.c: the foot switch loop's delay calls
-SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay", "lb_drawn")
+SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay", "lb_drawn",
+           "lb_up", "ask_paint", "ask_post")
 
 LD = """ENTRY(entry)
 SECTIONS {

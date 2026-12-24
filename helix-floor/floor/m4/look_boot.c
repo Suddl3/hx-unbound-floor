@@ -41,6 +41,8 @@ typedef unsigned int u32;
 #define POST ((void (*)(const u32 *))0x2808b669u)   /* the UI's event post */
 #define HOME_KEY 2
 #define LDR_PC 0xf000f85fu              /* ldr.w pc, [pc] */
+#define ASK_PAD 0x2808bdc4u             /* look_ask.h: four zero bytes between two functions, in the load's reach */
+#define LDR_PC_PAD (0xf000f8dfu | (ASK_PAD - POST_LITERAL) << 16)       /* ldr.w pc, [pc, #...]: its key filter first */
 
 /* what a test reads: 0 waiting, 1 started, 2 on, 0x100 + n refused by check n, 3 no free task,
  * 4 the task did not start, 5 the interface is set to Default: the stock's screens, 6 the question is asked */
@@ -173,7 +175,7 @@ static int check(void)
     if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): the switches' labels and values */
     if (R32(TEXT_FN) != LDR_PC || !local_code(R32(TEXT_LITERAL))) return 13;
     if (R32(HOME_VIEW) != 1) return 14;
-    if (R32(POST_LITERAL - 4) != LDR_PC || !local_code(R32(POST_LITERAL))) return 15;
+    if ((R32(POST_LITERAL - 4) != LDR_PC && R32(POST_LITERAL - 4) != LDR_PC_PAD) || !local_code(R32(POST_LITERAL))) return 15;
     for (u32 n = 0; n < PAINTS; n++) {
         if (R32(PAINT[n][0]) != PAINT[n][1]) return 16;
         if (PAINT[n][2] && R32(PAINT[n][0] + 8) != PAINT[n][2]) return 17;
@@ -287,7 +289,7 @@ __attribute__((used)) static void run(void)
             patch1(DELAY_SLOT, DELAY_STOCK);
             lb_status = 5;
             for (;;)
-                DELAY(100000);
+                rest();
         }
         lb_status = 1;
     }
@@ -301,7 +303,7 @@ __attribute__((used)) static void run(void)
     for (;;) {
         if (lb_status == 2)
             background();
-        DELAY(100000);
+        rest();
     }
 }
 
