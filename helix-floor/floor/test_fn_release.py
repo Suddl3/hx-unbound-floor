@@ -198,13 +198,13 @@ FULL_ONLY_PLAIN_S4_MD5 = "75e19638db8837a771fd4f02cca9501a"   # the same with FU
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "ecfb6a16f8766ff6e5c2e5cea515d0f5"
-LITE_RELEASE_MD5 = "c86120d075e6c432189f470a88ff4dbf"
-FULL_ONLY_RELEASE_S4_MD5 = "6fa200cb17377442b95ba1bcf8b1c9c3"
-FULL_ONLY_RELEASE_MD5 = "d97ad5c78a8ece747f65f77956c68a22"
+LITE_RELEASE_S4_MD5 = "bacaa69fb96a5d816234dd75206110c8"
+LITE_RELEASE_MD5 = "efbe4716955f271865afc787c9e87f52"
+FULL_ONLY_RELEASE_S4_MD5 = "8dd95354d0f9eb65bc319c3a4db79870"
+FULL_ONLY_RELEASE_MD5 = "b9f27e2d9ab808568dcdb1f86688e4ac"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "dd38743aa2d8d55fff717d96b6e605e7"
-FULL_ONLY_NOFILTER_S4_MD5 = "8a2a28769d293db7f9e024641a8cf2c0"
+LITE_NOFILTER_S4_MD5 = "70ac1cf6d4e3ae072cf9d60bfd59791a"
+FULL_ONLY_NOFILTER_S4_MD5 = "9366bc5a3908d93b1caa7139a53d435d"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -3638,12 +3638,12 @@ if sett >= sm.RESERVE:          # the reserve: the module ends segment 1
     mod = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)
 else:                           # the tables' hole (NAM Full): reserved right below the info module's room
     mod = im.rd(sett, R.image_fn_hole(im, lite=LT).at("info") - sett)
-meter = S.collect([__import__("dsp_meter")])   # the meter's declarations (and Look A's, in every build): no filter's
+meter = S.collect([__import__("dsp_meter"), __import__("interface_settings")])   # the meter's and the interface's declarations (and Look A's, in every build): no filter's
 blob = S.read_blob(lambda va, n: im.rd(va, n))
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
                                      ir_cls="ir_cls" in live,
-                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a"]
-                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD])],
+                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "interface"]
+                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Interface (restart to apply)", [0xE4])],
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3681,9 +3681,9 @@ def test_filter_off_mix():
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 2924 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 3064 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's page alone), the info module at {d['info']}")
+              f"zeros, the settings module {d['size']} B (the meter's and the interface's pages), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full

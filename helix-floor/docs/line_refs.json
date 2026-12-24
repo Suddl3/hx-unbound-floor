@@ -1039,9 +1039,9 @@
   "helix-floor/floor/unbound_info.py:69": ["3ed2dd0873", "REGALL = 0x280ee594"],
   "src/ramboot/ramboot.h:22-30": ["73fb4d3085", "#define RB_STUB_ADDR    0x10090000u"],
   "src/ramboot/usb_mon.h:5-9": ["d28195416e", "* control one, polled, full speed. The computer asks with ve"],
-  "tests/test_floor_emulator.py:148-154": ["9e27d2fe8a", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
+  "tests/test_floor_emulator.py:148-154": ["dfd30d8508", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
   "tests/test_floor_manifest.py:213-221": ["859884b728", "def test_place_is_free():"],
   "tests/test_floor_tables_sdram.py:105": ["910ebcf0af", "stock = os.environ.get(\"HX_FLOOR_HXF\")"],
-  "tests/test_floor_tables_sdram.py:48-50": ["96ef0682fd", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
+  "tests/test_floor_tables_sdram.py:48-50": ["3e2ab85b1f", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
  }
 }

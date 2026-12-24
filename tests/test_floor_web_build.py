@@ -1020,15 +1020,15 @@ def test_full_reference_mixes(tmp_path, mix):
 def test_page_store_mix_is_the_lite_release(tmp_path):
     """The page's NAM Full build with the new screens, names, meter and the IR/NAM filter (MNLFI), built as the worker
     builds it (its environment and its fetched files only: the lite store's modules among them) but without the metronome
-    and browsing settings (METRONOME=0, BROWSE=0) and without the NAM features (NAM_AMP_LIST=0, NAM_FULL_NOTE=0: all
+    and browsing settings (METRONOME=0, BROWSE=0) and without the NAM features (NAM_AMP_LIST=0, NAM_FULL_NOTE=0, and NAM_PATH_NOTE=0, the note on the stock's screens: all
     four, build_floor2.nam_features_off), is the release with Look A byte for byte: the lite release, test_fn_release's LITE_RELEASE_MD5 (that build: build_floor2.STORE_MIX,
-    --full, stage_look.py; the Full-only fallback, NAM_FN_FULL_ONLY, is not a page build). So those three are all the
+    --full, stage_look.py; the Full-only fallback, NAM_FN_FULL_ONLY, is not a page build). So those are all the
     page's MNLFI adds to that release (test_full_reference_mixes builds it)."""
     pinned = re.search(r'^LITE_RELEASE_MD5 = "([0-9a-f]{32})"', (ROOT / "helix-floor/floor/test_fn_release.py").read_text(
         encoding="utf-8"), re.M)[1]
     assert dict(reference())["MNLFI"] != pinned
     got = browser_builds(tmp_path, ["MNLFI"], full=True, metronome="0", browse="0",
-                         extra={"NAM_AMP_LIST": "0", "NAM_FULL_NOTE": "0"})
+                         extra={"NAM_AMP_LIST": "0", "NAM_FULL_NOTE": "0", "NAM_PATH_NOTE": "0"})
     assert got == {"MNLFI": pinned}, (got, pinned)
 
 
