@@ -2760,11 +2760,11 @@ vk_rst:                             @ the class 5 case: r5 the message, r6 the s
     cmp r3, #0
     bne 3f
     strb r3, [r4]
-3:  movs r3, #P_NOSLOT_N
-    str.w r3, [r7, #0x9c]           @ P_NOSLOT
-    movs r3, #1                     @ page 2's knobs stay on screen while it counts (vk_shown): only the version changed
+3:  str r6, [r4, #PG_SBLOCK]        @ page 2's knobs stay on screen while P_NOSLOT counts (vk_shown): only the version
+    movs r3, #1                     @ changed (set before the count: a draw of another task between hides nothing)
     strb r3, [r4, #PG_SHOW]
-    str r6, [r4, #PG_SBLOCK]
+    movs r3, #P_NOSLOT_N
+    str.w r3, [r7, #0x9c]           @ P_NOSLOT
     ldr r3, =RST_F1
     blx r3
     movs r1, #0
@@ -2806,6 +2806,12 @@ vk_shown:                           @ from vk_slot, page 2 of a block's paramete
     moveq r0, #1
     movne r0, #0
 1:  pop {r4, pc}
+
+vk_unshow:                          @ the knobs stay no more (r0, r1)
+    adr r1, vk_pg
+    movs r0, #0
+    strb r0, [r1, #PG_SHOW]
+    bx lr
 
 vk_pgdraw:                          @ from vk_drawstate (knob 1's draws on a block's panel): the mark ends on another
     push {r4, r5, r6, lr}           @ preset or timed out, else follows the panel's page (r0-r3, r12)
@@ -3533,13 +3539,15 @@ vk_redraw:                          @ the panel's redraw (panel, full), its firs
     beq 1f
 0:  ldr r3, =MSG_END
     blx r3
-1:  ldr r1, [sp, #4]                @ a full redraw hides every widget first; while page 2's knobs stay (vk_shown: the
+1:  ldr r4, =PANEL
+    ldrb r0, [r4, #P_KIND]
+    cbz r0, 3f
+    bl vk_unshow                    @ another kind of panel (the Action menu) drawn over them: they stay no more, the full
+    b 2f                            @ redraw back to the block's parameters wipes as the stock's
+3:  ldr r1, [sp, #4]                @ a full redraw hides every widget first; while page 2's knobs stay (vk_shown: the
     cbz r1, 2f                      @ reset comes inside the type change, the step's own full redraw after it), not
-    ldr r4, =PANEL
     ldr r0, [r4, #P_NOSLOT]
     cbz r0, 2f
-    ldrb r0, [r4, #P_KIND]
-    cbnz r0, 2f
     ldrb r0, [r4, #P_PAGE]
     cmp r0, #1
     bne 2f

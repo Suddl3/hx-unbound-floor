@@ -548,14 +548,35 @@ class TestNoFlash(unittest.TestCase):
         self.assertEqual(self.full(f, nohide=0), 1, "the count over: as the stock")
         f.panel(page=0)
         self.assertEqual(self.full(f), 1, "page 1")
-        f.panel(kind=1, page=1)
-        self.assertEqual(self.full(f), 1, "another panel kind")
         f.panel(page=1)
         f.select(5, 0, 383)
         self.assertEqual(self.full(f), 1, "not of the Lite family any more")
         f.select(6, 0, 516)
         self.assertEqual(self.full(f), 1, "another block")
         self.assertEqual(self.full(stepper()), 1, "no step")
+
+    def test_the_action_menu_ends_it(self):
+        """Review 9: the Action menu opened and closed inside the count: its icons are wiped, as the stock does."""
+        for full in (0, 1):
+            f = self.stepped()
+            self.assertEqual(self.full(f), 0)
+            f.panel(kind=1, page=1)
+            self.assertEqual(self.full(f, full), full, "the menu's own redraw")
+            f.panel(page=1)
+            self.assertEqual(self.full(f), 1, "back to the knobs: the wipe")
+            self.hides(f)
+
+    def test_the_knobs_stay_before_the_count_starts(self):
+        """Review 9: another task's draw between vk_rst's writes: the block and the mark are there when the count is."""
+        from unicorn import UC_HOOK_MEM_WRITE
+        f, seen = stepper(), []
+        pg = f.base + f.syms["vk_pg"]
+        f.turn(2, 1)
+        h = f.u.hook_add(UC_HOOK_MEM_WRITE, lambda u, t, a, n, v, _: seen.append(
+            (f.byte(pg + 28), f.word(pg + 32))), begin=PANEL + 0x9C, end=PANEL + 0x9C)
+        f.msg(0x0A)
+        f.u.hook_del(h)
+        self.assertEqual(seen, [(1, 5)])
 
     def test_every_other_reset_hides_as_the_stock(self):
         f = stepper()
