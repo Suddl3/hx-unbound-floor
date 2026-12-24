@@ -110,6 +110,25 @@ SETTING_INIT, PRESET_SETTINGS = 0x2814EA2C, 0x284E6BF8         # a setting's lim
 MODEL_SETTINGS = ((0x284E66FC, 0x96, 15), (0x284E6990, 0xBE, 14))   # those that are a model's parameters: records of 0x2c bytes
 
 
+def boot_default(v, boot):
+    """The boot of an image with Look A, Interface at Default. boot: the rig's _boot_look_a. -> the words of CODE it changed"""
+    v.look_a = False
+    if not switchable():
+        v.put(be.DELAY_SLOT, be.DELAY_STOCK)
+        return []
+    v.setting(SETTING, 0)
+    was = {b: v.read(b, n) for b, n in CODE}
+    try:
+        boot()
+    except AssertionError as e:
+        if not any(x in str(e) for x in ("stayed off", "made no task")):
+            raise
+    else:
+        raise AssertionError("Look A came on at Default")
+    return [b + k for b, n in CODE for now in [v.read(b, n)] if now != was[b]
+            for k in range(0, n, 4) if now[k:k + 4] != was[b][k:k + 4]]
+
+
 class Screen(copy_.Screen):
     """kind: "look" (Look A), "default" (the same image, Interface at Default) or "plain" (the mix without Look A)."""
 
@@ -164,24 +183,11 @@ class Screen(copy_.Screen):
         """Look A's own boot code with the setting where this kind has it; before the setting is there, Default is the image
         with that code left out and the system delay the stock's again."""
         self.put(lp.PACK_AT, lp.word(grid=self.grid_view))
-        if switchable() and self.kind != "before":
-            self.setting(SETTING, int(self.kind == "look"))
         if self.kind in ("look", "before"):
+            if switchable() and self.kind == "look":
+                self.setting(SETTING, 1)
             return super()._boot_look_a()
-        self.look_a = False
-        if not switchable():
-            self.put(be.DELAY_SLOT, be.DELAY_STOCK)
-            return
-        was = {b: self.read(b, n) for b, n in CODE}
-        try:
-            super()._boot_look_a()
-        except AssertionError as e:
-            if not any(x in str(e) for x in ("stayed off", "made no task")):
-                raise
-        else:
-            raise AssertionError("Look A came on at Default")
-        self.after_boot = [(b + k) for b, n in CODE for now in [self.read(b, n)] if now != was[b]
-                           for k in range(0, n, 4) if now[k:k + 4] != was[b][k:k + 4]]
+        self.after_boot = boot_default(self, super()._boot_look_a)
 
     def render(self, view=None):
         """copy_'s, with the frame handed over in both images (the one without Look A has the DSP meter there)."""

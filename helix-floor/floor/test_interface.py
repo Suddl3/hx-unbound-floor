@@ -100,6 +100,43 @@ def test_the_amp_folder_at_default():
     assert other and all(x > 460 or y > 352 for x, y in other), "more than the third column and the name under the list"
 
 
+@functools.lru_cache(None)
+def picking():
+    """test_amp_list_picker.py's rig (four Lite 16 captures) at Default"""
+    import test_amp_list_picker as A
+
+    class Default(A.P.Picking):
+        def _boot_look_a(self):
+            L.boot_default(self, super()._boot_look_a)
+    return A, A.started(rig=Default)
+
+
+@pytest.mark.parametrize("mode", ["now", "click", 1000])
+@pytest.mark.parametrize("row, number", enumerate((3, 10, 12, 15)))
+def test_the_folder_opens_on_the_blocks_capture(row, number, mode):
+    """The stock's list too, whatever Browsing does (now: its Default, each step loads)."""
+    A, r = picking()
+    g, P = A.Rig(r.back_to_start()), A.P
+    r.set("now", 3000)
+    r.assign(1, 12, 2, 0)
+    r.open(1).tick(3)
+    for _ in range(8):
+        r.press(P.UP)
+    r.press(P.DOWN)
+    r.press(P.UP)
+    for _ in range(row):
+        r.press(P.DOWN)
+    r.tick(3)
+    assert A.number(g) == number
+    r.press(P.JOY_PRESS)
+    r.tick(3)
+    r.set(mode, 3000)
+    r.open(1).tick(3)
+    if mode == "now" and row and r.cursor() == (P.MODELS, (12, 2, 0)):
+        pytest.xfail("the stock's list finds its place by the preset id, which a type's captures share: the first of them")
+    assert r.cursor() == (P.MODELS, (12, 2, row)) and A.number(g) == number
+
+
 def test_global_settings_page_by_page():
     """Every label and value, and the picture; Unbound has the pages of UNBOUND_ONLY more."""
     got, want = (L.settings_pages(L.rig(kind)) for kind in ("default", "plain"))
