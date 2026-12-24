@@ -70,7 +70,7 @@ M0_END_AT, M0_END_STOCK = 0x200009A6, bytes.fromhex("012003b0")  # movs r0, #1; 
 # What the parts are made from: m4/look_a.json records their MD5s, and test_look_prebuilt.py says when they are stale
 SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_reset.s", "m4/m0_idle.s",
            "look_header.py", "look_panel.py", "look_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
-           "auto/look_panel_live.py", "auto/io_meter_live.py")
+           "auto/look_panel_live.py", "auto/io_meter_live.py", "m4/title_row.json")
 PART_FILES = {"header": "look_header.bin", "font": "look_font.bin", "panel": "look_panel.bin", "far": "look_panel_far.bin",
               "meter": "io_meter.bin"}
 
@@ -259,6 +259,14 @@ def add(e0, live, p=None):
     swap(M0_START_CALL, bl(M0_START_CALL, M0_START_STOCK), bl(M0_START_CALL, m0_syms["pre"]))
     swap(M0_STOP_LITERAL, struct.pack("<I", M0_STOP_STOCK), struct.pack("<I", m0_syms["idle"] | 1))
     swap(M0_END_AT, M0_END_STOCK, bl(M0_END_AT, m0_syms["boot"]))
+    # the title row's hook on the stock picture paint stays in the image; the boot code starts Look A only where it finds
+    # exactly these bytes, and puts Look A's hook in their place
+    import title_row
+    paint = title_row.paint_patch()[title_row.STOCK_PAINT]
+    seg, o = at(title_row.STOCK_PAINT, 8)
+    assert bytes(seg[o:o + 8]) == paint, "the stock picture paint is not the title row's hook"
+    if paint not in boot:
+        raise SystemExit("Look A's boot code was made for another title row (title_row.py): run stage_look.py --prebuild")
     # the two switches: the settings framework's vids (settings.py), which the boot code puts on Preferences; their table
     # entries say so (shown), for HX Edit Unbound
     assert "fs_tab" in live, "Look A's switches need the settings module (a build with the DSP meter has it)"
@@ -279,9 +287,6 @@ def add(e0, live, p=None):
 def with_look(data, live):
     """An unpacked image (l6ia bytes) -> the same with Look A in Entry 0, every other entry unchanged."""
     e0 = pa.get_entry_swapped(data, 0)
-    import title_row                            # Look A hooks the stock picture paint at run time and calls the title
-    e0, line = title_row.unhook_e0(e0)          # row's tr_after itself: the title row's hook gives the paint back first
-    print(line)
     new, info = add(e0, live)
     img, _, _ = l6ia.rebuild_archive(data, {0: new})
     assert pa.get_entry_swapped(img, 0) == new and pa.get_entry_swapped(img, 1) == pa.get_entry_swapped(data, 1)

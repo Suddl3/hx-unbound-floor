@@ -76,10 +76,10 @@ def image():
                for a in changed[1]), "segment 1's old bytes changed"
     for a in shown:
         assert base_rd(a, 4) != built_rd(a, 4), f"{a:#x}: the shown flag is not set"
-    # the title row's hook on the stock picture paint is back to stock: Look A calls the title row itself
+    # the title row's hook on the stock picture paint stays: Look A's takes its place when it starts, not before
     paint = title_row.STOCK_PAINT
-    assert changed[2] == [paint, paint + 4, stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
-    assert base_rd(paint, 8) == title_row.paint_patch()[paint] and built_rd(paint, 8) == title_row.STOCK_PAINT_BYTES
+    assert changed[2] == [stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
+    assert base_rd(paint, 8) == built_rd(paint, 8) == title_row.paint_patch()[paint]
     assert set(changed[3]) <= {0x200034B4, 0x200009B8, 0x200009A4, 0x200009A8}, [hex(a) for a in changed[3]]
     at = lambda k, a, n: bytes(BUILT[k][1][a - BUILT[k][0]:a - BUILT[k][0] + n])
     for name in ("header", "panel"):
@@ -94,7 +94,7 @@ def image():
         if a >= stage_look.RESERVE:
             want[a - stage_look.RESERVE:a - stage_look.RESERVE + 1] = b
     assert reserve(BUILT) == want, "the reserve changed"
-    print("image: only the reset call, the delay word, the title row's paint hook and the audio core's three places changed; parts in place")
+    print("image: only the reset call, the delay word and the audio core's three places changed; parts in place")
 
 
 def sdram_parts():
@@ -312,6 +312,8 @@ def boot():
     print(f"boot: starts after 3000 home calls, leaves memory as the three loaders do; task stack used {used} bytes")
 
     for what, change, code in (("a setter changed", (lp.HOOKS["rect"][0], bytes(4)), 7),
+                               ("the picture paint the stock's, not the title row's", (title_row.STOCK_PAINT,
+                                                                                         title_row.STOCK_PAINT_BYTES), 7),
                                ("another home paint", (NODE + 4, struct.pack("<I", 0x1001F2DF)), 3),
                                ("the slot taken", (pl.SLOT_AT, struct.pack("<H", 5)), 11)):
         b = Boot()

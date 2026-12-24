@@ -810,23 +810,20 @@ def test_home_holds_only_the_module():
 
 
 @needs_stock
-def test_install_hooks_the_picture_paint_and_unhook_gives_it_back():
+def test_install_hooks_the_picture_paint():
     im = stock_image()
     TR.install(im)
     assert im.rd(TR.STOCK_PAINT, 8) == TR.paint_patch()[TR.STOCK_PAINT]
     assert im.rd(TR.HOME, TR.HOME_END - TR.HOME) == TR.blob()
-    TR.unhook(im)
-    assert im.rd(TR.STOCK_PAINT, 8) == TR.STOCK_PAINT_BYTES == bytes.fromhex("70b5144686b00546")
-    assert im.rd(TR.SITE, 8) == TR.site_patch()[TR.SITE]          # the words and the column stay
+    assert im.rd(TR.SITE, 8) == TR.site_patch()[TR.SITE]
 
 
-@needs_stock
-def test_unhook_e0_matches_unhook():
-    im = stock_image()
-    TR.install(im)
-    e0, _ = TR.unhook_e0(bytes(im.b))
-    TR.unhook(im)
-    assert e0 == bytes(im.b)
+def test_look_a_takes_the_hook_when_it_starts():
+    """The image keeps the hook (NAM's icons with the stock's screens); Look A's boot code looks for exactly these bytes."""
+    import look_boot
+    import look_panel
+    assert look_boot.resting()["picture"] == TR.paint_patch()[TR.STOCK_PAINT]
+    assert look_panel.HOOKS["picture"][0] == TR.STOCK_PAINT
 
 
 # ---- every mix carries it (never optional, no switch of any kind) ------------------------------------------
@@ -857,9 +854,7 @@ def test_every_mix_carries_it():
     assert len(mixes) == 194
     # every build: stage_main installs the module, the window and the picture hook with no condition
     assert calls_under_no_if(os.path.join(ROOT, "helix-floor/floor/stage_main.py"), None, "title_row.install") == [False]
-    assert calls_under_no_if(os.path.join(ROOT, "helix-floor/floor/stage_look.py"), "with_look",
-                             "title_row.unhook_e0") == [False]
-    # Look A mixes: the hook goes back to Look A, which draws the picture through tr_picture in every one of its parts
+    # Look A mixes: the hook stays in the image; Look A takes its place at start-up and draws the picture through tr_picture in every one of its parts
     import json
     import re
     import stage_look

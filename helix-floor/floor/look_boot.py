@@ -29,6 +29,7 @@ import look_header as lh  # noqa: E402
 import look_header_live as hl  # noqa: E402
 import look_panel as lp  # noqa: E402
 import look_panel_live as pl  # noqa: E402
+import title_row  # noqa: E402
 
 M4 = os.path.join(HERE, "m4")
 VA = 0x29F60000                 # SDRAM, beside the live tools' stubs and under the meters: nothing else names it
@@ -64,6 +65,13 @@ def parts():
     meter = im.build()
     return {"header": (lh.VA, header), "font": (lh.FONT_VA, font), "panel": (lp.VA, panel), "far": (lp.FAR_VA, far),
             "meter": (METER_VA, meter)}
+
+
+def resting():
+    """{setter: its first 8 bytes in a build before Look A starts}: the stock's, but the picture paint's, which is the title
+    row's hook (every build has it: NAM's icons with the stock's screens). Look A's hook takes its place; it paints as the
+    stock does and calls the title row's tr_after itself."""
+    return {**{n: bytes.fromhex(h) for n, h in pl.STOCK.items()}, "picture": title_row.paint_patch()[title_row.STOCK_PAINT]}
 
 
 def config(dm_cfg, built):
@@ -113,7 +121,7 @@ def config(dm_cfg, built):
     d("HOOKS", len(names))
     array("HOOK_AT", [lp.HOOKS[n][0] for n in names])
     array("HOOK_OFF", [lp.HOOKS[n][1] for n in names])
-    table("HOOK_STOCK", [list(struct.unpack("<2I", bytes.fromhex(pl.STOCK[n]))) for n in names])
+    table("HOOK_STOCK", [list(struct.unpack("<2I", resting()[n])) for n in names])
     array("ORDER", [names.index(n) for n in pl.ORDER])
     d("PAINTS", len(pl.PAINTS))
     table("PAINT", [[slot, stock, view or 0, mine, old] for slot, stock, view, mine, old in pl.PAINTS])
