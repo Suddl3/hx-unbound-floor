@@ -77,6 +77,16 @@ slot where it can, and it tells you which Model to set where it cannot): get it 
 the migration before you play those presets. The builder's converter makes User IR `.wav` files, for builds without the
 store.
 
+**A NAM block's title.** In every build, the knob panel's title of a selected NAM block reads `NAM Lite`, `NAM Full`,
+`NAM L16`, `NAM L14` or `NAM Pedal`, then the capture's name. For the four amp types the name starts at one place, so a
+Version knob step changes the word and leaves the name where it is. The word and the title's icon are in NAM's colour: the
+Amp icon for the four amp types and a pedal outline for the Pedal; with Look A and a picture store a capture's own
+picture takes the icon's place. A NAM block's chain tile, where it would show the plain amp box (a capture without a
+picture, or a build without pictures), shows an amp box with its type (Lite, Full, L16, L14) or a pedal with NAM, in
+NAM's colour and dimmed as the stock tiles are when bypassed. Look A's model list shows the same drawings for the NAM
+models and for captures without a picture ([`title_row.py`](helix-floor/floor/title_row.py)). HX Edit shows the blocks as
+before.
+
 **On a PC:** you need Python 3.10+, `capstone`, and your own Line 6 stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf` (MD5 `805caa03e8a30fd6ff7892f32ed5a9f4`):
 
 ```bash

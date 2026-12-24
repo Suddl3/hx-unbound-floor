@@ -26,6 +26,9 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_A
 
 # the widgets' erase and paint routines -> where a widget (r2) has its redraw area, whose +0x24 says "draw it"
 WIDGETS = {0x2808DE50: 0x2C, 0x2808DE84: 0x2C, 0x2808EA08: 0x18, 0x2808EA38: 0x18, 0x2808E4E0: 0x20, 0x2808E56C: 0x20}
+# The grid's refill has asked the core for a path's split and join (two words on its stack). The core is not here and nothing
+# fills them: they are what an empty preset has, none, and not what an earlier call left there.
+JOINTS_READ = 0x280D1E1C
 CLEAR = 0x2808A0E0
 PANEL_WIDGETS = 0x280CE260                              # puts the lower panel's widgets in their places (app init's call)
 LOAD, LOAD_BODY = 0x28104484, 0x28104488                # every preset load; past the hook that counts them
@@ -75,6 +78,7 @@ class Screen(dc.Screen):
         self._at(draw.DRAW_TEXT, lambda u, *_: self.letters(u))
         self._at(CLEAR, self.clear)
         self._at(LOAD_BODY, self._load_body)
+        self._at(JOINTS_READ, lambda u, *_: u.mem_write(u.reg_read(UC_ARM_REG_SP) + 0x14, bytes(8)))
         for at, area in WIDGETS.items():
             self._at(at, lambda u, a, s, _, area=area: self.force(u, area))
 

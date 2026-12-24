@@ -32,6 +32,7 @@ import l6ia  # noqa: E402
 import patch_amp as pa  # noqa: E402
 import arm_guards  # noqa: E402
 import ir_title  # noqa: E402
+import title_row  # noqa: E402
 import screen_mirror  # noqa: E402
 import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
@@ -654,6 +655,11 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(screen_mirror.apply(im, mirror[0], mirror[2]))
     if meter:
         log.append(dsp_meter.apply(im, meter[0], meter[2]))
+    # the title row of a NAM block (title_row.py): in every build, never optional; after the DSP meter, whose build check
+    # reads the stock picture paint the title row's picture hook takes (Look A takes that hook over, stage_look)
+    log.append(title_row.install(im))                  # (in seg2's DSP-program copy, clear of the tables)
+    if hole:                                           # the copy as built now holds the title row too
+        hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if ck:
         for va, want in clk_stop.STOCK.items():
             assert im.rd(va, len(want)) == want, f"clock-stop site {va:#x} is not stock: {im.rd(va, len(want)).hex()}"

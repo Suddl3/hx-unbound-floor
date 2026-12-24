@@ -75,7 +75,8 @@
  * Tuner: its bars become rounded segments (greys bluish; lit colours stay) and the note sits on a card.
  *
  * On the home screen the selected block's picture (the installed build's block pictures, as on its tile) is drawn over
- * the title's category icon. A NAM block, or one without a picture, keeps the icon.
+ * the title's category icon. A NAM block's title (the title row's, title_row.py: TR_STATE) gets the title row's
+ * picture instead: its capture's, as on its tile. A block, or a capture, without a picture keeps the icon.
  *
  * Dials: lp_present runs before the stock frame present and draws a dial for each shown slider (its value and bright
  * colour), only on the home screen. A frame holding a dial whose slider is gone has
@@ -107,6 +108,7 @@ typedef unsigned int u32;
 
 #define FAR __attribute__((section(".far"), noinline))     /* in slow memory: menu screens and screen changes only */
 #define NEAR __attribute__((noinline))  /* a pixel loop FAR code calls: kept in the fast memory */
+#define SLOW __attribute__((section(".far.data")))      /* in SDRAM: the fast memory is full */
 #define R8(a) (*(volatile u8 *)(a))
 #define R32(a) (*(volatile u32 *)(a))
 #define PACK_AT (0x284e80acu + 0x28u * 58u + 0xcu)  /* pack word 58's value (settings.py): the two switches' bits */
@@ -122,6 +124,18 @@ static inline __attribute__((always_inline)) u32 setting(u32 lsb)
 #define HOME_VIEW 0x2818c21cu
 #define HOME_SIZE 0x16c0u               /* the title widgets start here */
 #define ARROW (HOME_VIEW + 0x1908u)     /* path 2's input hook arrow: a picture 48 above its row */
+/* the title row (title_row.py, every build): its state word (bit 0 a NAM block's title, bits 16..31 the picture id icon A
+ * then held), its picture lookup (the capture's picture, as the chain tile's; side 36 then; 0 none), its drawing after
+ * the stock picture paint (a NAM block's title icon and chain tile in NAM's colour) and its card pictures (a NAM type's
+ * drawing, 36 x 36, for the model list), which go at TR_CARDS (free SDRAM after the title row, 5 x 2592 B, then the Pedal's
+ * again for the list view) */
+#define TR_STATE 0x28030000u
+#define TR_PICTURE ((u32 (*)(int *))(0x28030004u + 1))
+#define TR_AFTER ((void (*)(u32, u32))(0x28030008u + 1))
+#define TR_CARD ((void (*)(u32, u32))(0x2803000cu + 1))
+#define TR_CARDS 0x28031000u
+#define PEDAL_CARD (TR_CARDS + 2592 * 4)
+#define PEDAL_ROW (TR_CARDS + 2592 * 5)     /* the Pedal's, its 36 rows in the 32 a list row shows */
 #define SCREEN0 0x281737d8u             /* bit 0: the home screen is the active one */
 #define STATE60 0x281852b4u             /* 1 in the Action menu / move mode */
 #define PANEL_LO 0x281b8900u
@@ -778,9 +792,21 @@ FAR static u16 tab_ground(int i)
 #define TYPES 0x28189c14u               /* +0x2a shown, +0x2c surface */
 #define MODELS 0x28189ff4u
 
+#define AMP_CAT 12                      /* the category and type NAM's models are listed under */
+#define NAM_TYPE 2
+FAR static int listed(int *type);
+#ifdef NAM_VIOLET
+#define NAM_TINT 8                      /* past the categories': a NAM model's row in the list view */
+#define TINTS 9
+#define NAM_TINTS [NAM_TINT] = C5(3, 3, 7)              /* VIOLET as colours() makes them */
+#define NAM_EDGES [NAM_TINT] = C5(15, 12, 31) ^ 1
+#else
 #define TINTS 8
-static u16 tint[TINTS] __attribute__((section(".data"))) = { 0 };   /* each category's dim and full colour, as last read */
-static u16 edge_of[TINTS] __attribute__((section(".data"))) = { 0 };
+#define NAM_TINTS 0
+#define NAM_EDGES 0
+#endif
+static u16 tint[TINTS] __attribute__((section(".data"))) = { NAM_TINTS };   /* each category's dim and full colour, as last read */
+static u16 edge_of[TINTS] __attribute__((section(".data"))) = { NAM_EDGES };
 
 static void colours(void)
 {
@@ -846,6 +872,11 @@ FAR static u16 model_ground(int side, int i, u16 *edge)    /* a few reads: slow 
     int sel = model_look(side, i), cat = side || !MODEL_WAITS ? category() : i;     /* two on the left: each in its own */
 #else
     int sel = R8(widget + 0x18) == BOLD, cat = category();
+#endif
+#ifdef NAM_VIOLET
+    int type;
+    if (side == 2 && listed(&type) == AMP_CAT && type == NAM_TYPE)
+        cat = NAM_TINT;
 #endif
     u16 c = 0;
     if (R8(widget + 0x2a) == 1)
@@ -983,17 +1014,15 @@ NEAR static void rounded(u16 *fb, int x, int y, int w, int h, u16 c, u16 edge, i
             }
             u16 v = p[k];
             int cx = k < 9 ? 9 - k : k - (w - 10), cy = j < 9 ? 9 - j : j - (h - 10), out = c ? 0 : 1;
-            u16 to = c;
+            int side = k < 2 || j < 2 || k >= w - 2 || j >= h - 2, rim = side;
             if (cx > 0 && cy > 0) {
                 int d2 = (2 * cx - 1) * (2 * cx - 1) + (2 * cy - 1) * (2 * cy - 1);
+                rim = d2 > 230;
                 if (d2 > 324)
                     out = 1;
-                else if (d2 > 230)
-                    to = edge;
-            } else if (k < 2 || j < 2 || k >= w - 2 || j >= h - 2) {
-                to = edge;
             }
-            if (!ours(v, out || to != c || k < 2 || j < 2 || k >= w - 2 || j >= h - 2))
+            u16 to = rim ? edge : c;
+            if (!ours(v, out || rim || side))   /* (on a plain card too: an old edge's round corners) */
                 continue;
             if (bar && k >= 3 && k < 7 && j >= 8 && j < h - 8)
                 to = CHOSEN_EDGE;
@@ -1017,8 +1046,8 @@ FAR static void undash(u16 *fb, int x, int y, int w, int h)
         u16 v = *q;
         while (n < 12 && q[n * step] == v)
             n++;
-        for (int i = 0; n == 12 && i < 9; i++)
-            if (v == br_faint(CARD, i < 8 ? edge_of[i] : CHOSEN_EDGE)) {
+        for (int i = 0; n == 12 && i <= TINTS; i++)
+            if (v == br_faint(CARD, i < TINTS ? edge_of[i] : CHOSEN_EDGE)) {
                 dashes(fb, x, y, w, h, 9, CARD, v);
                 break;
             }
@@ -1498,6 +1527,36 @@ FAR static u32 stored_picture(u32 id, int *side)
 static u32 named[8] __attribute__((section(".data"))) = { 0 };          /* each row's name, hashed, and its picture */
 static u32 pictured[8] __attribute__((section(".data"))) = { 0 };
 
+/* a NAM model's card picture (the title row's drawing of its type, made once into TR_CARDS), or 0 for any other id */
+FAR static u32 nam_card(u32 id)
+{
+    static u8 made __attribute__((section(".data"))) = 0;
+    u32 k = id == 380 ? 0 : id == 383 ? 1 : id == 516 ? 2 : id == 572 ? 3 : id == 768 ? 4 : 5;   /* title_row's order */
+    if (k == 5)
+        return 0;
+    if (!made) {
+        for (u32 j = 0; j < 5; j++)
+            TR_CARD(j, TR_CARDS + 2592 * j);
+        volatile u16 *to = (volatile u16 *)PEDAL_ROW + 36 * 2;      /* thumb() draws rows 2..33: four of the plain ones out */
+        for (int j = 0; j < 36; j++)
+            for (int i = 0; j != 3 && j != 12 && j != 21 && j != 22 && i < 36; i++)
+                *to++ = ((volatile u16 *)PEDAL_CARD)[36 * j + i];
+        made = 1;
+    }
+    return TR_CARDS + 2592 * k;
+}
+
+/* a list entry's picture: the store's for this preset id, else a NAM type's drawing, 0 for any other. The amp list's module calls
+ * it (amp_list.py D_SPIC) for a capture without a picture of its own */
+FAR __attribute__((used, noinline)) static u32 card_picture(u32 id, int *side)
+{
+    u32 at = stored_picture(id, side), card = at && *side == 36 ? 0 : nam_card(id);
+    if (!card)
+        return at;
+    *side = 36;
+    return card;
+}
+
 #ifdef NAM_RAIL
 /* the NAM amp list's module (amp_list.py), through its veneers when the build has it: a capture's picture by its store
  * number, a row's whole name, an entry's name */
@@ -1509,7 +1568,7 @@ static u32 pictured[8] __attribute__((section(".data"))) = { 0 };
 FAR static u32 entry_picture(u32 e, int *side)
 {
     u32 id = *(volatile u16 *)(e + 12);
-    return AL_ON ? AL_PIC(id, side, e) : stored_picture(id, side);
+    return AL_ON ? AL_PIC(id, side, e) : card_picture(id, side);
 }
 
 FAR static u32 entry_name(u32 e)
@@ -1522,13 +1581,26 @@ FAR static u32 entry_name(u32 e)
     return r0;
 }
 #else
-#define entry_picture(e, side) stored_picture(*(volatile u16 *)((e) + 12), (side))
+#define entry_picture(e, side) card_picture(*(volatile u16 *)((e) + 12), (side))
 #define entry_name(e) ((e) + 14)
 #endif
 
-/* the picture of the first model called name (0: none) */
+/* entry e's card if it is a NAM block type (not a capture of the amp list's, which is tagged), or 0 */
+FAR static u32 type_card(u32 e)
+{
+#ifdef NAM_RAIL
+    if (AL_ON && R8(e + 0x2a) == 0xa1 && R8(e + 0x2b) == 0x5e)      /* m4/amp_list.s TAG0, TAG1 */
+        return 0;
+#endif
+    return nam_card(*(volatile u16 *)(e + 12));
+}
+
+/* the picture of the first model called name (0: none); a NAM block type's is its card, whatever the store holds under its
+ * id, from any list's entry of that name (the first may be another list's, whose id is not the model's) */
 FAR static u32 picture_of_name(u32 name)
 {
+    int seen = 0, nam = R8(name) == 'N' && R8(name + 1) == 'A' && R8(name + 2) == 'M';
+    u32 first = 0;
     for (int k = 0; k < 19 * 4; k++) {
         u32 e = R32(MODEL_TABLE + 4 * k), n = R32(MODEL_COUNTS + 4 * k);
         if ((e - 0x28000000 >= 0x1000000 && e - 0x10000000 >= 0x100000) || n > 200)    /* amps: local */
@@ -1539,12 +1611,20 @@ FAR static u32 picture_of_name(u32 name)
                 j++;
             if (R8(name + j) || R8(e + 14 + j))
                 continue;
-            int side = 0;
-            u32 at = entry_picture(e, &side);
-            return side == 36 ? at : 0;
+            u32 card = nam ? type_card(e) : 0;
+            if (card)
+                return card;
+            if (!seen) {
+                int side = 0;
+                u32 at = entry_picture(e, &side);
+                first = side == 36 ? at : 0;
+                seen = 1;
+            }
+            if (!nam)
+                return first;
         }
     }
-    return 0;
+    return first;
 }
 
 /* rows 2..33 of a 36-pixel picture (0: none) on ground, from 4 pixels left of it up to the name: the stock leaves
@@ -1722,15 +1802,58 @@ FAR static u32 row_name(int i, u32 *hash)
     return s;
 }
 
-/* each shown model's picture at the left of its card */
+FAR static u32 favorite_entry(int row);
+static u32 liked[8] __attribute__((section(".data"))) = { 0 };      /* each favorite row's name hash and picture (bit 0: a */
+static u32 liked_picture[8] __attribute__((section(".data"))) = { 0 };  /* NAM drawing, for a row whose name finds none) */
+
+/* row i's picture. A favorite may be named anything: by its model (in the list view only a NAM drawing, where its name finds no
+ * picture) */
+FAR __attribute__((used, noinline)) static u32 row_picture(int i, u32 hash, int grid)
+{
+    u32 picture = pictured[i];
+    if (R8(KEYS_VIEW + 0x43) != 6)
+        return picture;
+    if (liked[i] != hash) {
+        u32 e = favorite_entry(R8(KEYS_VIEW + 0x49) + i), id = e ? *(volatile u16 *)(e + 12) : 0;
+        int side = 0;
+        u32 at = e ? type_card(e) : 0;
+        if (e && !at) {
+            at = stored_picture(id, &side);
+            at = side == 36 ? at : 0;
+            if (!at && (at = nam_card(id)))
+                at |= 1;
+        }
+        liked_picture[i] = at;
+        liked[i] = hash;
+    }
+    u32 at = liked_picture[i] & ~1u;
+    if (liked_picture[i] & 1 || !grid)
+        return picture || at - TR_CARDS >= 5 * 2592 ? picture : at;
+    return at ? at : picture;
+}
+
+static SLOW u8 row_pictures[2] = { 0, 0 };      /* the rows whose picture is in each frame, a bit each */
+
+/* each shown model's picture at the left of its card. A row the stock hides (the joystick out of the models, a shorter list)
+ * takes its picture along: the card's wipe takes only the card's own colours. In both frames: each finished one is copied
+ * into the other. The pickers' lists have none: nothing to wipe there */
 FAR static void model_pictures(u16 *fb)
 {
+    int n = (u32)fb != FB0, column = R8(KEYS_VIEW + 0x43);
     for (int i = 0; i < 8; i++) {
-        u16 e, ground = model_ground(2, i, &e);
+        u16 e, ground = model_ground(2, i, &e), *at = fb + (24 + 39 * i) * 800 + 484;
+        u8 row = (u8)(1 << i);
         u32 hash;
+        if (!ground && row_pictures[n] & row) {
+            row_pictures[n] &= (u8)~row;
+            if (column < SPLITS || column > OUTPUTS)
+                thumb(at, 0, 0);
+        }
         if (ground && row_name(i, &hash)) {
-            u16 *at = fb + (24 + 39 * i) * 800 + 484;
-            thumb(at, (const volatile u16 *)pictured[i], ground);
+            row_pictures[0] |= row;
+            row_pictures[1] |= row;
+            u32 picture = row_picture(i, hash, 0);
+            thumb(at, (const volatile u16 *)(picture == PEDAL_CARD ? PEDAL_ROW : picture), ground);
             if (!offered(MODELS + 0x30 * i))
                 fade(at, 36, 32, ground);
         }
@@ -1793,8 +1916,6 @@ FAR static u32 favorite_entry(int row)
  * are that part's (nam_window), so the stock's keys, turn, pages, refresh and pick all see that part as the list (the
  * amp list takes the index in it); off the models, or the list closed, they are the whole list's again. In the bar the
  * cards are the highlighted tab's first eight. Only with the grid: the list view is the stock's, the whole list */
-#define AMP_CAT 12
-#define NAM_TYPE 2
 #define NAM_ROW 13                      /* the rail's row of NAM; the categories after Amp one row lower */
 #define RAIL_ROWS 20
 #define TAG0 0xa1                       /* an amp list entry's mark (+0x2a, +0x2b) */
@@ -2096,54 +2217,76 @@ FAR static void nam_bar_cards(int column, int *top, int *n)
  * number is the block's Model (knob 0, read as the block title reads it: 0x2813aab9), of the same block type; none
  * stored at that Model: the plain block's entry, as the stock would choose with no capture before it. Only the chosen
  * entry and the first shown move (nothing is picked: the block keeps its model), then the stock's own refresh after a
- * place (0x280c9acc, as its notice does) and a paint. Grid only; any other list, or a chosen entry not a capture: as
- * the stock left it */
+ * place (0x280c9acc, as its notice does) and a paint. In the grid on the entry's tab, in the list view in the whole list.
+ * Any other list, or a chosen entry not a capture: as the stock left it */
 #define NAM_PARAM ((void (*)(u32, u32, void *, void *))0x2813aab9)
 #define NAM_PRESET ((u32 (*)(void))0x28114a1d)
+#define NAM_DESC ((int (*)(u32, u32, void *))0x28148ccd)    /* (preset, block, out: 52 bytes): the block's model */
 #define NAM_VIEW 0x28188eb8u
 
 FAR static void nam_place(u32 view, int dsp, int moved);
 
+/* the capture at the block's Model among the n entries from e with entry `chosen`'s preset id; none: the plain block's
+ * entry, else `chosen`; itself, when it is not a capture */
+FAR static int nam_at_model(u32 e, int n, int chosen, u32 id)
+{
+    if (!nam_ours(e + 48 * chosen))
+        return chosen;
+    u32 q[6];
+    for (int k = 0; k < 6; k++)
+        ((volatile u32 *)q)[k] = 0;
+    ((volatile u32 *)q)[0] = 0xfffffffeu;
+    NAM_PARAM(NAM_PRESET(), id, q, q + 3);
+    u32 model = ((volatile u32 *)q)[3] >> 8 | (u32)((volatile u8 *)q)[16] << 24;
+    u32 pid = *(volatile u16 *)(e + 48 * chosen + 12);
+    int plain = chosen;
+    for (int i = n - 1; i >= 0; i--) {
+        u32 m = e + 48 * i;
+        if (*(volatile u16 *)(m + 12) == pid && !nam_ours(m))
+            plain = i;
+    }
+    for (int i = 0; i < n; i++) {
+        u32 m = e + 48 * i;
+        if (*(volatile u16 *)(m + 12) == pid && nam_ours(m) && model - 1 < 128 && R8(m + 0x29) == model)
+            return i;
+    }
+    return plain;
+}
+
+/* the loaded model's entry in the whole list (shown: no tab's part), -1: not a NAM block, or a dual one's half. By its
+ * preset id: the place the stock's description gives is one in the tab it was loaded from */
+FAR static int nam_loaded(u32 id)
+{
+    u32 d[13], e;
+    for (int k = 0; k < 13; k++)
+        ((volatile u32 *)d)[k] = 0;
+    int n = nam_full(&e);
+    if (NAM_DESC(NAM_PRESET(), id, d) < 0 || (d[0] & 0xff) || (d[3] & 0xffff) != (AMP_CAT | NAM_TYPE << 8))
+        return -1;
+    for (int i = 0; i < n; i++)
+        if (*(volatile u16 *)(e + 48 * i + 12) == (d[0] >> 8 & 0xffff))
+            return nam_at_model(e, n, i, id);
+    return -1;
+}
+
 FAR __attribute__((used, noinline)) static void nam_open(void)
 {
-    u32 which = 0, view = NAM_VIEW;
-    nam_window(view, -1);                       /* (as the list closed) */
-    u32 id = SEL_BLOCK(&which);
+    u32 which = 0, view = NAM_VIEW, id = SEL_BLOCK(&which);
     int dsp = which & 0xff, first[TABS_NAM], count[TABS_NAM], kind;
+    int none = dsp < 2 && R32(view + 0x54 + 4 * dsp) == 0xff;
+    nam_window(view, -1);                       /* (as the list closed) */
+    if (none)                                   /* Browsing's highlight goes back from another tab (browse_picker.c */
+        ((void (*)(u32))0x280c921d)(view);      /* bp_home): the stock's choice first, as when the list opens */
     nam_keep = 0;
     nam_parts(first, count, &kind);
     nam_tab = (u32)nam_default(count, kind);
-    if (!GRID || dsp > 1 || R8(view + 0x4f + dsp) != AMP_CAT || R8(view + 0x51 + dsp) != NAM_TYPE)
+    if (dsp > 1 || R8(view + 0x4f + dsp) != AMP_CAT || R8(view + 0x51 + dsp) != NAM_TYPE)
         return;
     u32 e;
     int n = nam_full(&e), chosen = (int)R32(view + 0x54 + 4 * dsp);
     if (!n || chosen < 0 || chosen >= n)
         return;
-    if (nam_ours(e + 48 * chosen)) {
-        u32 q[6];
-        for (int k = 0; k < 6; k++)
-            ((volatile u32 *)q)[k] = 0;
-        ((volatile u32 *)q)[0] = 0xfffffffeu;
-        NAM_PARAM(NAM_PRESET(), id, q, q + 3);
-        u32 model = ((volatile u32 *)q)[3] >> 8 | (u32)((volatile u8 *)q)[16] << 24;
-        u32 pid = *(volatile u16 *)(e + 48 * chosen + 12);
-        int to = -1, plain = -1;
-        for (int i = 0; i < n && to < 0; i++) {
-            u32 m = e + 48 * i;
-            if (*(volatile u16 *)(m + 12) != pid)
-                continue;
-            if (!nam_ours(m)) {
-                if (plain < 0)
-                    plain = i;
-            } else if (model - 1 < 128 && R8(m + 0x29) == model) {
-                to = i;
-            }
-        }
-        if (to < 0)
-            to = plain;
-        if (to >= 0)
-            chosen = to;
-    }
+    chosen = nam_at_model(e, n, chosen, id);
     nam_tab = (u32)nam_part(e + 48 * chosen, kind);  /* the block's entry: its tab */
     nam_keep = 1;
     int moved = chosen != (int)R32(view + 0x54 + 4 * dsp);
@@ -2155,10 +2298,11 @@ FAR __attribute__((used, noinline)) static void nam_open(void)
  * the stock's own refresh after a place (0x280c9acc, as its notice does) and a paint. Nothing is picked */
 FAR static void nam_place(u32 view, int dsp, int moved)
 {
-    if (R8(view + 0x43) == 2)
+    int chosen = (int)R32(view + 0x54 + 4 * dsp), n = MODEL_COUNT(AMP_CAT, NAM_TYPE);
+    if (GRID && R8(view + 0x43) == 2)
         nam_window(view, (int)nam_tab);
-    else if (moved)
-        R8(view + 0x49) = (u8)nam_page(R32(view + 0x54 + 4 * dsp) & ~3, (int)R32(view + 0x54 + 4 * dsp));
+    else if (moved)                             /* the list view: the stock's own rule (0x280c921c) */
+        R8(view + 0x49) = (u8)(GRID ? nam_page(chosen & ~3, chosen) : n <= 8 || chosen < 4 ? 0 : chosen > n - 4 ? n - 8 : chosen - 4);
     if (!moved && !nam_win_e)
         return;
     ((void (*)(u32))0x280c9acd)(view);
@@ -2191,20 +2335,21 @@ FAR __attribute__((used)) static void nam_closed(void)
 /* into NAM's models on tab t (the bar's down, the rail's right): the part first, then the stock's keys. From the rail
  * the stock's way in takes the choice placed (the block's own entry in that tab, else its first) and picks it; from the
  * bar the tab's first is picked by the stock's own step onto it (a one-entry part: the step from the entry after it,
- * the part one longer for that step), the block's own entry only placed. Not on the models after (no room): the whole
+ * the part one longer for that step), the block's own entry, in its own tab, only placed. Not on the models after (no room): the whole
  * list again */
 FAR static void nam_into(u32 view, int t, int from_rail)
 {
-    u32 which = 0;
-    SEL_BLOCK(&which);
+    u32 which = 0, e, id = SEL_BLOCK(&which);
     u32 at = view + 0x54 + 4 * (which & 0xff), last = view + (which & 0xff);
-    int keep = nam_keep && (int)nam_tab == t;
+    nam_window(view, -1);
+    int own = nam_keep ? nam_loaded(id) : -1;   /* (nam_tab is the bar's by now, the choice maybe one browsed to) */
+    int keep = own >= 0 && nam_full(&e) && nam_part(e + 48 * own, nam_by_kind(e)) == t;
     /* the stock's way in, onto a type other than the last it picked from (+0x4b / +0x4d, a byte a DSP), picks that
      * type's first offered model itself: the part's first, so the step onto it would pick it a second time */
     int picks = R8(last + 0x4b) != AMP_CAT || R8(last + 0x4d) != NAM_TYPE;
     nam_tab = (u32)t;
     nam_window(view, t);
-    u32 to = keep && nam_win_e ? R32(at) : 0;   /* (the block's entry, moved into the part with it) */
+    u32 to = keep && nam_win_e ? (u32)own - nam_win_first : 0;  /* (the block's entry, in the part) */
     if (from_rail) {
         R32(at) = to;                           /* the stock's way in takes (and picks) the choice there */
         R8(view + 0x49) = (u8)nam_page((int)to & ~3, (int)to);
@@ -2331,9 +2476,6 @@ FAR __attribute__((used)) static void lp_turn(u32 event, u32 view)
 }
 #endif
 
-static u32 liked[8] __attribute__((section(".data"))) = { 0 };      /* each favorite row's name hash and picture */
-static u32 liked_picture[8] __attribute__((section(".data"))) = { 0 };
-
 /* a card's pixels, one row in twelve, folded: another number once anything else has drawn there */
 NEAR static u32 marks(const volatile u16 *p, int w, int h)
 {
@@ -2393,8 +2535,11 @@ FAR static void model_grid(u16 *fb, int n)
             if (m) {
                 int side = 0;
                 s = entry_name(m);
-                picture = entry_picture(m, &side);
-                picture = side == 36 ? picture : 0;
+                picture = type_card(m);
+                if (!picture) {
+                    picture = entry_picture(m, &side);
+                    picture = side == 36 ? picture : 0;
+                }
                 ground = CARD;
                 if (cat == FAVORITES)                       /* by the name it was saved under */
                     s = ((u32 (*)(void))0x280b2dd9)() + 0x150 * i + 1;
@@ -2404,19 +2549,8 @@ FAR static void model_grid(u16 *fb, int n)
         } else {
             ground = model_ground(2, i, &edge);
             s = ground ? row_name(i, &hash) : 0;
-            picture = pictured[i];
+            picture = s ? row_picture(i, hash, 1) : pictured[i];
             can = offered(MODELS + 0x30 * i);
-            if (s && column == 6) {                         /* a favorite may be named anything: by its model */
-                if (liked[i] != hash) {
-                    u32 e = favorite_entry(R8(KEYS_VIEW + 0x49) + i);
-                    int side = 0;
-                    u32 at = e ? stored_picture(*(volatile u16 *)(e + 12), &side) : 0;
-                    liked_picture[i] = side == 36 ? at : 0;
-                    liked[i] = hash;
-                }
-                if (liked_picture[i])
-                    picture = liked_picture[i];
-            }
         }
         volatile u16 *p = fb + y * 800 + x;
         if (!ground) {                                      /* no card: nothing of the stock's stays there either */
@@ -2607,11 +2741,12 @@ FAR static void model_pills(u16 *fb, int first)
             if (grid && col && side == column && R8((side ? TYPES : CATEGORIES) + 0x30 * i + 0x18) == BOLD)
                 e = CHOSEN_EDGE;
             volatile u16 *p = fb + y * 800 + x;
-            /* the list draws its category picture and its arrow on black: their corners tell */
+            /* the stock writes rows again on black, a box a letter: a row of pixels through them tells. The list draws its
+             * category picture and its arrow on black too: their corners tell */
             /* in the grid's bar, just filled, the chosen type's pill is drawn every time */
-            int hole = col && side < 2 &&
-                       (grid ? side == 1 || holes(p + 8 * 800 + 3, w - 6) || holes(p + (h - 9) * 800 + 3, w - 6)
-                             : !p[4 * 800 + (side ? 189 : 219)] || (!side && !p[4 * 800 + 8]));
+            int hole = col && (holes(p + 8 * 800 + 3, w - 6) ||
+                               (grid ? holes(p + (h - 9) * 800 + 3, w - 6)
+                                     : side < 2 && (!p[4 * 800 + (side ? 189 : 219)] || (!side && !p[4 * 800 + 8]))));
             for (int k = 2; grid && !side && !col && !hole && k < w - 2; k++)  /* a part of an old pill: */
                 hole = p[2 * 800 + k] || p[(h - 3) * 800 + k];                  /* letters do not reach these rows */
             if (hole || p[18 * 800 + 3] != col || p[18 * 800] != e || p[2 * 800 + w / 2] != col)
@@ -2647,7 +2782,6 @@ FAR static void paint_rail(u32 canvas)
 #define LOW 240                         /* the strip's row from which the stock draws over it: watched in bands */
 #define BAND 24
 #define BANDS ((STRIP_H - LOW + BAND - 1) / BAND)
-#define SLOW __attribute__((section(".far.data")))      /* in SDRAM: the fast memory is full */
 static u32 drew SLOW = 0;                           /* a strip was drawn this time */
 static u32 stripped[2][6] SLOW = { { 0 } };         /* each frame's strips: their value, */
 static u32 strip_look[2][6] SLOW = { { 0 } };       /* what of them a value does not change, */
@@ -3583,6 +3717,7 @@ __attribute__((used)) static void lp_picture(u32 canvas, u32 clip, u32 w)
     int button = w - BUTTONS < 6 * 0x24 && R32(w + 0x14) == 128 && R32(w + 0x18) == 85 && R8(w + 0x1d) == 1 &&
                  R8(w + 0x1c) == 1 && R32(w + 0x20) && R8(R32(w + 0x20) + 0x24) == 1;
     stock_picture(canvas, clip, w);
+    TR_AFTER(canvas, w);                /* a NAM block's title icon and chain tile (the title row) */
 #ifdef NAM_VIOLET
     if (w == TITLE_PICTURES || w - CATEGORY_ICONS < 8 * 0x24)     /* a NAM block's sign, NAM's in the rail */
         violet_picture(canvas, w);
@@ -3769,10 +3904,21 @@ static void gone(u16 *fb, int n, int i, u32 here)
 
 static u32 thumbed[2] __attribute__((section(".data"))) = { 0, 0 };     /* the picture each frame shows */
 
+static u32 thumbside[2] __attribute__((section(".data"))) = { 36, 36 };    /* the side of the picture each frame shows */
+
 /* the selected block's picture (its address and side), or 0 */
-static u32 picture_of_selected(int *side)
+FAR static u32 picture_of_selected(int *side)
 {
-    if (R32(ICONS) != 0x49505848u || R8(TITLE_PICTURES + 0x1d) != 1)
+    if (R8(TITLE_PICTURES + 0x1d) != 1)
+        return 0;
+    u32 st = R32(TR_STATE);
+    if (st >> 16 == (R32(TITLE_PICTURES) & 0xffffu)) {
+        if (st & 1)
+            return TR_PICTURE(side);
+        if (st & 4)                     /* a NAM model that waits: its sign, not the loaded block's picture */
+            return 0;
+    }
+    if (R32(ICONS) != 0x49505848u)
         return 0;
     u32 spare, d[13];
     for (int k = 0; k < 13; k++)
@@ -3787,24 +3933,26 @@ static u32 picture_of_selected(int *side)
  * menus ask for the stock icon again */
 FAR static int empty_selected(void);
 
-static void unthumb(u16 *fb, int n)
+FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen itself is drawn, under no menu */
 {
     if (!thumbed[n])
         return;
     const volatile u16 *src = (const volatile u16 *)thumbed[n];
     u16 *at = fb + THUMB_Y * 800 + THUMB_X;
-    int s = *(volatile u16 *)(ICONS + 4);
-    int all = 0, same = 0;
+    int s = (int)thumbside[n];
+    int all = 0, same = 0, other = 0;
     for (int j = 0; j < s && s <= 38; j++)
-        for (int i = 0; i < s; i++)
-            if (src[j * s + i]) {
-                all++;
-                same += at[j * 800 + i] == src[j * s + i];
-            }
+        for (int i = 0; i < s; i++) {
+            u16 ours = src[j * s + i], is = at[j * 800 + i];
+            all += ours != 0;
+            same += ours && is == ours;
+            other += is && is != ours;
+        }
     /* under a quarter of it left off the home screen: another screen is drawn there now, and a pixel like ours is not
-     * ours to erase. With an empty block chosen on the home screen it is that title's hand icon drawn over ours: the
-     * rest of ours shows round it, so goes */
-    int home = R32(HOME_VIEW) == 1 && empty_selected();
+     * ours to erase. On the home screen it is the title's own icon drawn over ours (a block without a picture, the
+     * hand of an empty one, or what its Action menu, Menu and assign pages show there): the rest of ours shows round it,
+     * so goes. SCREEN0 is off in the Menu and on the assign pages: an icon on black there, not a drawing that fills it */
+    home |= R32(HOME_VIEW) == 1 && (R8(SCREEN0) & 1 || 2 * other < s * s);
     for (int j = 0; (home || 4 * same >= all) && j < s && s <= 38; j++)
         for (int i = 0; i < s; i++)
             if (at[j * 800 + i] == src[j * s + i])
@@ -3823,7 +3971,7 @@ static void thumbnail(u16 *fb, int n)
     u32 from = picture_of_selected(&s);
     u16 *at = fb + THUMB_Y * 800 + THUMB_X;
     if (!from) {                                /* ours goes, what the stock drew there since stays */
-        unthumb(fb, n);
+        unthumb(fb, n, 1);
         return;
     }
     const volatile u16 *src = (const volatile u16 *)from;
@@ -3835,6 +3983,7 @@ static void thumbnail(u16 *fb, int n)
         for (int i = 0; i < 38; i++)
             at[j * 800 + i] = i < s && j < s ? src[j * s + i] : 0;
     thumbed[n] = from;
+    thumbside[n] = (u32)s;
 }
 
 /* the model list has no room for the panel's title over its dials (the chosen model is marked in the list): what the
@@ -4199,7 +4348,7 @@ __attribute__((used)) static void draw(u32 frame)
             *focus = (u8)(merge_view - 1);
             repaint(1);
         } else if (R32(HOME_VIEW) == 1 && (R8(SCREEN0) & 1) && merge_chosen()) {
-            unthumb((u16 *)frame, n);
+            unthumb((u16 *)frame, n, 0);
             DRAWN &= ~(63u << (8 * n));
             strips((u16 *)frame, n, MERGED, merge_clear != 0);
             if (merge_clear)
@@ -4227,14 +4376,14 @@ __attribute__((used)) static void draw(u32 frame)
             if (DRAWN >> (8 * n + i) & 1)
                 gone((u16 *)frame, n, i, 0);
         DRAWN &= ~(63u << (8 * n));
-        unthumb((u16 *)frame, n);
+        unthumb((u16 *)frame, n, 0);
         return;
     }
     u32 start = TICK();
     u32 had = DRAWN >> (8 * n) & 63, now = 0;
     u16 *fb = (u16 *)frame;
     if (settings || list)
-        unthumb(fb, n);
+        unthumb(fb, n, 0);
     else
         thumbnail(fb, n);
     if (list) {
@@ -4321,8 +4470,8 @@ FAR static int empty_selected(void)
 /* NAM_FULL_NOTE (builds with NAM Full and Look A): while the engine lock holds (fullnam_lock.py's LOCKED, read only:
  * DSP 0 holds the Full, DSP 1 the engine, Spillover off, its UNLOCK word 0), path 2's row, which the lock shows as an
  * empty path, carries "Used by NAM Full" centred on its line. Per buffer (the render loop paints the two in turn) the
- * box drawn is kept: a box that goes or moves is wiped in black before the stock paint, which is then asked to draw
- * everything over it (the DSP meter's and Focus View's way); the note is drawn after it, every home paint. The box goes
+ * box drawn is kept: a box that goes or moves is taken away before the stock paint (note_undo); the note is drawn
+ * after it, every home paint. The box goes
  * by the row's slot places (x 103 + 85 k, the row's y), not by its pictures: the lock leaves every slot of path 2 empty
  * and an empty slot's picture is hidden. The stock lays path 2's row out at y 270, or 234 / 306 split (0x280d38a0,
  * table 0x280d8544), always inside the home view, so a row laid out is a row shown. Nothing is drawn when the row is
@@ -4374,6 +4523,17 @@ FAR static int note_kept(u16 *fb, u32 box)
     return 1;
 }
 
+/* the box and what of the letters hangs under it as they were without the note: path 2's line, which is on both sides of the
+ * box, through black. Before the stock's paint, once: the finished frame is copied into the other one, and the stock draws an
+ * item only while it is marked to be drawn, once, so what a second wipe took away would stay away */
+#define NOTE_TAIL 6
+FAR static void note_undo(u16 *fb, u32 box)
+{
+    u16 *p = fb + (box & 0xffff) * 800 + (box >> 16);
+    for (int j = 0; j < NOTE_H + NOTE_TAIL; j++, p += 800)
+        plain(p, NOTE_W, 1, p[-1] == p[NOTE_W] ? p[-1] : 0);
+}
+
 FAR static void note_draw(u16 *fb, u32 box)
 {
     int x = (int)(box >> 16), y = (int)(box & 0xffff);
@@ -4406,7 +4566,6 @@ FAR static void note_draw(u16 *fb, u32 box)
 #define VIOLET5 C5(15, 12, 31)
 #define TILE_ICONS_MAGIC 0x49505848u
 #define LH_TILES_ON (LH + 72)
-#define LH_DM_CFG (LH + 76)
 #define DIRTY ((void (*)(u32))0x2808ee29)
 #define WLOCK ((void (*)(void))0x2808ee39)
 #define WUNLOCK ((void (*)(void))0x2808ee45)
@@ -4554,6 +4713,10 @@ FAR static void violet_picture(u32 canvas, u32 w)
     if (w == TITLE_PICTURES) {
         if (!violet_selected())
             return;
+#ifdef BROWSE
+        if (MARKS->magic == BR_MAGIC && MARKS->wheel_faded)     /* a waiting model's sign: the title row's to colour */
+            return;
+#endif
     } else {
         u32 s = R32(CATEGORIES + 0x30 * ((w - CATEGORY_ICONS) / 0x24));
         if (!(R32(MODELS_NODE) & 1) || s - 0x28000000 >= 0x2000000 || !same_text(s, (u32)nam_label))
@@ -4643,13 +4806,11 @@ FAR static void violet_tile(u16 *fb, int x, int y, int sel, u16 mark, u16 was)
     }
 }
 
-/* after the home paint (the header module's tiles() in it): each NAM block's tile again in violet, under the same
- * conditions and at the same place as tiles() */
+/* after a home paint that drew the chain (the header module's tiles() in it): each NAM block's tile again in violet,
+ * under the same conditions and at the same place as tiles() */
 FAR static void violet_tiles(u16 *fb, u32 view)
 {
-    u32 cfg = R32(LH_DM_CFG);
-    if (view != HOME_VIEW || !R32(LH_TILES_ON) || R32(ICONS) != TILE_ICONS_MAGIC || *(volatile u16 *)(ICONS + 4) > 36 ||
-        !cfg || R8(cfg + 2))
+    if (view != HOME_VIEW || !R32(LH_TILES_ON) || R32(ICONS) != TILE_ICONS_MAGIC || *(volatile u16 *)(ICONS + 4) > 36)
         return;
     u32 spare, selected = SEL_BLOCK(&spare);
     for (int i = 0; i < 32; i++) {
@@ -4679,6 +4840,25 @@ FAR static void violet_tiles(u16 *fb, u32 view)
 }
 #endif
 
+/* the picture module's two frame buffers seen (fe_fbs, m4/focus_emmc.s) and, after them, 32 words for each: where the
+ * border round a slot's frame is drawn, which it wipes at its next paint of that buffer (fe_old). It notes the borders of the
+ * blocks it has a picture for; the header module rings the selected block without one too (a NAM block whose capture has
+ * none), so the selected block's is noted here, after the paint */
+#define FE_FBS 0x1008c2e4u
+FAR static void note_ring(u32 fb)
+{
+    u32 spare, id = SEL_BLOCK(&spare) - 1, slot = id % 10, i = id / 10 * 8 + slot;
+    if (id >= 40 || slot > 7 || R32(ICONS) != 0x49505848u)
+        return;
+    u32 w = HOME_VIEW + 0x64 + 0x4c0 * (i >> 4) + 0x4c * (i & 15);
+    int anchor = R8(w + 0x1c);
+    int x = (int)R32(w + 0xc) - (anchor % 3) * 24, y = (int)R32(w + 0x10) - (anchor / 3) * 24;
+    if (!R8(w + 0x1d) || R32(w + 0x14) != 48 || R32(w + 0x18) != 48 || anchor > 8 || x < 3 || x > 800 - 51 || y < 64 ||
+        y > 480 - 51)
+        return;                                 /* (the header's own conditions for a tile) */
+    R32(FE_FBS + 8 + (R32(FE_FBS) == fb ? 0 : 128) + 4 * i) = fb + 2 * (u32)(y * 800 + x);
+}
+
 /* in place of the home view's paint, which it calls: Focus View (the installed build's, the meter's settings byte 2)
  * has no picture for an empty block and showed black where the paths are, so for such a paint it reads off: the paths
  * are drawn, and the block chosen can be seen */
@@ -4694,11 +4874,9 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
     int n = R32(PAINT_FRAME) & 1;
     u16 *fb = (u16 *)(FB0 + FB_SIZE * (u32)n);
     u32 box = settings && *focus == 1 && !hidden ? 0 : note_box();
-    if (noted[n] && noted[n] != box + 1) {      /* gone or moved: wiped, and everything drawn again over it */
-        u32 old = noted[n] - 1;
-        plain(fb + (old & 0xffff) * 800 + (old >> 16), NOTE_W, NOTE_H, 0);
-        R8(HOME_VIEW + 0x5f) = 1;
-        noted[n] = 0;
+    if (noted[n] && noted[n] != box + 1) {      /* gone or moved */
+        note_undo(fb, noted[n] - 1);
+        noted[0] = noted[1] = 0;
     }
 #endif
     if (hidden)
@@ -4707,12 +4885,16 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
     violet_panel();
 #endif
     u32 result = ((u32 (*)(u32, u32, u32, u32))R32(VA + 148))(a, b, c, d);
-    if (hidden && *focus == 0)                  /* pressed meanwhile: left as pressed */
+    int chain = settings && !*focus;            /* the chain was drawn, not Focus View's scene: the switch as the paint
+                                                 * saw it, so before it is put back */
+    if (hidden && chain)                        /* (pressed meanwhile: left as pressed) */
         *focus = 1;
+    if (chain && (a == FB0 || a == FB0 + FB_SIZE)) {
+        note_ring(a);
 #ifdef NAM_VIOLET
-    if (a == FB0 || a == FB0 + FB_SIZE)
         violet_tiles((u16 *)a, b);
 #endif
+    }
 #ifdef FULL_NOTE
     if (box && (noted[n] != box + 1 || !note_kept(fb, box))) {     /* drawn again only where the stock drew */
         note_draw(fb, box);

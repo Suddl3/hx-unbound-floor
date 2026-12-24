@@ -29,6 +29,7 @@ import test_browse_core as core  # noqa: E402
 import test_browse_picker as P  # noqa: E402
 
 CAPS = {3: "FNDR BFDRI", 10: "BRIT50 Plexi", 12: "FNDR BFSR", 15: "EVH 5150"}   # Lite 16 captures, in list order
+PEDALS = {5: "Klon", 7: "TS808"}         # two Pedal captures: after the Lite ones
 LITE16 = 516
 FOLDER, COUNT = al.FOLDER_PTR, al.FOLDER_PTR + 0x130
 HOME, MODELS_NODE, STARTED = 0x2818C21C, 0x28175358, 0x28185320
@@ -60,15 +61,17 @@ class Rig:
 
 
 @functools.lru_cache(None)
-def started():
+def started(pedals=0, many=False):
+    """pedals: how many of PEDALS are stored"""
+    caps = {**CAPS, **dict(list(PEDALS.items())[:pedals])} if pedals else {n: f"Cap {n:02d}" for n in range(20, 40)} if many else CAPS
     r = P.Picking(core.Own(IMAGE))
     g = Rig(r)
     if not g.u32(g.data + al.D["RET4"]) or not g.u32(g.data + al.D["OLDDESC"]):
         pytest.skip("the image has no al_desc (built before it, or without Browsing's picker)")
     for n in range(1, NS.NCAP + 1):
-        state = NS.TITLE_STATE["NAMED"] | 1 << 2 | 1 << 4 if n in CAPS else NS.TITLE_STATE["EMPTY"]
+        state = (NS.TITLE_STATE["NAMED"] | (2 << 2 if n in PEDALS else 1 << 2 | 1 << 4)) if n in caps else NS.TITLE_STATE["EMPTY"]
         r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", NS.TITLE_TAG << 24 | 1 << 8 | state)
-                       + CAPS.get(n, "").encode().ljust(60, b"\0"))
+                       + caps.get(n, "").encode().ljust(60, b"\0"))
     r.put(NS.SB, NS.FN6C_MAGIC)
     r.put(NS.SB + NS.SB_OFF["TREADY"], 1)
     r.put(g.data + al.D["KSTATE"], 1)                   # the kind table read: none (no groups)
@@ -80,7 +83,7 @@ def started():
     assert r.call(g.base + g.syms["al_fill"]) == 1
     for a, v in keep:
         r.mu.mem_write(a, v)
-    assert g.names()[:4] == list(CAPS.values())
+    assert g.names()[:len(caps)] == list(caps.values())
     r.mu.mem_write(CALLER, bytes.fromhex("10b5 014c a047 10bd") + struct.pack("<I", 0x28148CCD))
     return r.keep()
 
@@ -172,3 +175,201 @@ def test_another_tab_or_window(rig):
         if r.read(items + 48 * e + 0x29, 1)[0] == 10:
             r.mu.mem_write(items + 48 * e + 0x29, b"\x0b")
     assert rig.desc_n() == 7 and rig.names()[7] == "NAM Lite 16"
+
+
+# ---- the highlight goes back: to the block's own capture, not to the first entry with the block's preset id ----
+LOADED = {"second Lite": (1, 10), "last Lite": (3, 15), "first Pedal": (4, 5), "second Pedal": (5, 7)}
+
+
+@pytest.fixture
+def six():
+    return Rig(started(2).back_to_start())
+
+
+def look(g, grid):
+    """the model list's view: the list (0) or the grid (1)"""
+    g.r.setting("look_a.model_list_view", grid)
+
+
+def step(g, grid, dir):
+    if grid:
+        g.r.step(dir)
+    else:
+        g.r.press(P.DOWN if dir > 0 else P.UP)
+    g.r.tick(3)
+
+
+def on(g):
+    """the highlighted entry's name, in the list as the folder shows it now"""
+    column, at = g.r.cursor()
+    assert column == P.MODELS and at[:2] == (12, 2), (column, at)
+    names = g.names()
+    assert at[2] < len(names), (at, names)
+    top = g.r.byte(P.VIEW + 0x49)
+    assert top <= at[2] < top + 8, "the highlight is not among the eight shown"
+    return names[at[2]]
+
+
+def with_loaded(g, what, grid, mode="click"):
+    """block 1 with that capture, loaded from the list view as Default does (each step loads); the list open again"""
+    r, (row, model) = g.r, LOADED[what]
+    look(g, 0)
+    r.set("now", 3000)
+    r.assign(1, 12, 2, 0)
+    r.open(1).tick(3)
+    for _ in range(8):                                  # the list's top (it may have opened further down)
+        r.press(P.UP)
+    r.tick(3)
+    for _ in range(row):
+        r.press(P.DOWN)
+        r.tick(3)
+    if row == 0:
+        r.press(P.DOWN)
+        r.press(P.UP)
+    assert number(g) == model
+    r.press(P.JOY_PRESS)
+    r.tick(3)
+    assert r.view() == 0
+    look(g, grid)
+    r.set(mode, 3000)
+    r.open(1).tick(3)
+    r.loads()
+    assert on(g) == {**CAPS, **PEDALS}[model]
+    return {**CAPS, **PEDALS}[model]
+
+
+def back_on(g, name, model):
+    r = g.r
+    assert (on(g), number(g)) == (name, model)
+    assert r.waiting() is None and r.marks() == (0, r.cursor()[1][2]) and r.loads() == []
+
+
+@pytest.mark.parametrize("dir", [1, -1])
+@pytest.mark.parametrize("what", LOADED)
+@pytest.mark.parametrize("grid", [0, 1])
+def test_goes_back_to_the_blocks_own_capture(six, grid, what, dir):
+    name, r = with_loaded(six, what, grid), six.r
+    at = r.cursor()[1][2]
+    if not 0 <= at + dir < len(six.names()):
+        dir = -dir
+    step(six, grid, dir)
+    assert on(six) != name and r.waiting() is not None and r.marks() == (1, at)
+    r.tick(300)
+    back_on(six, name, LOADED[what][1])
+    step(six, grid, dir)                                 # the next move starts from there
+    assert r.cursor()[1][2] == at + dir and r.marks() == (1, at)
+
+
+@pytest.mark.parametrize("what", ["second Lite", "second Pedal"])
+@pytest.mark.parametrize("grid", [0, 1])
+def test_a_press_that_loads_nothing_goes_back_to_the_blocks_own_capture(six, grid, what):
+    name, r = with_loaded(six, what, grid), six.r
+    step(six, grid, -1)
+    assert on(six) != name and r.waiting() is not None
+    r.nothing_fits = True                               # it became grey while it waited
+    r.press(P.JOY_PRESS)
+    r.tick(3)
+    back_on(six, name, LOADED[what][1])
+
+
+@pytest.mark.parametrize("what, key", [("second Lite", P.RIGHT), ("second Pedal", P.LEFT)])
+def test_goes_back_from_another_tab(six, what, key):
+    """The grid: the highlight moved into another tab, where the block's capture is not: its own tab again"""
+    name, r = with_loaded(six, what, 1), six.r
+    for k in (P.UP, key, P.DOWN):                       # the bar, the tab beside, its first
+        r.press(k)
+        r.tick(3)
+    assert name not in six.names()
+    step(six, 1, 1)
+    assert r.waiting() is not None and r.marks() == (1, 0xFF) and number(six) == LOADED[what][1]
+    r.tick(300)
+    assert (on(six), number(six)) == (name, LOADED[what][1]) and r.waiting() is None and r.loads() == []
+    at = r.cursor()[1][2]
+    step(six, 1, -1)                                    # the next move starts from there, the loaded one marked
+    assert on(six) != name and r.waiting() is not None and r.marks() == (1, at)
+
+
+# ---- the grid: down from the tab bar, with a NAM block's own capture loaded ----
+def keys(g, *ks):
+    for k in ks:
+        g.r.press(k)
+        g.r.tick(3)
+
+
+@pytest.mark.parametrize("mode", ["click", "now"])
+@pytest.mark.parametrize("tab, right", [("Pedals", 1), ("Blocks", 2)])
+@pytest.mark.parametrize("pedals", [1, 2])
+def test_down_into_another_tab_picks_its_first(pedals, tab, right, mode):
+    """The tab's first card, also where it is the only one: it waits (Click) or is loaded (Default), as a step onto it"""
+    g = Rig(started(pedals).back_to_start())
+    name, r = with_loaded(g, "second Lite", 1, mode), g.r
+    first = "Klon" if tab == "Pedals" else "NAM A2 Lite"
+    keys(g, P.UP, *[P.RIGHT] * right)
+    assert r.loads() == [] and r.waiting() is None and number(g) == 10
+    keys(g, P.DOWN)
+    assert on(g) == first and r.cursor()[1][2] == 0
+    if mode == "now":
+        assert r.loads() and r.waiting() is None and (tab == "Blocks" or number(g) == 5)
+        return
+    assert r.waiting() is not None and r.marks() == (1, 0xFF) and r.loads() == [] and number(g) == 10
+    keys(g, P.UP, P.DOWN)                               # out to the bar and in again: it waits again
+    assert on(g) == first and r.waiting() is not None and r.loads() == [] and number(g) == 10
+    r.tick(300)
+    assert (on(g), number(g)) == (name, 10) and r.waiting() is None and r.loads() == []
+    keys(g, P.UP, *[P.RIGHT] * right, P.DOWN, P.JOY_PRESS)      # the press loads it
+    assert on(g) == first and r.loads() and r.waiting() is None and (tab == "Blocks" or number(g) == 5)
+
+
+@pytest.mark.parametrize("mode", ["click", "now"])
+@pytest.mark.parametrize("what, there, back", [("second Lite", P.RIGHT, P.LEFT), ("second Pedal", P.LEFT, P.RIGHT)])
+@pytest.mark.parametrize("away", [0, 1])
+def test_down_into_the_blocks_own_tab_picks_nothing(six, away, what, there, back, mode):
+    """The bar and down again, also over another tab: the highlight on the block's own capture, nothing loaded"""
+    name, r = with_loaded(six, what, 1, mode), six.r
+    at = r.cursor()[1][2]
+    keys(six, P.UP, *([there, back] if away else []), P.DOWN)
+    assert (on(six), number(six), r.cursor()[1][2]) == (name, LOADED[what][1], at)
+    assert r.waiting() is None and r.loads() == []
+
+
+def test_the_own_tab_is_the_loaded_captures(six):
+    """Default: a Pedal loaded from its tab makes that tab the block's own; down into the first one loads its first"""
+    with_loaded(six, "second Lite", 1, "now")
+    r = six.r
+    keys(six, P.UP, P.RIGHT, P.DOWN, P.RIGHT)
+    assert (on(six), number(six)) == ("TS808", 7)
+    r.loads()
+    keys(six, P.UP, P.DOWN)
+    assert (on(six), number(six)) == ("TS808", 7) and r.loads() == []
+    keys(six, P.UP, P.LEFT, P.DOWN)
+    assert (on(six), number(six)) == ("FNDR BFDRI", 3) and r.loads()
+
+
+@pytest.mark.parametrize("row", [2, 9, 14, 19])
+@pytest.mark.parametrize("grid", [0, 1])
+def test_goes_back_in_a_long_list(grid, row):
+    """Twenty captures: the block's own, and the eight shown with it among them (on() looks)"""
+    g = Rig(started(many=True).back_to_start())
+    r, name = g.r, f"Cap {20 + row:02d}"
+    look(g, 0)
+    r.set("now", 3000)
+    r.assign(1, 12, 2, 0)
+    r.open(1).tick(3)
+    for key, times in ((P.UP, 28), (P.DOWN, row)):
+        for _ in range(times):
+            r.press(key)
+        r.tick(3)
+    assert on(g) == name and number(g) == 20 + row
+    r.press(P.JOY_PRESS)
+    r.tick(3)
+    look(g, grid)
+    r.set("click", 3000)
+    r.open(1).tick(3)
+    r.loads()
+    top = r.byte(P.VIEW + 0x49)
+    assert on(g) == name
+    step(g, grid, -1)
+    assert on(g) == f"Cap {19 + row:02d}" and r.waiting() is not None
+    r.tick(300)
+    back_on(g, name, 20 + row)
+    assert r.byte(P.VIEW + 0x49) == top, "not the rows the list opens on"

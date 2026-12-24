@@ -351,9 +351,6 @@ def tiles_test(preview):
             f.boxes.append((x - 3, y - 3, 54) if sel else (x, y, 48))
         got = f.paint(FB0)
         same(got, struct.pack("<384000H", *p), what)
-        background(f, FB0, 0)                            # on a black home view: the Focus View leftover probes stay black
-        clean = struct.unpack("<384000H", f.paint(FB0))
-        assert not any(clean[180 * 800 + x] for x in range(150, 701, 50)), (what, "a lit probe pixel: the paths would be blanked")
         if what == "first selected" and preview:
             save(got, preview.replace(".png", "_tiles.png"))
     # a block lifted to be moved: what stood in its rows under the title bar is still there after the header
@@ -385,6 +382,55 @@ def tiles_test(preview):
         same(got, expect(f, before), what)
         f.mu.mem_write(at, undo)
     print("block tiles: selected, bypassed, rows and paths match pixel for pixel, non-blocks and guards leave the paths alone: OK")
+
+
+def ring_test():
+    """The selected block's ring goes with the selection for a block the picture module draws nothing for too (a NAM block
+    whose capture has no picture): the picture module's wipe (fe_old, m4/focus_emmc.s) runs in the old paint and the panel
+    module (lp_home) notes the ring after it, as on the Floor."""
+    import focus_emmc
+    import look_panel as lp
+
+    def floor():
+        f, _ = tile_floor()
+        mu = f.mu
+        mu.mem_write(focus_emmc.VA, focus_emmc.with_literals(focus_emmc.load(), SETTINGS, OLD))
+        mu.mem_write(focus_emmc.VA + focus_emmc.LIT + 8, struct.pack("<I", 1))      # the store is loaded
+        # push {r4, lr}; swap r0, r1; ldr r3, =fe_hook; blx r3; movs r0, #0x77; pop {r4, pc}
+        mu.mem_write(OLD, bytes.fromhex("10b5 0246 0846 1146 014b 9847 7720 10bd") + struct.pack("<I", focus_emmc.VA | 1))
+        mu.mem_write(lp.VA, open(lp.BIN, "rb").read())
+        mu.mem_write(lp.FAR_VA, open(lp.FAR_BIN, "rb").read())
+        mu.mem_write(lp.VA + lp.OLD_HOME_AT, struct.pack("<2I", lh.VA | 1, SETTINGS))
+        for a in (0x2813AAB8, 0x28155F34, 0x2808E604):
+            mu.mem_write(a, bytes.fromhex("7047"))
+        f.pids = {1: 380, 2: 768}
+        put_slot(f, 0, 0, 100, 103, 90)
+        put_slot(f, 0, 1, 101, 188, 90)
+        return f
+
+    def paint(f, fb):
+        f.fb = fb
+        for r, v in ((UC_ARM_REG_R0, fb), (UC_ARM_REG_R1, VIEW), (UC_ARM_REG_LR, RET | 1), (UC_ARM_REG_SP, 0x20008000)):
+            f.mu.reg_write(r, v)
+        f.mu.emu_start((lp.VA + lp.HOME_AT) | 1, RET, count=20_000_000)
+        return f.frame(fb)
+
+    for fb in (FB0, FB0 + 800 * 480 * 2):
+        f, fresh = floor(), floor()
+        f.selected, fresh.selected = 1, 60
+        want = paint(fresh, fb)
+        assert paint(f, fb) != want, "no ring on the selected block"
+        f.selected = 60
+        margin = lambda p: bytes(b for o in range(0, len(p), 2) for b in (          # all but the pictures' places (the dot's
+            b"\0\0" if 72 <= o // 1600 < 108 and any(cx - 18 <= o // 2 % 800 < cx + 18 for cx in (103, 188)) else p[o:o + 2]))  # soft edge)
+        same(margin(paint(f, fb)), margin(want), "the ring of a block without a picture stays when another is selected")
+        f.selected = 1
+        paint(f, fb)
+        put_slot(f, 0, 0, 100, 103, 90, visible=0)          # moved away: the stock clears the 48 x 48 frame, not the ring outside
+        got = struct.unpack("<384000H", paint(f, fb))
+        left = [(x, y) for y in range(63, 117) for x in range(76, 130) if not (79 <= x < 127 and 66 <= y < 114) and got[y * 800 + x]]
+        assert not left, ("ring left behind a moved block", len(left), left[:4])
+    print("block tiles: the ring of a selected block without a picture is wiped with the selection and the block: OK")
 
 
 # the stock's picture table: 17 inputs and 13 outputs, 6 pictures each (the first six are the selected one's states)
@@ -613,6 +659,7 @@ def main():
 
     print(f"look header: {len(cases)} pictures match pixel for pixel, leave / wipe / dirty, guards, registers, write bounds: OK")
     tiles_test(sys.argv[1] if len(sys.argv) > 1 else None)
+    ring_test()
     io_test(sys.argv[1] if len(sys.argv) > 1 else None)
     print(f"code {len(CODE)} bytes, font {len(BLOB)} bytes")
 

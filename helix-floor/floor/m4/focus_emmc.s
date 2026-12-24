@@ -58,6 +58,9 @@
 .equ NAM_PID, 1912                  @ header: u16 the NAM marker, a NAM preset id (0: no capture table); +1920 u16 picture[128] by Model
 .equ NAM_TAB, 1920
 .equ NAM_N, 6                       @ nam_ids' count
+.equ REQUEST, 0x2808a061             @ (1, 0): another paint of the home view
+.equ SET_PICTURE, 0x2808e605        @ (picture widget, picture id): the stock setter, which always marks the widget to be painted again
+.equ NAM_RGB, 0x3d9f                @ NAM's colour (title_row.py NAM_COLOUR), RGB555
 .equ COLOURS, 2304                  @ header: u16 category colour[1024] by stock frame image index
 .equ PARAM_FN, 0x2813aab9           @ (ctx, block id, query, out): the block title's parameter reader
 
@@ -72,8 +75,8 @@ fe_hook:                            @ r0 the home view, r1 the frame
     ldr r0, [r12]
     ldrb r0, [r0, #2]               @ Focus View (dm_cfg + 2)
     cbz r0, fh_icons
-    ldr r3, [r12, #4]
-    blx r3                          @ focus_fill (r4 the frame)
+    bl fe_fill                      @ focus_fill (r4 the frame), marking the scene for fe_pre
+    nop
     b fh_out
 fh_icons:
     ldr r0, [r12, #8]               @ fi_state: 0 not loaded, 1 ready, 2 no store
@@ -208,34 +211,35 @@ fh_isblk:                           @ the block lifted with the Action button (t
     mov r1, r10
     bl nam_slot                     @ a NAM block: the icon of its Model's capture (lo), else the model's
     add.w r2, r6, #144
-    itt lo
+    ittt lo
     addlo.w r2, r6, #NAM_TAB
     movlo r0, r1
+    movwlo r3, #NAM_RGB             @ r3 (0 from nam_slot): its outline's colour, or 0: the category's
     ldrh r10, [r2, r0, lsl #1]      @ its picture
 fh_pic:
     movw r1, #0xffff
     cmp r10, r1
-    beq fh_next
+    beq fe_gone
     ldrh r1, [r6, #12]
     cmp r10, r1
-    bhs fh_next                     @ a map entry past the stored pictures
+    bhs fe_gone                     @ a map entry past the stored pictures
     lsrs r0, r9, #3
-    add.w r1, r6, #16
-    ldrb r0, [r1, r0]
+    add r0, r6
+    ldrb r0, [r0, #16]
     and r1, r9, #7
     lsrs r0, r0, r1
     and r11, r0, #1                 @ 1: a bypassed frame
-    add.w r1, r6, #COLOURS
+    bl fe_had                       @ this frame shows a picture (fe_pics); r1 = the colours; r3 kept
     ldrh r1, [r1, r9, lsl #1]       @ this frame image's category colour (RGB555, 0: none)
+    cbz r3, fh_colour
+    mov r1, r3
+fh_colour:
     ubfx r0, r1, #10, #5
     lsls r0, r0, #20
     ubfx r2, r1, #5, #5
     orr r0, r0, r2, lsl #10
     and r2, r1, #31
     orr r0, r0, r2                  @ spread: 5-bit channels in 10-bit fields, for one multiply
-    cmp r1, #0
-    it eq
-    moveq r0, #0
     str r0, [sp, #0x3c]
     ldrh r9, [r6, #4]               @ S
     ldrh r1, [r6, #14]
@@ -537,7 +541,7 @@ fo_done:
 
 
 @ nam_slot: r0 a block's preset id, r1 its block id, r2 the store's NAM marker (0: the store has no capture table) ->
-@ r0 kept, r1 its Model - 1 for a NAM block (any of nam_ids) when the marker is set, else -1; the flags of
+@ r0 kept, r3 0, r1 its Model - 1 for a NAM block (any of nam_ids) when the marker is set, else -1; the flags of
 @ `cmp r1, #128` (lo: a NAM block at Model 1..128). The Model is knob 0, read with the block title's reader (PARAM_FN)
 @ as the title reads it: the store Model number in a build with the store, the User IR slot without. Keeps r4-r11.
 .thumb_func
@@ -581,6 +585,7 @@ ns_read:
 ns_out:
     mov r0, r4
     add sp, #0x20
+    movs r3, #0
     cmp r1, #128
     pop {r4-r6, pc}
 
@@ -890,8 +895,6 @@ fr_a:
     adr.w r2, fe_rows
     pop {r3, pc}
 
-
-
 .ltorg
 .org 0x880                          @ (focus_emmc.py LIT: the code before the literals outgrew 0x800)
 dm_cfg_p:
@@ -918,18 +921,34 @@ fe_sbstate:
 .balign 4
 nam_ids:                            @ the NAM blocks' preset ids: A2 Lite, A2 Full, Light 16, the Full's engine, Lighter 14, Pedal
     .hword 380, 383, 516, 517, 572, 768
+.balign 4
+fe_pics:
+    .word 0                         @ the frames showing a picture, a bit a slot (fh_loop's r7)
+.thumb_func
+fe_had:                             @ r7 the slot: mark it in fe_pics; r1 = the store's colours (r0, r2 used)
+    adr.w r2, fe_pics
+    ldr r1, [r2]
+    movs r0, #1
+    lsls r0, r7
+    orrs r1, r0
+    str r1, [r2]
+    add.w r1, r6, #COLOURS
+    bx lr
+.balign 4
+fe_scene:
+    .word 0                         @ 1: Focus View's scene is in the frames (fe_fill; both, as each finished one is copied into the other)
 
 @ ---- fe_pre: Focus View's exit cleanup, in the paint task (the owner's double-Home bug, FINDINGS 2026-11-16) ------------------
 @ A jump over dm_paint's `ldr.w r3, [pc, #0x400]; blx r3; str r0, [sp, #0x80]` (8 bytes: the stock paint of the home view, its result
-@ kept) comes here, r4 the frame, r5 the view. With Focus View off, twelve pixels of the frame in a band the home view leaves black
-@ (y 180, x 150 .. 700 step 50) are ORed: if any is lit the scene is still in this frame, so the paths' area (y 52 .. 339) is blanked
-@ and the view's full-repaint flag (view + 0x5f) is set, and the stock paint then draws every item. Stateless: no press timing, burst
-@ or flag change mid-paint can leave the scene behind. The stock paint is then called as the replaced code did and the code goes on
-@ at fp_ret (the build: the instruction after the eight bytes, `movs r6, #0`).
+@ kept) comes here, r4 the frame, r5 the view. With Focus View off and the scene in the frames (fe_scene, set by fe_fill whenever the
+@ scene is drawn, whatever the flag did since), the paths' area (y 52 .. 339) of this frame is blanked, once: the finished frame is
+@ copied into the other one, and the stock paint draws an item only while it is marked to be drawn, which the round trip does once,
+@ so a second wipe would leave the paths empty. The mark goes only with the wipe: no press timing, burst or flag change mid-paint can
+@ leave the scene behind, and nothing the home view draws can set it. view + 0x5f has the paint draw both paths. The stock
+@ paint is then called as the replaced code did and the code goes on at fp_ret (the build: the instruction after the eight bytes,
+@ `movs r6, #0`).
 .equ FP_FROM, 52 * 1600
 .equ FP_SIZE, 288 * 1600
-.equ FP_PROBE0, 180 * 1600 + 2 * 150
-.equ FP_STEP, 100
 .equ FP_STOCK_PAINT, 0x280d6be9
 .org 0x9f0
 fp_ret:
@@ -942,16 +961,12 @@ fe_pre:
     ldr r7, [r12]
     ldrb r2, [r7, #2]               @ Focus View now
     cbnz r2, fp_done                @ on: the paint draws the scene itself
-    ldr r0, =FP_PROBE0
-    movs r6, #0
-    movs r7, #12
-fp_probe:
-    ldrh r3, [r4, r0]
-    orrs r6, r6, r3
-    adds r0, r0, #FP_STEP
-    subs r7, r7, #1
-    bne fp_probe
-    cbz r6, fp_done                 @ black: nothing of the scene is left in this frame
+    adr.w r2, fe_scene
+    ldr r1, [r2]
+    cbz r1, fp_done                 @ no scene is in the frames
+    movs r1, #0
+    str r1, [r2]
+.org 0xa22                          @ (Look A's boot code makes the wipe below shorter in place: look_layout.py WIPE_AT)
     ldr r0, =FP_FROM
     add r0, r4
     movs r1, #0
@@ -959,7 +974,7 @@ fp_probe:
     ldr r3, =MEMSET
     blx r3
     movs r3, #1
-    strb r3, [r5, #0x5f]            @ the stock paint draws everything
+    strb r3, [r5, #0x5f]            @ both paths are drawn (their items that are marked)
 fp_done:
     pop {r0-r3, r6-r8, r12}
     ldr r3, =FP_STOCK_PAINT
@@ -968,4 +983,29 @@ fp_done:
     adr.w r12, fp_ret
     ldr r12, [r12]
     bx r12
+.thumb_func
+fe_fill:                            @ r4 the frame, r12 dm_cfg_p: mark the scene, then focus_fill draws it
+    adr.w r2, fe_scene
+    movs r3, #1
+    str r3, [r2]
+    ldr.w r3, [r12, #4]
+    bx r3
+fe_gone:                            @ r7 the slot, r8 its widget: no picture. One shown until now (the Model knob at another capture) is
+    adr.w r2, fe_pics               @ still in the frame buffers with its ring, as the stock paints a frame again only when the frame's
+    ldr r1, [r2]                    @ own state changes: ask it to, once, by setting the frame's own picture id again
+    movs r0, #1
+    lsls r0, r7
+    tst r1, r0
+    beq.w fh_next
+    bics r1, r0
+    str r1, [r2]
+    mov r0, r8
+    ldr r1, [r8]
+    ldr r3, =SET_PICTURE
+    blx r3
+    movs r0, #1                     @ (this paint has drawn the frames already)
+    movs r1, #0
+    ldr r3, =REQUEST
+    blx r3
+    b.w fh_next
 .ltorg

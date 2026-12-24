@@ -32,6 +32,7 @@ import look_panel as lp  # noqa: E402
 import look_panel_live as pl  # noqa: E402
 import io_meter_live as ml  # noqa: E402
 import stage_look  # noqa: E402
+import title_row  # noqa: E402
 import test_look_panel as t  # noqa: E402
 import test_look_panel_live as tl  # noqa: E402
 
@@ -75,7 +76,10 @@ def image():
                for a in changed[1]), "segment 1's old bytes changed"
     for a in shown:
         assert base_rd(a, 4) != built_rd(a, 4), f"{a:#x}: the shown flag is not set"
-    assert changed[2] == [stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
+    # the title row's hook on the stock picture paint is back to stock: Look A calls the title row itself
+    paint = title_row.STOCK_PAINT
+    assert changed[2] == [paint, paint + 4, stage_look.DELAY_SLOT], [hex(a) for a in changed[2]]
+    assert base_rd(paint, 8) == title_row.paint_patch()[paint] and built_rd(paint, 8) == title_row.STOCK_PAINT_BYTES
     assert set(changed[3]) <= {0x200034B4, 0x200009B8, 0x200009A4, 0x200009A8}, [hex(a) for a in changed[3]]
     at = lambda k, a, n: bytes(BUILT[k][1][a - BUILT[k][0]:a - BUILT[k][0] + n])
     for name in ("header", "panel"):
@@ -90,7 +94,7 @@ def image():
         if a >= stage_look.RESERVE:
             want[a - stage_look.RESERVE:a - stage_look.RESERVE + 1] = b
     assert reserve(BUILT) == want, "the reserve changed"
-    print("image: only the reset call, the delay word and the audio core's three places changed; parts in place")
+    print("image: only the reset call, the delay word, the title row's paint hook and the audio core's three places changed; parts in place")
 
 
 def sdram_parts():

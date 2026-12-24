@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46)
 BASE, FB, VIEW, TBL, STORE = focus_emmc.VA, 0x285A3F50, 0x20004000, 0x29A00000, 0x440000
 CFG = 0x1001FE00
-STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill"}
+STUBS = {0x2813AAB8: "param", 0x28155F34: "memset", 0x28114A1C: "obj", 0x28148CCC: "desc", 0x1000504C: "read", 0x281043E8: "sel", 0x1001FC46: "focus_fill", 0x2808E604: "repaint", 0x2808A060: "ask"}
 S, NIDS, NPIC = 6, 800, 4                 # 6 x 6 pictures (the real ones are 36 x 36), 4 pictures; ids past 768 (the Pedal)
 SPP = (S * S * 2 + 511) // 512
 HDR_SEC = 10
@@ -57,7 +57,7 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
             pic += bytes(SPP * 512 - len(pic))
             for j in range(SPP):
                 emmc[FIRST + k * SPP + j] = pic[512 * j:512 * (j + 1)]
-    st = {"ids": {}, "reads": [], "calls": [], "fail": False, "knob": {}, "params": []}
+    st = {"ids": {}, "reads": [], "calls": [], "fail": False, "knob": {}, "params": [], "repaints": [], "asks": []}
 
     def hook(mu, addr, size, _):
         name = STUBS.get(addr)
@@ -93,6 +93,10 @@ def machine(store=True, hs=S, hnpic=NPIC, hspp=SPP, built=None):     # hs / hnpi
             val = st["knob"].get(bid, 0)
             mu.mem_write(out, struct.pack("<I", (val << 8) & 0xFFFFFFFF) + bytes([val >> 24]))
             st["params"].append(bid)
+        elif name == "repaint":                            # the stock's picture setter: it always marks the frame to be painted again
+            st["repaints"].append((mu.reg_read(UC_ARM_REG_R0), mu.reg_read(UC_ARM_REG_R1)))
+        elif name == "ask":                                # another paint of the home view
+            st["asks"].append((mu.reg_read(UC_ARM_REG_R0), mu.reg_read(UC_ARM_REG_R1), len(st["repaints"])))
         elif name == "focus_fill":
             assert mu.reg_read(UC_ARM_REG_R4) == FB
 
@@ -191,8 +195,41 @@ for pid in (383, 516, 517, 572, 768):
     drawn(fb, 103, 126, 0x40)              # Model 1 -> picture 3
     drawn(fb, 188, 126, 0x20)              # Model 5 -> picture 1 (a bypassed frame)
     assert not any(fb[((270 - 3) * 800 + 103 - 3) * 2:][:6]), pid      # Model 77: no picture
+# a NAM block's outline round its capture's picture: NAM's colour in place of its category's, bypassed 12/32 of it; without a
+# picture the stock's grey; the stock block beside it its category's
+NAM5, NAM_OFF = (15, 12, 31), (6, 5, 12)
+rgb_at = lambda fb, x, y: (lambda v: (v >> 10 & 31, v >> 5 & 31, v & 31))(struct.unpack("<H", fb[(y * 800 + x) * 2:][:2])[0])
+for pid in (380, 383, 516, 517, 572, 768):
+    st["ids"], st["knob"] = {1: pid, 2: pid, 11: pid, 38: 7}, {1: 1, 2: 5, 11: 77}
+    st["frames"] = [(103, 126, 16), (188, 126, 6), (103, 270, 16), (700, 400, 16)]
+    for sel in (0, 1):
+        st["sel"] = sel
+        fb = run()
+        assert [rgb_at(fb, x - 24, y) for x, y, _ in st["frames"]] == [NAM5, NAM_OFF, (16, 16, 16), (28, 4, 2)], (pid, sel)
+        assert rgb_at(fb, 103 - 27, 126 - 10) == ((31, 31, 31) if sel else (0, 0, 0)), "the selected one's second border: white"
+st["sel"] = 0
+print("block icons: a NAM block's outline in NAM's colour: OK")
 st["ids"], st["knob"], st["params"], st["frames"] = {1: 380, 2: 380, 11: 380, 21: 380}, {1: 1, 2: 5, 11: 77, 21: 129}, [], []
 fb = run()
+# a frame whose picture goes away (the Model knob to a capture without one): the stock paints a frame again only when its own state
+# changes, so it is asked to, once, with the frame's own picture id; a frame that never had a picture is left alone
+st["repaints"].clear(), st["asks"].clear()
+st["knob"][1] = 77
+run(keep=True)
+slot1 = VIEW + 0x64
+assert st["asks"] == [(1, 0, 1)], ("the frame is marked after the stock paint: another paint must follow", st["asks"])
+assert st["repaints"] == [(slot1, struct.unpack("<I", mu.mem_read(slot1, 4))[0])], st["repaints"]
+run(keep=True)
+assert len(st["repaints"]) == len(st["asks"]) == 1, "asked again on every paint"
+st["knob"][1] = 1
+drawn(run(), 103, 126, 0x40)               # the picture is back
+assert len(st["repaints"]) == 1
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", NPIC))                       # the other way out: past the stored pictures
+run(keep=True)
+assert [w for w, _ in st["repaints"]] == [slot1, slot1], st["repaints"]
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
+fb = run()
+print("block icons: a picture that goes away has its frame painted again once: OK")
 # a look (floor_look.py) rewrites the slot table in the icon store's RAM copy (0x29A00000 + 1920): the next paint uses it,
 # nothing is read again; an index past the stored pictures draws nothing
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 0))                          # slot 1 -> picture 0

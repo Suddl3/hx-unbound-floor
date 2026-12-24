@@ -25,6 +25,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP)
 
 VIOLET, VIOLET_DIM = 0x7F66FF, 0x332966
+TITLE_SIGN, TITLE_STATE, AMP_SIGN = 0x281B899C, 0x28030000, 0x175      # the title's picture widget, the title row's state
 RED, RED_DIM, PINK, PINK_DIM = 0xFF0000, 0x660000, 0xF12F91, 0x8F4168
 
 
@@ -36,7 +37,7 @@ VIOLET5, RED5 = c5(15, 12, 31), c5(31, 0, 0)
 PICTURE_AT, STOCK_PICTURE = 56, 0x2808E574
 VALUES, SLIDERS, TITLE_TEXTS, TOP_RECTS = 0x281B8FF0, 0x281B9200, 0x281B8ACC, 0x281B8914
 TITLE_PICTURES, CATEGORY_ICONS = 0x281B899C, 0x28189164
-LH, ICONS = 0x1008CD00, 0x29A00000
+LH, ICONS, SETTINGS = 0x1008CD00, 0x29A00000, 0x20098200
 SET_TEXT, SET_SLIDER, SET_SLIDER_DIM, SET_SLIDER_MID, SET_RECT = 0x2808E080, 0x2808DD50, 0x2808DC90, 0x2808DCC0, 0x2808EA84
 SET_VALUE, SET_TOP, SET_MARKER = 0x280CDE4C, 0x280CD420, 0x280CD438   # (value i, colour); (colour); (colour)
 LDR_PC_PC = 0xF000F8DF
@@ -67,7 +68,8 @@ class Home(TF.Floor):
         self.tag = self.tag_of(sm.Image(sm.pa.get_entry_swapped(data, 0)))
         self.w32(lp.VA + 148, LH | 1)                           # as look_boot.c wires it: lp_home -> the header's
         self.w32(LH + 4, TF.OLDP | 1)                           # lh_paint (its entry) -> the stock paint (stood in)
-        self.w32(LH + 76, 0x20098200)                           # the meter's settings: Focus View off
+        self.w32(LH + 76, SETTINGS)                             # the meter's settings: Focus View off
+        self.w32(lp.VA + lp.SETTINGS_BYTES_AT, SETTINGS)
         self.w32(LH + 72, 1)                                    # tiles on
         self.dirty = []                                         # the screen lock, unlock and dirty mark: stubbed
         for at in (0x2808EE38, 0x2808EE44, 0x2808EE28):
@@ -260,6 +262,31 @@ class TestHomeViolet(unittest.TestCase):
         self.assertEqual(f.tile(n, 3)[1], VIOLET5, "the selected bypassed NAM's ring keeps the colour: violet")
         self.assertNotIn(f.tile(n, 3)[0], (VIOLET5, RED5))
 
+    def test_tiles_in_focus_view(self):
+        """Focus View on: an empty slot selected shows the chain, violet as with it off; a block has the scene, and no
+        tile on it, also when Home turned Focus View on in the middle of the paint"""
+        f = Home()
+        f.blocks(3, 5)
+        f.pids[2] = 0xFFFFFFFF                                  # slot 1: empty
+        f.selected = 2
+        want = f.tile(f.paint(), 3), f.tile(f.paint(), 5)
+        self.assertEqual((want[0][0], want[1][0]), (VIOLET5, RED5))
+        blank = lambda: f.u.mem_write(TF.FB0, bytes(2 * TF.FB_SIZE))  # noqa: E731
+        blank()
+        f.u.mem_write(SETTINGS + 2, b"\1")
+        n = f.paint()
+        self.assertEqual((f.tile(n, 3), f.tile(n, 5)), want, "the chain behind an empty slot")
+        self.assertEqual(f.u.mem_read(SETTINGS + 2, 1), b"\1", "Focus View stays on")
+        f.selected = 4
+        blank()
+        n = f.paint()
+        self.assertEqual((f.tile(n, 3), f.tile(n, 5)), ((0, 0, 0), (0, 0, 0)), "a block selected: the scene")
+        blank()
+        f.u.mem_write(SETTINGS + 2, b"\0")
+        f.u.hook_add(UC_HOOK_CODE, lambda u, *_: u.mem_write(SETTINGS + 2, b"\1"), begin=TF.OLDP, end=TF.OLDP)
+        n = f.paint()
+        self.assertEqual((f.tile(n, 3), f.tile(n, 5)), ((0, 0, 0), (0, 0, 0)), "Home pressed in the paint: the scene")
+
     def test_tiles_steady(self):
         """the stock drawing the row afresh each paint (its full paint: the paths' area blanked): the same pixels each
         time, the dot as the header draws it over black but violet, the Amp's red"""
@@ -269,7 +296,7 @@ class TestHomeViolet(unittest.TestCase):
         frames = []
         for _ in range(4):
             self.assertEqual(f.u.mem_read(TF.FULL, 1), b"\x00")
-            f.u.mem_write(TF.FULL, b"\x01")
+            f.redraw()
             frames.append(f.frame(f.paint()))
         self.assertEqual(frames[2:], frames[:2])
         x, y = 103 + 85 * 3, TF.P1_Y
@@ -323,6 +350,25 @@ class List(TR.Floor):
         self.call(lp.VA + PICTURE_AT, TR.FRAME, 0, w)
         return [struct.unpack("<H", self.rd(TR.FRAME + ((y + 5) * 800 + x + i) * 2, 2))[0] for i in (0, 14, 20)]
 
+    def draw_title(self, pid, waits, state):
+        """lp_picture on the title's sign (28 x 28 at (8, 303)) with block model pid selected: its full pixel after"""
+        w = TITLE_SIGN
+
+        def desc():                                             # the block's description, for any caller
+            self.u.mem_write(self.regs(3)[2], b"\0" + struct.pack("<I", pid))
+            self.r0(0)
+        self.stubs[0x28148CCC] = desc
+        self.u.mem_write(TR.MARKS + 6, bytes([waits]))
+        self.w32(TITLE_STATE, state and AMP_SIGN << 16 | state)
+        self.w32(w, AMP_SIGN)
+        self.w32(w + 0xC, 20)
+        self.w32(w + 0x10, 315)
+        self.w32(w + 0x14, 24)
+        self.w32(w + 0x18, 24)
+        self.u.mem_write(w + 0x1C, b"\x04\x01")
+        self.call(lp.VA + PICTURE_AT, TR.FRAME, 0, w)
+        return struct.unpack("<H", self.rd(TR.FRAME + ((303 + 5) * 800 + 8) * 2, 2))[0]
+
     def cards(self, skip=()):
         """the grid's eight cards as drawn (their insides), but those in skip"""
         out = []
@@ -358,6 +404,19 @@ class TestListViolet(unittest.TestCase):
         self.assertEqual(f.draw_sign(nam), [VIOLET5, c5(7, 5, 14), 0x7FFF],      # (its half, 14 1 2, is within pure
                          "NAM's sign in the signs' red: violet")                    # red's family, so tinted from it)
         self.assertEqual(f.draw_sign(amp), [c5(29, 3, 4), c5(14, 1, 2), 0x7FFF], "Amp's: as drawn")
+
+    def test_title_sign(self):
+        """the title's sign: a NAM block's violet; while a model waits (Browsing) that one's: a stock amp's red on a NAM
+        block, a NAM model's violet on a stock amp"""
+        f = List(TR.CAPS)
+        f.open(0, 12, 2, top=7)
+        if "violet" not in list_variant() or f.u32(TR.MARKS) != 0x31575242:
+            self.skipTest("not a NAM_VIOLET build with Browsing")
+        self.assertEqual(f.draw_title(380, 0, 0), VIOLET5)
+        self.assertEqual(f.draw_title(12, 0, 0), RED5)
+        self.assertEqual(f.draw_title(380, 1, 0), RED5, "a stock amp waits on a NAM block")
+        self.assertEqual(f.draw_title(12, 1, 4), VIOLET5, "a NAM model waits on a stock amp")
+        self.assertEqual(f.draw_title(380, 1, 4), VIOLET5)
 
 
 @LIST

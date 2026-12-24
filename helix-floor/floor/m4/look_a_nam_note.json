@@ -1,51 +1,52 @@
 {
  "sources": {
-  "look_layout.py": "8c3dcee36a101382c992b2af94118b63",
-  "m4/look_header.c": "24ab0da4002f1d7a16c3167ca869b1f7",
-  "m4/look_panel.c": "d12ee135e6dc2fc3d4efe231d0d9a144",
+  "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
+  "m4/look_header.c": "cdded90057aea96d2c002a638e95a050",
+  "m4/look_panel.c": "06d17ccd34f166ed95aaf8da219b7d34",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
-  "m4/look_boot.c": "270a1b68b9e3388bf6a3aab45b92a416",
+  "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
   "look_header.py": "b362b86bf97ece5fb11f3f5519e30555",
-  "look_panel.py": "95fa228d2926848f1aaac0a1a17e8617",
+  "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
   "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
-  "look_boot.py": "bc8dece4f59a6fdcc3f5b082ba923c98",
+  "look_boot.py": "d6566ce5ad2afa7120bd3b2a6f4efbf5",
   "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
-  "auto/look_panel_live.py": "9355bbeb8fb4ea67cac3cc262af75ee2",
+  "auto/look_panel_live.py": "4be973005a2f1237b8ee312edaa967a7",
   "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de"
  },
  "parts": {
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_nam_note.bin",
-   "md5": "bea0fcdc1b527786fb6204a53ccc211d"
+   "md5": "7b8a838755ca40ae7ce1c4f06f71fe7c"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_nam_note.bin",
-   "md5": "12cf8187f7f7d09d4fb570b3c4101f94"
+   "md5": "6008598c51b96dddfd530f821cf47040"
   }
  },
  "places": {
-  "lp_home": "0x29f93790",
+  "lp_home": "0x29f93c64",
   "nam_closed": "0x29f90318",
   "nam_open": "0x29f90336",
-  "nam_win_e": "0x29f96d74",
-  "nam_keep": "0x29f96d6c",
-  "nam_tab": "0x29f96d70",
-  "nam_win_first": "0x29f96d8c",
-  "nam_win_n": "0x29f96d90",
-  "lp_turn": "0x29f91328",
-  "nam_rail": "0x29f91b76",
-  "nam_top": "0x29f96d94",
-  "pictured": "0x10090ef8",
-  "stored_picture": "0x29f9467a",
-  "note_box": "0x29f93910",
-  "named": "0x10090f98",
-  "picture_of_name": "0x29f947d2",
-  "noted": "0x29f96d84",
-  "note_locked": "0x29f96d80"
+  "nam_win_e": "0x29f97468",
+  "nam_keep": "0x29f97460",
+  "nam_tab": "0x29f97464",
+  "card_picture": "0x29f90fe0",
+  "row_picture": "0x29f91130",
+  "pictured": "0x10090b1c",
+  "nam_win_first": "0x29f97480",
+  "nam_win_n": "0x29f97484",
+  "lp_turn": "0x29f9162c",
+  "nam_rail": "0x29f91e7a",
+  "nam_top": "0x29f97488",
+  "note_box": "0x29f93dfc",
+  "named": "0x10090e20",
+  "picture_of_name": "0x29f94dd6",
+  "noted": "0x29f97478",
+  "note_locked": "0x29f97474"
  }
 }

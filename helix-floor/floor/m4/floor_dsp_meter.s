@@ -9,8 +9,8 @@
 @ dm_paint takes the home view's paint function pointer (the literal 0x2809372c, which the boot registers at 0x28093592):
 @ it wipes (black) the labels that changed or went, runs the stock paint, which draws over the wipes whatever its own
 @ changes put there (a moved path line, an icon), then draws every label into the same frame. The Floor's frame is
-@ 800 x 480 RGB555, two buffers drawn in turn; the labels live outside every widget, so each buffer keeps the labels it
-@ got (dm_track).
+@ 800 x 480 RGB555, two buffers drawn in turn, the finished one copied into the next: so one list of the labels in it
+@ (dm_track), and a label is wiped once. The stock draws a line once too: a second wipe would leave a gap in it.
 @
 @ Home view (0x2818c21c): path p's 16 block slots are image widgets at view + 0x64 + 0x4c0 p + 0x4c k (k 0..7 row A,
 @ 8..15 row B, as the layout 0x280d38a0 places them); block record 16 p + k in the DSP model (the ID map 0x2813dfc2).
@@ -81,7 +81,7 @@
 .thumb_func
 dm_paint:                           @ r0 the frame, r1 the home view
     push {r4-r11, lr}
-    sub sp, #140                    @ 0 the 32 records' costs (-1 none), 128 the stock's result, 132 the model
+    sub sp, #140                    @ 0 the 32 records' costs (-1 none), 128 the stock's result, 132 the model, 136 block labels
     mov r4, r0
     mov r5, r1
     adr.w r6, dm_cfg                @ the two Preferences settings, as stored now (a failed read keeps the last)
@@ -137,19 +137,20 @@ dm_costed:
     ldr r3, =WLOCK
     blx r3
     adr.w r9, dm_track
-    ldr r3, =FB0
-    cmp r4, r3
-    it ne
-    addne r9, r9, #(NTRACK * 4)
+    ldr r0, [r9, #-4]               @ dm_cfg: bit 0 the block labels' setting, bit 16 Focus View: no block labels with it on,
+    bic r0, r0, r0, lsr #16         @ as its scene can end above the lowest row's
+    str r0, [sp, #136]
+    nop
     movs r6, #0                     @ i: 16 p + k, then 32 + p for the totals
 dm_item:
     movs r10, #0                    @ the label this buffer should have
     cmp r6, #32
     bhs dm_total
-    adr.w r0, dm_cfg
-    ldrb r0, [r0]
-    cmp r0, #0
-    beq dm_place                    @ block labels off
+    ldr r0, [sp, #136]
+    nop
+    nop
+    lsls r0, r0, #31
+    beq dm_place                    @ no block labels
     ldr.w r11, [sp, r6, lsl #2]
     cmp r11, #0
     blt dm_place
@@ -272,7 +273,7 @@ dm_next:
     blx r3
     mov r0, r4
     mov r1, r5
-    ldr r3, =STOCK_PAINT
+    ldr.w r3, =STOCK_PAINT          @ (four bytes: focus_emmc.py puts its jump over them and the call)
     blx r3
     str r0, [sp, #128]
     movs r6, #0
@@ -724,5 +725,5 @@ dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows
 .balign 4
 dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 off / 1 numbers / 2 meters (the settings' defaults until read)
     .byte 1, 1, 0, 0
-dm_track:                           @ the labels each framebuffer has (FB0's, then the other's)
+dm_track:                           @ the labels in the frame (the second half is not used)
     .space NTRACK * 4 * 2
