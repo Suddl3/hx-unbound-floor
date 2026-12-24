@@ -776,8 +776,8 @@ Indentation (·) shows a region that lies inside the one above it. "When" says w
 | · · `focus-live-va` | `0x29f1c000..0x29f1ca98` | 2,712 B | live-tools | NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live | Dev-mode copy of the focus module (2712 B), veneered from the installed one until power cycle. | code |
 | · · `emmc-tool-buffer` | `0x29f20000..0x29f60000` | 256 KB | live-tools | auto/floor_emmc.py at run time (developer tools, Send to … | The eMMC tools' transfer buffer (512 sectors = 256 KB): auto/floor_emmc.py copies sectors through it. It must end below Look A's boot module. | Floor |
 | · · `look-header-live-copy` | `0x29f40000..0x29f42000` | 8,192 B | live-tools | auto/look_header_live.py | look_header_live.py read-back buffer (n <= 0x2000), during a call; never coexists with the eMMC buffer. | code |
-| · · `look-a-boot` | `0x29f60000..0x29f63c88` | 15 KB | look-a | Look A | Look A boot module (code, lb_delay 0x29F60EEE, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 15496 B (0x3C88, ends … | code |
-| · · · `look-a-boot-status` | `0x29f61850..0x29f6185c` | 12 B | look-a | Look A | Boot module words lb_status (0x29F61850; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F61854), lb_background … | code |
+| · · `look-a-boot` | `0x29f60000..0x29f63da0` | 15 KB | look-a | Look A | Look A boot module (code, lb_delay 0x29F60FC2, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 15776 B (0x3DA0, ends … | code |
+| · · · `look-a-boot-status` | `0x29f61968..0x29f61974` | 12 B | look-a | Look A | Boot module words lb_status (0x29F61968; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F6196C), lb_background … | code |
 | · · `look-a-meters` | `0x29f70000..0x29f72000` | 8,192 B | look-a | Look A | Look A level meter module (io_meter: +0 b.w im_present, +4 old present, +8 b.w im_delay, +12 old delay, code and data); today 4272 B (0x10B0, ends 0x29F710B0), LIMIT … | code |
 | · · · `look-a-meters-data` | `0x29f71020..0x29f710b0` | 144 B | look-a | Look A | Meter variables: place[9] 0x29F71020 (12 B each), peak[2] 0x29F7108C, shown[2] 0x29F71094, red[2] 0x29F7109C, last_count 0x29F710A4, quiet 0x29F710A8, phase 0x29F710AC | code |
 | · · `look-a-font` | `0x29f80000..0x29f8f000` | 60 KB | look-a | Look A | Look A header font "LAF5" (8 atlases + I/O name table, 4-bit alpha); today 56096 B (0xDB20, ends 0x29F8DB20), FONT_LIMIT 0xF000, 5344 B spare | code |
@@ -1202,7 +1202,7 @@ Some sites carry two features on purpose, each named in the other's `shares_site
 | `0x281567b4` | 4 | ir-filter | word of the DSP send veneer at 0x281567b0 (ldr.w pc,[pc,#-0]; .word 0x1000dfa1) | if_send\|1 (first 4 B of the veneer kept) | build | stock | hash |
 | `0x28156874` | 4 | look-a | literal of the frame present trampoline at 0x28156870 (stock ldr.w pc,[pc], literal 0x100032F9); check 8 only requires the preceding ldr.w pc,[pc] and a local thumb … | lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old; the version knob leaves it alone (its padlock's step is on the paint … | runtime | stock | hash |
 | `0x28156a44` | 4 | metronome | the strip/ring send veneer's literal | mm_send while the metronome is On (one word store, from the class-3 tick); back to the image's word when Off | runtime | code | hash |
-| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F60EEF (lb_delay) | build | stock | hash |
+| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F60FC3 (lb_delay) | build | stock | hash |
 | `0x28156af4` | 4 | live-tools | system delay branch target 0x1008971d | io_meter tick entry | runtime | code | hash |
 | `0x2817535c` | 4 | look-a | model list paint 0x280CB84D (check 16 refuses if not the stock target) | lp_models (VA+76) | runtime | code | — |
 | `0x28175360` | 4 | look-a | model list show/hide 0x280CBA0D (check 16 refuses if not the stock target) | lp_ml (VA+116) | runtime | code | — |
@@ -1804,7 +1804,7 @@ layout.
 | `0x280941c4` | 4 | look-a | literal of the value-text trampoline at 0x280941C0, the settings module's fs_text (stock prologue 2de9f0432ded028b); check 13 requires a trampoline to local code | lp_text (its two vids); the old target kept and called for other IDs | runtime | stock | hash |
 | `0x280d0c78` | 8 | look-a | preset list routine that sets the first preset shown (view+0x5C) and fills the eight, first 8 B 2de9f04700f59756 | ldr.w pc,[pc]; .word 0x1008E5ED (lp_window, screen module VA+172, thumb) | runtime | stock | hash |
 | `0x28156874` | 4 | look-a | literal of the frame present trampoline at 0x28156870 (stock ldr.w pc,[pc], literal 0x100032F9); check 8 only requires the preceding ldr.w pc,[pc] and a local thumb … | lp_present (VA+20); old target saved at VA+24; then VA+24 -> im_present (meters), meter+4 = old; the version knob leaves it alone (its padlock's step is on the paint … | runtime | stock | hash |
-| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F60EEF (lb_delay) | build | stock | hash |
+| `0x28156af4` | 4 | look-a | literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D | 0x29F60FC3 (lb_delay) | build | stock | hash |
 | `0x2817535c` | 4 | look-a | model list paint 0x280CB84D (check 16 refuses if not the stock target) | lp_models (VA+76) | runtime | code | — |
 | `0x28175360` | 4 | look-a | model list show/hide 0x280CBA0D (check 16 refuses if not the stock target) | lp_ml (VA+116) | runtime | code | — |
 | `0x28175374` | 4 | look-a | preset list paint 0x280D12B9 (check 16 refuses if not the stock target) | lp_presets (VA+60) | runtime | code | — |
@@ -2925,18 +2925,18 @@ carries a tested mark [code] (the Floor builds table below).
 <!-- TABLE: builder-mixes -->
 | Letters | Reference MD5 | Marked tested |
 |---|---|---|
-| (none) | `68b00e2517ac6f0368623ef8b295e0d3` | no |
-| M | `c92e41946783bec290e8049155c73b80` | no |
-| SPMN | `cf799a5236302f7ab000935dc5867dbb` | no |
-| C | `55108c791b268f3735294df11ff946b0` | no |
-| SPMC | `01c1f6fe66425bd2efc354284707a3b3` | no |
-| F | `3d6f4de9c2acf57463ea969cdf39b9e8` | no |
-| SMNLF | `847b1faa5ec34cb9ec1a59c482ec7123` | no |
-| SPMLI | `cb980fc5475ee393bdf996e63feeb716` | no |
-| MNLFI | `b7dbf102327bfa87ffbf9f2f0cc8260c` | no |
-| SPMNLV | `e776840f5669c0a0a343666b3ac2cab0` | no |
-| PMNLCIV | `0b4ab6ce4f0874d2d48a30791ed80099` | no |
-| SMNLFIV | `8bc16a32a6707fc163db8cedab9980f0` | no |
+| (none) | `625505a2049149e8e1e32449016f84ba` | no |
+| M | `19a3a7fe614f13fbb6ab6a7afa94dc85` | no |
+| SPMN | `957621464e5b31f7877d3f1c0997b3e8` | no |
+| C | `e2957152c0803c94f5fcd31d9489b515` | no |
+| SPMC | `3ec2cb148affcc80211941d6aada94e9` | no |
+| F | `dd268fb26756b3a698e2a99df88f031b` | no |
+| SMNLF | `11365c0c902bd51cd9841642ce5627ad` | no |
+| SPMLI | `3d93296ded97b43c85068daf89e7bad2` | no |
+| MNLFI | `82e26610a0d37b55db7e4d94675cadcc` | no |
+| SPMNLV | `a4536071383186ea1bfeb36fd0839deb` | no |
+| PMNLCIV | `54e215699d9ea22e3ec74f4c58125e48` | no |
+| SMNLFIV | `126eab88065b508fbb09bcae436099d9` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor

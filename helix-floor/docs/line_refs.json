@@ -1046,6 +1046,6 @@
   "tests/test_floor_emulator.py:148-154": ["dfd30d8508", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
   "tests/test_floor_manifest.py:213-221": ["859884b728", "def test_place_is_free():"],
   "tests/test_floor_tables_sdram.py:105": ["910ebcf0af", "stock = os.environ.get(\"HX_FLOOR_HXF\")"],
-  "tests/test_floor_tables_sdram.py:48-50": ["3e2ab85b1f", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
+  "tests/test_floor_tables_sdram.py:48-50": ["d9a391b094", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
  }
 }

@@ -700,9 +700,9 @@
    "id": "look-a-boot",
    "space": "arm",
    "start": "0x29f60000",
-   "end": "0x29f63c88",
+   "end": "0x29f63da0",
    "owner": "look-a",
-   "what": "Look A boot module (code, lb_delay 0x29F60EEE, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 15496 B (0x3C88, ends 0x29F63C88), LIMIT 0x8000, 17272 B spare; copied from the blob at reset",
+   "what": "Look A boot module (code, lb_delay 0x29F60FC2, .data: lb_status/lb_ticks/lb_background, moves[192][4], moved, task stack 0x1800 B, event[2]); today 15776 B (0x3DA0, ends 0x29F63DA0), LIMIT 0x8000, 16992 B spare; copied from the blob at reset",
    "kind": "fixed",
    "when": "Look A",
    "persist": "image",
@@ -718,10 +718,10 @@
   {
    "id": "look-a-boot-status",
    "space": "arm",
-   "start": "0x29f61850",
-   "end": "0x29f6185c",
+   "start": "0x29f61968",
+   "end": "0x29f61974",
    "owner": "look-a",
-   "what": "Boot module words lb_status (0x29F61850; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F61854), lb_background (0x29F61858); auto/floor_emmc_art.py reads lb_status to know whether Look A runs",
+   "what": "Boot module words lb_status (0x29F61968; 0 waiting, 1 started, 2 on, 3 no free task, 4 task did not start, 0x100+n refused), lb_ticks (0x29F6196C), lb_background (0x29F61970); auto/floor_emmc_art.py reads lb_status to know whether Look A runs",
    "kind": "fixed",
    "within": "look-a-boot",
    "when": "Look A",
@@ -4448,7 +4448,7 @@
    "addr": "0x28156af4",
    "len": 4,
    "stock": "literal of the system delay trampoline at 0x28156AF0 (ldr.w pc,[pc]), stock 0x1008971D",
-   "becomes": "0x29F60EEF (lb_delay)",
+   "becomes": "0x29F60FC3 (lb_delay)",
    "owner": "look-a",
    "when": "Look A",
    "installed": "build",
@@ -21178,62 +21178,62 @@
  "builder_mixes": [
   {
    "mix": "",
-   "reference_md5": "68b00e2517ac6f0368623ef8b295e0d3",
+   "reference_md5": "625505a2049149e8e1e32449016f84ba",
    "tested_mark": false
   },
   {
    "mix": "M",
-   "reference_md5": "c92e41946783bec290e8049155c73b80",
+   "reference_md5": "19a3a7fe614f13fbb6ab6a7afa94dc85",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "cf799a5236302f7ab000935dc5867dbb",
+   "reference_md5": "957621464e5b31f7877d3f1c0997b3e8",
    "tested_mark": false
   },
   {
    "mix": "C",
-   "reference_md5": "55108c791b268f3735294df11ff946b0",
+   "reference_md5": "e2957152c0803c94f5fcd31d9489b515",
    "tested_mark": false
   },
   {
    "mix": "SPMC",
-   "reference_md5": "01c1f6fe66425bd2efc354284707a3b3",
+   "reference_md5": "3ec2cb148affcc80211941d6aada94e9",
    "tested_mark": false
   },
   {
    "mix": "F",
-   "reference_md5": "3d6f4de9c2acf57463ea969cdf39b9e8",
+   "reference_md5": "dd268fb26756b3a698e2a99df88f031b",
    "tested_mark": false
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "847b1faa5ec34cb9ec1a59c482ec7123",
+   "reference_md5": "11365c0c902bd51cd9841642ce5627ad",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "cb980fc5475ee393bdf996e63feeb716",
+   "reference_md5": "3d93296ded97b43c85068daf89e7bad2",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "b7dbf102327bfa87ffbf9f2f0cc8260c",
+   "reference_md5": "82e26610a0d37b55db7e4d94675cadcc",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "e776840f5669c0a0a343666b3ac2cab0",
+   "reference_md5": "a4536071383186ea1bfeb36fd0839deb",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "0b4ab6ce4f0874d2d48a30791ed80099",
+   "reference_md5": "54e215699d9ea22e3ec74f4c58125e48",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "8bc16a32a6707fc163db8cedab9980f0",
+   "reference_md5": "126eab88065b508fbb09bcae436099d9",
    "tested_mark": false
   }
  ],
