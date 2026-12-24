@@ -608,7 +608,7 @@
   "helix-floor/floor/m4/look_a.json:26-30": ["c74f414929", "\"font\": {"],
   "helix-floor/floor/m4/look_a.json:47-52": ["f82f8f4afd", "\"reset\": {"],
   "helix-floor/floor/m4/look_a.json:53-63": ["bef4c60406", "\"m0\": {"],
-  "helix-floor/floor/m4/look_a.json:64-103": ["85f91ef0e0", "\"boot_va\": \"0x29f60000\","],
+  "helix-floor/floor/m4/look_a.json:64-103": ["0bcbc84a31", "\"boot_va\": \"0x29f60000\","],
   "helix-floor/floor/m4/look_boot.c:144-148": ["83e7a66631", "u32 node = R32(NODE_PTR);"],
   "helix-floor/floor/m4/look_boot.c:172": ["0071791ab2", "if (R32(FILL_AT) >> 16 != (FILL_OLD & 0xffff) || (R32(FILL_A"],
   "helix-floor/floor/m4/look_boot.c:178-185": ["0bffa07602", "/* Focus View's background header, read by the stock the fir"],
@@ -705,7 +705,7 @@
   "helix-floor/floor/m4/look_panel.c:1875": ["7a6a45be8d", "u32 which = 0, dsp = (SEL_BLOCK(&which) & 0xff) / 20;"],
   "helix-floor/floor/m4/look_panel.c:1899-1900": ["2fe9adfb07", "((void (*)(u32, int, volatile u32 *))0x280b21d1)(((u32 (*)(v"],
   "helix-floor/floor/m4/look_panel.c:1901": ["09d73a11c9", "if (cat >= CATEGORY_COUNT || type >= 4 || at >= R32(MODEL_CO"],
-  "helix-floor/floor/m4/look_panel.c:193-277": ["072dc6e1de", "/* the home view's rows 90, 162, 234, 306 (72 apart) -> 88, "],
+  "helix-floor/floor/m4/look_panel.c:193-277": ["c2eac39e86", "/* the home view's rows 90, 162, 234, 306 (72 apart) -> 88, "],
   "helix-floor/floor/m4/look_panel.c:200-201": ["bb42a989f2", "static const u32 SETTER[4] = { 0x2808e009, 0x2808db29, 0x280"],
   "helix-floor/floor/m4/look_panel.c:2487-2735": ["e0eeacaa9a", "return v;"],
   "helix-floor/floor/m4/look_panel.c:2525": ["e8a1e148db", "cell(2, i, &x, &y, &w, &h);"],
@@ -1024,6 +1024,6 @@
   "tests/test_floor_emulator.py:146-152": ["f9a4d25573", "# The storeless pedal + meter + Look A layout (NAM_TABLES_SD"],
   "tests/test_floor_manifest.py:213-221": ["859884b728", "def test_place_is_free():"],
   "tests/test_floor_tables_sdram.py:105": ["910ebcf0af", "stock = os.environ.get(\"HX_FLOOR_HXF\")"],
-  "tests/test_floor_tables_sdram.py:48-50": ["f70564b6e5", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
+  "tests/test_floor_tables_sdram.py:48-50": ["80e863add8", "\"NAM_DSP_COST\": \"3250\", \"NAM_DSP_METER\": \"1\","]
  }
 }

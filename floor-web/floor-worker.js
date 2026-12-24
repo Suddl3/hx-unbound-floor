@@ -25,17 +25,17 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // the page builds every mix, and a build of a mix not on it reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
   "": "6a5cc15b587e2bf7a01ee1ab3e3399aa",
-  "M": "26c2fe1f39b74d972637c43cf0f6d0c0",
-  "SPMN": "f629e627b745b128687c6dcf84309dc8",
+  "M": "5e7383b92a5100734d8264d2ed301e88",
+  "SPMN": "8120ac1dd534f7990dd318aac07f8f63",
   "C": "2facff5d186e4bdc65365410c7d92dca",
-  "SPMC": "15aa45517c3792d1a43283aaf29d37aa",
+  "SPMC": "54fceac9f3c6702a9fcc48e703bc43fd",
   "F": "6fac4c533464fcd87a13029446fe414f",
-  "SMNLF": "214d75a0b8777004015122638e78b7be",
-  "SPMLI": "a2511e870f9c2ca8b92991f97fa44abf",
-  "MNLFI": "6b2ffbc641bcd11fa6c1b1e266d0dfb0",
-  "SPMNLV": "895cbb42c2fa701ef3cea0d2baec9649",
-  "PMNLCIV": "96e4e6c23ce0452ec484a32eff21ad00",
-  "SMNLFIV": "a2718ae3405fdf03308c0e21e850c397",
+  "SMNLF": "cb6b15425e985716c920601b029b973d",
+  "SPMLI": "9be043451da42bbe8a23179bc3508856",
+  "MNLFI": "6e42d2a39d14b1e023c43a6878cbd75f",
+  "SPMNLV": "83063b73613021a349948ac08e26f5e1",
+  "PMNLCIV": "3f80f8d0f2b11dbf7be02857cc2795b6",
+  "SMNLFIV": "e01c0516b799c356557d01407a43c0d9",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor (short-list mixes only)
 };
@@ -43,7 +43,7 @@ var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
 // when REFERENCE was made.
 // tests/test_floor_web_build.py fails when they change: rebuild the table with helix-floor/scripts/builder_references.py
 // <stock .hxf> (the short list: about 5 minutes).
-var INPUTS_SHA256 = "bf994b6d93d7011c366ef35acabd135e762ac11de5009ce69eab7abea7e708b6";
+var INPUTS_SHA256 = "87d8e8fe846205d81a6a5eed4329d7cf4e92cc5f22973f506b514de31e81082f";
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix,
 // the model tables in SDRAM, the metronome (helix-floor/floor/stage_metro.py; Off until it is switched on in Global

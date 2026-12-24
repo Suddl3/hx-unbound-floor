@@ -641,7 +641,7 @@
    "start": "0x1008e540",
    "end": "0x10091000",
    "owner": "look-a",
-   "what": "Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10648 B (0x2998, ends 0x10090ED8), CODE_LIMIT 0x2AC0, 296 B spare (240 B in the largest variant)",
+   "what": "Look A screen module near part (non-FAR code, branch table, state words, .data: known[64], tints, seen[2][6][3]); today 10684 B (0x29BC, ends 0x10090EFC), CODE_LIMIT 0x2AC0, 260 B spare (204 B in the largest variant)",
    "kind": "fixed",
    "when": "Look A",
    "persist": "image",
@@ -20960,12 +20960,12 @@
   },
   {
    "mix": "M",
-   "reference_md5": "26c2fe1f39b74d972637c43cf0f6d0c0",
+   "reference_md5": "5e7383b92a5100734d8264d2ed301e88",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "f629e627b745b128687c6dcf84309dc8",
+   "reference_md5": "8120ac1dd534f7990dd318aac07f8f63",
    "tested_mark": false
   },
   {
@@ -20975,7 +20975,7 @@
   },
   {
    "mix": "SPMC",
-   "reference_md5": "15aa45517c3792d1a43283aaf29d37aa",
+   "reference_md5": "54fceac9f3c6702a9fcc48e703bc43fd",
    "tested_mark": false
   },
   {
@@ -20985,32 +20985,32 @@
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "214d75a0b8777004015122638e78b7be",
+   "reference_md5": "cb6b15425e985716c920601b029b973d",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "a2511e870f9c2ca8b92991f97fa44abf",
+   "reference_md5": "9be043451da42bbe8a23179bc3508856",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "6b2ffbc641bcd11fa6c1b1e266d0dfb0",
+   "reference_md5": "6e42d2a39d14b1e023c43a6878cbd75f",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "895cbb42c2fa701ef3cea0d2baec9649",
+   "reference_md5": "83063b73613021a349948ac08e26f5e1",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "96e4e6c23ce0452ec484a32eff21ad00",
+   "reference_md5": "3f80f8d0f2b11dbf7be02857cc2795b6",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "a2718ae3405fdf03308c0e21e850c397",
+   "reference_md5": "e01c0516b799c356557d01407a43c0d9",
    "tested_mark": false
   }
  ],
@@ -21800,7 +21800,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -21946,7 +21946,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -22215,7 +22215,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -22367,7 +22367,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -22518,7 +22518,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -22934,7 +22934,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -23087,7 +23087,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -23370,7 +23370,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
@@ -23529,7 +23529,7 @@
      ],
      [
       "0x10088a30",
-      "0x84a8"
+      "0x84cc"
      ],
      [
       "0x28000000",
