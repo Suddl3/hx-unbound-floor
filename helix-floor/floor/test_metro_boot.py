@@ -67,10 +67,21 @@ def boot_info():
     return at, stub, inits, mix
 
 
+UP = True                       # Look A has started (an image with it); False: the interface is set to Default, it never does
+
+
+@pytest.fixture(params=["look a", "default"], autouse=True)
+def interface(request, monkeypatch):
+    need()
+    if request.param == "default" and "L" not in boot_info()[3]:
+        pytest.skip("an image without Look A")
+    monkeypatch.setitem(globals(), "UP", request.param == "look a")
+
+
 def target():
     """The post target the image's module chains behind: Look A's lp_post (planted), or the image's own word."""
     import metro_emu as E
-    if "L" in boot_info()[3]:
+    if "L" in boot_info()[3] and UP:
         return E.LOOK_POST
     return struct.unpack("<I", E.image_stock(ON)[SITE["post"]])[0]
 
@@ -78,7 +89,7 @@ def target():
 def floor():
     import metro_emu as E
     look = "L" in boot_info()[3]
-    return E, E.Floor(ON, init=False, placed=boot_info()[0], look_a=look, target=None if look else target())
+    return E, E.Floor(ON, init=False, placed=boot_info()[0], look_a=look and UP, target=None if look else target())
 
 
 def booted():
