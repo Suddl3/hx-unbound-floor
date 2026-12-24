@@ -209,6 +209,25 @@ class TestEntries(unittest.TestCase):
                             f.step(delta)
                             f.finish()
 
+    def test_a_fast_step_back_keeps_a_number_of_one_version(self):
+        """Capture 9 holds an A2 Lite only: a step to Lite 16 moves the Model off it (the IR/NAM filter), and a step back is on
+        9 again, however few draws came between and whether the type changed at once or late."""
+        for later in (False, True):
+            for drawn in range(4):
+                with self.subTest(later=later, drawn=drawn):
+                    f = version([])
+                    before = list(f.params[5])
+                    f.filter, f.later = True, later
+                    f.step(1)
+                    f.finish()
+                    for _ in range(drawn):
+                        f.draw(0, 516)
+                    f.step(-1)
+                    f.finish()
+                    for _ in range(5):
+                        f.draw(0, f.blocks[5])
+                    self.assertEqual((f.blocks[5], f.params[5]), (380, before))
+
     def test_a_card_after_a_late_type_stubbed_body(self):
         """The browser's Lite 14 card right after a step whose type landed late, before any draw: the values stay."""
         f = version([])

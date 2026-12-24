@@ -313,12 +313,16 @@ def test_off_while_down_and_the_status_block():
 HELD_TOUCH_ASKS = 0x28092920           # the first thing the listener asks once a held touch (5) may assign the switch
 
 
-def touch_held(on, steps):
-    """A touch of MK, `steps` (run()), then stock's long-touch event. -> does the listener go on to Bypass Assign."""
+def touch_held(on, steps, late=False):
+    """A touch of MK (late: only noticed after `steps`), `steps` (run()), then stock's long-touch event. -> does the
+    listener go on to Bypass Assign."""
     f = floor(on)
     asked = []
-    f.post(1, 0x14 + MK, 1)
+    if not late:
+        f.post(1, 0x14 + MK, 1)
     run(f, steps)
+    if late:
+        f.post(1, 0x14 + MK, 1)
     f.mu.mem_write(f.call(0x280928CC) + 4 + 2 * MK, b"\x02")                  # the function table: MK a stomp switch
     f.setting(0x11, 2, 1)                                                     # touch select on
 
@@ -344,6 +348,9 @@ def test_held_touch_assigns_only_without_a_press():
     assert not touch_held(False, (1,))[1]                                     # pressed as well: stock does not ask
     f, asked = touch_held(True, (1,))                                         # the press held back, the mode not open yet
     assert data(f)["mode"] == 0 and not asked
+    f, asked = touch_held(True, (1,), late=True)                              # its touch noticed after the press: the same
+    assert data(f)["mode"] == 0 and not asked
+    assert touch_held(True, (1, 2, 3), late=True)[1]                          # let go, then touched: stock's
     for steps in ((1, ("us", 700_000)), (1, ("us", 700_000), 2)):             # MK held (and let go): only the mode opens
         f, asked = touch_held(True, steps)
         assert data(f)["mode"] == 1 and not asked, steps

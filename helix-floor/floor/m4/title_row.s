@@ -190,7 +190,8 @@ tr_param:
 @ Model it names, else -1. In place of the app's own call of EDITED (FAN_SITE: another view than home is on show), and
 @ tr_param's. The Model of NAM Full's hidden block on path 2 (ENGINE_PID), which only the build itself sets (a preset with
 @ another capture loads, for one), is no edit of the preset's: EDITED is not called and r0 = 0. Only while the engine lock
-@ hides that block (fullnam_lock.py's LOCKED: Preset Spillover off, a NAM Full on path 1); else its Model can be turned.
+@ hides that block (fullnam_lock.py's LOCKED: Preset Spillover off, a NAM Full on path 1; its developer UNLOCK word, 0 at boot,
+@ is not looked at here); else its Model can be turned.
 tr_edit:
     push {r4-r6, lr}
     mov r5, r0
@@ -468,7 +469,7 @@ ta_fav:
     addhi r7, r3
     cmp r7, r0
     bhs ta_out
-    sub sp, #0x34
+    sub sp, #0x38                       @ (13 words, and the stack 8-byte aligned)
     mov r0, r8
     mov r1, r7
     mov r2, sp
@@ -476,7 +477,7 @@ ta_fav:
     blx r6
     mov r0, sp
     bl tc_type
-    add sp, #0x34
+    add sp, #0x38
     cmp r0, #NAMP                       @ the Pedal is the last
     bhi ta_out
     ite eq

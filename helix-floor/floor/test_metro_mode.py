@@ -693,6 +693,39 @@ def send_all(f):
 
 
 @need_mnlfi
+@pytest.mark.parametrize("per_tick", [1, 2, 4])
+def test_each_strip_is_sent_once_by_a_slow_sender(per_tick):
+    """Stock's sender takes every dirty strip at once, then sends them one by one: a tick between two of them draws none
+    of those still to come again."""
+    f, fk = installed(MNLFI)
+    bank(f, ["Click", "Clave"])
+    f.press(MK, hold=True)
+    waiting, sent = [], []
+
+    def send_one():
+        if not waiting:
+            for k in range(13):
+                if f.read(0x28174A1C + k, 1) != b"\0":
+                    at = STRIPS + 0x4A * k
+                    p = bytearray(f.read(at, 0x4A))
+                    p[0] = k
+                    f.mu.mem_write(at + 2, struct.pack("<H", struct.unpack_from("<H", p, 2)[0] & ~0x3FE & 0xFFFF))
+                    f.mu.mem_write(0x28174A1C + k, b"\0")
+                    waiting.append(bytes(p))
+        if waiting:
+            sent.append(waiting[0][0])
+            f.mu.mem_write(SCRATCH + 0xC00, waiting.pop(0))
+            f.mu.reg_write(UC_ARM_REG_R2, 0x4A)
+            f.call(M.SEND_AT, 2, SCRATCH + 0xC00)
+    for _ in range(30):
+        for _ in range(per_tick):
+            send_one()
+        f.tick()
+    assert sorted(k for k in sent if k <= 10) == list(range(11)), sent
+    assert not waiting and not any(f.read(0x28174A1C, 11))
+
+
+@need_mnlfi
 @pytest.mark.parametrize("how", ["blank", "named", "ring", "inverse"])
 def test_switches_stock_draws_over_come_back(how):
     """A single switch redrawn by stock in the mode (not through 0x280b6238) is ours again at the next tick."""

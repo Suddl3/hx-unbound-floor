@@ -5251,7 +5251,7 @@
    "owner": "look-a",
    "when": "Look A",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:4946-4971,3488-3497",
+   "source": "helix-floor/floor/m4/look_panel.c:4946-4973,3488-3497",
    "evidence": "CODE",
    "where": "DM_CFG + 2"
   },
@@ -10199,7 +10199,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:4991-4995",
+   "source": "helix-floor/floor/m4/look_panel.c:4993-4997",
    "evidence": "STOCK"
   },
   {
@@ -10211,7 +10211,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:4991-4995",
+   "source": "helix-floor/floor/m4/look_panel.c:4993-4997",
    "evidence": "STOCK"
   },
   {
@@ -14360,7 +14360,7 @@
    "hook": "header skips tiles; boot shortens Focus View; lp_home",
    "what_is_drawn": "header skips tiles; boot shortens Focus View to rows 52..299 (248) and centres the picture on row 177; lp_home turns Focus off for a paint with an empty block; merge leaves Focus as it was; tile underline row 43; lp_home notes the selected block's ring in fe_rows, so fe_old wipes it for a block without a picture too",
    "evidence": "EMU (test_floor_look.py, test_look_boot.py)",
-   "source": "helix-floor/floor/m4/look_header.c:235-236,266; helix-floor/floor/auto/look_panel_live.py:72-85; helix-floor/floor/m4/look_panel.c:4922-4970"
+   "source": "helix-floor/floor/m4/look_header.c:235-236,266; helix-floor/floor/auto/look_panel_live.py:72-85; helix-floor/floor/m4/look_panel.c:4922-4972"
   },
   {
    "screen": "Level meters",
@@ -21080,62 +21080,62 @@
  "builder_mixes": [
   {
    "mix": "",
-   "reference_md5": "68b00e2517ac6f0368623ef8b295e0d3",
+   "reference_md5": "676361b77c2f88db46e4287aed7e7d8d",
    "tested_mark": false
   },
   {
    "mix": "M",
-   "reference_md5": "c92e41946783bec290e8049155c73b80",
+   "reference_md5": "ae8706e5d4c85b4719ae99a6dcb4994f",
    "tested_mark": false
   },
   {
    "mix": "SPMN",
-   "reference_md5": "cf799a5236302f7ab000935dc5867dbb",
+   "reference_md5": "b0a5849e5abe4ae07bb86ecc9ac884da",
    "tested_mark": false
   },
   {
    "mix": "C",
-   "reference_md5": "55108c791b268f3735294df11ff946b0",
+   "reference_md5": "d92ca36669470a802d23954826d68e58",
    "tested_mark": false
   },
   {
    "mix": "SPMC",
-   "reference_md5": "01c1f6fe66425bd2efc354284707a3b3",
+   "reference_md5": "2613721df7481ce70f5c477099edc64d",
    "tested_mark": false
   },
   {
    "mix": "F",
-   "reference_md5": "3d6f4de9c2acf57463ea969cdf39b9e8",
+   "reference_md5": "6636e2efbb9497831017f6950392915d",
    "tested_mark": false
   },
   {
    "mix": "SMNLF",
-   "reference_md5": "c1e74620e784ae2155a9b86ff97a830e",
+   "reference_md5": "0ebc43abdbe9abd1f6b0ce4cd57d4a87",
    "tested_mark": false
   },
   {
    "mix": "SPMLI",
-   "reference_md5": "0f721a3afd78e8b89439ec8add97fd5c",
+   "reference_md5": "e67d6e2a6e29910fe382c0a6d35a669f",
    "tested_mark": false
   },
   {
    "mix": "MNLFI",
-   "reference_md5": "4a22e9a141b49dc2f1f7fb78267ccdd3",
+   "reference_md5": "034abd4a378d42950941ae52dde417ad",
    "tested_mark": false
   },
   {
    "mix": "SPMNLV",
-   "reference_md5": "4d81837d83d2855a3b99626a88eae26f",
+   "reference_md5": "11143d884a44953c7529a25ec02e7fec",
    "tested_mark": false
   },
   {
    "mix": "PMNLCIV",
-   "reference_md5": "cce5b3a3d13ab4a30c57f6eab9c98335",
+   "reference_md5": "fa418d8c37534e24c3612837a6b32fbc",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "ccabdc3b654422ffba421ed73858fc56",
+   "reference_md5": "58b0693789af964995de480affb7c623",
    "tested_mark": false
   }
  ],

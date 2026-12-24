@@ -8,12 +8,12 @@
   "panel": {
    "file": "look_panel_browse.bin",
    "at": "0x1008e540",
-   "md5": "094cb052754b540cd50098baeaf5cc54"
+   "md5": "cfdc9781d1044323967f4653a9e57686"
   },
   "far": {
    "file": "look_panel_far_browse.bin",
    "at": "0x29f90000",
-   "md5": "a1346622f73485caae421752aeccffcd"
+   "md5": "444c68fe1f3de6b61d30964e26d36723"
   }
  },
  "zig": "0.17.1",
@@ -106,10 +106,10 @@
   "looks": {
    "sources": {
     "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
-    "m4/look_panel_far.bin": "26f06091b9c906ce264cbe02287d6fbf",
+    "m4/look_panel_far.bin": "cf56875f6d0f432d05de8eb418fe59d3",
     "m4/browse.h": "de46912b1f04ef8694bc948ae6a75f89",
     "m4/browse_rows.h": "87b675c7feab8de1db3541dd2675aea0",
-    "m4/look_panel.c": "f3d48f5b39809d009cfec20a9079728d"
+    "m4/look_panel.c": "d9bfad95184256caf2778f02f4bc0f4c"
    },
    "command": "9c43efa14094e5061727ca03bbad494d"
   }

@@ -466,3 +466,86 @@ def test_home_pressed_while_focus_view_paints_the_chain(home, monkeypatch, press
     home.refresh()
     paints(home)
     assert home.flag() == 1 - presses % 2
+
+
+SELECTED = 0x281043E8                                   # the selected block's id: a paint asks it for Focus View's picture
+
+
+@pytest.mark.parametrize("presses", (1, 2))
+def test_home_pressed_just_before_focus_view_paints_the_chain(home, monkeypatch, presses):
+    """A press while the paint of an empty slot looks which block is selected (its flag read, not lent yet) is not undone
+    after it: at each of those looks."""
+    own = [(home.meter, home.meter + CFG), (look_panel.FAR_VA, look_panel.FAR_VA + 0x10000)]
+    looks = []
+
+    def paint(nth):
+        home.grid(LAYOUT, BLOCKS, 3)
+        focus(home, 1)
+        home.refresh()
+        paints(home)
+        looks.clear()
+
+        def look(uc, *_):
+            if not home.flag() or not any(a <= uc.reg_read(UC_ARM_REG_LR) < b for a, b in own):
+                return
+            looks.append(uc.reg_read(UC_ARM_REG_LR))
+            if len(looks) - 1 != nth:
+                return
+            kept = uc.context_save()
+            with monkeypatch.context() as m:
+                m.setattr(be.me, "SP", be.me.SP - 0x8000)               # the button task has its own stack
+                for _ in range(presses):
+                    home.post(1, HOME_KEY, 1)
+                    home.post(1, HOME_KEY, 2)
+            uc.context_restore(kept)
+        hook = home.mu.hook_add(UC_HOOK_CODE, look, begin=SELECTED, end=SELECTED + 1)
+        home.mu.ctl_flush_tb()
+        try:
+            home.refresh()
+            home.render()
+        finally:
+            home.mu.hook_del(hook)
+            home.mu.ctl_flush_tb()
+        return len(looks)
+    count = paint(None)
+    assert count and home.flag() == 1
+    for nth in range(count):
+        assert paint(nth) > nth
+        assert home.flag() == 1 - presses % 2, nth
+        home.refresh()
+        paints(home)
+        assert home.flag() == 1 - presses % 2, nth
+
+
+TITLE_ICON, NOTICE_ICON = 0x281B899C, 0x281B8A08        # the title's icon and a notice's, in one place (+0x1d shown)
+NOTICE, NOTICE_END, PANEL_INIT, PANEL_DRAW, PANEL_LAYER = 0x280CD194, 0x280CD240, 0x280CE260, 0x280ADCA8, 0x28185254
+
+
+def test_a_notices_icon_stays_when_the_knobs_are_drawn_again(home):
+    """The warning triangle in the title's place, whatever Look A had there; the block's own picture after the notice."""
+    if home.look != "A":
+        pytest.skip("Look A's title pictures")
+    x, y, side = 8, 303, 38                             # m4/look_panel.c THUMB_X, THUMB_Y
+
+    def icon():
+        px = pixels(home.render(layer=1))
+        return [px[800 * j + x:800 * j + x + side] for j in range(y, y + side)]
+
+    def draw_panel():
+        home.call(PANEL_DRAW, PANEL_LAYER, 1, count=100_000_000)
+        return icon()
+    home.grid(LAYOUT, BLOCKS, 2)
+    home.call(PANEL_INIT, count=100_000_000)
+    before = draw_panel()
+    home.mu.mem_write(0x29D00C00, b"Snapshots 1-8 have no Lite 16\0")
+    home.call(NOTICE, 0x29D00C00, 10000)
+    try:
+        shown = icon()
+        assert home.byte(NOTICE_ICON + 0x1D) == 1 != home.byte(TITLE_ICON + 0x1D)
+        assert any(map(any, shown)) and shown != before
+        for _ in range(2):                              # (the other frame buffer's first paint, and one after it)
+            assert icon() == shown
+        assert draw_panel() == shown == icon()
+    finally:
+        home.call(NOTICE_END)
+    assert icon() == before

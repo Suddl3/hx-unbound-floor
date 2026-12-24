@@ -421,6 +421,8 @@ static void draw(u32 k)
      * record. Exit's 0x280b5b38/0x280b6238 pair sets it again on the selected switch (0x280b3970). */
     char b[16], t[16];
     struct face f = face(k, b, t);
+    D.shown[k] = f.line ? F_TEXT | F_LINE0 : 0;    /* as it will be: the sender takes all strips at once and sends them one
+                                                    * by one, so a tick meanwhile finds nothing to draw again */
     INVERSE(k, 0);
     if (f.line) strip(k, f.line, f.text);
     else TOGGLE40(k);
@@ -728,7 +730,7 @@ __attribute__((used, section(".text.entry"))) void mm_tick(void)
     else if (D.need) { D.need = 0; draw_all(); }
     else {
         if (tempo_tenths() != D.last_bpm) draw(5);   /* BPM keys, taps, MIDI: show the new tempo */
-        for (u32 k = 0; k <= 10; k++)
+        for (u32 k = 0; D.mode && k <= 10; k++)    /* (the mode may end meanwhile) */
             if (!held(k)) draw(k);             /* stock drew over it */
     }
 }
@@ -802,6 +804,7 @@ __attribute__((used)) int mm_event(const u8 *ev, u32 from)
     }
     if (code >= 0x14 && code <= 0x1f) {
         u32 k = code - 0x14;
+        if (v == 5 && D.owner[k] == 1 && D.p_end != D.p_seq) return 1;    /* MK is down: no Bypass Assign, as at a stock press */
         if (v == 1)
             D.touch[k] = gate() && D.mode && k <= 10;
         if (!D.touch[k] && D.mode && k <= 10) D.need = 1;   /* a stock touch from before the mode: ours drawn again */
