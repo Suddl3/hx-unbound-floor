@@ -2905,7 +2905,7 @@ FAR static void art_draw(u16 *fb, int k, int x, int y, u16 colour, u16 ground, i
     for (int at = 0; at < w * h;) {
         int b = *p++, run = (b >> 4) + 1, v = b & 15;
         if (!v) {
-            at += run;
+            at += run < 16 ? run : 16 + *p++;       /* a long blank run: how many more is the next byte (runs()) */
             continue;
         }
         u16 c = blend(ground, colour, v);
