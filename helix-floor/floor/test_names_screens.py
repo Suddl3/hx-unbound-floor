@@ -23,6 +23,7 @@ import test_browse_draw_chain as dc  # noqa: E402
 KEY = "names.models"
 PATH = os.environ["BROWSE_IMAGE_HXF"]
 STATE = M.HOME + M.HEAD_STATE
+PANEL_REDRAW = 0x28185254 + 0x9C          # ticks until the knob panel draws itself anew (m4/names.c)
 if me.base(PATH)[0x28000000][M.HOME - 0x28000000:][:4] != struct.pack("<I", M.MAGIC):
     pytest.skip("BROWSE_IMAGE_HXF has one set of names: no N", allow_module_level=True)
 
@@ -57,10 +58,8 @@ def written(memory, real):
 
 
 def clear():
-    """The rig's caches: the next rig is made from the image as it is now. (nam_model's too: a model's row in the NAM list
-    depends on the captures that are in it when it is first asked.)"""
+    """The rig's cache: the next rig is made from the image as it is now."""
     L.ready.cache_clear()
-    L.nam_model.cache_clear()
 
 
 def boot(v):
@@ -227,3 +226,69 @@ def test_the_captures_in_the_amp_list_stay():
         v.setting(KEY, real)
         v.tick()
         assert v.get(STATE) == real and v.read(at, 48 * n) == was
+
+
+def assign_page(v, change):
+    """The home screen's panel as an assign page (its mode and title set here, as in look_interface_emu.panels)."""
+    title = L.ASSIGN_TITLES[0]
+    v.mu.mem_write(L.PANEL_MODE, b"\3")
+    v.mu.mem_write(title + 0x2A, b"\1")
+    v.refresh()
+    v.done()
+    change()
+    v.tick(3)
+    on_it = v.done()
+    v.mu.mem_write(title + 0x2A, b"\0")
+    v.mu.mem_write(L.PANEL_MODE, b"\0")
+    v.refresh()
+    return on_it, v.done()
+
+
+def another_layer(v, change):
+    """Another layer than the block's knobs over the home view (Pedal Edit, the assign pages and the Tempo screen on the
+    unit): the names wait."""
+    v.mu.mem_write(be.LAYER_INDEX, b"\0")
+    open_, state = v.done(), v.get(STATE)
+    change()
+    v.tick(3)
+    assert v.get(STATE) == state and L.difference(v.done(), open_) is None, "nothing changes under it"
+    v.mu.mem_write(be.LAYER_INDEX, b"\1")
+    v.tick(2)
+    v.show(0, 0)
+    v.show(0, 1)
+    return None, v.done()
+
+
+def browsing_picker(v, change):
+    """Browsing's picker, loading at a click, with a row previewed and not taken."""
+    v.setting("browse.blocks", 1)
+    v.picker(1, (2, 0, 1))
+    v.press(L.DOWN)
+    open_, state = v.done(), v.get(STATE)
+    change()
+    v.tick(3)
+    assert v.get(STATE) == state and L.difference(v.done(), open_) is None, "the open list stays as it is"
+    v.press(L.HOME_KEY)
+    v.done()
+    v.tick(2)
+    assert v.view() == 0
+    v.picker(1, (2, 0, 1))
+    return None, v.done()
+
+
+@pytest.mark.parametrize("real", [1, 0], ids=["to real", "to default"])
+@pytest.mark.parametrize("where", [assign_page, another_layer, browsing_picker], ids=lambda f: f.__name__)
+def test_changed_with_it_open(where, real):
+    """The names change while it is open or right after it is left; then, and on it where it takes them at once, the screen
+    is the one of a unit that had this set from its start."""
+    w = started(real)
+    # (the names' change asks the stock for the panel anew: asked for here too, so the two are drawn alike)
+    want = where(w, lambda: where is assign_page and w.put(PANEL_REDRAW, 1))
+    v = started(1 - real)
+    got = where(v, lambda: v.setting(KEY, real))
+    assert v.get(STATE) == real
+    for name, g, w in zip(("on it", "after it"), got, want):
+        if w is not None:
+            if g != w:
+                L.shot(f"names - {where.__name__} {name} to {real}", g, w)
+            assert L.difference(g, w) is None, name

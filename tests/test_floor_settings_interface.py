@@ -84,12 +84,13 @@ def table(f):
 def test_built_images(images):
     f, plain = Fw(images["look"]), Fw(images["plain"])
     t, other = table(f), table(plain)
-    assert t["pages"][-2:] == [PAGE, LOOK_A] and t["pages"][:-2] == other["pages"], "the other pages unmoved"
-    assert t["groups"] == other["groups"] + ["interface"]
+    assert t["pages"][-3:] == [PAGE, LOOK_A, PICTURES], t["pages"]
+    assert other["pages"][-1] == PICTURES and t["pages"][:-3] == other["pages"][:-1], "the other pages unmoved"
+    assert other["groups"][-1] == "pictures" and t["groups"] == other["groups"][:-1] + ["interface", "pictures"], t["groups"]
     f.boot()
     v, s = V[KEY], I.SETTINGS[0]
     assert f.rec(62) == S.PACK_WORD and f.get(v) == I.LOOK_A
-    page = len(t["pages"]) - 2
+    page = len(t["pages"]) - 3
     assert f.repaint(6, page, 62) == [0] and f.repaint(6, page, 58) == []
     assert f.label(v) == "\n".join(s.label) and [f.text(v, n) for n in (0, 1)] == ["Default", "Look A"]
     f.u.mem_write(SCRATCH + 0x400, bytes(0x28))

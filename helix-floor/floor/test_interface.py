@@ -44,6 +44,26 @@ def test_default_is_the_mix_without_look_a(screen):
         same(f"default - {screen} {step}", got[step], want[step])
 
 
+@functools.lru_cache(None)
+def as_before(screen, grid):
+    """Look A with the model names the image before had in its tables: in a build with both sets (N) the real ones, written
+    into this image's memory as Model Names at Real has them (test_names_screens.py)."""
+    import model_names as M
+    import metro_emu as me
+    path = L.path_of("look")
+    keep = me.base(path)
+    if keep[0x28000000][M.HOME - 0x28000000:][:4] != M.MAGIC.to_bytes(4, "little"):
+        return frames("look", screen, grid)
+    import test_names_screens as N
+    try:
+        me._BASE[path] = N.written(keep, True)
+        L.ready.cache_clear()
+        return L.SCREENS[screen](L.rig("look", grid))
+    finally:
+        me._BASE[path] = keep
+        L.ready.cache_clear()
+
+
 @pytest.mark.parametrize("grid", [1, 0], ids=["grid", "list"])
 @pytest.mark.parametrize("screen", L.SCREENS)
 def test_look_a_is_as_before(screen, grid):
@@ -51,7 +71,7 @@ def test_look_a_is_as_before(screen, grid):
         pytest.skip("LOOK_BEFORE_HXF: the mix with Look A as built before")
     if not grid and screen not in ("models", "ends", "folder", "favorites"):
         pytest.skip("the model list's own setting")
-    got, want = frames("look", screen, grid), frames("before", screen, grid)
+    got, want = as_before(screen, grid), frames("before", screen, grid)
     for step in want:
         same(f"look - {screen} {step}", got[step], want[step])
 

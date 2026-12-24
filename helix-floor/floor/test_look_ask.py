@@ -19,6 +19,7 @@ import browse_emu as be  # noqa: E402
 import look_boot as lb  # noqa: E402
 import look_panel_live as pl  # noqa: E402
 import metro_emu as me  # noqa: E402
+import model_names as M  # noqa: E402
 import settings as S  # noqa: E402
 import test_browse_copy as copy_  # noqa: E402
 import test_browse_draw_chain as dc  # noqa: E402
@@ -34,7 +35,8 @@ WORD = lb.look_field()[0]
 UNSET, CHOSEN = S.PACK_WORD, S.PACK_WORD | lb.asked_bit()
 BY_HAND = CHOSEN | 1 << 8                               # Default chosen in the settings
 PICTURES = 3 << 11                                      # Block Pictures and Focus View at Off
-STORED = {KNOB_1: BY_HAND | PICTURES, KNOB_6: CHOSEN}
+NAMES = 1 << 13                                         # Model Names at Real
+STORED = {KNOB_1: BY_HAND | PICTURES, KNOB_6: CHOSEN | NAMES}
 METER = S.RECORDS + S.RECORD * 58 + S.VALUE             # the DSP meter's word: bit 0 its blocks (1: On), bits 1 and 2 its paths
 METERS = {KNOB_1: 0b010, KNOB_6: 0b001}                 # (0 meters, 1 Off, 3 numbers) after an answer on a new unit
 SET_GLOBAL = 0x28150914                                 # (store, id, value, 1): the stock's setter
@@ -322,7 +324,7 @@ def test_a_word_that_cannot_be_read_asks(word):
 
 
 def test_the_other_fields_of_the_word_are_kept():
-    others = 0x7FFFFFF & ~(3 << 8 | lb.asked_bit())
+    others = 0x7FFFFFF & ~(3 << 8 | NAMES | lb.asked_bit())
     v = unit(UNSET | others).ask()
     v.press(KNOB_1)
     v.finish()
@@ -377,7 +379,7 @@ def test_without_power_between_the_two_writes(first, then):
 
 
 @pytest.mark.parametrize("word, meters", [
-    (BY_HAND, 0b001), (CHOSEN | PICTURES, 0b010), (STORED[KNOB_1], 0b111), (CHOSEN, 0b010), (BY_HAND | 1 << 11, 0)])
+    (BY_HAND, 0b001), (BY_HAND | NAMES, 0b001), (CHOSEN | PICTURES, 0b010), (STORED[KNOB_1], 0b111), (CHOSEN, 0b010), (BY_HAND | 1 << 11, 0)])
 def test_after_an_answer_nothing_is_written_at_a_start(word, meters):
     """Another look by the setting or an editor, or a change of one of the four: they stay as they are."""
     v = unit(word, meters).count()
@@ -794,3 +796,51 @@ def test_the_stack_has_room():
     assert v.status() == ON
     used = size - next(i for i, b in enumerate(v.read(stack, size)) if b != 0xA5)
     assert used < size // 2, used
+
+
+@pytest.mark.parametrize("key", [KNOB_1, KNOB_6])
+def test_the_answer_sets_the_model_names(key):
+    """Look A: Real. Default: Default, whatever the names were."""
+    for was in (0, NAMES):
+        v = unit(UNSET | was).ask()
+        v.press(key)
+        v.finish()
+        assert v.word() & NAMES == (NAMES if key == KNOB_6 else 0), was
+
+
+def named():
+    """A unit of its own (the names are written into the image's tables, which the shared rig does not put back), with the
+    names' module started as app init starts it. -> (the unit, the names in Table 2 as they are now)"""
+    if me.base(L.path_of("look"))[0x28000000][M.HOME - 0x28000000:][:4] != struct.pack("<I", M.MAGIC):
+        pytest.skip("BROWSE_IMAGE_HXF has one set of names: no N")
+    v = ready.__wrapped__()[0]
+    v.sets = []
+    v._at(M.SETTINGS_INIT, lambda u, *_: v._back(u))
+    assert v.call(M.load()[1]["nm_boot"]) == 0
+    import stage_main as sm
+    table = v.get(sm.TAB2_BASE_PTR)
+    return v, lambda: v.read(table, 44 * 800)
+
+
+def test_the_live_names_follow_the_answer_and_not_the_interface():
+    v, names = named()
+    default = names()
+    v.ask()
+    v.press(KNOB_6)
+    v.finish()
+    v.tick(3)
+    assert v.get(M.HOME + M.HEAD_STATE) == 1 and names() != default
+    real = names()
+    v.setting(L.SETTING, DEFAULT)                       # changed later, by the knob or an editor
+    v.tick(3)
+    assert v.word() & NAMES and names() == real
+
+
+def test_the_live_names_stay_with_default():
+    v, names = named()
+    default = names()
+    v.ask()
+    v.press(KNOB_1)
+    v.finish()
+    v.tick(3)
+    assert v.get(M.HOME + M.HEAD_STATE) == 0 and names() == default
