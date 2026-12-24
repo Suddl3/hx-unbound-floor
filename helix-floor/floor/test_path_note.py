@@ -1,4 +1,4 @@
-"""Emulator test of "Used by NAM Full" on the home screen without Look A (m4/path_note.s, path_note.py): test_home_focus.py's
+"""Emulator test of "Used by NAM Full" on the stock's home screen (m4/path_note.s, path_note.py): test_home_focus.py's
 screen with the module put in as path_note.py puts it, LOCKED answered here.
 
   python -m pytest test_path_note.py
@@ -10,9 +10,11 @@ import struct
 import pytest
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
+import look_panel
 import path_note
 import test_browse_draw_chain as dc
 import test_home_focus as hf
+import title_row
 from test_browse_draw_chain import AMP, BLOCKS, DIST, LAYOUT, focus, pixels, shot
 from test_home_focus import CFG, ONE_ROW
 
@@ -157,6 +159,27 @@ def test_the_note_is_on_the_chain_focus_view_shows(home):
     focus(home, 0)
     assert on[0] == off[0]
     assert on[1] == on[2] != off[1], "the scene, without it"
+
+
+def test_look_a_up_draws_none_and_takes_away_what_stood_there(home):
+    """Look A paints through the meter's paint too, and has its own note."""
+    stock_hook = home.get(path_note.PAINT_HOOK)
+    hook(home)
+    home.grid(ONE_ROW, FULL, 1)
+    plain = picture(home)
+    lock(home, 1)
+    assert differ(picture(home), plain)
+    try:
+        look = look_panel.VA + look_panel.HOOKS["picture"][1]         # (standing in: on to the title row's paint)
+        home.mu.mem_write(look, title_row.paint_patch()[title_row.STOCK_PAINT])
+        home.put(path_note.PAINT_HOOK, look | 1)
+        home.mu.ctl_flush_tb()
+        assert pixels(home.render()) == plain, "the note from before Look A started is gone at its first paint"
+        assert picture(home) == plain
+    finally:
+        home.put(path_note.PAINT_HOOK, stock_hook)
+        home.mu.ctl_flush_tb()
+    assert differ(picture(home), plain)
 
 
 def test_no_note_in_focus_view_nor_on_a_path_2_of_two_rows(home):

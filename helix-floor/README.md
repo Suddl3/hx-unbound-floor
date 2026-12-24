@@ -217,8 +217,8 @@ pixels), about 460 instructions a steady home paint, about 105,000 when it is dr
 path 2's row A slots (all eight, laid out on one line), not by their pictures: the lock leaves path 2's slots empty, and
 the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
 View. Tests: `floor/test_full_note.py`.
-Without the new screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter and without L, `0` leaves it
-out) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 284 byte module
+On the stock's screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter, `0` leaves it out; nothing of it
+is drawn once Look A has started) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 296 byte module
 in the tables' hole (`m4/path_note.s`). It is not drawn on Focus View's picture (it is on the chain shown there for an empty block or the Action menu) or while path 2 has two rows.
 
 ## Install and recovery

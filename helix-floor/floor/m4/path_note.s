@@ -1,12 +1,13 @@
-@ "Used by NAM Full" on path 2's line, on the home screen of a build with NAM Full and the DSP meter and without Look A (which
-@ has its own: look_panel.c, FULL_NOTE). While the engine lock holds (fullnam_lock.py: a NAM Full on path 1, its engine on
+@ "Used by NAM Full" on path 2's line, on the home screen of a build with NAM Full and the DSP meter. Once Look A
+@ has started nothing is drawn: it paints through here too and has its own (look_panel.c, FULL_NOTE). While the engine lock holds (fullnam_lock.py: a NAM Full on path 1, its engine on
 @ path 2's DSP) path 2 is shown empty and cannot be entered; this says why. path_note.py puts the module in the tables' hole,
 @ fills in the three words at its end and leads the meter's paint (sh_body, m4/floor_dsp_meter.s) through here; it goes on as before.
 @
 @ The note stands on the line of path 2's only row, which it breaks (the line is seen on both sides), 12 px over and under it:
 @ clear of path 1's second row and its numbers. It is taken away before every paint, if it is still there as it was drawn,
 @ and drawn again after it: a finished frame is copied into the other one, so one word serves both. Nothing is drawn on
-@ Focus View's scene, nor with path 2 on two rows (it holds something then). Where Focus View shows the chain (an empty
+@ Focus View's scene, nor with path 2 on two rows (it holds something then). One drawn before Look A
+@ started is taken away at its first paint. Where Focus View shows the chain (an empty
 @ block, the Action menu) its flag reads off during sh_body, so the note is there too.
 .syntax unified
 .cpu cortex-m4
@@ -22,6 +23,8 @@
 .equ FONT, 0                        @ the stock's small one
 .equ VIOLET, 0x7f66ff               @ NAM's
 .equ CENTRE, 4
+.equ PAINT_HOOK, 0x2808e570         @ where the stock picture paint's hook goes: the title row (0x28030000..), or Look A
+.equ TITLE_ROW, 0x28                @ (local SRAM) once it has started
 
 pn_paint:                           @ r0 the frame, r1 the home view, as the stock's paint -> its result
     push {r4-r8, lr}
@@ -32,6 +35,10 @@ pn_paint:                           @ r0 the frame, r1 the home view, as the sto
     mov r1, r5
     bl pn_go
     mov r8, r0
+    ldr r0, =PAINT_HOOK
+    ldrb r0, [r0, #3]
+    cmp r0, #TITLE_ROW
+    bne pn_out
     ldr r0, pn_focus                @ Focus View's flag
     ldrb r0, [r0]
     cbnz r0, pn_out

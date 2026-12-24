@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""NAM_PATH_NOTE (on in every mix it can be in, 0 leaves it out): "Used by NAM Full" on path 2's line of the home screen
-while the engine lock holds, for builds with NAM Full and the DSP meter and without Look A (with Look A: full_note.py).
+"""NAM_PATH_NOTE (on in every mix it can be in, 0 leaves it out): "Used by NAM Full" on path 2's line of the stock's home
+screen while the engine lock holds, for builds with NAM Full and the DSP meter. A build with Look A has it too, for when the
+interface is set to Default; once Look A has started it draws nothing (Look A's own: full_note.py).
 
-The module m4/path_note.s goes in the tables' hole, below the modules at its top (amp_list.place: zeros, checked). The meter's paint of
+The module m4/path_note.s goes in the tables' hole, below the modules at its top and the amp list's (place: zeros, checked). The meter's paint of
 the chain or the scene (sh_body in m4/floor_dsp_meter.s, where Focus View's flag says which) starts with a push: a branch to
 the module takes its place, and the module does it and goes on there. The home view's paint literal
 stays the meter's: browsing settings find its settings by it (m4/browse_meter.c). It asks the lock's LOCKED routine (fullnam_lock.py's LOCK.locked: read only) and draws with the stock's text.
@@ -20,6 +21,7 @@ SRC, BIN = (os.path.join(HERE, "m4", "path_note" + x) for x in (".s", ".bin"))
 DRAW_TEXT = (0x2808C760, bytes.fromhex("82b02de9f04f"))   # the stock's text: sub sp, #8; push.w {r4-r11, lr}
 
 PUSH = bytes.fromhex("2de9f04f")
+PAINT_HOOK = 0x2808E570     # the target of the stock picture paint's hook: the title row's, or Look A's once it has started
 
 
 def assemble(check=False):
@@ -66,18 +68,33 @@ def linked(at, meter, locked):
     return {at: module, body: browse.branch(body, at, False)}
 
 
+def place(im, size):
+    """The module's address: right below the amp list's module where the build has it, else as amp_list.place has it."""
+    import amp_list as al
+    import fullnam_route as FR
+    code, syms = al.load()
+    top, lo = (im.u32(al.ASSIGN_WORD) & ~1) - syms["al_assign"], FR.hole_start()
+    if not (lo < top and top + len(code) <= FR.image_hole_end(im) and im.rd(top, syms["al_data"]) == code[:syms["al_data"]]):
+        return al.place(im, size)[0]
+    at = (top - size) & ~7
+    assert lo <= at - 256 and not any(im.rd(at - 256, top - at + 256)), f"path note: {at - 256:#x}..{top:#x} is not free"
+    return at
+
+
 def apply_e0(e0, locked):
     """Entry 0 of a finished build -> (Entry 0 with the note, linked()'s bytes)."""
-    import amp_list
     import dsp_meter
     import stage_main as sm
+    import title_row
     im = sm.Image(e0)
+    assert im.u32(PAINT_HOOK) == title_row.HOME + title_row.load()[1]["tr_draw"] | 1 and title_row.HOME >> 24 == 0x28, \
+        "path note: the stock picture paint is not the title row's hook, by which it knows the stock's screens"
     assert 0x10000000 <= locked < 0x10100000, f"path note: LOCKED {locked:#x} is not in local SRAM"
     meter = im.u32(dsp_meter.PAINT_LIT) & ~1
     at = body_at()
     assert im.rd(meter, 4) == dsp_meter.load()[0][:4] and im.rd(meter + at, 4) == PUSH, f"path note: the home view's paint {meter:#x} is not the DSP meter's"
     assert im.rd(DRAW_TEXT[0], len(DRAW_TEXT[1])) == DRAW_TEXT[1], "path note: the stock's text routine is not where it was"
-    parts = linked(amp_list.place(im, len(load()))[0], meter, locked)
+    parts = linked(place(im, len(load())), meter, locked)
     for va, b in parts.items():
         im.wr(va, b)
     from upstream import TOOLS
