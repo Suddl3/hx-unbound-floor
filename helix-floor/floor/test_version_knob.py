@@ -115,6 +115,7 @@ class Floor:
         u.mem_write(LOCK_WORD, struct.pack("<I", lock_word(lock) if word is None else word))
         self.blocks, self.params, self.calls = {}, {}, []
         self.refuse, self.refuse_rc = False, DSP_FULL
+        self.unaligned = False                              # a stock call made with a stack that is not 8-aligned
         self.now, self.real_msg = 5000, False              # the 10 us timer; True: the stock's own message code runs
         self.later, self.queued = False, None              # later: the type change lands after the call returns
         self.filter, self.a2only = False, (9,)              # the filter's stand-in: number 9 holds an A2 Lite capture only
@@ -137,6 +138,7 @@ class Floor:
             return
         r = [u.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
         kind, ret = STUBS[addr], 0
+        self.unaligned |= u.reg_read(UC_ARM_REG_SP) % 8 != 0
         if kind in ("msgshow", "msgend"):
             self.calls.append((kind, bytes(u.mem_read(r[0], 64)).split(b"\0")[0].decode(), r[1])
                               if kind == "msgshow" else (kind,))

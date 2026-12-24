@@ -161,7 +161,7 @@ out (controller, slot, the word); 36 a draw waited for the step's drop (draws, t
 (entries, rows found); 39 p=reason refused (block, the first snapshot entry's slot, the target; v9 reasons: 1 the
 keep off, 2 more than 8 rows, 3 a snapshot record without an entry for its row (v9.2: found by row among the list's
 COUNT), 4 a Model outside 1..128, 5 the snapshot byte, 6 a keep still pending (states 1..3; any block's, any
-entries: v9.3, v9.4), 7 (step 2) a
+entries: v9.3, v9.4; or its values: the type change did not land yet), 7 (step 2) a
 version some snapshot's Model number lacks (vk_vok: a browser card)); 3A i a
 snapshot entry saved (slot, row, the playing snapshot); v9.2: 3C i snapshot values written or waited for in the
 step's draw (slot, the row or -1, written | waiting << 8 | playing << 16), 3E i the same in a later draw (an entry

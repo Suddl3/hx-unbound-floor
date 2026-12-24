@@ -191,9 +191,11 @@ class TestEntries(unittest.TestCase):
                         f.finish()
                         for _ in range(drawn):
                             f.draw(0, 516)
+                        f.unaligned = False                 # (a draw here starts from the test's own stack)
                         waits = f.byte(tvk.BASE + f.syms["vk_ents"]) not in (0, 4)
                         f.step(1)
                         f.finish()
+                        self.assertFalse(f.unaligned, "the stack at the step's stock calls")
                         pid = 516 if waits else 572
                         self.assertEqual([x[2] for x in f.trace() if x[1] == 0x39], [6] if waits else [])
                         for p, delta in ((pid, -1), ({516: 380, 572: 516}[pid], 0)):
@@ -206,6 +208,19 @@ class TestEntries(unittest.TestCase):
                                 self.assertEqual(struct.unpack_from("<I", f.sent[-1][2], 0x1C)[0], F012)
                             f.step(delta)
                             f.finish()
+
+    def test_a_card_after_a_late_type_stubbed_body(self):
+        """The browser's Lite 14 card right after a step whose type landed late, before any draw: the values stay."""
+        f = version([])
+        before = list(f.params[5])
+        f.later = True
+        f.step(1)
+        f.finish()
+        f.card(2)
+        f.finish()
+        for _ in range(4):
+            f.draw(0, 572)
+        self.assertEqual((f.blocks[5], f.params[5]), (572, before))
 
     def test_a_step_before_the_type_landed_refused_stubbed_body(self):
         """The first step's type change still on its way: a second step is refused (T 39 6) and nothing is lost."""

@@ -303,7 +303,7 @@ vk_step:                            @ r0 the delta (its sign)
     cmp r0, #2
     bne step_ret
     mov r6, r1                      @ the block's version
-    bl vk_held                      @ (the last step's values first, when its type landed since)
+    bl vk_catch                     @ (the last step's values first, when its type landed since)
     mvn r0, #1                      @ its capture number: parameter 0
     str r0, [sp, #32]
     mov r0, r4
@@ -509,20 +509,14 @@ vk_present:                         @ -> r0 the versions with a folder item (vk_
 @ Every stage leaves a record in the trace ring (vk_tr, TRACE): see version_knob.py TRACE_DOC.
 @ frame: sp+0 8 x 8 B saved records (bytes 0..4 the record, byte 7 1 = read), sp+64 the query (12 B), sp+76 out (12 B)
 @ -> r0 6 while the last keep still needs what it saved (its entries, states 1..3; or its values: the type change did not
-@ land yet), else 0. A type that landed since, before any draw, gets its values back here first: a step now would save the
-@ new type's defaults over them. (keeps r1, r4-r11)
+@ land yet), else 0. (keeps r1, r4-r11)
 vk_held:
-    push {r1, r4, lr}
+    push {r1, r4, r5, lr}
     adr r4, vk_pend
     ldrb r0, [r4]
     cbz r0, 1f
     ldrb r0, [r4, #2]
     cbnz r0, 1f                     @ the type showed at once, or the values were written
-    bl vk_late
-    ldrb r0, [r4]
-    cbz r0, 1f
-    ldrb r0, [r4, #2]
-    cbnz r0, 1f
     ldr r0, [r4, #4]
     bl vk_pidof
     ldr r1, [r4, #8]
@@ -536,7 +530,18 @@ vk_held:
     movs r0, #0
     b 3f
 2:  movs r0, #6
-3:  pop {r1, r4, pc}
+3:  pop {r1, r4, r5, pc}
+
+@ Before a version change reads the block: a type that landed since the last one, before any draw, gets its values back
+@ here (a late look), or this change would save the new type's defaults over them. (r0-r3, r12)
+vk_catch:
+    adr r0, vk_pend
+    ldrb r1, [r0]
+    cbz r1, 1f
+    ldrb r1, [r0, #2]
+    cbnz r1, 1f
+    b.w vk_late
+1:  bx lr
 
 vk_keep:
     push {r4-r11, lr}
@@ -1680,6 +1685,7 @@ vk_assign:                          @ al_assign's call for an entry not of its c
     bl vk_blockkind
     cmp r0, #2
     bne as_old
+    bl vk_catch
     pop {r0-r3}
     adr r12, vk_old
     ldr r12, [r12]
@@ -1898,7 +1904,8 @@ vk_sdone:   .space ENT_N                @ v9.2: entry i's records done (bit k), 
 @ vk_idx), so a filtered number no longer runs it out of looks; the snapshot records keep their own numbers. A step
 @ refused by vk_keep draws the panel again.
 @ Trace: T 39 p=reason a refusal (1 keep off, 2 more rows than ENT_N, 3 a record without its row's entry, 4 a Model
-@ outside 1..128, 5 the snapshot byte, 6 a keep still pending (any block's, any entries), 7 a version some snapshot's Model
+@ outside 1..128, 5 the snapshot byte, 6 a keep still pending (any block's: entries, or values
+@ whose type did not land), 7 a version some snapshot's Model
 @ number lacks (vk_vok, step 2)); T 3A i saved (slot, row, the playing
 @ snapshot); T 3C i written or waiting in the step's draw (slot, the row or -1, written | waiting << 8 | playing << 16);
 @ T 3E i the same in a later draw; T 3F i the re-check's writes; T 3D done (draws, entries, block); T 37 6 an entry
