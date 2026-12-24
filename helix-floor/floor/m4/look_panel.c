@@ -229,8 +229,8 @@ __attribute__((used)) static int move_y(u32 w, int y, int kind)
 {
     if (w == ARROW)
         return row(y + 48) - 48;
-    if (in_home(w))
-        return y >= 62 && y < 340 ? row(y) : y;
+    if (in_home(w))             /* (0x10a4: path 2's four upright lines, 306 only until a split: over the panel's line here) */
+        return y >= 62 && y < 340 ? row(kind == RECT && y == 306 && w - HOME_VIEW - 0x10a4 < 4 * 0x44 ? 270 : y) : y;
     if (w - PANEL_LO >= PANEL_HI - PANEL_LO)
         return y;
     int title = w - TITLE_PICTURES < 4 * 0x24 || w - TITLE_TEXTS < 3 * 0x30;
@@ -265,15 +265,15 @@ __attribute__((used)) static int move_y(u32 w, int y, int kind)
     return y - (y < TOP_BELOW ? TOP_LIFT : LIFT);
 }
 
-/* a line's height on the closer rows (w: the rect widget, +8 its moved y): a thin one keeps its own, none reaches the panel */
+/* a line's height on the closer rows; thin (horizontal) lines keep theirs. w: the rect widget (+8 its moved y) */
 __attribute__((used)) static int move_h(u32 w, int h)
 {
     if (!in_home(w) || h <= 6)
         return h;
-    int top = (int)R32(w + 8), end = row(unrow(top) + h);       /* (the panel's line, y 300, isn't drawn with the paths) */
+    int top = (int)R32(w + 8);
     if (top < 60 || top >= 340)
         return h;
-    return (end > 300 && top < 300 ? 300 : end) - top;
+    return row(unrow(top) + h) - top;
 }
 
 /* r0 widget, r1 x, r2 y: change r2, then the setter's own first instructions and on past our 8 bytes */

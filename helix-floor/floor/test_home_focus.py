@@ -324,13 +324,45 @@ def test_dsp_numbers_are_under_the_icons_before_any_split(home):
         home.costs({})
 
 
+def started_a():
+    """Look A as after a start: no split yet."""
+    dc.have("A")
+    s = Home("A", False)
+    s.chain(be.PICKER_LAYOUT, 1)
+    s._core()
+    return s
+
+
+SPLITS = [(split, merge) for split in (0, 2, 5) for merge in range(split + 1, 9)]
+
+
+@pytest.mark.parametrize("first", ("one row", "split"))
+def test_split_paths_are_drawn_as_with_the_stocks_own_lines(first):
+    """Path 1, path 2 or both split, at every merge column: the paths' whole area, paint by paint, is that of a home view
+    whose path 2 lines began where the stock's rows are mapped to (y 272, 31 high: over the panel's line). The stock sets
+    their heights at a start only, so what they are then shows in every split after it."""
+    s, want = started_a(), started_a()
+    for k in (1, 3):                                                    # the two lower ones: rect y, h; its area twice
+        w = HOME + 0x10A4 + 0x44 * k
+        for at, v in ((8, 272), (0x10, 31), (0x20, 31), (0x28, 272), (0x30, 31), (0x38, 272)):
+            want.put(w + at, v)
+    grids = [(((0, None, None, 0, 0) if n == 2 else (1, *at, 0, 0), (0, None, None, 0, 0) if n == 1 else (1, *at, 0, 0)))
+             for at in SPLITS[::-1] for n in (2, 3, 1)]
+    if first == "one row":
+        grids.insert(0, ONE_ROW)
+    for layout in grids:
+        for r in (s, want):
+            r.grid(layout, BLOCKS, 1)
+        for paint in range(2):
+            a, b = chain_of(s.render()), chain_of(want.render())
+            bad = [(k % dc.WIDE, 62 + k // dc.WIDE) for k, (p, q) in enumerate(zip(a, b)) if p != q]
+            assert not bad, (layout, paint, len(bad), bad[:6])
+
+
 def test_the_chain_leaves_the_panels_line_whole():
     """Look A's line over the parameters (y 300, 301), which nothing draws again with the chain: a preset loaded before any
     split, the first split and presets after it. Their paints clear path 2's hidden lines, at the places the view began with."""
-    dc.have("A")
-    s = Home("A", False)                                                # as after a start: no split yet
-    s.chain(be.PICKER_LAYOUT, 1)
-    s._core()
+    s = started_a()
     one, line = {1: AMP, 21: AMP}, struct.pack("<H", 0x2529) * (2 * dc.WIDE)
     grids = ((ONE_ROW, one, 1), (ONE_ROW, {}, 1), (ONE_ROW, one, 2), (LAYOUT, BLOCKS, 2), (ONE_ROW, {}, 1), (LAYOUT, BLOCKS, 21))
     for f in (0, 1):
