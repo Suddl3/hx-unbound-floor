@@ -327,12 +327,14 @@ pressed, and clears the switch (+2) before the paint draws.
 
 **Block Pictures** (`pictures.blocks`, On unless set to Off). At Off no block shows a picture of the store on the signal
 chain, in Look A's lists and in its title: a stock block has its stock icon, with the frame and colours of a block that the
-store has no picture for, and a NAM block, or a capture in a list, its NAM type's own drawing, also where the capture has a picture. Focus
-View is not affected.
+store has no picture for, and a NAM block, or a capture in a list, its NAM type's own drawing, also where the capture has a picture. The selected block has
+the same ring in its category's colour as with a picture. A card of Look A's model list (Grid) has its category's stock icon
+in the picture's place, a favorite the one of its own category: number from the stock's table by category (0x280f827c copies
+its 0x2c-byte entry: +0x24 the icon, +0x28 the grey one of a model that cannot be offered). Focus View is not affected.
 
 The code that draws reads the pack word itself, at each paint, so a change needs no restart: `m4/focus_emmc.s` (the
 chain), `m4/title_row.s` (the NAM types' drawings), `m4/amp_list.s` and `m4/look_panel.c` (Look A's lists and title).
-`m4/look_header.c` gets it from `look_panel.c` (its word at +84), for the ring round the selected block. A frame that showed a
+`m4/look_header.c` does not read it: it rings the selected block with or without a picture. A frame that showed a
 picture is painted again the way it is for a capture without one (`fe_gone`). The word's notice has the
 home view drawn anew, with every item (`title_row.s` `tr_notice`: the stock's own answer to setting 0x80, 0x280d6366), and the
 layer below it, so a change of either setting from the editor shows at once. The store's copy in RAM stays as it is: the
@@ -360,7 +362,7 @@ editor's live look compares it with the card.
 - `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
 - `floor/test_home_focus.py`: Home with Focus View's setting at Off, and Off while Focus View is open.
 - `floor/test_pictures_setting.py`: Block Pictures on whole screens, with Look A, at Default and without Look A: Off is the
-  picture of a store that holds none, and a change leaves nothing behind.
+  picture of a store that holds none, a change leaves nothing behind, the selected block's ring and the cards' icons.
 - `tests/test_floor_model_names.py`: Model Names ([NAMES_TOGGLE.md](NAMES_TOGGLE.md)): its page by mix, both sets of names in built images.
 - `tests/test_floor_settings_interface.py`: the "Unbound: Interface (restart to apply)" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
