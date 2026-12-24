@@ -26,7 +26,7 @@ which leaves at once for any widget but icon A, the home view's 32 block frames 
   frame's 38 x 38 inside becomes its type's drawing in NAM's colour; bypassed (the frame's picture one of the
   stock's bypassed Amp tiles, TILE_PICTURES row AMP_ROW entries 3..5) at the stock tiles' dimming (11 / 29, as Delay 255 -> 99).
 - a Favorites row's Amp icon (not greyed) whose favorite is a NAM block: as icon A.
-Look A hooks the same paint at run time: stage_look gives the hook back (unhook_e0) and Look A's own hook calls
+With Look A the hook stays in the image too; when Look A starts, its own hook takes the place (look_boot.py) and calls
 tr_after (HOME + 8) after the stock paint; Look A's title asks tr_picture (HOME + 4) for a capture's picture and its
 model list tr_card (HOME + 12) for the NAM models' cards.
 
@@ -217,45 +217,6 @@ def paint_patch(va=HOME):
     return {STOCK_PAINT: struct.pack("<HHI", 0xF8DF, 0xF000, (va + load()[1]["tr_draw"]) | 1)}
 
 
-class Entry0:
-    """Entry 0's bytes by load address (rd / wr), for stages that do not load stage_main."""
-
-    def __init__(self, e0):
-        self.b, self.segs, off = bytearray(e0), [], 0x34
-        for _ in range(struct.unpack_from("<I", self.b, 16)[0]):
-            slen, dst, nxt = struct.unpack_from("<3I", self.b, off)
-            self.segs.append((off + 12, slen, dst))
-            off = nxt
-
-    def fo(self, va, n):
-        for p, ln, d in self.segs:
-            if d <= va and va + n <= d + ln:
-                return p + va - d
-        raise ValueError(f"{va:#x} not mapped")
-
-    def rd(self, va, n):
-        return bytes(self.b[self.fo(va, n):self.fo(va, n) + n])
-
-    def wr(self, va, data):
-        f = self.fo(va, len(data))
-        self.b[f:f + len(data)] = data
-
-
-def unhook_e0(e0):
-    """unhook() on Entry 0's bytes -> (the new bytes, the log line)."""
-    im = Entry0(e0)
-    line = unhook(im)
-    return bytes(im.b), line
-
-
-def unhook(im):
-    """Look A hooks the stock picture paint at run time, refusing unless its first 8 bytes are stock, and calls tr_after
-    itself after the stock paint: stage_look puts the 8 bytes back first. -> a log line."""
-    assert im.rd(STOCK_PAINT, 8) == paint_patch()[STOCK_PAINT], "the stock picture paint is not the title row's hook"
-    im.wr(STOCK_PAINT, STOCK_PAINT_BYTES)
-    return f"title row: the picture paint {STOCK_PAINT:#x} back to stock for Look A (it calls tr_after itself)"
-
-
 def site_patch(va=HOME):
     """{SITE: 8 bytes}: ldr.w pc, [pc, #0]; .word (the module at va)'s tr_entry | 1."""
     assert SITE % 4 == 0, "a literal-jump site must be word aligned"
@@ -295,7 +256,7 @@ def check_stock(im):
 def install(im, store=True):
     """Every build (stage_main, no condition): the module at HOME, once HOME..HOME_END is
     checked to hold the stock DSP-program copy, the window and the picture paint hook (tr_after: a NAM block's title
-    icon and chain tile; Look A builds give the hook back, stage_look, and call tr_after themselves). -> a log line."""
+    icon and chain tile; Look A's own hook takes its place when it starts, and calls tr_after itself). -> a log line."""
     import hashlib
     check_stock(im)
     if hashlib.md5(im.rd(HOME, HOME_END - HOME)).hexdigest() != HOME_MD5:

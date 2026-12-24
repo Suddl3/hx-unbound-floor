@@ -4,6 +4,10 @@
  * the unit, with the same checks and the same writes in the same order. Every check runs before the first write: a unit
  * that is not as expected stays stock.
  *
+ * Global Settings' "Interface" (interface_settings.py) set to Default: none of it runs, and the system's delay gets its
+ * stock branch back. It is read once, after the wait below (the settings are loaded and, on an install's first start,
+ * carried over long before the home screen shows), so a change applies after a restart.
+ *
  * It starts from the system delay's branch in SDRAM (the build points it at lb_delay): the foot switch task calls that
  * once a millisecond. When the home screen has been up for SETTLE of those calls, a task of its own is started (that
  * task's stack is 1 KB; the work gets 6 KB). A unit in update mode never shows the home screen, so never runs it.
@@ -34,7 +38,7 @@ typedef unsigned int u32;
 #define LDR_PC 0xf000f85fu              /* ldr.w pc, [pc] */
 
 /* what a test reads: 0 waiting, 1 started, 2 on, 0x100 + n refused by check n, 3 no free task,
- * 4 the task did not start */
+ * 4 the task did not start, 5 the interface is set to Default: the stock's screens */
 volatile u32 lb_status __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_ticks __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_background __attribute__((section(".data"), used)) = 0;   /* 1: Focus View's rows set */
@@ -275,6 +279,14 @@ __attribute__((naked, used)) static void task(void)
     __asm__("bl run\n b .\n");
 }
 
+/* the interface is set to Default: its field of the pack word, read without a lock. A word without the pack's mark
+ * (never set, unreadable) and any other value are Look A */
+static int default_look(void)
+{
+    u32 w = R32(LOOK_WORD);
+    return w >> PACK_LSB == PACK && (w >> LOOK_LSB & LOOK_MASK) == LOOK_DEFAULT;
+}
+
 static int free_tasks(void)
 {
     int n = 0;
@@ -293,6 +305,11 @@ __attribute__((used)) static void tick(void)
     }
     if (++lb_ticks < SETTLE)
         return;
+    if (default_look()) {
+        lb_status = 5;
+        patch1(DELAY_SLOT, DELAY_STOCK);
+        return;
+    }
     if (free_tasks() < 2) {             /* the system stops for good when none is left */
         lb_status = 3;
         return;

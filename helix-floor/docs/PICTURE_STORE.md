@@ -433,7 +433,7 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - `tr_picture` (the title row, `m4/title_row.s`, called by Look A): the title of a selected NAM block (380, 383, 516,
   572, 768) gets `nam[Model - 1]`, with Model read as `nam_slot` reads it, when the header is there, its side is 1..38,
   the NAM marker is set and the entry is a stored picture; else none, and the title keeps its icon (the Amp icon in
-  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. Builds without Look A show the
+  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. The stock's screens show the
   icon. The chain tile of a NAM block whose capture has no picture shows its type's drawing (tr_after), so a picture
   in the slot table always wins on the tile (fe_hook draws it).
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is

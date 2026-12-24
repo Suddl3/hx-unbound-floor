@@ -101,6 +101,7 @@ var SOURCES = [
   "helix-floor/floor/ir_filter.py",
   "helix-floor/floor/settings.py",
   "helix-floor/floor/look_settings.py",
+  "helix-floor/floor/interface_settings.py",
   "helix-floor/floor/version_knob_settings.py",
   "helix-floor/floor/metro_settings.py",
   "helix-floor/floor/stage_metro.py",                // the metronome (every build)
@@ -291,7 +292,7 @@ var FULL_SOURCES = [
   "helix-floor/floor/m4/nam_title.json",
   "helix-floor/floor/amp_list.py",                   // the NAM features (NAM_FEATURES: every mix with NAM Full and Look A)
   "helix-floor/floor/full_note.py",
-  "helix-floor/floor/path_note.py",                  // (without the new screens: "Used by NAM Full" in the stock text)
+  "helix-floor/floor/path_note.py",                  // ("Used by NAM Full" on the stock's screens)
   "helix-floor/floor/m4/path_note.bin",
   "helix-floor/floor/version_knob.py",
   "helix-floor/floor/m4/amp_list.bin",

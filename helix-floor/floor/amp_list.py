@@ -23,7 +23,7 @@ m4/amp_list.s (position independent, its bytes and symbols checked in like knob_
 - the joystick wheel's calls (CALL_SITES: the next and the previous model, their search for the block's place) ->
   al_next, al_prev, al_search, and the assign stub it uses (0x28148a8c) -> al_jassign: the wheel steps through the
   captures one by one and sets each one's number. The block description (0x28148ccc) -> al_desc, which answers
-  Browsing's calls and the wheel's with the capture at the block's Model, one the block plays (ir_filter.KTAB: an A2
+  Browsing's calls, the wheel's and, on the stock's screens, the opening model list's with the capture at the block's Model, one the block plays (ir_filter.KTAB: an A2
   Lite also Lite 16 and Lite 14 captures, a Lite 16 also Lite 14 ones, whose entries have their own preset ids: for
   the wheel; Browsing is told the block type's entry then, as Look A's list opens);
 - with Look A: a 32-byte SDRAM part AL_VENEER in Look A's reset copy (four `ldr.w pc` veneers), and in Look A's far
@@ -89,7 +89,7 @@ FOLDER_PTR = 0x28134220 + 4 * (4 * FOLDER[0] + FOLDER[1])      # 0x281342e8
 FOLDER_CNT = 0x28134350 + 4 * (4 * FOLDER[0] + FOLDER[1])      # 0x28134418
 ASSIGN_STUB, ASSIGN_WORD = 0x28148A84, 0x28148A88
 # The block description (ctx, block, out): with Browsing's picker in the build, al_desc answers Browsing's module's calls
-# of it (its NAM entry the capture at the block's Model, as Look A's list opens on it), every other call as it came. Its
+# of it and the stock's list's as it opens (its NAM entry the capture at the block's Model, as Look A's list opens on it), every other call as it came. Its
 # entry is fullnam_lock's 8-byte jump already (G3) or the stock's first four instructions (al_desc_rest replays them).
 DESC_SITE, DESC_WORD, DESC_STOCK = 0x28148CCC, 0x28148CD0, bytes.fromhex("f0b5064697b00846")
 ASSIGN_STOCK = bytes.fromhex("0023fff73fbf00bf")              # movs r3, #0; b.w 0x28148908 (the body); nop

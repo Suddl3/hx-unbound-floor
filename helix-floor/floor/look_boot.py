@@ -29,6 +29,9 @@ import look_header as lh  # noqa: E402
 import look_header_live as hl  # noqa: E402
 import look_panel as lp  # noqa: E402
 import look_panel_live as pl  # noqa: E402
+import title_row  # noqa: E402
+import interface_settings  # noqa: E402
+import settings  # noqa: E402
 
 M4 = os.path.join(HERE, "m4")
 VA = 0x29F60000                 # SDRAM, beside the live tools' stubs and under the meters: nothing else names it
@@ -64,6 +67,20 @@ def parts():
     meter = im.build()
     return {"header": (lh.VA, header), "font": (lh.FONT_VA, font), "panel": (lp.VA, panel), "far": (lp.FAR_VA, far),
             "meter": (METER_VA, meter)}
+
+
+def resting():
+    """{setter: its first 8 bytes in a build before Look A starts}: the stock's, but the picture paint's, which is the title
+    row's hook (every build has it: NAM's icons with the stock's screens). Look A's hook takes its place; it paints as the
+    stock does and calls the title row's tr_after itself."""
+    return {**{n: bytes.fromhex(h) for n, h in pl.STOCK.items()}, "picture": title_row.paint_patch()[title_row.STOCK_PAINT]}
+
+
+def look_field():
+    """The interface setting as the boot code reads it: (its pack word's address, lsb, mask, the field that is Default)."""
+    p, (s,) = settings.registry("interface.look"), interface_settings.SETTINGS
+    return (settings.RECORDS + settings.RECORD * p.word + settings.VALUE, p.lsb, (1 << p.width) - 1,
+            interface_settings.DEFAULT - s.min ^ s.default - s.min)
 
 
 def config(dm_cfg, built):
@@ -113,7 +130,7 @@ def config(dm_cfg, built):
     d("HOOKS", len(names))
     array("HOOK_AT", [lp.HOOKS[n][0] for n in names])
     array("HOOK_OFF", [lp.HOOKS[n][1] for n in names])
-    table("HOOK_STOCK", [list(struct.unpack("<2I", bytes.fromhex(pl.STOCK[n]))) for n in names])
+    table("HOOK_STOCK", [list(struct.unpack("<2I", resting()[n])) for n in names])
     array("ORDER", [names.index(n) for n in pl.ORDER])
     d("PAINTS", len(pl.PAINTS))
     table("PAINT", [[slot, stock, view or 0, mine, old] for slot, stock, view, mine, old in pl.PAINTS])
@@ -124,6 +141,11 @@ def config(dm_cfg, built):
     for name, rows in (("PANEL", pl.PANEL), ("CATEGORY", pl.CATEGORY), ("PRESET_LIST", pl.PRESET_LIST)):
         table(name, [[r[0], r[1], r[2], kinds.index(r[3]), r[4], *r[5:]] for r in rows])
     d("MOVES_MAX", 192)
+    # the interface setting
+    for name, v in zip(("LOOK_WORD", "LOOK_LSB", "LOOK_MASK", "LOOK_DEFAULT"), look_field()):
+        d(name, v)
+    d("PACK", settings.PACK)
+    d("PACK_LSB", settings.PACK_LSB)
     # the meters and the delay
     d("METER_VA", METER_VA)
     for name, v in (("METER_PRESENT_AT", im.PRESENT_AT), ("METER_OLD_PRESENT_AT", im.OLD_PRESENT_AT),
