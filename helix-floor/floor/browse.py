@@ -90,6 +90,7 @@ PICKER_HOOKS = (
     # the block inspector's keys and knobs: no editing of a favorite that waits
     (0x280AFFFC, "b", "2de9f04f", "br_pick_panel_key", 2),
     (0x280AE6D8, "b", "2de9f041", "br_pick_panel_knob", 2),
+    (0x280B1818, "bl", "82f8a400", "br_pick_panel_again", 2),   # and the inspector shown again: none once the list has left Favorites
 )
 WHEEL_HOOKS = (
     # the joystick's wheel on the home screen, its press, the knob panel's title

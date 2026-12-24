@@ -688,12 +688,17 @@ __attribute__((naked)) void br_pick_press(void)
 /* The core's notices (on another task). While something waits here the picker doesn't follow them: a change that matters is in
  * the context, and the next tick drops what waits and puts the highlight back. The preset manager's own pass: they close the
  * picker. */
+static int bp_edit_left(void);
+
 int br_pick_notice(u32 view, u32 notice)
 {
+    int result;
     u8 kind = R8(notice + 4);
     int preset = R16(notice + 4) == 0xd3c8u && R32(notice + 8);
     if (!preset && (kind == 5 || kind == 7 || kind == 8) && bp_waiting()) return 0;
-    return BP_NOTICE(view, notice);
+    result = BP_NOTICE(view, notice);
+    bp_edit_left();                                     /* (the list can have left Favorites) */
+    return result;
 }
 
 /* The inspector while the highlighted favorite isn't the one the block came from: ACTION doesn't open the favorite's editing, and
@@ -704,15 +709,41 @@ static int bp_favorite_other(void)
     return bp_held() && VIEW == 1 && R8(BP + 0x40u) && BP_COLUMN == BP_FAVORITES && R32(BP + 0x54u) != bp_favorites_loaded();
 }
 
+/* The favorite's editing is over: the list has left Favorites under it (Clear Favorite took away the one the block came from), and
+ * its keys and knobs would take the highlighted model's place for a favorite's. 1: it was on still. */
+#define BP_PANEL_MODE R8(0x28185254u + BP_INSPECTOR_MODE)
+static int bp_edit_over(void)
+{
+    if (BP_PANEL_MODE != 5 || VIEW != 1 || !R8(BP + 0x40u) || BP_COLUMN == BP_FAVORITES) return 0;
+    BP_PANEL_MODE = 0;
+    return 1;
+}
+
+/* in place of the inspector's `strb.w r0, [r2, #0xa4]` where it is shown again, as after Clear: what it lays out next is the
+ * block's knobs then, not the favorite's buttons */
+__attribute__((naked)) void br_pick_panel_again(void)
+{
+    __asm__("strb.w r0, [r2, #0xa4]\n push {r2, lr}\n bl %c0\n pop {r2, pc}\n" : : "i"(bp_edit_over));
+}
+
+static int bp_edit_left(void)                           /* likewise where nothing has shown it again since */
+{
+    if (!bp_edit_over()) return 0;
+    BP_RESHOW_LAYER();
+    return 1;
+}
+
 void br_pick_panel_key(u32 event, u32 panel)
 {
     u8 code = R8(event + 1), mode = R8(panel + BP_INSPECTOR_MODE);
+    if (bp_edit_left()) return;
     if (((mode == 0 && code == 5) || (mode == 5 && code >= 12 && code <= 17)) && bp_favorite_other()) return;
     BP_PANEL_KEY(event, panel);
 }
 
 void br_pick_panel_knob(u32 event, u32 panel)
 {
+    if (bp_edit_left()) return;
     if (R8(panel + BP_INSPECTOR_MODE) == 5 && R8(event + 1) < 6 && bp_favorite_other()) return;
     BP_PANEL_KNOB(event, panel);
 }
