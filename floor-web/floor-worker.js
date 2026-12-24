@@ -24,18 +24,18 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // REFERENCE holds a short list of mixes (helix-floor/scripts/builder_references.py REFERENCE_MIXES says why these):
 // the page builds every mix, and a build of a mix not on it reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
-  "": "68b00e2517ac6f0368623ef8b295e0d3",
-  "M": "c92e41946783bec290e8049155c73b80",
-  "SPMN": "cf799a5236302f7ab000935dc5867dbb",
-  "C": "55108c791b268f3735294df11ff946b0",
-  "SPMC": "01c1f6fe66425bd2efc354284707a3b3",
-  "F": "3d6f4de9c2acf57463ea969cdf39b9e8",
-  "SMNLF": "847b1faa5ec34cb9ec1a59c482ec7123",
-  "SPMLI": "cb980fc5475ee393bdf996e63feeb716",
-  "MNLFI": "b7dbf102327bfa87ffbf9f2f0cc8260c",
-  "SPMNLV": "e776840f5669c0a0a343666b3ac2cab0",
-  "PMNLCIV": "0b4ab6ce4f0874d2d48a30791ed80099",
-  "SMNLFIV": "8bc16a32a6707fc163db8cedab9980f0",
+  "": "625505a2049149e8e1e32449016f84ba",
+  "M": "19a3a7fe614f13fbb6ab6a7afa94dc85",
+  "SPMN": "957621464e5b31f7877d3f1c0997b3e8",
+  "C": "e2957152c0803c94f5fcd31d9489b515",
+  "SPMC": "3ec2cb148affcc80211941d6aada94e9",
+  "F": "dd268fb26756b3a698e2a99df88f031b",
+  "SMNLF": "11365c0c902bd51cd9841642ce5627ad",
+  "SPMLI": "3d93296ded97b43c85068daf89e7bad2",
+  "MNLFI": "82e26610a0d37b55db7e4d94675cadcc",
+  "SPMNLV": "a4536071383186ea1bfeb36fd0839deb",
+  "PMNLCIV": "54e215699d9ea22e3ec74f4c58125e48",
+  "SMNLFIV": "126eab88065b508fbb09bcae436099d9",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor (short-list mixes only)
 };
@@ -43,7 +43,7 @@ var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
 // when REFERENCE was made.
 // tests/test_floor_web_build.py fails when they change: rebuild the table with helix-floor/scripts/builder_references.py
 // <stock .hxf> (the short list: about 5 minutes).
-var INPUTS_SHA256 = "bbed08647adc8687e1537e458bde7e6e68d7522bb78d9957c639318186d7f738";
+var INPUTS_SHA256 = "841aa6671d756d2adf45f760b059b9e0210d76a52484132fe511e6ffbba26cae";
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix,
 // the model tables in SDRAM, the metronome (helix-floor/floor/stage_metro.py; Off until it is switched on in Global
