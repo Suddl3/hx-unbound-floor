@@ -985,6 +985,7 @@ def _main():
         assert fn6a_island.IMAGE_L_SLOT == image_l_slot(), \
             f"fn6a_island was imported with IMAGE_L_SLOT {fn6a_island.IMAGE_L_SLOT}, the profile's is {image_l_slot()}"
     fn6c_on = full_switches() if fn6c else ()
+    store_lite = False                                                      # NAM_STORE_LITE seen (the FN6c stage drops it)
     full_env = full_build_env() if fn6c else {}                             # --full's stages / checks / lock
     kenv = dict(FN6B_KERNEL_ENV, **{k: "1" for k in fn6c_on if k in FN6C_KERNEL_NAMES})   # and its kernel
     full_env = dict(full_env, **kenv) if fn6c else {}
@@ -1126,6 +1127,7 @@ def _main():
         fn6c_checks.check_json(fn1j, fn6b_res, linfo, finfo, g2)
         if ref:
             ref.check_json(fn1j, g2)
+        store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # (the version knob's vk_sb, below)
         for k in list(full_env) + ["NAM_MAX_BLOCKS"]:
             del os.environ[k]
         checked = hashlib.md5(open(s4, "rb").read()).hexdigest()    # the s4 every check above read
@@ -1192,9 +1194,12 @@ def _main():
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v
         bf.slots(s4)
-    if os.environ.get("NAM_VERSION_KNOB") == "1":   # knob 1 of a NAM block as Lock / Amp / Version (version_knob.py):
+    if os.environ.get("NAM_VERSION_KNOB") == "1":   # knob 1 of a NAM block: Model, press lock (version_knob.py):
         assert os.environ.get("NAM_AMP_LIST") == "1", "NAM_VERSION_KNOB=1 needs NAM_AMP_LIST=1"   # below its NAMES
-        bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk")
+        import nam_store
+        store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # vk_sb: the Lite store's state block
+        bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk", "--sb",
+               f"{nam_store.SB if store_lite else 0:#x}")
         os.replace(s4 + ".vk", s4)
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v

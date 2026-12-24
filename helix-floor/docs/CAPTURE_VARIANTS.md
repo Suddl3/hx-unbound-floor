@@ -116,6 +116,29 @@ feed host; the Full-only AFB is byte for byte unchanged) and `store_read_version
    the feed host 3,392 -> 4,188 B, the lite cmd module 6,052 -> 7,796 B (+1,744). On the unit PRESET_OBJ returns 0 (a handle, not a
    pointer: RAM test 2026-12-18), so the type read passes it on without a null check; an empty block slot answers
    BLOCK_DESC 0 with the id word 0xFFFFFF00.
+6. **Names (2026-12-21).** The name cache (`nc_names`) reads each number's version places too (five header reads
+   beside file n's, when the region is mounted): the entry's last byte is the places mask (bit k = place k holds an OK
+   version; names are 58 characters at most now), and a number whose file n holds no OK capture takes its state, name,
+   kind and class from its first OK version in places 1..4, with `TITLE_VER` (0x40) set in the entry's word: file n is
+   empty there, so the feed (`fd_src`) never picks it and plays the version. So a number holding only versions is named on
+   the inspector, has an Amp > NAM entry, and the Model knob stops on it, where it showed `<EMPTY>` before. The knob and
+   the title (`ir_filter.s` `if_okn`, `nam_title.s`) go by the block's **own** class only (the rule settled 2026-12-21:
+   A2 Lite, Lite 16, Lite 14 and Pedal blocks each stop on numbers that hold that very version, at file n or in place
+   1, 2, 3 or 4; a Full on a Full at file n). The feed is wider: a number a preset or HX Edit puts under a heavier Lite
+   block still plays a lighter version, and its title is then the empty-slot text. Every reader reads the word again
+   after the mask. A version write, delete or
+   repair sets the number's dirty bit as well as LDIRTY (still no GEN). The idle path mounts the region read-only
+   (gate locked; a blank region is seen from its file 0 and never mounted); with the gate open and the region not
+   mounted a pass names from file n alone (the feed waits for TREADY, so names never wait), and the region's mount
+   from 0, whoever makes it (`vcore_mount`), sets every dirty bit again. A region that does not mount is tried by
+   `IDLE_RETRIES` (5) name passes a store mount (`VTRY`), then left alone. Cost: up to seven header reads a number
+   instead of one while names are read: 8 numbers a UI tick at boot (16 ticks), and all 128 numbers after a reply that
+   mounts the store or the region. **Not timed on a Floor yet.** [emulator: `test_store_versions.py`
+   `test_version_only_numbers_are_named`, `test_names_after_a_restart`, `test_names_while_armed_then_the_mount`, `test_real_entries`, `test_version_mount_tries`;
+   `test_lite_feed.py` `test_joint_versions_only`;
+   on a Floor, 2026-12-21, in RAM over main d2aa6b1: a number holding only a Lite 16 version went from
+   EMPTY to named in the cache; `TITLE_VER`, the readers' mask checks and the amp list entry have not run on a Floor]
+
 The Full (place 5) keeps AFB's own path; its read must learn place 5 later.
 
 **What a block plays when its version is missing** is still to be run on a Floor (in RAM) before anyone promises silence.

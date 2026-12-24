@@ -3,10 +3,10 @@
 
     0..3  an amp box (handle, feet) with the type's word inside: Lite, Full, L16, L14 (title_row.AMP_IDS order)
     4     a stompbox (two knobs, a footswitch) with "NAM" across it
-    5     the same stompbox without the word (the Pedal's title icon)
+    5     the Pedal's title icon: a small stompbox without the word (_pedal_title)
 
-The chain tile draws a mask over its 38 x 38 inside; a Look A model card takes the middle 36 x 36; the title scales the
-middle 36 x 36 to the icon's size. A mask is SIDE rows of ROW bytes, the leftmost pixel in a byte's top bit; MASKS of
+The chain tile draws a mask over its 38 x 38 inside; a Look A model card takes the middle 36 x 36; the title draws
+its own from pixel (1, 1), and a Pedal's icon in the Favorites list is the chain tile's. A mask is SIDE rows of ROW bytes, the leftmost pixel in a byte's top bit; MASKS of
 them make m4/title_art.bin, which the build reads (the words need the font, so the file is made ahead of time):
 
     python nam_title_art.py --prebuild       write m4/title_art.bin (needs Roboto-Bold.ttf, LOOK_FONT)
@@ -62,9 +62,26 @@ def _pedal(nam):
     return im
 
 
+def _pedal_title():
+    """The Pedal's title icon at its own size (the title icon's rect is 30 x 23, its pixel (x, y) is (x + 1, y + 1) here):
+    16 x 20, its top at the top of the letters beside it and its right edge near them (Nick, 2026-12-23)."""
+    from PIL import Image, ImageDraw
+    im = Image.new("L", (SIDE, SIDE))
+    d = ImageDraw.Draw(im)
+    x, y = 14, 4
+    d.rectangle((x, y, x + 15, y + 19), outline=255, width=2)                    # the body, its corners off
+    for c in ((x, y), (x + 15, y), (x, y + 19), (x + 15, y + 19)):
+        d.point(c, fill=0)
+    for kx in (x + 4, x + 9):                                                    # the knobs
+        d.rectangle((kx, y + 4, kx + 2, y + 6), fill=255)
+    d.rectangle((x + 6, y + 12, x + 9, y + 15), fill=255)                        # the footswitch
+    d.rectangle((x + 5, y + 13, x + 10, y + 14), fill=255)
+    return im
+
+
 def draw():
     """-> MASKS masks, each a list of SIDE rows of SIDE 0/1 values."""
-    ims = [_amp(w) for w in WORDS] + [_pedal(True), _pedal(False)]
+    ims = [_amp(w) for w in WORDS] + [_pedal(True), _pedal_title()]
     return [[[1 if im.getpixel((x, y)) >= 128 else 0 for x in range(SIDE)] for y in range(SIDE)] for im in ims]
 
 

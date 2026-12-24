@@ -161,11 +161,12 @@ def test_one_source_for_the_base():
 # AFB's LITE blocks, op 0x4C, INFO 36 / 37, nam_store_cmd.s's comments naming FEAT_HOST, the feed host's nc_feat
 # bit, and #76 part 3's version region: the 0x13 version ops, SUMMARY, INFO 39 / 40, store_read_version and the Lite
 # feed's per-DSP version picks (VT), the refused plain BEGIN that keeps a version session, and the version store's fix-ups: the version LIST's own start
-# limit, a card error failing the version LIST / SUMMARY, LDIRTY after a failed version DELETE and a repaired version file; nam_store.py /
+# limit, a card error failing the version LIST / SUMMARY, LDIRTY after a failed version DELETE and a repaired version file,
+# and the name cache reading the version places (the places mask in an entry's last byte: no new SDRAM); nam_store.py /
 # nam_afb.py --check.)
-SOURCE_SHA256 = {"nam_store_cmd.s": "6b0a72bde269cbc1c055e0a3e0a3bf43d685a6539b994213116021cf999727b9",
-                 "nam_store_emmc.s": "ba1f27be5058f33e9f763adfd49a24a2529bb492c314be133b79a777ce336187",
-                 "nam_afb.s": "883929a827dbe79b858c24a5330f8f7132d691ccd1b6329bb1a82bc90f74e674"}
+SOURCE_SHA256 = {"nam_store_cmd.s": "606d800082c77babd9b0ab128631361bc635967a24d56ad538345ce6f4e1c95c",
+                 "nam_store_emmc.s": "45f167721f910fcafbe2b333a5fc29642c335bd4c7f3a0bcf36d29911723eee3",
+                 "nam_afb.s": "f8377b77f259171dabe3cb6e49716669f12fa40a6b92fe22af815d50092150c4"}
 SDRAM_EQU = re.compile(r"\.equ (SB|CAPBUF|TPLBUF|MRGBUF),")
 
 
@@ -234,7 +235,7 @@ def test_map_rows_start_at_sb():
 POOL_FROM = 0x29900000
 POOL_WORDS = {"nam_store_cmd.bin": 34, "nam_store_emmc.bin": 44, "nam_afb.bin": 4,
               "nam_title.bin": 1,                                    # of them holding SB: 4 / 3 / 1 / 0 (the title: TITLE)
-              "nam_store_cmd_lite.bin": 37, "nam_store_emmc_lite.bin": 44,     # NAM_STORE_LITE's (+ SESS for S_KIND)
+              "nam_store_cmd_lite.bin": 38, "nam_store_emmc_lite.bin": 44,     # NAM_STORE_LITE's (+ SESS for S_KIND)
               "nam_afb_lite.bin": 19,           # (+ LBUF, STAGING, SESS_KIND, TITLE, VT and the version reads; three pools)
               "nam_afb_host.bin": 15, "nam_afb_host_debug.bin": 15,   # the feed host: SB, LBUF, CAPBUF, STAGING, SESS_KIND, TITLE, VT, the version reads
               "nam_title_lite.bin": 1}

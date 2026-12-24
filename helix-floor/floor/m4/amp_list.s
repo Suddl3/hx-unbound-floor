@@ -1,7 +1,9 @@
 @ amp_list.s: the NAM amp list (env NAM_AMP_LIST=1, amp_list.py). Position independent; the build writes al_data.
 @
 @ The Amp > NAM folder (list (12, 2)) gets one entry per store number that holds a healthy Lite or Pedal capture, named
-@ as the capture, then the block types as they are today. Picking an entry inserts its block and sets the Model
+@ as the capture, then the block types as they are today. A number's capture is its name cache entry's (file n, or for a
+@ number holding only versions its first OK version); a Full at file n with a Lite or Pedal version (the entry's places
+@ mask, nam_store.TITLE_MASK) is listed as the first of those versions. Picking an entry inserts its block and sets the Model
 @ (parameter 0) to the entry's store number.
 @ The order: by group, then by store number. With the kind table (the icon store header's 128 bytes at 2176, one a
 @ store number: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; above 4 counts as 0): amps (1), amps with cab (2),
@@ -68,6 +70,7 @@
 .equ TREADY, 0x5C                   @ 1: the name cache holds every number
 .equ TITLE, 0x29FF6000              @ the name cache: 64 B per number 1..128 (nam_store.TITLE)
 .equ T_TAG, 0x4E
+.equ T_MASK, 63                     @ an entry's places mask byte: bit k, version place k OK (nam_store.TITLE_MASK)
 .equ HOME_VIEW, 0x2818C21C          @ 1 while the home view is shown
 .equ MODELS_NODE, 0x28175358        @ the model list's layer node: bit 0 shown
 .equ FOLDER_PTR, 0x281342E8         @ list (12, 2)'s pointer word (0x28134220 + 4 x 50)
@@ -130,10 +133,6 @@
 .equ D_RET4, 232                    @ the build's: a fourth caller's return address (Browsing's held pick), 0 none
 .equ D_OLDDESC, 236                 @ the build's: the block description's old target (0x28148ccc's jump word, or al_desc_rest)
 .equ TAGS, TAG0 | TAG1 << 8
-.equ LITE, 380                      @ preset ids (amp_list.ANCHOR_PIDS)
-.equ LITE16, 516
-.equ LITE14, 572
-.equ PEDAL, 768
 .equ BR_LO, 0x28050000              @ Browsing's module (stage_browse BASE .. END): al_desc's callers to answer
 .equ BR_HI, 0x28060000
 .equ D_WDESC, 240                   @ the build's: the block's description as the wheel reads it (Browsing's, or the stock's)
@@ -248,7 +247,22 @@ f_loop:
 f_ok:
     ubfx r0, r9, #2, #2             @ kind - 1: 0 Full, 1 Lite, 2 Pedal
     ubfx r1, r9, #4, #2             @ the layer class: 0, 1 (16), 2 (14)
-    cmp r0, #1
+    cbnz r0, 9f                     @ a Full at file n: listed by a Lite or Pedal version at its number (the places
+    ldrb r2, [r5, #T_MASK]          @ mask): the first of places 1..3 (its class: place - 1), else place 4
+    dmb sy
+    ldr r3, [r5]                    @ the word again: unchanged, or not now
+    cmp r3, r9
+    bne f_not
+    ubfx r1, r2, #1, #3
+    cbz r1, 8f
+    rbit r1, r1
+    clz r1, r1
+    movs r0, #1
+    b 9f
+8:  tst r2, #(1 << 4)
+    beq f_next
+    movs r0, #2
+9:  cmp r0, #1
     bne 1f
     cmp r1, #3
     beq f_next
@@ -305,7 +319,7 @@ f_ok:
 5:  movs r0, #0x3F
 7:  strb r0, [sp, r2]
     adds r2, #1
-    cmp r2, #59
+    cmp r2, #58                     @ (nam_store.TITLE_NAME - 2: the entry's last byte is the places mask)
     blo 4b
 6:  movs r0, #0
     strb r0, [sp, r2]
@@ -1038,14 +1052,8 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     b d_ret
 1:  mov r0, r8
     bl al_find                      @ the capture it plays; none: the plain block's entry, as Look A's list opens
-    cbz r0, 2f                      @ (nam_open)
-    ldrh r1, [r0, #0xc]
-    cmp r1, r8
-    beq 3f
-    ldr r1, [sp, #20]               @ another type's capture: the wheel's place (al_here); for Browsing's list not the
-    cmp r1, #0x20000000             @ loaded entry, so that a pick of it changes the block's type
-    blo 3f
-2:  mov r0, r8
+    cbnz r0, 3f                     @ (nam_open)
+    mov r0, r8
     bl al_plain
 3:  ldr r12, =FOLDER_PTR            @ its place in the list; not in this one (another tab shows it): none of its places
     ldr r1, [r12]
@@ -1080,35 +1088,31 @@ al_model:                           @ (ctx, block) -> r0 < 0 none, r1 the block'
     pop {pc}
 
 al_find:                            @ (a block's preset id, its Model) -> the whole list's entry of the capture it plays
-    push {r4, lr}                   @ there, 0 none (r1 kept). A number has one entry; a Lite block plays its own layer
-    adr.w r12, al_data              @ class and the smaller ones, whose entries have their own ids (ir_filter.KTAB)
+    push {r4, r5, lr}               @ there, 0 none (r1 kept). A number has one entry, with its first version's id; the
+    mov r12, r0                     @ block may be on another (Version knob): the three Lite versions count as one
+    bl al_one
+    mov r5, r12
+    adr.w r12, al_data
     ldr r2, [r12, #D_ITEMS]
     ldr r3, [r12, #D_COUNT]         @ (0: the list is not written)
-    movw r12, #TAGS
+    movw r4, #TAGS
 1:  subs r3, #1
     bmi 3f
-    ldrh r4, [r2, #0x2a]
-    cmp r4, r12
+    ldrh r12, [r2, #0x2a]
+    cmp r12, r4
     bne 2f
-    ldrb r4, [r2, #0x29]
-    cmp r4, r1
+    ldrb r12, [r2, #0x29]
+    cmp r12, r1
+    bne 2f
+    ldrh r12, [r2, #0xc]
+    bl al_one
+    cmp r12, r5
     beq 4f
 2:  adds r2, #ISIZE
     b 1b
-4:  ldrh r4, [r2, #0xc]
-    cmp r4, r0
-    beq 5f
-    cmp r4, #PEDAL
-    beq 3f
-    cmp r0, #LITE
-    beq 5f
-    cmp r0, #LITE16
-    bne 3f
-    cmp r4, #LITE14
-    beq 5f
 3:  movs r2, #0
-5:  mov r0, r2
-    pop {r4, pc}
+4:  mov r0, r2
+    pop {r4, r5, pc}
 
 al_plain:                           @ (preset id) -> the whole list's entry of that block type, 0 none
     adr.w r12, al_data
@@ -1297,6 +1301,14 @@ al_search:                          @ in place of NEXT's and PREV's calls of SEA
     str r1, [r5]
 1:  add sp, #8
     pop {r3, r4, r5, pc}
+
+al_one:                             @ r12 a preset id -> r12 the same, A2 Lite's for Lite 16 / 14 (one number's versions)
+    cmp r12, #516
+    it ne
+    cmpne r12, #572
+    it eq
+    moveq r12, #380
+    bx lr
 
 al_desc_rest:                       @ the old target where the entry had its stock bytes: those four instructions, on
     push {r4, r5, r6, r7, lr}

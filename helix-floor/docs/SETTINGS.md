@@ -42,7 +42,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 |---|---|---|---|---|---|---|
 | `dsp_meter.blocks` | 0xCC | 58 | 0 | 1 | Unbound: DSP Meter, slot 1 | 74 |
 | `dsp_meter.paths` | 0xCD | 58 | 1 | 2 | Unbound: DSP Meter, slot 2 | 122 |
-| `ir_filter.enabled` | 0xCE | 58 | 3 | 1 | Unbound: IR/NAM Filter, slot 1 | 61 |
+| `ir_filter.enabled` | 0xCE | 58 | 3 | 1 | Unbound: IR/NAM Filter (IR Filter with the NAM store), slot 1 | 61 |
 | `look_a.model_list_view` | 0xCF | 58 | 4 | 1 | Preferences page 2, slot 5 (Look A's boot code puts it there) | 118 |
 | `look_a.name_entry` | 0xD0 | 58 | 5 | 1 | Preferences page 2, slot 6 (likewise) | 119 |
 | `metronome.on` | 0xD1 | 58 | 6 | 2 | Unbound: Metronome, page 1, slot 1 | - |
@@ -60,7 +60,8 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.blocks` | 0xDE | 59 | 16 | 4 | Unbound: Browsing, slot 2 | - |
 | `browse.chain` | 0xDF | 59 | 20 | 4 | Unbound: Browsing, slot 3 | - |
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
-| `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: Model Knob, slot 1 | - |
+| `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
+| `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -228,13 +229,15 @@ paint reads them with `GET_VALUE(0xCC)` and `GET_VALUE(0xCD)`.
 ## Worked example: the IR/NAM filter's switch (`NAM_IR_FILTER=1`)
 
 ```python
-SETTINGS = (settings.Setting("ir_filter.enabled", ("IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
-SETTINGS_TITLE = "IR/NAM Filter"
+STORE = os.environ.get("NAM_STORE_LITE") == "1"
+SETTINGS = (settings.Setting("ir_filter.enabled", ("IR" if STORE else "IR/NAM", "Slot Filter"), ("Off", "On"), default=1),)
+SETTINGS_TITLE = "IR Filter" if STORE else "IR/NAM Filter"
 ```
 
 `ir_filter.build()` writes word 58's address and the field into the module, and `ir_filter.s` decodes it without a lock
 in two places: after the knob's stock step, Off (0) returns the step untouched; after a model assignment, Off skips the
-settle. The class table keeps updating either way, so turning the switch back On needs no reload.
+settle. In a build with the NAM store (`m4/ir_filter_lite.bin`) only an IR block's step asks it: the NAM blocks' Model always
+skips the numbers without the block's own version. The class table keeps updating either way, so turning the switch back On needs no reload.
 
 ## Worked example: the metronome
 

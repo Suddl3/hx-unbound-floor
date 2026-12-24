@@ -74,7 +74,8 @@ class Row:
 
     def place1(self):
         t1, t2 = self.t[TR.TITLE1], self.t[TR.TITLE2]
-        t2.update(x=t1["x"] + W1 * len(t1["text"]) + 11, y=t1["y"])
+        busy = struct.unpack("<I", self.uc.mem_read(TR.MSG_WORD, 4))[0]        # (title 1 hidden: the stock's x 50)
+        t2.update(x=50 if busy else t1["x"] + W1 * len(t1["text"]) + 11, y=t1["y"])
 
     def _stub(self, a, f):
         def hook(uc, address, size, _):
@@ -95,19 +96,26 @@ class Row:
     def _place1(self):
         self.place1()
 
+    def _flag(self):
+        return self.uc.mem_read(TR.MSG_FLAG, 1)[0]
+
     def _icon(self):
+        if self._up():
+            return
         self.icon = self.uc.reg_read(UC_ARM_REG_R0)
         self.uc.mem_write(TR.ICON_A, struct.pack("<H", self.icon))
 
-    def _colour(self):
+    def _colour(self):                  # (the texts and the colour: MSG_FLAG alone; the icon: both, 0x280cd274 / 0x280ccd78)
+        if self._flag():
+            return
         self.colour = self.uc.reg_read(UC_ARM_REG_R0)
 
     def _set1(self):
-        if not self._up():
+        if not self._flag():
             self.t[TR.TITLE1]["text"] = self._cstr(self.uc.reg_read(UC_ARM_REG_R0))
 
     def _set2(self):
-        if not self._up():
+        if not self._flag():
             self.t[TR.TITLE2]["text"] = self._cstr(self.uc.reg_read(UC_ARM_REG_R0))
 
     def _pos(self):
@@ -159,7 +167,6 @@ def test_column_same_for_amp_types():
 def test_pedal_after_word():
     r = Row(TR.PEDAL_PID)
     assert r.x2() == 50 + W1 * len("NAM Pedal") + 11
-    assert r.calls.count(TR.PLACE1) == 2
 
 
 @pytest.mark.parametrize("before", ["Distortion", "Amp", "NAM L16"])
@@ -189,11 +196,31 @@ def test_name_already_shortened_by_stock():
     assert Row(383, name=shown).title(TR.TITLE2) == shown     # built again: the same
 
 
-@pytest.mark.parametrize("message, busy", [(1, 0), (0, 1)])
-def test_message_up_does_nothing(message, busy):
-    r = Row(380, message=message, busy=busy)
+def test_long_message_does_nothing():
+    r = Row(380, message=1)
     assert r.calls == [TR.PLACE1, TR.PLACE_HALF]
     assert r.end == TR.BACK
+
+
+@pytest.mark.parametrize("pid", list(TR.WORDS))
+@pytest.mark.parametrize("name", ["AC30", "Some Very Long Capture Name That Goes On And On, Mid Shift 3"])
+def test_rebuilt_under_a_timed_message(pid, name):
+    """A timed message (MSG_WORD: "DSP Full!", the Version knob's notice) hides the title and the stock shows it again as
+    it is then; its setters still take the texts and the colour. A title built meanwhile must be the one built without."""
+    r, want = Row(pid, name=name, busy=700), Row(pid, name=name)
+    assert (r.t, r.colour) == (want.t, want.colour)
+    assert r.end == TR.BACK
+
+
+@pytest.mark.parametrize("icon, nam", [(TR.AMP_ICON, True), (0x120, False)])
+def test_state_under_a_timed_message(icon, nam):
+    """The icon's setter ignores the call under a message: a NAM title only when the icon already is the Amp's."""
+    r = Row(380)
+    r.uc.mem_write(TR.MSG_WORD, struct.pack("<I", 700))
+    r.uc.mem_write(TR.ICON_A, struct.pack("<I", icon))
+    r.build()
+    state = struct.unpack("<I", r.uc.mem_read(TR.HOME + TR.load()[1]["tr_state"], 4))[0]
+    assert state == ((TR.AMP_ICON << 16 | 1) if nam else 0)
 
 
 @pytest.mark.parametrize("pid", [380, 768, 517])
@@ -448,7 +475,7 @@ def test_the_title_picture_is_of_a_capture_the_block_plays(pid):
         assert bool(Pick(pid=pid, holds={5: what}).pic) == (what in nam_shown_emu.PLAYS[pid]), what
     assert Pick(pid=pid, holds={4: "lite", 6: "full"}).pic == 0
     assert Pick(pid=pid, holds={5: None}).pic
-    assert bool(Pick(pid=pid, holds={}, versions={5: [3]}).pic) == (pid in (380, 516, 572))
+    assert bool(Pick(pid=pid, holds={}, versions={5: [3]}).pic) == (pid == 572)
     assert bool(Pick(pid=pid, holds={}, versions={5: [4]}).pic) == (pid == 768)
 
 
@@ -600,8 +627,8 @@ class Favorite(After):
 
 def test_favorites_of_nam_blocks_have_nam_icons():
     amp, stock = TR.AMP_IDS[0], 100
-    icon = After(TR.ICON_A, rect=(25, 359, 38, 38, 1), paint=amp_icon).read()
-    pedal = After(TR.ICON_A, state=TR.AMP_ICON << 16 | 3, rect=(25, 359, 38, 38, 1), paint=amp_icon).read()
+    icon = [tc(29) if (i + j) % 3 == 0 else 0 for j in range(38) for i in range(38)]
+    pedal = [tc(29) if p else 0 for row in MASKS[ART.PEDAL - 1] for p in row]       # the chain tile's: it fills the icon
     for pid in TR.AMP_IDS:
         assert Favorite(0, [pid], paint=amp_icon).read() == icon, pid
     assert Favorite(1, [stock, TR.PEDAL_PID], paint=amp_icon).read() == pedal != icon
@@ -639,13 +666,18 @@ def test_title_of_a_waiting_nam_model(bits, like):
 
 
 def test_title_pedal_outline():
-    a = After(TR.ICON_A, state=TR.AMP_ICON << 16 | 3, paint=amp_icon)
+    """Pixel for pixel in the icon's rect (30 x 23 with Look A, at 10, 303): no line lost or doubled, the drawing's top
+    on the letters' top (y 306), its right edge 12 px before them (x 50)."""
+    a = After(TR.ICON_A, state=TR.AMP_ICON << 16 | 3, paint=amp_icon, rect=(25, 303, 30, 23, 1))
     m = MASKS[ART.PEDAL]
-    assert a.read() == [tc(29) if m[1 + j * 36 // 28][1 + i * 36 // 28] else 0 for j in range(28) for i in range(28)]
+    assert a.read() == [tc(29) if m[1 + j][1 + i] else 0 for j in range(23) for i in range(30)]
+    lit = [(10 + i, 303 + j) for j in range(23) for i in range(30) if m[1 + j][1 + i]]
+    assert len(lit) == sum(map(sum, m)), "all of it is inside the rect"
+    assert (min(y for _, y in lit), max(y for _, y in lit), max(x for x, _ in lit)) == (306, 325, 38)
 
 
 @pytest.mark.parametrize("kw", [dict(state=0), dict(state=0x1A4 << 16 | 1), dict(icon_id=0x1BB), dict(shown=0),
-                                dict(canvas=0x20308000), dict(rect=(25, 359, 0, 28, 1)), dict(rect=(25, 359, 28, 41, 1)),
+                                dict(canvas=0x20308000), dict(rect=(25, 359, 0, 28, 1)), dict(rect=(25, 359, 28, 38, 1)),
                                 dict(rect=(25, 359, 28, 28, 9))])
 def test_title_left_alone(kw):
     a = After(TR.ICON_A, paint=amp_icon, **kw)
@@ -757,8 +789,6 @@ def test_art_file():
     for k, m in enumerate(MASKS):
         assert sum(map(sum, m)) > 100, k
         assert not any(m[0]) and not any(m[-1]) and not any(r[0] or r[-1] for r in m), "a 1-pixel margin"
-    ped, ped_nam = MASKS[ART.PEDAL], MASKS[ART.PEDAL_NAM]
-    assert all(not ped[y][x] or ped_nam[y][x] for y in range(38) for x in range(38)) and ped != ped_nam
     assert len({str(m) for m in MASKS}) == ART.MASKS
 
 

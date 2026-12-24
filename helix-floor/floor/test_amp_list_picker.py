@@ -344,10 +344,24 @@ def with_loaded(g, what, grid, mode="click"):
     return {**CAPS, **PEDALS}[model]
 
 
-def back_on(g, name, model):
+def back_on(g, name, model, marked=True):
+    """marked: the loaded one's row is marked (Click and a delay; Default marks none)"""
     r = g.r
     assert (on(g), number(g)) == (name, model)
-    assert r.waiting() is None and r.marks() == (0, r.cursor()[1][2]) and r.loads() == []
+    assert r.waiting() is None and r.marks() == (0, r.cursor()[1][2] if marked else -1) and r.loads() == []
+
+
+def version_knob(g):
+    """does the image's assignment go through the Version knob's module (version_knob.py)?"""
+    import version_knob as VK
+    return VK.HOME <= g.u32(g.data + al.D["OLDASSIGN"]) < VK.HOME_END
+
+
+def pid_of(g):
+    """the block's preset id"""
+    out = P.SCRATCH + 0x300
+    assert g.r.quiet(P.DESC, 0, 1, out) == 0
+    return struct.unpack("<H", g.r.read(out + 1, 2))[0]
 
 
 @pytest.mark.parametrize("dir", [1, -1])
@@ -423,7 +437,15 @@ def test_down_into_another_tab_picks_its_first(pedals, tab, right, mode):
     r.tick(300)
     assert (on(g), number(g)) == (name, 10) and r.waiting() is None and r.loads() == []
     keys(g, P.UP, *[P.RIGHT] * right, P.DOWN, P.JOY_PRESS)      # the press loads it
-    assert on(g) == first and r.loads() and r.waiting() is None and (tab == "Blocks" or number(g) == 5)
+    assert r.loads() and r.waiting() is None
+    if tab == "Blocks" and version_knob(g):             # number 10 has no A2 Lite: the Version knob's rule refuses the
+        assert (number(g), pid_of(g)) == (10, LITE16)   # card, the block keeps its capture and the list goes back to it
+        first = name
+    elif tab == "Blocks":
+        assert pid_of(g) == 380
+    else:
+        assert number(g) == 5
+    assert on(g) == first and r.marks()[0] == 0
 
 
 @pytest.mark.parametrize("mode", ["click", "now"])
@@ -479,3 +501,47 @@ def test_goes_back_in_a_long_list(grid, row):
     r.tick(300)
     back_on(g, name, 20 + row)
     assert r.byte(P.VIEW + 0x49) == top, "not the rows the list opens on"
+
+
+# ---- the block on another version of its capture than the one the list names it by (the Version knob) ----
+def listed_as(g, model, pid):
+    """number `model`'s entry carries `pid`, its first version: the block keeps Lite 16"""
+    items = g.u32(g.data + al.D["ITEMS"])
+    at = [e for e in range(len(CAPS)) if g.r.read(items + 48 * e + 0x29, 1)[0] == model]
+    assert len(at) == 1
+    g.r.mu.mem_write(items + 48 * at[0] + 0xC, struct.pack("<H", pid))
+
+
+@pytest.mark.parametrize("mode", ["click", 1000, "now"])
+@pytest.mark.parametrize("grid", [0, 1])
+@pytest.mark.parametrize("pid", [380, 572])
+def test_block_on_another_version_of_its_capture(rig, pid, grid, mode):
+    """The list opens on the block's own capture and marks it; out to the tabs and back loads nothing; what waits goes
+    back to it. (Its preset id is not the entry's: the plain card was taken for it, and Down loaded another capture.)"""
+    name, r = with_loaded(rig, "second Lite", grid, mode), rig.r
+    r.press(P.JOY_PRESS)
+    r.tick(3)
+    listed_as(rig, 10, pid)
+    r.open(1).tick(3)
+    r.loads()
+    assert rig.desc_n() == r.cursor()[1][2] == 1
+    marked = mode != "now"
+    back_on(rig, name, 10, marked)
+    if grid:
+        keys(rig, P.UP, P.DOWN)
+        back_on(rig, name, 10, marked)
+        keys(rig, P.UP, P.RIGHT, P.LEFT, P.DOWN)
+        back_on(rig, name, 10, marked)
+    if mode == "click":
+        step(rig, grid, 1)
+        assert on(rig) != name and r.waiting() is not None and r.marks() == (1, 1)
+        r.tick(300)
+        back_on(rig, name, 10)
+
+
+@pytest.mark.parametrize("pid", [383, 768])
+def test_another_type_at_the_blocks_number_is_not_its_capture(rig, pid):
+    """Only the three Lite versions count as one: a Full's or a Pedal's entry at that number is not the block's"""
+    with_loaded(rig, "second Lite", 0)
+    listed_as(rig, 10, pid)
+    assert rig.names()[rig.desc_n()] == "NAM Lite 16"

@@ -233,7 +233,7 @@ for pid in NAM_IDS:
     assert shown(False), pid
     nam_shown_emu.store(st["mu"], {3: None})
     assert shown(True), pid
-    for place, plays in {1: (380,), 2: (380, 516), 3: (380, 516, 572), 4: (768,)}.items():
+    for place, plays in {1: (380,), 2: (516,), 3: (572,), 4: (768,)}.items():
         nam_shown_emu.store(st["mu"], {3: "full" if pid not in (383, 517) else "lite"}, {3: [place]})
         assert shown(pid in plays), (pid, place)
         nam_shown_emu.store(st["mu"], {3: "empty"}, {2: [place], 4: [place]})              # (another number's)

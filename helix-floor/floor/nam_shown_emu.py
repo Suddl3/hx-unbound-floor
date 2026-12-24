@@ -8,8 +8,8 @@ import nam_store as NS
 import title_row as TR
 
 KIND = {"full": (1, 0), "lite": (2, 0), "l16": (2, 1), "l14": (2, 2), "pedal": (3, 0)}     # (kind, layer class)
-# what each NAM block plays of the number's own capture (ir_filter.KTAB), by preset id
-PLAYS = {380: ("lite", "l16", "l14"), 516: ("l16", "l14"), 572: ("l14",), 768: ("pedal",), 383: ("full",), 517: ("full",)}
+# the capture a number must hold to be each NAM block's own (ir_filter.KTAB: a Lite block's own class only), by preset id
+PLAYS = {380: ("lite",), 516: ("l16",), 572: ("l14",), 768: ("pedal",), 383: ("full",), 517: ("full",)}
 
 
 def word(what, named=True):

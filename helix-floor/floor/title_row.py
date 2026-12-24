@@ -21,7 +21,7 @@ The window also sets title icon A to the Amp icon (AMP_ICON, every stock amp's) 
 (tr_colour, NAM_COLOUR). The stock picture paint (STOCK_PAINT) is hooked to tr_draw: the stock paint, then tr_after,
 which leaves at once for any widget but icon A, the home view's 32 block frames and the Favorites list's eight icons:
 - icon A, while tr_state holds a NAM title with icon A's id: the Amp icon in NAM's colour (each pixel at half the
-  icon's brightest or more), or the Pedal's outline (nam_title_art.py);
+  icon's brightest or more), or the Pedal's own small drawing (nam_title_art.py);
 - a block frame of a NAM block whose capture has no picture in the icon store (fe_hook draws one when it has): the
   frame's 38 x 38 inside becomes its type's drawing in NAM's colour; bypassed (the frame's picture one of the
   stock's bypassed Amp tiles, TILE_PICTURES row AMP_ROW entries 3..5) at the stock tiles' dimming (11 / 29, as Delay 255 -> 99).
@@ -157,7 +157,7 @@ def tables():
 
 
 def art_table():
-    """The drawings (nam_title_art.py: m4/title_art.bin), in tr_ids' order then the Pedal's title outline."""
+    """The drawings (nam_title_art.py: m4/title_art.bin), in tr_ids' order then the Pedal's title icon."""
     import nam_title_art as art
     assert [WORDS[p].split()[1] for p in AMP_IDS] == list(art.WORDS), "the drawings' order is tr_ids'"
     b = open(art.BIN, "rb").read()
