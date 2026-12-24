@@ -11,7 +11,7 @@ import functools
 
 import pytest
 
-import ir_filter
+import nam_store as NS
 import test_amp_list_picker as A
 import test_browse_picker as P
 import test_browse_wheel as W
@@ -23,6 +23,7 @@ ENTRIES = [("FNDR BFDRI", 516, 3), ("BRIT50 Plexi", 516, 10), ("Clean Lite", 380
            ("Tiny 14", 572, 20), ("Dirty Lite", 380, 31), ("Klon", 768, 5), ("TS808", 768, 7)] + \
           [(None, pid, None) for pid in A.al.VISIBLE]
 CAPTURES = 8
+LITES = (380, 516, 572)
 NAM = (12, 2)
 
 
@@ -43,7 +44,11 @@ def begun():
 
 @pytest.fixture
 def g():
-    return A.Rig(begun().back_to_start())
+    r = begun().back_to_start()
+    for _, pid, n in ENTRIES[:CAPTURES]:                # the Lite numbers hold the other two versions too (places 1..3): the
+        if pid in LITES:                                # Model knob takes every Lite block there
+            r.mu.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, b"\x0e")
+    return A.Rig(r)
 
 
 def now(g):
@@ -55,11 +60,10 @@ def now(g):
     return tuple(b[0xC:0xE]), int.from_bytes(b[1:5], "little"), A.number(g)
 
 
-# (a block type, an entry) for every capture a block type plays that is of another type (ir_filter.KTAB)
-CLASS = {380: 0, 516: 1, 572: 2}
-OTHERS = [(pid, at) for pid in CLASS for at, e in enumerate(ENTRIES[:CAPTURES])
-          if e[1] != pid and e[1] in CLASS and ir_filter.KTAB[pid][1] >> CLASS[e[1]] & 1]
-assert sorted({(p, ENTRIES[at][1]) for p, at in OTHERS}) == [(380, 516), (380, 572), (516, 572)]
+# (a block type, an entry) for every Lite capture and the Lite blocks of the other two types: the entry carries its number's
+# first version, the block plays another one
+OTHERS = [(pid, at) for pid in LITES for at, e in enumerate(ENTRIES[:CAPTURES]) if e[1] in LITES and e[1] != pid]
+assert len({(p, ENTRIES[at][1]) for p, at in OTHERS}) == 6
 
 
 def on(g, at, mode, pid=None):
@@ -115,8 +119,7 @@ def test_a_step_back_goes_to_the_one_before(g, at, mode):
 @pytest.mark.parametrize("step", [1, -1], ids=["on", "back"])
 @pytest.mark.parametrize("pid, at", OTHERS)
 def test_a_block_on_a_capture_of_another_type(g, pid, at, step, mode):
-    """The Model knob takes an A2 Lite block to Lite 16 and Lite 14 captures too, a Lite 16 to Lite 14 ones: the wheel goes
-    on from the capture it plays"""
+    """A Lite block on another version than its number's entry: the three count as one, the wheel goes on from there"""
     on(g, at, mode, pid)
     turned(g, step, mode)
     assert is_on(g, at + step) if at + step >= 0 else now(g)[0] == (12, 1), now(g)
@@ -149,9 +152,9 @@ def test_back_after_a_load_is_a_load(g, pid, at, mode):
 
 
 def test_a_block_on_a_capture_it_cannot_play(g):
-    """A Lite 14 block at the number of what is now a Lite 16 capture plays nothing: its block type's entry counts"""
+    """A Lite 14 block at the number of what is now a Pedal capture plays nothing: its block type's entry counts"""
     on(g, 4, "now")
-    g.r.mu.mem_write(g.u32(A.FOLDER) + 48 * 4 + 0xC, (516).to_bytes(2, "little"))
+    g.r.mu.mem_write(g.u32(A.FOLDER) + 48 * 4 + 0xC, (768).to_bytes(2, "little"))
     turned(g, -1, "now")
     assert is_on(g, len(ENTRIES) - 2)
 
