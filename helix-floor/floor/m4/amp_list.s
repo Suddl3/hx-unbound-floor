@@ -85,6 +85,8 @@
 .equ AL_RET1, 0x280CA499            @ the browser's three calls of the stub (their return addresses)
 .equ AL_RET2, 0x280CAAB3
 .equ AL_RET3, 0x280CAB8F
+.equ PICTURES_AT, 0x284E8A68         @ pictures_settings.py AT: pack word 62's value, Block Pictures its bit 11
+.equ PICTURES_OFF, 21               @ OFF_IS: the word's magic and the bit at Off
 .equ ICONS, 0x29A00000              @ the block picture store ("HXPI")
 .equ HXPI, 0x49505848
 .equ ICON_STORE, 0x440000           @ its header on the card (floor_emmc_art.py icons)
@@ -135,6 +137,9 @@
 .equ TAGS, TAG0 | TAG1 << 8
 .equ BR_LO, 0x28050000              @ Browsing's module (stage_browse BASE .. END): al_desc's callers to answer
 .equ BR_HI, 0x28060000
+.equ OPEN_RET, 0x280c9239           @ the model list's own call as it opens: answered while the stock's screens are up (Look A
+.equ PAINT_HOOK, 0x2808e570         @ places its list itself): the stock picture paint's hook is the title row's (0x28030000..)
+.equ TITLE_ROW, 0x28                @ until Look A has started, whose code is in local SRAM
 .equ D_WDESC, 240                   @ the build's: the block's description as the wheel reads it (Browsing's, or the stock's)
 .equ D_OLDJ, 244                    @ the build's: the old target of the stub 0x28148a8c
 .equ D_HERE, 248                    @ while NEXT / PREV runs: the block's index in the folder + 1, 0 not in it
@@ -733,6 +738,13 @@ al_pic:
     subs r4, #1
     cmp r4, #MAXN
     bhs p_stock
+    ldr r5, =PICTURES_AT            @ Block Pictures at Off: its type's drawing
+    ldr r3, [r5]
+    lsrs r6, r3, #27
+    ubfx r3, r3, #11, #1
+    orr r3, r3, r6, lsl #1
+    cmp r3, #PICTURES_OFF
+    beq p_stock
     ldr r5, =ICONS
     ldr r3, [r5]
     ldr r6, =HXPI
@@ -904,7 +916,11 @@ al_row:                             @ (row i, &hash) -> its name, 0 none: Look A
     adds r0, #1
     cmp r0, #(ROOM + 1)
     bne 2b
-3:  cmp r8, #0
+3:  ldr r1, =PICTURES_AT            @ and Block Pictures: the picture kept with it is another one
+    ldr r1, [r1]
+    ubfx r1, r1, #11, #1
+    add r7, r7, r1, lsl #20
+    cmp r8, #0
     beq 4f
     ldrb r0, [r8, #0x29]            @ and ours: its number too
     add r7, r7, r7, lsl #5
@@ -975,7 +991,7 @@ al_fillnow:                         @ (arg) -> the result: al_fill once, if not 
 1:  pop {r4, pc}
 
 al_desc:                            @ (ctx, block, out), lr the caller's: the block description (0x28148ccc's jump word
-    push {r0, r1}                   @ names it); every caller but Browsing's module: the old target, lr as it came
+    push {r0, r1}                   @ names it); every caller but Browsing's module and those below: the old target, lr as it came
     ldr r0, =BR_LO
     cmp lr, r0
     blo 1f
@@ -986,7 +1002,14 @@ al_desc:                            @ (ctx, block, out), lr the caller's: the bl
     adds r0, #1
     cmp lr, r0
     beq 2f
-    pop {r0, r1}
+    ldr r0, =OPEN_RET
+    cmp lr, r0
+    bne 4f
+    ldr r0, =PAINT_HOOK
+    ldrb r0, [r0, #3]
+    cmp r0, #TITLE_ROW
+    beq 2f
+4:  pop {r0, r1}
     adr.w r12, al_data
     ldr.w pc, [r12, #D_OLDDESC]
 2:  pop {r0, r1}

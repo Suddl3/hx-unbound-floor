@@ -1,37 +1,40 @@
 {
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
-  "m4/look_header.c": "b69ba96b5a741374b8c69953308fde55",
-  "m4/look_panel.c": "d9bfad95184256caf2778f02f4bc0f4c",
+  "m4/look_header.c": "f8ea6c805ec3bdcfd44779fe9a3b2fe3",
+  "m4/look_panel.c": "e4c71d56aeb62024d6f611d2ae93b10f",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
-  "m4/look_boot.c": "133b8d96da233a864f37ecc7b316903a",
+  "m4/look_boot.c": "2f357c317240e03be20a409c0a1c4f61",
+  "m4/look_ask.h": "3667f1b445a586347d69e1fbf28a523f",
   "m4/look_reset.s": "bdb69b304be2906fbb5ccee281ae16dc",
   "m4/m0_idle.s": "c3fd455c54869079199673598b449b87",
   "look_header.py": "04c86f677697e14d3e4ed0f6faad8420",
-  "look_panel.py": "fdeb6528f71003fa275b64cdb1fd7b86",
-  "look_settings.py": "a40d39e1d79cd9ab82d476a63ad6c2f1",
+  "look_panel.py": "71cdf5a236e28771fe14c97c76de0337",
+  "look_settings.py": "6471a6a9cbca247cd9bdd48054372d95",
+  "interface_settings.py": "88f7e0e718ce68f9e7e181a77c574b95",
   "io_meter.py": "2ece3fd76fcb866ba627148ef73a3cac",
-  "look_boot.py": "d6566ce5ad2afa7120bd3b2a6f4efbf5",
+  "look_boot.py": "9e85b064761705e92e68344291aa3448",
   "auto/look_header_live.py": "d1f3e8f8c07aac1e4d368457e98820d1",
-  "auto/look_panel_live.py": "4be973005a2f1237b8ee312edaa967a7",
-  "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de"
+  "auto/look_panel_live.py": "7512f554015fcc73f9d607ec074dbfe6",
+  "auto/io_meter_live.py": "1d6ed24a81ec0977ce4096498ad601de",
+  "m4/title_row.json": "6ea572579d0e76705766a256d89910a3"
  },
  "parts": {
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_note_browse.bin",
-   "md5": "b2c4afbc3e585757e3997004fcc1ec19"
+   "md5": "bd3e09d5ba42639463df750745263419"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_note_browse.bin",
-   "md5": "16250cfdb4189e3631bb37b4b300e536"
+   "md5": "c9bcbcf9ff981f60c72e13eb68d29178"
   }
  },
  "places": {
-  "lp_home": "0x29f9315c",
-  "note_box": "0x29f93318",
-  "noted": "0x29f96a5c",
-  "note_locked": "0x29f96a58"
+  "lp_home": "0x29f931d0",
+  "note_box": "0x29f9338c",
+  "noted": "0x29f96bf0",
+  "note_locked": "0x29f96bec"
  }
 }

@@ -344,7 +344,7 @@ def tiles_test(preview):
         f.boxes = []
         for path, slot, image, cx, cy in blocks:
             block = 10 * (2 * path + slot // 8) + slot % 8 + 1
-            sel = block == selected and what != "selected without a picture"
+            sel = block == selected                     # with a picture or without
             mark = GREY if image == 103 else colours[image]
             x, y = cx - 24, cy - 24
             tile_ref(p, x, y, sel, colours[image], mark)

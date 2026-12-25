@@ -69,7 +69,6 @@ typedef unsigned int u32;
 
 #define SEL_BLOCK ((u32 (*)(u32 *))0x281043e9)
 #define PRESET_OBJ ((u32 (*)(void))0x28114a1d)
-#define BLOCK_DESC ((int (*)(u32, u32, void *))0x28148ccd)
 #define ICONS 0x29a00000u               /* the block picture store in RAM: "HXPI", +4 u16 size, +6 u16 preset ids, +16 the */
 #define ICONS_MAGIC 0x49505848u         /* bypassed frames' bitmap by image index, +144 u16 picture[preset id], */
 #define ICONS_OFF (ICONS + 16)          /* +1912 the NAM marker (a NAM preset id), +2304 u16 category colour by frame image */
@@ -250,17 +249,6 @@ static void tile(u16 *fb, int x, int y, int sel, u16 c, u16 mark)
     }
 }
 
-/* whether the picture module draws block `id`: only then does it also clean up outside the frame afterwards */
-static int pictured(u32 id)
-{
-    u32 d[13];
-    for (int k = 0; k < 13; k++) ((volatile u32 *)d)[k] = 0;
-    if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0) return 0;
-    u32 pid = d[0] >> 8 | (u32)((u8 *)d)[4] << 24;
-    if (pid >= *(volatile u16 *)(ICONS + 6)) return 0;
-    return pid == *(volatile u16 *)(ICONS + 1912) || *(volatile u16 *)(ICONS + 144 + 2 * pid) != 0xffff;
-}
-
 static void tiles(u16 *fb)
 {
     if (R32(ICONS) != ICONS_MAGIC || *(volatile u16 *)(ICONS + 4) > 36 || !DM_CFG || R8(DM_CFG + 2)) return;
@@ -278,8 +266,7 @@ static void tiles(u16 *fb)
         if (anchor > 8 || x < 3 || x > W - 51 || y < ROWS + 3 || y > 480 - 51) continue;
         int off = R8(ICONS_OFF + (image >> 3)) >> (image & 7) & 1;
         u32 id = 10 * (2 * (i >> 4) + ((i & 15) >> 3)) + (i & 7) + 1;
-        int sel = id == selected && pictured(id);
-        tile(fb, x, y, sel, colour, off ? TILE_GREY : colour);   /* selected too: the ring keeps the colour */
+        tile(fb, x, y, id == selected, colour, off ? TILE_GREY : colour);   /* selected too: the ring keeps the colour */
     }
 }
 

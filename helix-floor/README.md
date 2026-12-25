@@ -15,7 +15,7 @@ are recorded in [the November 12 review](../REVIEW-2026-11-12.md).
 ## What is different from the HX Stomp build
 
 - **Up to two NAM A2 Lite blocks per DSP** (four per preset: Path 1 runs on one DSP, Path 2 on the
-  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (a preview in the builder) they
+  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (a preview; in the builder's build unless its box is ticked) they
   play the captures from the Floor's NAM store instead of User IR slots ([Captures](#captures)).
 - **Memory:** the Floor's DSP has far less free on-chip memory than the Stomp's. Each DSP's third
   "big" block slot (the room for a Cab Dual next to two amps) is cut to a normal slot, so a path
@@ -92,9 +92,9 @@ modules' addresses and the image's MD5: copy it to `floor/auto/live.json` or set
 
 ## Captures
 
-The [firmware builder](../floor-web/index.html)'s **NAM store** option (a preview, off by default; `C` in
-`build_floor2.py --mix`) gives a build the Floor's NAM store. NAM Full has it too: ticking NAM Full ticks it (`C` with `F` is
-refused). The store is planned to become the builder's default on January 1. With it, the NAM A2 Lite, NAM Pedal, NAM Lite
+The [firmware builder](../floor-web/index.html) builds one firmware, `SMNLFIV` (every option; NAM Full has the Floor's NAM
+store), or with its box **Keep my captures in User IR slots** ticked `SPMNLV`: no store, no NAM Full and no IR filter. In
+`build_floor2.py --mix`, `C` is the store without NAM Full (`C` with `F` is refused). The store is a preview. With it, the NAM A2 Lite, NAM Pedal, NAM Lite
 16 / 14 and NAM Full blocks play the capture at their **Model** number in the store, not in a User IR slot; a number
 without a capture the block plays is silent. Put captures in the store with HX Edit Unbound's NAM store support (Put on
 Floor, [EDITOR.md](../EDITOR.md)): stock HX Edit cannot, because the store takes captures through the `0x13` command that
@@ -103,12 +103,12 @@ only our firmware has (what else stock HX Edit does with a store build: not chec
 IR slots, the editor's Lite migration, when you run it, moves the Lite captures into the store (each to the number of its
 IR slot where it can; it tells you which Model to set where it cannot); until then those blocks are silent. Keep the
 IR-slot copies until you are sure you will stay on a build with the NAM store: a build without it plays from them again.
-Without the store (the builder's option off, or the plain command under [Build](#build) without `NAM_STORE_CMD`) a build
+Without the store (the builder's box ticked, or the plain command under [Build](#build) without `NAM_STORE_CMD`) a build
 plays captures from User IR slots: turn a `.nam` A2 Lite file into a User IR `.wav` with the builder page's converter and
 import it into a User IR slot with HX Edit; in the NAM block, **Model** = the IR slot number; an empty slot is silent. A NAM block's picture follows its Model
 number the same way, so after switching between a build with the store and one without, apply the look once from the
 editor before the NAM pictures match. Look A,
-NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live look fit only with the store: the builder asks for it.
+NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live look fit only with the store: `--mix` refuses them without it.
 
 **The NAM store.** NAM Full, NAM A2 Lite and NAM Pedal captures live in the Floor's capture store, numbers 1 to 128, and
 the NAM blocks' **Model** value is the store number. Send, list and delete captures with HX Edit Unbound's NAM library
@@ -217,8 +217,8 @@ pixels), about 460 instructions a steady home paint, about 105,000 when it is dr
 path 2's row A slots (all eight, laid out on one line), not by their pictures: the lock leaves path 2's slots empty, and
 the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
 View. Tests: `floor/test_full_note.py`.
-Without the new screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter and without L, `0` leaves it
-out) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 284 byte module
+On the stock's screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter, `0` leaves it out; nothing of it
+is drawn once Look A has started) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 296 byte module
 in the tables' hole (`m4/path_note.s`). It is not drawn on Focus View's picture (it is on the chain shown there for an empty block or the Action menu) or while path 2 has two rows.
 
 ## Install and recovery

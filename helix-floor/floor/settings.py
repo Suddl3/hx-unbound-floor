@@ -10,7 +10,7 @@ and its place on the unit. The registry is the same for every build, so a settin
 order and slot in every build that has it, and a build without a feature leaves that feature's bits alone: switching
 between builds keeps every shared setting's value. The build finds every imported feature module's SETTINGS
 (`loaded_features`, `collect`), puts each feature's Unbound settings on its page in Global Settings > Unbound (a 7th
-category; pages in GROUPS order, each setting on its registry slot), and adds m4/settings.s, which gives the vids
+category; pages in page_order(), each setting on its registry slot), and adds m4/settings.s, which gives the vids
 their labels, value strings, limits, knob steps and resets (the stock code's by-ID functions, through trampolines),
 repaints them when their pack word changes, and carries the pack words across a firmware install. The stock firmware
 saves the pack words with the other Global Settings, and "Restore Global Settings" resets them.
@@ -58,9 +58,6 @@ VID_RANGES = ((0xCC, 0xF9), (0x89, 0x95), (0xA5, 0xBD), (0x17F, 0x7FFF))
 
 CATEGORIES = ("Ins/Outs", "Preferences", "MIDI/Tempo", "Footswitches", "EXP Pedals", "Displays")
 UNBOUND = "Unbound"                 # our own Global Settings category (the 7th icon): a page per feature
-# Preferences page 2's last two slots: Look A's switches (its boot code puts their vids there and stays off when the
-# slots hold anything else)
-RESERVED_SLOTS = (0x280C3EA0, 0x280C3EA2)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -76,15 +73,17 @@ class Place:
     #                                 or None: hidden, on no page
     legacy: int = 0                 # the main-store ID it was stored at before the packs (0: none)
     legacy_any: bool = False        # copy that ID's value whatever the old marker 57 says (its build placed it itself)
-    boot_placed: bool = False       # its feature's own boot code puts it on its slot (Look A); the build only labels it
 
 
-# The groups, in marker 2's bit order and the Unbound pages' order; the module that declares each one's SETTINGS.
-GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse")
+# The groups, in marker 2's bit order (append only) and, but for PAGE_AFTER, the Unbound pages' order; the module that declares each one's SETTINGS.
+GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse", "interface", "pictures", "names")
 GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings",
-                 "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings"}
-# Groups whose settings every build with the module has (their feature switches itself on at boot: Look A)
+                 "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings",
+                 "interface": "interface_settings", "pictures": "pictures_settings",
+                 "names": "names_settings"}
+# Groups whose settings every build with the module has, by their vids; their page only where their module is ENABLED
 ALWAYS = ("look_a",)
+PAGE_AFTER = {"look_a": "interface"}        # a group whose page comes after another's
 
 # The registry: append only. A line never changes once a build has used it (a unit may hold its value); a removed
 # setting's line stays, so its bits and vid are never reused. Add a setting with next_place(width).
@@ -92,10 +91,8 @@ REGISTRY = (
     Place("dsp_meter.blocks", "dsp_meter", 58, 0, 1, 0xCC, 0, legacy=74),
     Place("dsp_meter.paths", "dsp_meter", 58, 1, 2, 0xCD, 1, legacy=122),
     Place("ir_filter.enabled", "ir_filter", 58, 3, 1, 0xCE, 0, legacy=61),
-    Place("look_a.model_list_view", "look_a", 58, 4, 1, 0xCF, ("Preferences", RESERVED_SLOTS[0]), legacy=118,
-          legacy_any=True, boot_placed=True),
-    Place("look_a.name_entry", "look_a", 58, 5, 1, 0xD0, ("Preferences", RESERVED_SLOTS[1]), legacy=119,
-          legacy_any=True, boot_placed=True),
+    Place("look_a.model_list_view", "look_a", 58, 4, 1, 0xCF, 0, legacy=118, legacy_any=True),
+    Place("look_a.name_entry", "look_a", 58, 5, 1, 0xD0, 1, legacy=119, legacy_any=True),
     Place("metronome.on", "metronome", 58, 6, 2, 0xD1, 0),
     Place("metronome.switch", "metronome", 58, 8, 4, 0xD2, 1),
     Place("metronome.hold_time", "metronome", 58, 12, 3, 0xD3, 2),
@@ -114,8 +111,14 @@ REGISTRY = (
     Place("browse.chain", "browse", 59, 20, 4, 0xDF, 2),
     Place("browse.back", "browse", 59, 24, 3, 0xE0, 3),
     Place("version_knob.version_lock", "version_knob", 62, 0, 1, 0xE1, 1),     # two knobs, step 2: the Version knob's
+    # (62 bits 1..7 and vids 0xE2, 0xE3 stay free: a unit may hold a trial build's values there)
+    Place("interface.look", "interface", 62, 8, 2, 0xE4, 0),           # (a bit more than its 2 looks need)
+    Place("interface.asked", "interface", 62, 10, 1, 0xE5, None),
+    Place("pictures.blocks", "pictures", 62, 11, 1, 0xE6, 0),
+    Place("pictures.focus_view", "pictures", 62, 12, 1, 0xE7, 1),
+    Place("names.models", "names", 62, 13, 1, 0xE8, 0),
 )
-KEPT_VIDS = (0xDC,)                 # promised to a line that is not here yet: next_place passes over them
+KEPT_VIDS = (0xDC, 0xE2, 0xE3)      # used before, or promised to a line that is not here yet: next_place passes over them
 
 RECORDS, RECORD, VALUE = 0x284E80AC, 0x28, 0xC      # the main store: 137 records of 0x28 bytes, the value at +0xc
 TITLE_MAX = 63                      # the knob panel's title takes 64 bytes with its NUL
@@ -356,17 +359,32 @@ def on_unbound(s):
     return s.category == UNBOUND and not s.hidden
 
 
+def on_a_page(e):
+    """Whether the build shows a table entry on a page of Unbound."""
+    return e.full and on_unbound(e.setting) and (
+        e.place.group not in ALWAYS or importlib.import_module(GROUP_MODULES[e.place.group]).ENABLED)
+
+
+def page_order():
+    """The groups in the order of their Unbound pages: GROUPS', a PAGE_AFTER one behind the page it names."""
+    out = [g for g in GROUPS if PAGE_AFTER.get(g) not in GROUPS]
+    for g in GROUPS:
+        if g not in out:
+            out.insert(out.index(PAGE_AFTER[g]) + 1, g)
+    return out
+
+
 def unbound_pages(modules, entries):
     """[(title, [6 vids])]: each enabled feature's Unbound settings on pages of their own, titled "Unbound: <title>",
-    in GROUPS order, each on its registry slot (EMPTY where the build has no setting)."""
-    shown = {e.place.key: e for e in entries if e.full and on_unbound(e.setting)}
-    titles = {}
+    in page_order(), each on its registry slot (EMPTY where the build has no setting)."""
+    shown = {e.place.key: e for e in entries if on_a_page(e)}
+    titles = {g: f"{UNBOUND}: {feature_title(importlib.import_module(GROUP_MODULES[g]))}" for g in ALWAYS}
     for m in modules:
         for s in getattr(m, "SETTINGS", ()):
             if s.key in shown:
                 titles[shown[s.key].place.group] = f"{UNBOUND}: {feature_title(m)}"
     pages = []
-    for g in GROUPS:
+    for g in page_order():
         mine = [e for e in shown.values() if e.place.group == g]
         if not mine:
             continue
@@ -390,15 +408,14 @@ def table(im, category):
 
 
 def place(im, entries):
-    """The stock-category slots the build writes: each full entry's registry slot outside Unbound, but those its
-    feature's boot code fills itself (boot_placed); each must be empty (EMPTY) in the image."""
+    """The stock-category slots the build writes: each full entry's registry slot outside Unbound; each must be empty (EMPTY) in the image."""
     slots = []
     for e in entries:
-        if e.full and e.setting.category != UNBOUND and not (e.setting.hidden or e.place.boot_placed):
+        if e.full and e.setting.category != UNBOUND and not e.setting.hidden:
             cat, at = e.place.slot
             k = (at - TABLES[cat]) // 2
             ids = table(im, cat)
-            if not (0 <= k < len(ids) and TABLES[cat] + 2 * k == at) or at in RESERVED_SLOTS:
+            if not (0 <= k < len(ids) and TABLES[cat] + 2 * k == at):
                 raise ValueError(f"setting {e.place.key!r}: {at:#x} is not a free {cat} slot")
             slots.append((e, at))
     return Placement(slots)
@@ -633,7 +650,7 @@ def table_bytes(entries, placement=None, base=0, ub=()):
         s, p = e.setting, e.place
         flags = (F_NUMBER if not s.choices else 0) | (POOL.index(p.legacy) << 1 if p.legacy else 0)
         flags |= F_ANY if p.legacy_any else 0
-        if e.full and (on_unbound(s) or p.key in placed):
+        if on_a_page(e) or e.full and p.key in placed:
             flags |= F_SHOWN
         off = len(text) if e.full else NO_STRINGS
         if e.full:
@@ -724,19 +741,6 @@ def read_blob(rd):
             "pages": out_pages}
 
 
-def mark_shown(table_at, entries_keys, rd):
-    """{address: byte} that set the shown flag (bit 7 of +5) of the table entries with these keys (a feature that
-    places its settings itself: Look A). rd(va, n): the image's bytes; table_at: fs_tab's address (live.json)."""
-    n = rd(table_at + 1, 1)[0]
-    out = {}
-    for k in range(n):
-        e = table_at + HEAD + E_SIZE * k
-        vid_, = struct.unpack("<H", rd(e, 2))
-        if vid_ in {vid(key) for key in entries_keys}:
-            out[e + 5] = bytes([rd(e + 5, 1)[0] | F_SHOWN])
-    return out
-
-
 def tramp(target):
     """ldr.w pc, [pc, #-0] ; .word target | 1 (at a word-aligned site): the form Look A's boot check expects at the
     value-text function, whose target word it then takes over (m4/look_boot.c)"""
@@ -784,10 +788,11 @@ def apply(im, base, syms, entries, placement):
         im.wr(va, b)
     full = [e for e in entries if e.full]
     parts = [f"Global Settings > Unbound: {syms['ub_pages']} page(s), "
-             + ", ".join(f"{e.place.vid:#x} {e.place.key}" for e in full if on_unbound(e.setting))]
+             + ", ".join(f"{e.place.vid:#x} {e.place.key}" for e in full if on_a_page(e))]
     parts += [f"{e.place.vid:#x} {e.place.key} at {slot:#x}" for e, slot in placement.slots]
-    parts += [f"{e.place.vid:#x} {e.place.key} (its feature places it)" for e in full if e.place.boot_placed]
     parts += [f"{e.place.vid:#x} {e.place.key} (on no page)" for e in full if e.setting.hidden]
+    parts += [f"{e.place.vid:#x} {e.place.key} (its page: only with its feature)" for e in full
+              if on_unbound(e.setting) and not on_a_page(e)]
     rest = [e.place.key for e in entries if not e.full]
     if rest:
         parts.append("old values copied for " + ", ".join(rest))

@@ -121,6 +121,14 @@ static inline __attribute__((always_inline)) u32 setting(u32 lsb)
     return (w >> 27) == 0xau ? ((w >> lsb) & 1u) ^ 1u : 1u;
 }
 
+/* Block Pictures (pictures_settings.py): pack word 62's value, and the setting, its bit 11, at Off */
+#define PICTURES_AT 0x284e8a68u
+static inline __attribute__((always_inline)) u32 pictures_off(void)
+{
+    u32 w = R32(PICTURES_AT);
+    return (w & 0xf8000800u) == 0x50000800u;
+}
+
 #define HOME_VIEW 0x2818c21cu
 #define HOME_SIZE 0x16c0u               /* the title widgets start here */
 #define ARROW (HOME_VIEW + 0x1908u)     /* path 2's input hook arrow: a picture 48 above its row */
@@ -156,8 +164,8 @@ static inline __attribute__((always_inline)) u32 setting(u32 lsb)
 #define PL_ON R32(VA + 104)
 #define ML_ON R32(VA + 124)             /* 1 while the model list is shown: its knobs are dials, under a line at ML_TOP */
 #define ML_TOP 336
-#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view), shown on
-                                         * Preferences by the boot code: Grid (1, the default) or List (0) */
+#define GRID_ID 0xcf                    /* the vid of "Model List / View" (settings.py: look_a.model_list_view),
+                                         * Grid (1, the default) or List (0) */
 #define GRID_LSB 4                      /* its bit in pack word 58 (settings.py REGISTRY) */
 #define GRID (setting(GRID_LSB) != 0)    /* the model list as a grid of pictures */
 #define PL_TITLE_LIFT 354               /* the title row from y 359 into the preset list's header */
@@ -1506,11 +1514,11 @@ FAR __attribute__((used)) static u32 lp_settings(u32 frame, u32 b, u32 c, u32 d)
                                          * preset ids, +12 u16 pictures, +14 u16 sectors a picture, +144 u16 picture[id],
                                          * +1912 the NAM marker (a NAM preset id); the pictures from 5120 on */
 
-/* the picture that the store's word at `word` names (its address and side), or 0 */
+/* the picture that the store's word at `word` names (its address and side), or 0; none with Block Pictures at Off */
 FAR static u32 picture_at(u32 word, int *side)
 {
     int s = *(volatile u16 *)(ICONS + 4);
-    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38)
+    if (R32(ICONS) != 0x49505848u || s < 1 || s > 38 || pictures_off())
         return 0;
     u32 p = *(volatile u16 *)word;
     if (p >= *(volatile u16 *)(ICONS + 12))
@@ -1807,7 +1815,7 @@ FAR static u32 row_name(int i, u32 *hash)
     if (AL_ON)
         return AL_ROW(i, hash);
 #endif
-    u32 s = R32(MODELS + 0x30 * i), h = 5381;
+    u32 s = R32(MODELS + 0x30 * i), h = 5381 + (pictures_off() << 20);     /* (another picture then) */
     if (s - 0x28000000 >= 0x2000000)
         return 0;
     for (int j = 0; j < 26 && R8(s + j); j++)
@@ -1896,6 +1904,8 @@ FAR static int listed(int *type)
 
 static u32 carded[2][8] __attribute__((section(".data"))) = { { 0 } };  /* what each frame's grid card shows */
 
+static SLOW u8 favorite_cat = 0;        /* the category of the last favorite_entry() */
+
 /* a favorite's model (the row's place in the favorites): its entry in the model table, or 0 */
 FAR static u32 favorite_entry(int row)
 {
@@ -1908,6 +1918,7 @@ FAR static u32 favorite_entry(int row)
     u32 cat = ((volatile u8 *)out)[12], type = ((volatile u8 *)out)[13], at = out[4];
     if (cat >= CATEGORY_COUNT || type >= 4 || at >= R32(MODEL_COUNTS + 4 * (4 * cat + type)))
         return 0;
+    favorite_cat = (u8)cat;
     return R32(MODEL_TABLE + 4 * (4 * cat + type)) + 48 * at;
 }
 
@@ -2546,6 +2557,39 @@ static u32 inked[2][8] __attribute__((section(".data"))) = { { 0 } };   /* each 
  * pixels it copies back) */
 FAR static void label(u16 *fb, u32 s, int len, int cx, int y, int wide, u16 colour, u16 ground);
 
+static void stock_picture(u32 canvas, u32 clip, u32 w);
+
+/* a category's own picture as the stock's list has it (its grey one for a model it cannot offer): its number */
+FAR static u32 category_picture(int cat, int can)
+{
+    u32 d[11];
+    if (cat < 0 || ((int (*)(u32, u32 *))0x280f827d)((u32)cat, d) < 0)
+        return 0;
+    return ((volatile u32 *)d)[can ? 9 : 10];
+}
+
+/* stock picture `id` with its middle at (x, y), its black as ground */
+FAR static void stock_sign(u16 *fb, u32 id, int x, int y, u16 ground)
+{
+    u32 w[9];                                               /* a picture widget with no surface of its own */
+    for (int k = 0; k < 9; k++)
+        ((volatile u32 *)w)[k] = 0;
+    w[2] = ~0u;
+    w[3] = (u32)x;
+    w[4] = (u32)y;
+    w[7] = 4 | 1 << 8;                                      /* placed by its middle, shown */
+    ((void (*)(u32 *, u32))0x2808e605)(w, id);
+    int wide = (int)((volatile u32 *)w)[5], high = (int)((volatile u32 *)w)[6];
+    if (wide < 1 || high < 1 || wide > 72 || high > 72)
+        return;
+    stock_picture((u32)fb, 0, (u32)w);
+    u16 *p = fb + (y - high / 2) * 800 + x - wide / 2;
+    for (int j = 0; j < high; j++, p += 800)
+        for (int i = 0; i < wide; i++)
+            if (!p[i])
+                p[i] = ground;
+}
+
 FAR static void model_grid(u16 *fb, int n)
 {
     int type, cat = listed(&type), column = R8(KEYS_VIEW + 0x43), preview = column < 2 && cat >= 0, top = 0;
@@ -2595,7 +2639,13 @@ FAR static void model_grid(u16 *fb, int n)
             carded[n][i] = 0;
             continue;
         }
-        u32 now = (((hash * 31 + ground) * 31 + edge) * 31 + can) * 31 + picture + 1;
+        u32 sign = 0;                                       /* Block Pictures at Off: the category's own in the picture's place */
+        if (s && !picture && pictures_off()) {
+            int fav = preview ? cat == FAVORITES : column > OUTPUTS;
+            if (!fav || preview || favorite_entry(R8(KEYS_VIEW + 0x49) + i))
+                sign = category_picture(fav ? favorite_cat : cat, can);
+        }
+        u32 now = (((hash * 31 + ground) * 31 + edge) * 31 + can) * 31 + picture + sign + 1;
 #ifdef BROWSE
         /* a plain card and one in dashes differ in the border alone, which the marks leave out, and the firmware copies each
          * finished frame into the other. Before any dash, a name the stock wrote over the border is no reason to draw */
@@ -2611,6 +2661,8 @@ FAR static void model_grid(u16 *fb, int n)
             enlarge(fb + (y + PICTURE_Y) * 800 + x + 37, (const volatile u16 *)picture, ground);
             if (!can)
                 fade(fb + (y + PICTURE_Y) * 800 + x + 37, 72, 72, ground);
+        } else if (sign) {
+            stock_sign(fb, sign, x + 73, y + PICTURE_Y + 36, ground);
         }
         ink = can ? C5(31, 31, 31) : C5(12, 12, 13);
         if (s)
@@ -2905,7 +2957,7 @@ FAR static void art_draw(u16 *fb, int k, int x, int y, u16 colour, u16 ground, i
     for (int at = 0; at < w * h;) {
         int b = *p++, run = (b >> 4) + 1, v = b & 15;
         if (!v) {
-            at += run;
+            at += run < 16 ? run : 16 + *p++;       /* a long blank run: how many more is the next byte (runs()) */
             continue;
         }
         u16 c = blend(ground, colour, v);
@@ -4038,6 +4090,8 @@ FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen 
         ((void (*)(void))0x2808ee39)();
         ((void (*)(u32))0x2808ee29)(R32(TITLE_PICTURES + 0x20));
         ((void (*)(void))0x2808ee45)();
+        if (pictures_off())             /* gone by the setting: nothing else asks for the paint that draws the icon */
+            ((void (*)(int, int))0x2808a061)(0, 1);
     }
 }
 
@@ -4912,8 +4966,7 @@ FAR static void violet_tiles(u16 *fb, u32 view)
         if (!violet_nam(pid))
             continue;
         int off = R8(ICONS + 16 + (image >> 3)) >> (image & 7) & 1;
-        int sel = id == selected && pid < *(volatile u16 *)(ICONS + 6) &&      /* the header's pictured() */
-                  (pid == *(volatile u16 *)(ICONS + 1912) || *(volatile u16 *)(ICONS + 144 + 2 * pid) != 0xffff);
+        int sel = id == selected;
         if (off && !sel)
             continue;                           /* grey underline and dot, no ring: nothing of it is violet */
         violet_tile(fb, x, y, sel, off ? VT_GREY : VIOLET5, off ? VT_GREY : colour);
@@ -4923,8 +4976,8 @@ FAR static void violet_tiles(u16 *fb, u32 view)
 
 /* the picture module's 32 words (fe_rows, m4/focus_emmc.s), one list for both frame buffers: where the border round a
  * slot's frame is drawn, from the buffer's start, which it wipes before the next paint (fe_old). It notes the borders of the
- * blocks it has a picture for; the header module rings the selected block without one too (a NAM block whose capture has
- * none), so the selected block's is noted here, after the paint */
+ * blocks it has a picture for; the header module rings the selected block without one too (Block Pictures at Off, a NAM block
+ * whose capture has none), so the selected block's is noted here, after the paint */
 #define FE_ROWS 0x1008c2ecu
 FAR static void note_ring(void)
 {

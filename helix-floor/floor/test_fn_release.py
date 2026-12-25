@@ -193,18 +193,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "2afc02d92fedfee9123d089d2cc641ac"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "9188bbf90b38365222d8f289f588c7ed"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "13d77a0def32f599fc9a7c2ae8397905"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "b972aad274d3d97c874cc9458d9226e9"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "f53a6172de3c10cf49c933e89070b4b0"
-LITE_RELEASE_MD5 = "c68c5c549c70b8ddb5e559d8c901b990"
-FULL_ONLY_RELEASE_S4_MD5 = "925096bf444684232b99f27c7ab2d994"
-FULL_ONLY_RELEASE_MD5 = "492ca6031b37617c201af1ce52f82b4e"
+LITE_RELEASE_S4_MD5 = "48bdcd480a9977e46576aef0873faaf3"
+LITE_RELEASE_MD5 = "71fe6c921da5d49917b52f51a87b99c7"
+FULL_ONLY_RELEASE_S4_MD5 = "64ee4bd9c9260b51a3a0303035fbcf08"
+FULL_ONLY_RELEASE_MD5 = "ef74f181090218cf3ab95d7baaf8497f"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "61018378c7684580b0f3a2d6420581a7"
-FULL_ONLY_NOFILTER_S4_MD5 = "aee8d9486861163f30e93d09bcc7cdd8"
+LITE_NOFILTER_S4_MD5 = "ffd827fa7af23f11f3de42bc3b90726f"
+FULL_ONLY_NOFILTER_S4_MD5 = "bdf8be5b2807a06a2edd0aa6b53fb9cc"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -1277,7 +1277,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "ee1977bc938ea51a961f2bd7bd4fdd21"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "c4c9d939aff54b6b121f4c9a87a54442"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
@@ -3038,23 +3038,14 @@ X, Y = sm.Image(e0), sm.Image(e1)
 swaps = [SL.RESET_CALL[0], SL.DELAY_SLOT, SL.M0_START_CALL, SL.M0_STOP_LITERAL, SL.M0_END_AT]
 hdr = int(man["parts"]["header"]["at"], 16)
 sett = int(live["settings"], 16) if int(live.get("settings", "0"), 16) >= SL.RESERVE else None   # (a module in the reserve)
-# Look A's two switches: the shown flags stage_look sets in the settings module's table, exactly those bytes
-shown = {a: v[0] for a, v in S.mark_shown(int(live["fs_tab"], 16), [p.key for p in S.REGISTRY if p.group == "look_a"],
-                                          X.rd).items()}
-import title_row as TR                                  # the title row's paint hook, given back to stock by stage_look
-paint = range(TR.STOCK_PAINT, TR.STOCK_PAINT + 8)
-grow, other, filled, marked, unhooked = [], [], 0, 0, 0
+grow, other, filled = [], [], 0
 for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)):
     assert dx == dy and ly >= lx, (hex(dx), hex(dy), lx, ly)
     xs, ys = bytes(X.b[px:px + lx]), bytes(Y.b[py:py + ly])
     for i in range(lx):
         if xs[i] == ys[i] or any(w <= dx + i < w + 4 for w in swaps):
             continue
-        if shown.get(dx + i) == ys[i]:
-            marked += 1
-        elif dx + i in paint and ys[i] == TR.STOCK_PAINT_BYTES[dx + i - TR.STOCK_PAINT]:
-            unhooked += 1
-        elif k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
+        if k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
             filled += 1
         else:
             other.append(hex(dx + i))
@@ -3063,7 +3054,7 @@ reserve = dict(at=hex(sett), zeros=not any(X.rd(hdr, sett - hdr)), filled=filled
 print("LOOK " + json.dumps(dict(dm_cfg=hex(dm), layout={k: hex(v) for k, v in lay.items()},
                                 prebuilt=man["boot"].get(hex(dm), {}).get("layout"), header=man["parts"]["header"]["at"],
                                 seg1_end=hex(X.segs[1][3] + X.segs[1][2]), grow=grow, other=other[:20], nother=len(other),
-                                reserve=reserve, marked=marked, unhooked=unhooked,
+                                reserve=reserve,
                                 entries_same=[i for i in range(1, n) if pa.get_entry_swapped(a, i) == pa.get_entry_swapped(b, i)],
                                 n=n, regall=[X.rd(U.REGALL, 8).hex(), Y.rd(U.REGALL, 8).hex()],
                                 swapped=[hex(w) for w in swaps if X.rd(w, 4) != Y.rd(w, 4)])))
@@ -3180,9 +3171,7 @@ def check_look(d, tag):
     with the settings module in the reserve above Look A's place, stage_main.RESERVE: the build's segment 1 holds zeros
     from the header to the module, and Look A writes its parts into those zeros, segment 1 keeping its length);
     Entry 0 only grows (every segment at its address, its bytes a prefix of the new one) but at the five words stage_look
-    swaps (the reset call, the system delay, the three audio-core sites), the shown flag of its two switches in the
-    settings module's table, the title row's 8 hook bytes at the stock picture paint put back to stock, and those zeros,
-    the info trampoline untouched
+    swaps (the reset call, the system delay, the three audio-core sites) and those zeros, the info trampoline untouched
     (ldr.w pc, [pc, #-0]: 5ff800f0); every other entry identical."""
     assert d["dm_cfg"] == "0x1001fb34" and d["layout"] == d["prebuilt"], (tag, d["layout"], d["prebuilt"])
     if d["reserve"]:
@@ -3192,8 +3181,6 @@ def check_look(d, tag):
     else:
         assert int(d["seg1_end"], 16) <= int(d["header"], 16), (tag, d["seg1_end"])
     assert d["nother"] == 0 and len(d["swapped"]) == 5, (tag, d["other"], d["swapped"])
-    assert d["marked"] == 2, (tag, d["marked"])   # (the settings table: Look A's two switches marked shown)
-    assert d["unhooked"] == 8, (tag, d["unhooked"])   # (the title row's paint hook: Look A calls tr_after itself)
     assert d["regall"][0] == d["regall"][1] and d["regall"][0].startswith("5ff800f0"), (tag, d["regall"])
     assert d["entries_same"] == list(range(1, d["n"])), (tag, d["entries_same"])
 
@@ -3644,12 +3631,14 @@ if sett >= sm.RESERVE:          # the reserve: the module ends segment 1
     mod = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)
 else:                           # the tables' hole (NAM Full): reserved right below the info module's room
     mod = im.rd(sett, R.image_fn_hole(im, lite=LT).at("info") - sett)
-meter = S.collect([__import__("dsp_meter")])   # the meter's declarations (and Look A's, in every build): no filter's
+meter = S.collect([__import__(m) for m in ("dsp_meter", "interface_settings", "pictures_settings", "names_settings")])   # every declaration but the filter's (Look A's is in every build)
 blob = S.read_blob(lambda va, n: im.rd(va, n))
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
                                      ir_cls="ir_cls" in live,
-                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a"]
-                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD])],
+                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "interface", "pictures", "names"]
+                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Interface (restart to apply)", [0xE4]),
+                                                                ("Unbound: Look A", [0xCF, 0xD0]), ("Unbound: Pictures", [0xE6, 0xE7]),
+                                                                ("Unbound: Model Names", [0xE8])],
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3682,14 +3671,14 @@ def test_filter_off_mix():
         s4 = os.path.join(stage, "floor2_s4.l6ia")
         assert md5(s4) == pin, (prof, md5(s4), pin)
         tmp = os.path.dirname(stage)
-        env = dict(base_env(), NAM_DSP_METER="1")
+        env = dict(base_env(), NAM_DSP_METER="1", NAM_EMMC_ART="1", NAM_NAMES="1")     # (the switches the declarations are read by)
         r = run_child(_FILTER_OFF, env, s4, os.path.join(tmp, "fn6c.hxf.live.json"), prof, timeout=600)
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 2924 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 3276 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's page alone), the info module at {d['info']}")
+              f"zeros, the settings module {d['size']} B (every page but the filter's), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full

@@ -1015,6 +1015,16 @@ def tuner_screen(segs):
     print("tuner: rounded segments once per paint, a card behind the note")
 
 
+def model_name(mu, pid):
+    """The name the image's own model table has for this preset id (Model Names: the default ones or the real ones)."""
+    for k in range(19 * 4):
+        at, n = (struct.unpack("<I", mu.mem_read(a + 4 * k, 4))[0] for a in (0x28134220, 0x28134350))
+        for e in range(at, at + 48 * n, 48) if n <= 200 else ():
+            if struct.unpack("<H", mu.mem_read(e + 12, 2))[0] == pid:
+                return bytes(mu.mem_read(e + 14, 26)).split(b"\0")[0]
+    raise AssertionError(pid)
+
+
 def list_pictures(segs, stored_nam=False):
     """The model list: each row's picture found by its name in the stock's own model table, on the row's card colour; an
     unknown name gets none, a NAM model its type's drawing (the title row's card); the names moved right once."""
@@ -1035,7 +1045,8 @@ def list_pictures(segs, stored_nam=False):
     if stored_nam:              # a store with a picture under every other id, 687 too, a stock amp's: the NAM names' first entries (Amp+Cab)
         for pid in set(range(833)) - {476, 119, 809}:
             mu.mem_write(icons + 144 + 2 * pid, struct.pack("<H", 1))
-    names = [b"Xotic SP Comp", b"Deluxe Comp", b"No Such Model", b"NAM A2 Lite", b"Xotic SP Com", b"Hiwatt DR103"]
+    first, second, amp = (model_name(mu, pid) for pid in (476, 119, 809))
+    names = [first, second, b"No Such Model", b"NAM A2 Lite", first[:-1], amp]
     mu.mem_write(0x28175358, struct.pack("<I", 1))
     for i in range(8):
         w = models + 0x30 * i
@@ -1082,14 +1093,14 @@ def list_pictures(segs, stored_nam=False):
     assert shot(3) == want([nam if lite[1 + j][1 + i] else 0 for j in range(36) for i in range(36)]), "the NAM card"
     assert shot(5) == want(art3), "an amp"
     assert not any(v for row in shot(6) for v in row), "a picture on a hidden row"
-    mu.mem_write(0x28700000, b"Deluxe Comp" + bytes(3))         # the list scrolls
+    mu.mem_write(0x28700000, second + bytes(3))         # the list scrolls
     paint()
     assert shot(0) == want(art[::-1]), "the picture did not follow the name"
     mu.mem_write(models + 8, struct.pack("<2i", 483, 25))      # the stock builds a row again: moved before it draws
     paint()
     at = [struct.unpack("<2i", mu.mem_read(models + 0x30 * i + 8, 8)) for i in range(8)]
     assert at == [(524, 25 + 39 * i) for i in range(8)], at
-    names[0] = b"Deluxe Comp"
+    names[0] = second
     now = [FB0]
 
     def next_frame(rows):
@@ -1234,7 +1245,7 @@ def model_grid(segs, shot=None):
     mu.mem_write(icons + 144 + 2 * 476, struct.pack("<H", 1))
     mu.mem_write(icons + 5120 + 6 * 512, struct.pack("<1296H", *art))
     mu.mem_write(icons + 1912, struct.pack("<H", 380))
-    names = [b"Deluxe Comp", b"Dyna Comp (new)", b"Xotic SP Comp", b"Ampeg Octo Comp", b"Ashly CLX-52", b"LA-2A (new)",
+    names = [model_name(mu, 119), b"Dyna Comp (new)", model_name(mu, 476), b"Ampeg Octo Comp", b"Ashly CLX-52", b"LA-2A (new)",
              b"3-Band Comp"]
     type_names = [b"Mono", b"Stereo", b"Legacy"]
     mu.mem_write(0x28175358, struct.pack("<I", 1))
@@ -2777,6 +2788,55 @@ def settings_page_text(segs):
     print("settings page text: goes with one page and when the settings go, in both frames; a page change redraws it")
 
 
+def art_runs(segs):
+    """Every drawing as the module's own art_draw() puts it up is the drawing's 16 levels, and so is one made of blank runs
+    of every kind a run can be (lp.runs(): after 16 blank pixels a byte says how many more)."""
+    names = ("art_draw", "art", "art_at", "clip_lo", "clip_span")
+    assert lp.compiled((), lp.prebuilt_tables(), symbols=names, debug=True) == (CODE, FAR), "m4's two parts are stale"
+    at = dict(lp.LAST_SYMBOLS)
+    f = Floor(segs, True)
+    mu = f.mu
+    mu.mem_write(at["clip_lo"], struct.pack("<I", FB0))
+    mu.mem_write(at["clip_span"], struct.pack("<I", 768000))
+    shade, left = {}, 0x1234                                    # level -> pixel; what a blank pixel leaves
+
+    def shows(k, levels):
+        w, h = lp.ART_SIZES[k]
+        assert len(levels) == w * h
+        mu.mem_write(FB0, struct.pack("<H", left) * (800 * h))
+        mu.mem_write(SP, struct.pack("<3I", 0x7FFF, 0, 0))      # colour, ground, flip
+        f.call(at["art_draw"], FB0, k, 0, 0, count=20_000_000)
+        rows = [struct.unpack("<800H", mu.mem_read(FB0 + 1600 * j, 1600)) for j in range(h)]
+        assert all(v == left for row in rows for v in row[w:]), f"drawing {k}: past its right edge"
+        for i, level in enumerate(levels):
+            v = rows[i // w][i % w]
+            assert (v == left) == (not level), f"drawing {k}, pixel {i}: {v:#x} for level {level}"
+            if level:
+                assert shade.setdefault(level, v) == v, f"drawing {k}, pixel {i}: level {level}"
+
+    images = lp.art_images()
+    for k, im in enumerate(images):
+        shows(k, [(v * 15 + 127) // 255 for v in im.tobytes()])
+
+    w, h = lp.ART_SIZES[0]
+    levels = []
+    for lit, blank in enumerate((15, 16, 17, 144, 270, 271, 272, 300), 1):
+        levels += [15] * lit + [0] * blank
+    levels += [15] * (w * h - len(levels))
+
+    class Drawn:                                                # as much of an image as runs() reads
+        def tobytes(self):
+            return bytes(v * 17 for v in levels)
+
+    data = lp.runs(Drawn())
+    more = {data[i + 1] for i in range(len(data) - 1) if data[i] == 0xF0}
+    assert {0, 1, 128, 254, 255} <= more, more
+    assert lp.runs_end(data, 0, w * h) == len(data)
+    mu.mem_write(at["art"] + struct.unpack("<H", mu.mem_read(at["art_at"], 2))[0], data)
+    shows(0, levels)
+    assert len(shade) == len(set(shade.values())), "two levels in one shade"
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -2785,6 +2845,7 @@ if __name__ == "__main__":
     segs = list(segments(sys.argv[1]))
     panel_layout(segs)
     setters(segs)
+    art_runs(segs)
     screens(segs)
     colours(segs)
     cards(segs)

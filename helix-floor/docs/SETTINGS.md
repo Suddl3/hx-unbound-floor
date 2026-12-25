@@ -10,7 +10,7 @@ build stores and shows each setting in the same place and switching builds keeps
 A build where no enabled feature declares a setting is unchanged: no module, no patch (its MD5 is the stock pipeline's).
 Installing such a build resets Global Settings as stock firmware does, ours included.
 
-With Look A (`stage_look.py`, the builder's "New screens") Global Settings shows the seven categories as cards four a
+With Look A (`stage_look.py`; Global Settings > Unbound: Interface) Global Settings shows the seven categories as cards four a
 row, each picture over its name, Unbound in the seventh (the third of the second row); with the six stock categories
 alone it keeps its three wide cards a row. Look A tells the two apart by the grid map's 7th byte (6: the 4 x 2 grid
 below). The joystick moves on that grid with or without Look A.
@@ -43,8 +43,8 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `dsp_meter.blocks` | 0xCC | 58 | 0 | 1 | Unbound: DSP Meter, slot 1 | 74 |
 | `dsp_meter.paths` | 0xCD | 58 | 1 | 2 | Unbound: DSP Meter, slot 2 | 122 |
 | `ir_filter.enabled` | 0xCE | 58 | 3 | 1 | Unbound: IR/NAM Filter (IR Filter with the NAM store), slot 1 | 61 |
-| `look_a.model_list_view` | 0xCF | 58 | 4 | 1 | Preferences page 2, slot 5 (Look A's boot code puts it there) | 118 |
-| `look_a.name_entry` | 0xD0 | 58 | 5 | 1 | Preferences page 2, slot 6 (likewise) | 119 |
+| `look_a.model_list_view` | 0xCF | 58 | 4 | 1 | Unbound: Look A, slot 1 | 118 |
+| `look_a.name_entry` | 0xD0 | 58 | 5 | 1 | Unbound: Look A, slot 2 | 119 |
 | `metronome.on` | 0xD1 | 58 | 6 | 2 | Unbound: Metronome, page 1, slot 1 | - |
 | `metronome.switch` | 0xD2 | 58 | 8 | 4 | Unbound: Metronome, page 1, slot 2 | - |
 | `metronome.hold_time` | 0xD3 | 58 | 12 | 3 | Unbound: Metronome, page 1, slot 3 | - |
@@ -62,6 +62,13 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
 | `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
+| `interface.look` | 0xE4 | 62 | 8 | 2 | Unbound: Interface (restart to apply), slot 1 | - |
+| `interface.asked` | 0xE5 | 62 | 10 | 1 | hidden: on no page (a look has been chosen) | - |
+| `pictures.blocks` | 0xE6 | 62 | 11 | 1 | Unbound: Pictures, slot 1 | - |
+| `pictures.focus_view` | 0xE7 | 62 | 12 | 1 | Unbound: Pictures, slot 2 | - |
+| `names.models` | 0xE8 | 62 | 13 | 1 | Unbound: Model Names, slot 1 | - |
+
+Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -74,7 +81,7 @@ owner's decision. A freed ID is never used again as a plain setting. HX Edit's b
 backup (checked on a Floor); 62, 63, 130 and 131 are in it, their restore with a value not checked. No setting may use 129
 (`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 324 bits.
 
-Pages: the Unbound pages come in the groups' fixed order (`GROUPS`), each setting in its fixed slot. A build without a
+Pages: the Unbound pages come in the groups' fixed order (`GROUPS`; `PAGE_AFTER`: Look A's behind the interface's), each setting in its fixed slot. A build without a
 feature leaves its page out (no blank page) and leaves its bits alone.
 
 ## Adding a setting to a feature
@@ -83,7 +90,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 0, 2, 0xE1, 0),   # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 13, 2, 0xE8, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -106,7 +113,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    | `choices` | 2 to 16 value strings of up to 15 characters; the value is the choice's index |
    | `lo`, `hi` | instead of `choices`: a whole number `lo..hi` (0 to 9999), shown as digits |
    | `default` | the value on a fresh unit and after "Restore Global Settings" |
-   | `category` | `"Unbound"` (the default), or a stock one, for a setting whose feature places it itself (Look A) |
+   | `category` | `"Unbound"` (the default), or a stock one, whose slot the registry gives as (category, address) |
    | `hidden` | `True`: stored, checked and carried like any setting, but on no page (its registry line's slot is `None`): a feature's own record. Default `False` |
 
 The build finds every feature module that declares `SETTINGS` and uses the enabled ones. `collect` refuses a
@@ -200,7 +207,7 @@ small by reading right before each write, and reads back after it.
 
 ## Limits
 
-- **Bits:** 54 in the two pack words; 53 used. A field takes `bits(max - min)` bits.
+- **Bits:** 324 (above). A field takes `bits(max - min)` bits.
 - **Vids:** about 32,000.
 - **Pages:** 6 settings a page; a feature with more gets more pages under the same title.
 - **Code room:** the module is about 2.5 KB plus its table (16 + 16 a setting, the strings, 16 + the title a page). It
@@ -213,7 +220,7 @@ small by reading right before each write, and reads back after it.
   its room is reserved from the hole's top, right below the editor info module's room.
   With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
   behind the metronome's, and never after segment 1.
-- **Next setting:** words 58 and 59 are full but for 59's bit 11, which is kept (above); 62 comes next (`next_place` gives the place).
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 11 (`next_place` gives the place).
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
@@ -266,6 +273,73 @@ ahead of time: after changing one of their sources (`m4/browse*`, `m4/look_panel
 the registry's fields they use, run `floor/browse_prebuilt.py --prebuild` (needs `ziglang` 0.17.1). Tested on a
 Floor with Look A; with the original screens in the emulator only.
 
+## Worked example: the interface
+
+`interface_settings.py` declares one setting on a page after Browsing's, "Unbound: Interface (restart to apply)": Interface / Look, Default (the stock
+firmware's screens) or Look A (its default value), and a hidden one, `interface.asked`: whether a look has been chosen. The page is in every build with Look A (`L` in `METRO_MIX`) and in a
+build without `--mix` that has the DSP meter, which `stage_look.py` may follow. Look A added with `stage_look.py` to a
+`--mix` build without `L` has no page and is always on.
+
+Look A's boot code (`m4/look_boot.c`) reads the field once, when the home screen has been up for three seconds, so a change
+applies after a restart. With Default it switches nothing on: it gives the system's delay its stock branch back and sets
+its status to 5. A word without the magic, or a value it does not know, is Look A.
+
+**Look A's own settings** (`look_settings.py`) are on the page behind it, "Unbound: Look A": Model List / View (List or Grid)
+and Name Entry / Keyboard (Wheel or QWERTY). The page is in the same builds, also while the interface is Default, where they
+do nothing. Every build with the module knows their vids (`ALWAYS`), so a build without the page keeps their values.
+
+**The first-time question** (`m4/look_ask.h`, a part of the boot code). While `interface.asked` is 0, the boot code asks on
+the home screen, after the same three seconds: "Choose your screens", Default with knob 1, Look A with knob 6. Status 6.
+
+- The answer is the release of one of the two knobs. It is stored in word 62 through the stock setter, and the look starts
+  at once.
+- The answer also sets what comes with the look. Default: Block Pictures, Focus View, DSP Meter Blocks and DSP Meter Paths
+  Off. Look A: those of the four that are Off go On (the paths to Numbers; Meters stays). The meter's word 58 is written first
+  and only when it changes, word 62 with the pictures' bits and `interface.asked` last, so without power in between the
+  question comes again. Nothing else changes the four together: Look on its page, or from the editor, changes the look alone.
+- The stock writes its settings file when its own counter comes round, at most 300 ticks
+  (a few seconds) after a change: a power-off before that asks again.
+- Only the presses of knobs 1 and 6 are held back from the stock, with their releases, and only while the box is on the
+  screen. Every other key, knob, foot switch, pedal and message goes where it always goes. Remote keys answer it too.
+- The box is on the plain home screen only. In the tuner, the Menu, the preset list, Focus View (Home), the Action menu, on
+  the tempo's knobs and under the stock's "are you sure" it is away, and it comes back with the home screen. A preset
+  loaded under it is drawn round it.
+- Setting Look to Default by hand (on its page or from the editor), or writing `interface.asked`, ends it and counts as the
+  choice. Setting it to Look A by hand while nothing has been chosen changes no bit, so it can't be seen: write
+  `interface.asked` with it.
+- Without what it needs (its font, the hooks' places as the build made them, a free word at 0x2808bdc4) there is no
+  question, nothing is stored, and Look A starts, or refuses to, as ever.
+- Restore Global Settings brings it back at the next start; an install keeps the answer.
+
+While it asks, the home view's paint pointer and the event post's first instruction are its own: the instruction loads its
+target from 0x2808bdc4 in place of the word behind it, which stays the metronome's to change. Both go back before a look
+starts. The pixels under the box are kept at 0x299c0000 (256 KB), behind the longest background Focus View reads.
+
+## Worked example: the pictures
+
+`pictures_settings.py` declares the settings of the last page, "Unbound: Pictures", in every build with the picture store
+(`NAM_EMMC_ART=1`), with and without Look A.
+
+**Focus View** (`pictures.focus_view`, On unless set to Off). At Off, Home on the home screen does what the stock has it do
+and never opens Focus View, in both looks; Focus View that is open closes. `fe_focus` (`m4/focus_emmc.s`) reads the word at each
+paint of the home view: it notes Off in bit 2 of the meter module's settings bytes (+3), which `dm_event` reads as Home is
+pressed, and clears the switch (+2) before the paint draws.
+
+**Block Pictures** (`pictures.blocks`, On unless set to Off). At Off no block shows a picture of the store on the signal
+chain, in Look A's lists and in its title: a stock block has its stock icon, with the frame and colours of a block that the
+store has no picture for, and a NAM block, or a capture in a list, its NAM type's own drawing, also where the capture has a picture. The selected block has
+the same ring in its category's colour as with a picture. A card of Look A's model list (Grid) has its category's stock icon
+in the picture's place, a favorite the one of its own category: number from the stock's table by category (0x280f827c copies
+its 0x2c-byte entry: +0x24 the icon, +0x28 the grey one of a model that cannot be offered). Focus View is not affected.
+
+The code that draws reads the pack word itself, at each paint, so a change needs no restart: `m4/focus_emmc.s` (the
+chain), `m4/title_row.s` (the NAM types' drawings), `m4/amp_list.s` and `m4/look_panel.c` (Look A's lists and title).
+`m4/look_header.c` does not read it: it rings the selected block with or without a picture. A frame that showed a
+picture is painted again the way it is for a capture without one (`fe_gone`). The word's notice has the
+home view drawn anew, with every item (`title_row.s` `tr_notice`: the stock's own answer to setting 0x80, 0x280d6366), and the
+layer below it, so a change of either setting from the editor shows at once. The store's copy in RAM stays as it is: the
+editor's live look compares it with the card.
+
 ## Tests
 
 - `floor/test_settings.py`: the declarations, the rules, the registry (fixed places, append only, `next_place`), the
@@ -284,7 +358,13 @@ Floor with Look A; with the original screens in the emulator only.
 - `tests/test_floor_settings.py`: the plain build is still its reference MD5; with the DSP meter, the Global Settings
   grid and the Unbound page in unicorn.
 - `floor/test_look_panel.py BUILT.hxf`, `test_look_boot.py BASE.hxf BUILT.hxf`, `test_look_panel_live.py BUILT.hxf` (a
-  Look A build): Look A's switches by their vids and their bits of word 58.
+  Look A build): Look A's switches by their vids and their bits of word 58; `test_look_boot.py` also the interface setting.
+- `floor/test_look_ask.py`: the first-time question on whole screens: the box, both answers, the keys, every other screen.
+- `floor/test_home_focus.py`: Home with Focus View's setting at Off, and Off while Focus View is open.
+- `floor/test_pictures_setting.py`: Block Pictures on whole screens, with Look A, at Default and without Look A: Off is the
+  picture of a store that holds none, a change leaves nothing behind, the selected block's ring and the cards' icons.
+- `tests/test_floor_model_names.py`: Model Names ([NAMES_TOGGLE.md](NAMES_TOGGLE.md)): its page by mix, both sets of names in built images.
+- `tests/test_floor_settings_interface.py`: the "Unbound: Interface (restart to apply)" page by mix, and (with `HX_FLOOR_HXF`) in built images.
 
 ## How it hooks the firmware (3.80.0)
 

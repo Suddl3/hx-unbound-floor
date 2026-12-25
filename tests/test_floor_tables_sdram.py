@@ -41,12 +41,12 @@ HOME = sm.TABLES_HOME
 # the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
 E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
 MIXES = {
-    "plain": ({}, "7e00c5d5bff4aa86428b1ba5ed7a6403"),
+    "plain": ({}, "bdd5f1e9b169e19aed9b05b9025698a9"),
     "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "c39a6e0db587b506ea9b93c64b382a51"),
+                                   "NAM_NAMES": str(NAMES)}, "a1bb2fc51720c712b2433fa5519adbda"),
     "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
                 "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "8a4df0fb66d4bba882ee806b43ac5df6"),
+                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "d00687eeb78aa258d6adf615cab2ad97"),
 }
 # the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
 # browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
@@ -181,6 +181,13 @@ def test_flag_on_differs_only_where_it_should(builds, mix):
     tr = title_row.HOME - sm.E2_COPY[0]
     n_tr = title_row.HOME_END - title_row.HOME
     assert off_copy[tr:tr + n_tr] == title_row.blob(store=False)
+    if "NAM_NAMES" in MIXES[mix][0]:                                  # and both sets of model names (model_names.py)
+        import model_names
+        mn, n_mn = model_names.HOME - sm.E2_COPY[0], model_names.HOME_END - model_names.HOME
+        assert off_copy[mn:mn + 4] == struct.pack("<I", model_names.MAGIC)
+        stock = sm.Image(builds("plain")[0]).rd(model_names.HOME, n_mn)
+        assert hashlib.md5(stock).hexdigest() == model_names.HOME_MD5
+        off_copy = off_copy[:mn] + stock + off_copy[mn + n_mn:]
     assert hashlib.md5(off_copy[:tr] + off_copy[tr + n_tr:]).hexdigest() == E2_COPY_BUT_TITLE_ROW_MD5
     copy = im_on.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])
     at = HOME - sm.E2_COPY[0]

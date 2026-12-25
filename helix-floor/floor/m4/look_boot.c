@@ -4,6 +4,13 @@
  * the unit, with the same checks and the same writes in the same order. Every check runs before the first write: a unit
  * that is not as expected stays stock.
  *
+ * Global Settings' "Interface" (interface_settings.py) set to Default: none of it runs, and the system's delay gets its
+ * stock branch back. It is read once, after the wait below (the settings are loaded and, on an install's first start,
+ * carried over long before the home screen shows), so a change applies after a restart.
+ *
+ * Until a look has been chosen once ("asked", the hidden setting beside it) the task first asks for one on the home
+ * screen (the part "the question" below), stores the answer and goes on with it at once.
+ *
  * It starts from the system delay's branch in SDRAM (the build points it at lb_delay): the foot switch task calls that
  * once a millisecond. When the home screen has been up for SETTLE of those calls, a task of its own is started (that
  * task's stack is 1 KB; the work gets 6 KB). A unit in update mode never shows the home screen, so never runs it.
@@ -29,12 +36,17 @@ typedef unsigned int u32;
 #define TCB 0x10086280u                 /* forty tasks of 48 bytes, +0x14 bit 0: taken */
 #define SCREEN0 0x281737d8u             /* bit 0: the home screen is the active one */
 #define STATE60 0x281852b4u             /* 1 in the Action menu / move mode */
+#define LAYER 0x28185240u               /* the layer below the view: 1 the block's knobs */
+#define SURE 0x28180678u                /* 1: the stock's "are you sure" is up (knobs 1 and 6 answer it) */
 #define POST ((void (*)(const u32 *))0x2808b669u)   /* the UI's event post */
 #define HOME_KEY 2
+#define JOYSTICK 19
 #define LDR_PC 0xf000f85fu              /* ldr.w pc, [pc] */
+#define ASK_PAD 0x2808bdc4u             /* look_ask.h: four zero bytes between two functions, in the load's reach */
+#define LDR_PC_PAD (0xf000f8dfu | (ASK_PAD - POST_LITERAL) << 16)       /* ldr.w pc, [pc, #...]: its key filter first */
 
 /* what a test reads: 0 waiting, 1 started, 2 on, 0x100 + n refused by check n, 3 no free task,
- * 4 the task did not start */
+ * 4 the task did not start, 5 the interface is set to Default: the stock's screens, 6 the question is asked */
 volatile u32 lb_status __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_ticks __attribute__((section(".data"), used)) = 0;
 volatile u32 lb_background __attribute__((section(".data"), used)) = 0;   /* 1: Focus View's rows set */
@@ -157,14 +169,10 @@ static int check(void)
     if (R32(PRESENT_LITERAL - 4) != LDR_PC || !local_code(R32(PRESENT_LITERAL))) return 8;
     if (R32(PICTURE_AT) != PICTURE_OLD || R32(WIPE_AT) != WIPE_OLD || (R32(WIPE_WORD) && R32(WIPE_WORD) != WIPE_SIZE))
         return 10;
-    for (int e = 0; e < 2; e++) {
-        u32 slot = R8(SLOT_AT + 2 * e) | R8(SLOT_AT + 2 * e + 1) << 8;
-        if (slot != NO_SETTING && slot != SETTING_ID[e]) return 11;
-    }
-    if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): the switches' labels and values */
+    if (R32(VALUE_FN) != LDR_PC) return 12;    /* the settings' vid hooks (settings.py): Look A's own are drawn through them */
     if (R32(TEXT_FN) != LDR_PC || !local_code(R32(TEXT_LITERAL))) return 13;
     if (R32(HOME_VIEW) != 1) return 14;
-    if (R32(POST_LITERAL - 4) != LDR_PC || !local_code(R32(POST_LITERAL))) return 15;
+    if ((R32(POST_LITERAL - 4) != LDR_PC && R32(POST_LITERAL - 4) != LDR_PC_PAD) || !local_code(R32(POST_LITERAL))) return 15;
     for (u32 n = 0; n < PAINTS; n++) {
         if (R32(PAINT[n][0]) != PAINT[n][1]) return 16;
         if (PAINT[n][2] && R32(PAINT[n][0] + 8) != PAINT[n][2]) return 17;
@@ -185,10 +193,20 @@ static void background(void)
 }
 
 /* everything drawn again the stock's own way: the Home key twice (Focus View and back), which also has the stock load
- * Focus View's background. The events as the stock's key task posts them */
+ * Focus View's background. The events as the stock's key task posts them. With Focus View's setting at Off (the meter
+ * module's note of it, m4/focus_emmc.s fe_focus) Home does not do that: the joystick's press and Home, as Focus View's own end */
 static void redraw(void)
 {
     static u32 event[2] __attribute__((section(".data"))) = { 1 | HOME_KEY << 8, 0 };
+    if (R8(DM_CFG + 3) & 4) {
+        for (u32 n = 0; n < 4; n++) {
+            event[0] = 1 | (n < 2 ? JOYSTICK : HOME_KEY) << 8;
+            event[1] = 1 + (n & 1);
+            POST(event);
+        }
+        DELAY(700000);
+        return;
+    }
     for (int tap = 0; tap < 2; tap++) {
         for (u32 value = 1; value <= 2; value++) {      /* pressed, released */
             event[1] = value;
@@ -198,6 +216,23 @@ static void redraw(void)
         background();
     }
 }
+
+/* the interface is set to Default: its field of the pack word, read without a lock. A word without the pack's mark
+ * (never set, unreadable) and any other value are Look A */
+static int default_look(void)
+{
+    u32 w = R32(LOOK_WORD);
+    return w >> PACK_LSB == PACK && (w >> LOOK_LSB & LOOK_MASK) == LOOK_DEFAULT;
+}
+
+/* a look has been chosen: the question is never asked again */
+static int asked(void)
+{
+    u32 w = R32(LOOK_WORD);
+    return w >> PACK_LSB == PACK && (w & ASKED);
+}
+
+#include "look_ask.h"
 
 static void switch_on(void)
 {
@@ -233,11 +268,7 @@ static void switch_on(void)
     for (u32 n = 0; n < PAINTS; n++)
         patch1(PAINT[n][0], (PANEL_VA + PAINT[n][3]) | 1);
     reposition();
-    patch1(TEXT_LITERAL, (PANEL_VA + TEXT_AT) | 1);          /* before the switch shows */
-    for (int e = 0; e < 2; e++) {                            /* the switches' vids (settings.py labels them) */
-        R8(SLOT_AT + 2 * e) = (u8)SETTING_ID[e];
-        R8(SLOT_AT + 2 * e + 1) = (u8)(SETTING_ID[e] >> 8);
-    }
+    patch1(TEXT_LITERAL, (PANEL_VA + TEXT_AT) | 1);
     /* Focus View stops above the raised title (its background's rows follow once the stock has loaded them) */
     patch1(PICTURE_AT, PICTURE_NEW);
     patch1(WIPE_WORD, WIPE_SIZE);
@@ -256,6 +287,15 @@ static void switch_on(void)
 
 __attribute__((used)) static void run(void)
 {
+    if (lb_status == 6) {
+        if (ask()) {                    /* Default: as if it had been set before */
+            patch1(DELAY_SLOT, DELAY_STOCK);
+            lb_status = 5;
+            for (;;)
+                rest();
+        }
+        lb_status = 1;
+    }
     int why = check();
     if (why)
         lb_status = 0x100 + why;
@@ -266,7 +306,7 @@ __attribute__((used)) static void run(void)
     for (;;) {
         if (lb_status == 2)
             background();
-        DELAY(100000);
+        rest();
     }
 }
 
@@ -293,11 +333,16 @@ __attribute__((used)) static void tick(void)
     }
     if (++lb_ticks < SETTLE)
         return;
+    if (default_look() && (asked() || free_tasks() < 2)) {
+        lb_status = 5;
+        patch1(DELAY_SLOT, DELAY_STOCK);
+        return;
+    }
     if (free_tasks() < 2) {             /* the system stops for good when none is left */
         lb_status = 3;
         return;
     }
-    lb_status = 1;
+    lb_status = asked() ? 1 : 6;
     int id = TASK_CREATE(task, TASK_PRIORITY, stack, STACK_BYTES, 0);
     if (id < 0 || TASK_START(id) < 0)
         lb_status = 4;

@@ -125,7 +125,7 @@ class Screen:
         return (11 if font == 1 else 8) * len(text), 24 if font == 1 else 20
 
     def text(self, at):
-        return bytes(self.mu.mem_read(at, 32)).split(b"\0")[0] if at else b""
+        return bytes(self.mu.mem_read(at, 64)).split(b"\0")[0] if at else b""
 
     def measure(self, mu, *_):
         out, s, _, font = (mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))

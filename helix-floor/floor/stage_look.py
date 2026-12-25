@@ -13,7 +13,8 @@ BASE is a Floor 3.80.0 build with the DSP meter and the Focus View pictures. Onl
     puts in place before the reset code zeroes there;
   - segment 3 (the audio core) gets the receive hooks (m4/m0_idle.s) and their three branches;
   - two words: the reset code's call of its zeroing goes by the copy, and the system delay's branch by the boot code
-    (m4/look_boot.c), which switches the screens on once the home screen is up, with the RAM loaders' checks.
+    (m4/look_boot.c), which switches the screens on once the home screen is up, with the RAM loaders' checks, unless
+    the interface is set to Default (interface_settings.py).
 The output goes through floor_hxf.pack, so the partition guard runs on it.
 
 The parts are compiled ahead of time (--prebuild, listed in m4/look_a.json) so that a build needs no compiler: the
@@ -68,9 +69,9 @@ M0_START_CALL, M0_START_STOCK = 0x200034B4, 0x200007A8          # the stream sta
 M0_STOP_LITERAL, M0_STOP_STOCK = 0x200009B8, 0x200045C9         # the I2S stop pointer the start-up hands out
 M0_END_AT, M0_END_STOCK = 0x200009A6, bytes.fromhex("012003b0")  # movs r0, #1; add sp, #12
 # What the parts are made from: m4/look_a.json records their MD5s, and test_look_prebuilt.py says when they are stale
-SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_reset.s", "m4/m0_idle.s",
-           "look_header.py", "look_panel.py", "look_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
-           "auto/look_panel_live.py", "auto/io_meter_live.py")
+SOURCES = ("look_layout.py", "m4/look_header.c", "m4/look_panel.c", "m4/io_meter.c", "m4/look_boot.c", "m4/look_ask.h", "m4/look_reset.s", "m4/m0_idle.s",
+           "look_header.py", "look_panel.py", "look_settings.py", "interface_settings.py", "io_meter.py", "look_boot.py", "auto/look_header_live.py",
+           "auto/look_panel_live.py", "auto/io_meter_live.py", "m4/title_row.json")
 PART_FILES = {"header": "look_header.bin", "font": "look_font.bin", "panel": "look_panel.bin", "far": "look_panel_far.bin",
               "meter": "io_meter.bin"}
 
@@ -259,13 +260,15 @@ def add(e0, live, p=None):
     swap(M0_START_CALL, bl(M0_START_CALL, M0_START_STOCK), bl(M0_START_CALL, m0_syms["pre"]))
     swap(M0_STOP_LITERAL, struct.pack("<I", M0_STOP_STOCK), struct.pack("<I", m0_syms["idle"] | 1))
     swap(M0_END_AT, M0_END_STOCK, bl(M0_END_AT, m0_syms["boot"]))
-    # the two switches: the settings framework's vids (settings.py), which the boot code puts on Preferences; their table
-    # entries say so (shown), for HX Edit Unbound
-    assert "fs_tab" in live, "Look A's switches need the settings module (a build with the DSP meter has it)"
-    for addr, b in settings.mark_shown(int(live["fs_tab"], 16), [p.key for p in settings.REGISTRY if p.group == "look_a"],
-                                       lambda a, n: bytes(at(a, n)[0][at(a, n)[1]:at(a, n)[1] + n])).items():
-        seg, o = at(addr, 1)
-        seg[o:o + 1] = b
+    # the title row's hook on the stock picture paint stays in the image; the boot code starts Look A only where it finds
+    # exactly these bytes, and puts Look A's hook in their place
+    import title_row
+    paint = title_row.paint_patch()[title_row.STOCK_PAINT]
+    seg, o = at(title_row.STOCK_PAINT, 8)
+    assert bytes(seg[o:o + 8]) == paint, "the stock picture paint is not the title row's hook"
+    if paint not in boot:
+        raise SystemExit("Look A's boot code was made for another title row (title_row.py): run stage_look.py --prebuild")
+    assert "fs_tab" in live, "Look A's settings need the settings module (a build with the DSP meter has it)"
     out = bytearray(e0[:0x34])
     for k, base in enumerate(bases):
         out += struct.pack("<3I", len(data[k]), base, len(out) + 12 + len(data[k])) + data[k]
@@ -279,9 +282,6 @@ def add(e0, live, p=None):
 def with_look(data, live):
     """An unpacked image (l6ia bytes) -> the same with Look A in Entry 0, every other entry unchanged."""
     e0 = pa.get_entry_swapped(data, 0)
-    import title_row                            # Look A hooks the stock picture paint at run time and calls the title
-    e0, line = title_row.unhook_e0(e0)          # row's tr_after itself: the title row's hook gives the paint back first
-    print(line)
     new, info = add(e0, live)
     img, _, _ = l6ia.rebuild_archive(data, {0: new})
     assert pa.get_entry_swapped(img, 0) == new and pa.get_entry_swapped(img, 1) == pa.get_entry_swapped(data, 1)

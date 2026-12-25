@@ -92,7 +92,7 @@ then `preset` (the model), then `category`, then `default`.
 A block can have its own scene, and its own picture, inside one preset: "in stored preset P, the block with model M shows
 scene B and picture X". The table is **6 sectors at `0x45fff8`** (between the manifest and the scene table), read once into
 free SDRAM at `0x29902400` at the first Focus View paint, by firmware built with it (`block_look.py`, `m4/block_look.s`,
-`NAM_BLOCK_LOOK=1`: off by default, the builder's "Live look (preview)" toggle; identify `"blk"` in `feat`). A block's
+`NAM_BLOCK_LOOK=1`: off by default, on in both of the browser builder's builds (live look); identify `"blk"` in `feat`). A block's
 picture is used only when its index is below the store's picture count (the header's +6). On Focus View the last of these wins: the model's own slot, the preset's scene (the scene
 table), the block's entry.
 
@@ -215,8 +215,8 @@ map. From firmware `ver` 1 it is:
   piece, and the kinds with Lite captures); the editor finds the store by it, not by `ver`.
 - `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
   is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
-- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with
-  a names list (builder's "Show real-gear names").
+- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"line"` or `"real"` when it has
+  both sets of model names (both of the browser builder's builds): the one it shows now ([NAMES_TOGGLE.md](NAMES_TOGGLE.md)).
 
 A reply without `mf` (older builds) cannot say what is on the Floor; stock firmware refuses 0x4f. For those, `status`
 tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without Art packs.
@@ -254,7 +254,7 @@ One JSON line. Every key is always there:
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
 | `link` | The link the run used: `"usb"` (the Floor's own USB link, HX Edit closed) or `"bridge"` (through HX Edit, below). Every `--json` line of `send`, `look` and `status` has it. |
-| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
+| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is what the Floor shows now: `"real"` (`"real"` in `feat`: Model Names is Real) or `"helix"`; `null` from a build older than `ver` 1. |
 
 A Floor that cannot be reached is an error line instead, exit code 1:
 
@@ -433,7 +433,7 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - `tr_picture` (the title row, `m4/title_row.s`, called by Look A): the title of a selected NAM block (380, 383, 516,
   572, 768) gets `nam[Model - 1]`, with Model read as `nam_slot` reads it, when the header is there, its side is 1..38,
   the NAM marker is set and the entry is a stored picture; else none, and the title keeps its icon (the Amp icon in
-  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. Builds without Look A show the
+  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. The stock's screens show the
   icon. The chain tile of a NAM block whose capture has no picture shows its type's drawing (tr_after), so a picture
   in the slot table always wins on the tile (fe_hook draws it).
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
@@ -446,6 +446,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
   bypassed frame, with an outline in the category's colour, or in NAM's (RGB555 15, 12, 31) round a picture from `nam[]`;
   12/32 of it on a bypassed frame.
+- Block Pictures at Off (Global Settings > Unbound > Pictures, SETTINGS.md): `fe_hook`, `tr_picture`, `tr_after` and Look A's lists
+  take every block and capture as one without a picture. `fe_img` does not read it.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors

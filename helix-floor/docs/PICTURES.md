@@ -53,7 +53,7 @@ HX Edit must be closed for all three: it holds the Floor's only USB link while i
 
 ## What you need
 
-- A Helix Floor running a builder firmware with **DSP meter and Focus View** ticked. New screens (Look A) is optional.
+- A Helix Floor running firmware from the browser builder (either build). It works with both settings of Global Settings > Unbound: Interface.
 - [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound) set up. It supplies the gear pictures, the backgrounds and your NAM capture pictures, and it needs Line 6 HX Edit installed.
 - Python 3.10 or newer, and a clone of this repository.
 - Your stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`, the file you built the firmware from.
@@ -90,7 +90,7 @@ Don't play or edit on the Floor while it is writing, and leave Focus View off.
 
 ### Real-gear pictures (when real-gear names are chosen)
 
-If you build with **Show real-gear names** (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
+If you use the real-gear names (see [CUSTOM_NAMES.md](CUSTOM_NAMES.md)), the store can show the real
 products too. The real-gear pack lives in its own repository, [HX Unbound Art](https://github.com/Suddl3/hx-unbound-art):
 download `real-gear-named.zip` (with brand lettering) or `real-gear-plain.zip` (without) from its Releases and unzip
 it. It is a folder of `<render id>.png` pictures (1024 px, square, transparent background) with the same render ids as

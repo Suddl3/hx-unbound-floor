@@ -29,18 +29,23 @@ import look_header as lh  # noqa: E402
 import look_header_live as hl  # noqa: E402
 import look_panel as lp  # noqa: E402
 import look_panel_live as pl  # noqa: E402
+import title_row  # noqa: E402
+import interface_settings  # noqa: E402
+import settings  # noqa: E402
 
 M4 = os.path.join(HERE, "m4")
 VA = 0x29F60000                 # SDRAM, beside the live tools' stubs and under the meters: nothing else names it
 LIMIT = 0x8000
 METER_VA = im.VA
+ASK_KEEP, ASK_KEEP_END = 0x299C0000, 0x29A00000        # behind the longest background Focus View reads: what the question covers
 RESET_VA, RESET_END = 0x1008E4E0, lp.VA                 # the gap the header module leaves
 BLOB_AT = 0x28156D20            # the end of segment 2, and the start of what the reset code zeroes
 ZERO = 0x10000145               # the reset code's zeroing routine (thumb)
 MAGIC = 0x3141414C              # "LAA1"
 M0_AT, M0_END = 0x200066D0, 0x20006800                  # up to the audio core's zeroed data
 LOOPS = (0x280A1F95, 0x280A1FFF)                        # as m4/io_meter.c: the foot switch loop's delay calls
-SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay")
+SYMBOLS = ("lb_status", "lb_ticks", "lb_background", "lb_delay", "lb_drawn",
+           "lb_up", "ask_paint", "ask_post")
 
 LD = """ENTRY(entry)
 SECTIONS {
@@ -64,6 +69,45 @@ def parts():
     meter = im.build()
     return {"header": (lh.VA, header), "font": (lh.FONT_VA, font), "panel": (lp.VA, panel), "far": (lp.FAR_VA, far),
             "meter": (METER_VA, meter)}
+
+
+def resting():
+    """{setter: its first 8 bytes in a build before Look A starts}: the stock's, but the picture paint's, which is the title
+    row's hook (every build has it: NAM's icons with the stock's screens). Look A's hook takes its place; it paints as the
+    stock does and calls the title row's tr_after itself."""
+    return {**{n: bytes.fromhex(h) for n, h in pl.STOCK.items()}, "picture": title_row.paint_patch()[title_row.STOCK_PAINT]}
+
+
+def look_field():
+    """The interface setting as the boot code reads it: (its pack word's address, lsb, mask, the field that is Default)."""
+    p, s = settings.registry("interface.look"), interface_settings.SETTINGS[0]
+    return (settings.RECORDS + settings.RECORD * p.word + settings.VALUE, p.lsb, (1 << p.width) - 1,
+            interface_settings.DEFAULT - s.min ^ s.default - s.min)
+
+
+def asked_bit():
+    """The bit of the same pack word that says a look has been chosen."""
+    p, look, s = settings.registry("interface.asked"), settings.registry("interface.look"), interface_settings.SETTINGS[1]
+    assert (p.key, p.word, p.width, s.default) == (s.key, look.word, 1, 0), "one write stores both"
+    return 1 << p.lsb
+
+
+# What the first-time question's answer sets besides the look (m4/look_ask.h): (setting, its value with Default, the value it
+# gets with Look A where it has Default's)
+ANSWER = (("dsp_meter.blocks", "Off", "On"), ("dsp_meter.paths", "Off", "Numbers"),
+          ("pictures.blocks", "Off", "On"), ("pictures.focus_view", "Off", "On"),
+          ("names.models", "Default", "Real"))
+
+
+def answer_set():
+    """-> (the words in the order they are written, the look's last; ANSWER's rows as those hold them)."""
+    rows = []
+    for key, off, on in ANSWER:
+        p, s = settings.registry(key), settings.declared()[key]
+        field = lambda name: (s.choices.index(name) ^ s.default) << p.lsb
+        rows.append((p.word, (1 << p.width) - 1 << p.lsb, field(off), field(on)))
+    look = settings.registry("interface.look").word
+    return sorted({r[0] for r in rows} - {look}) + [look], rows
 
 
 def config(dm_cfg, built):
@@ -95,16 +139,13 @@ def config(dm_cfg, built):
     array("DIM_AT", [hl.DIM[k] for k in sorted(hl.DIM)])
     # the screens
     assert pl.HOME_VIEW == hl.OBJECT and pl.HANDLER_STOCK == hl.HANDLER and pl.NODE_AT == hl.NODE_PTR
-    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD", "SLOT_AT",
+    for name in ("PRESENT_LITERAL", "PICTURE_AT", "WIPE_AT", "WIPE_WORD",
                  "VALUE_FN", "TEXT_FN", "TEXT_LITERAL", "POST_LITERAL", "FILL_AT", "BG_AT", "ARROW", "HOME_SIZE"):
         d(name, getattr(pl, name))
     for name, v in (("PICTURE_OLD", pl.PICTURE_OLD), ("PICTURE_NEW", pl.PICTURE_NEW), ("WIPE_OLD", pl.WIPE_OLD),
                     ("WIPE_NEW", pl.WIPE_NEW), ("WIPE_SIZE", pl.WIPE_SIZE), ("FILL_OLD", pl.FILL_OLD),
                     ("FILL_NEW", pl.FILL_NEW)):
         d(name, word(v))
-    d("NO_SETTING", struct.unpack("<H", pl.NO_SETTING)[0])
-    assert pl.SLOT_AT % 2 == 0 and [e[1] for e in pl.ENTRIES] == [pl.SLOT_AT, pl.SLOT_AT + 2]
-    array("SETTING_ID", [e[0] for e in pl.ENTRIES])
     d("PANEL_VA", lp.VA)
     d("PANEL_FAR", lp.FAR_VA)
     for name in ("PRESENT_AT", "HANDLER_AT", "HOME_AT", "POST_AT", "TEXT_AT", "OLD_POST_AT", "OLD_HOME_AT",
@@ -113,7 +154,7 @@ def config(dm_cfg, built):
     d("HOOKS", len(names))
     array("HOOK_AT", [lp.HOOKS[n][0] for n in names])
     array("HOOK_OFF", [lp.HOOKS[n][1] for n in names])
-    table("HOOK_STOCK", [list(struct.unpack("<2I", bytes.fromhex(pl.STOCK[n]))) for n in names])
+    table("HOOK_STOCK", [list(struct.unpack("<2I", resting()[n])) for n in names])
     array("ORDER", [names.index(n) for n in pl.ORDER])
     d("PAINTS", len(pl.PAINTS))
     table("PAINT", [[slot, stock, view or 0, mine, old] for slot, stock, view, mine, old in pl.PAINTS])
@@ -124,6 +165,18 @@ def config(dm_cfg, built):
     for name, rows in (("PANEL", pl.PANEL), ("CATEGORY", pl.CATEGORY), ("PRESET_LIST", pl.PRESET_LIST)):
         table(name, [[r[0], r[1], r[2], kinds.index(r[3]), r[4], *r[5:]] for r in rows])
     d("MOVES_MAX", 192)
+    # the interface setting
+    for name, v in zip(("LOOK_WORD", "LOOK_LSB", "LOOK_MASK", "LOOK_DEFAULT"), look_field()):
+        d(name, v)
+    d("LOOK_ID", settings.registry("interface.look").word)
+    d("ASKED", asked_bit())
+    words, rows = answer_set()
+    array("ANSWER_WORDS", words)
+    table("ANSWER_SET", rows)
+    d("PACK", settings.PACK)
+    d("PACK_LSB", settings.PACK_LSB)
+    d("ASK_KEEP", ASK_KEEP)
+    d("ASK_KEEP_SIZE", ASK_KEEP_END - ASK_KEEP)
     # the meters and the delay
     d("METER_VA", METER_VA)
     for name, v in (("METER_PRESENT_AT", im.PRESENT_AT), ("METER_OLD_PRESENT_AT", im.OLD_PRESENT_AT),
