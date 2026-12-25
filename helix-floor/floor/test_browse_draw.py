@@ -1,9 +1,9 @@
 """The waiting highlight of browsing settings (m4/browse_draw.c, faded; m4/look_panel.c built with BROWSE, dashed) in an emulator: the
 stock list code and paints run as they are, pictures are compared by pixel.
 
-  python -m pytest test_browse_draw.py      needs HX_FLOOR_HXF (the stock look) and HX_FLOOR_BUILT_HXF (Look A: an image
-                                            with it), and zig; BROWSE_IMAGE_HXF (a build with Look A and the real gear names,
-                                            without NAM Full): the tests with everything off;
+  python -m pytest test_browse_draw.py      needs HX_FLOOR_HXF (the stock look) and HX_FLOOR_BUILT_HXF (Look A: a BROWSE=0 image
+                                            with it), and zig; BROWSE_IMAGE_HXF (a BROWSE=0 build with Look A and the
+                                            real gear names, without NAM Full): the tests with everything off;
                                             BROWSE_SHOTS=folder writes a PNG of each state
 
 Text is drawn as a box in its colour, the bold style's wider (the glyphs are not loaded here): where and when a row is drawn, its
@@ -1087,13 +1087,24 @@ def test_off_the_preset_list_is_the_build_without_the_feature(feature=True):
             v.home()
 
 
+def real_names(v):
+    """The names of the gear in the rig's tables, as with Model Names at Real: put there by the image's own code (model_names.py;
+    its tables hold Line 6's, and the rig does not run app init). An image from before it has them in the tables already."""
+    import model_names as mn
+    if v.get(mn.HOME) == mn.MAGIC:
+        v.call(mn.load()[1]["nm_apply"], 1, count=40_000_000)
+        assert v.get(mn.HOME + mn.HEAD_STATE) == 1
+
+
 @pytest.mark.parametrize("cat,sub,cab", [(14, 1, 3), (14, 0, None), (2, 0, None)], ids=["dual cab", "single cab", "distortion"])
 @pytest.mark.parametrize("before", [0, 1])
 def test_off_a_label_over_a_cards_edge_is_left_as_without_the_feature(cat, sub, cab, before):
     """The grid's cards are drawn again when what they show changes, not for a name the stock wrote over a border: nothing is
-    in dashes, so nothing looks for any. A frame for each input, and one more at first: the two frames take turns."""
+    in dashes, so nothing looks for any. A frame for each input, and one more at first: the two frames take turns. With the
+    real gear names: none of Line 6's here is long enough to reach the middle of an edge."""
     pair = [off_rig(f, 1) for f in (True, False)]
     for v in pair:
+        real_names(v)
         v.picker(model=(cat, sub, 0), **({"cab": cab} if cab else {}))
         for _ in range(2 + before):
             v.render()
