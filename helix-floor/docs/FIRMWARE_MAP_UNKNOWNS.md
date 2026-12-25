@@ -111,7 +111,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       their Global Settings first.
     - **How to answer:** Install a build without Look A and compare settings before and after, noting all pages first.
     - **Needs:** A Floor.
-    - **Source:** FINDINGS.md:909; floor-web/index.html:99.
+    - **Source:** FINDINGS.md:909; floor-web/index.html:111.
 
 13. **Does the stock partition table's one-sector overlap (partition 12's last data sector `0x12090c` is partition 11's
     header) matter?**

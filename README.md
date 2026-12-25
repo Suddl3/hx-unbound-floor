@@ -66,17 +66,19 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 **In the browser:** the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) builds the firmware from your own
 stock file: one firmware with everything in it (mix `SMNLFIV`), the NAM store and NAM Full included. Its one box, **Keep my captures in User IR slots**,
 off by default, builds `SPMNLV` instead: no NAM store, no NAM Full and no IR filter (they do not all fit without the store).
+That box is temporary: it is there for this release only and is planned to go away with the next firmware release.
 What the screens show is set on the Floor, in Global Settings > Unbound ([feature settings](helix-floor/docs/SETTINGS.md)).
 The page's source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow. Any other mix of options is
 for developers: `build_floor2.py --mix`.
 
-**The NAM store (preview).** Unless the box is ticked, the NAM blocks play the capture at their Model number in the Floor's
+**The NAM store.** Unless the box is ticked, the NAM blocks play the capture at their Model number in the Floor's
 NAM store, not in a User IR slot; with it ticked they play captures from User IR slots. Store captures go on the Floor with
 [HX Edit Unbound](EDITOR.md)'s NAM store support (Put on Floor); stock HX Edit cannot do it (see
 [EDITOR.md](EDITOR.md#nam-store-builds-and-stock-hx-edit)). On a Floor coming from an IR-slot build, captures still in User IR
 slots are silent until the editor's Lite migration (Review, then Move) has moved them into the store (each to the number of its
 slot where it can, and it tells you which Model to set where it cannot): get it before you install a store build, and run
-the migration before you play those presets. The User IR slots keep their copies. The builder's converter makes User IR `.wav`
+the migration before you play those presets. Restart the Floor afterwards, so that the model list shows the moved captures by
+name. The User IR slots keep their copies. The builder's converter makes User IR `.wav`
 files, for the build with the box ticked.
 
 **A NAM block's title.** In every build, the knob panel's title of a selected NAM block reads `NAM Lite`, `NAM Full`,

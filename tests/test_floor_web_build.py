@@ -721,13 +721,31 @@ def test_page_says_full_rules():
 
 
 def test_page_says_what_to_know_before_the_build():
-    """Before the Build button: the pictures load separately, live look and the store are previews, an install resets the stock
-    Global Settings."""
+    """Before the Build button: the pictures load separately, live look is a preview with an editor port of its own, an install
+    resets the stock Global Settings."""
     know = re.search(r'<ul id="know">.*?</ul>', PAGE, re.S)[0]
     assert PAGE.index('id="know"') < PAGE.index('id="keepIr"') < PAGE.index('id="buildBtn"')
-    for words in ("The NAM store and live look are previews", "Pictures load separately", "PICTURES.md",
+    for words in ("Live look is a preview", "second editor port", "Pictures load separately", "PICTURES.md",
                   "resets the stock ones to their defaults"):
         assert words in know, words
+
+
+def test_page_says_how_the_nam_blocks_work():
+    """The NAM blocks' list: the knobs' locks as they start (version_knob_settings' defaults), the captures by name with the restart,
+    "Used by NAM Full", and the DSP figures, in the costs' proportion (nam_cost.TESTED; NAM A2 Lite's 43%)."""
+    sys.path.insert(0, str(ROOT / "helix-floor/floor"))
+    import nam_cost
+    import version_knob_settings as vk
+    nam = re.search(r'<ul id="namBlocks">.*?</ul>', PAGE, re.S)[0]
+    part = {k: v for k, v in re.findall(r"<li><b>([^<]+)</b> (.*?)</li>", nam)}
+    start = {s.key: s.choices[s.default] for s in vk.SETTINGS}
+    assert start == {"version_knob.lock": "Off", "version_knob.version_lock": "On"}
+    assert "It starts unlocked." in part["Model knob."] and "It starts locked: press it" in part["Version knob."]
+    assert "by name" in part["Captures by name."] and "after you restart the Floor" in part["Captures by name."]
+    assert "path 2" in part['"Used by NAM Full".'] and "violet" in part["Violet."]
+    cost = nam_cost.TESTED["full"]
+    share = [round(43 * cost[k] / cost["NAM_DSP_COST"]) for k in ("NAM_LITE16_COST", "NAM_LITE14_COST")]
+    assert f"{share[0]}% and {share[1]}% of a DSP, instead of 43%" in part["Which block for which capture."], share
 
 
 def test_page_lists_the_settings_on_the_floor():
@@ -740,7 +758,7 @@ def test_page_lists_the_settings_on_the_floor():
         [title(m) for m in ("metro_settings", "browse_settings", "version_knob_settings")]
     assert re.findall(r"<li><b>([^<]+)</b>: ", re.search(r'<ul id="floorSettings">.*?</ul>', PAGE, re.S)[0]) == want
     box = re.search(r'id="keepIr">.*?</label>', PAGE)[0]
-    assert "no IR Filter" in box and "no NAM Knobs page" in box and "I" not in PAGE_BUILDS[True] and "F" not in PAGE_BUILDS[True]
+    assert "no IR Filter" in box and "no Version knob, no NAM Knobs page" in box and "I" not in PAGE_BUILDS[True] and "F" not in PAGE_BUILDS[True]
 
 
 def test_worker_refuses_what_needs_the_store_once():
@@ -1069,21 +1087,24 @@ def test_reference_without_full_sources(tmp_path):
 def test_page_says_where_captures_play_from():
     """With the store (the page's build unless the box is ticked) the NAM blocks play only captures in the Floor's NAM store. The
     page says so right at the box and before the Build button, always shown: captures still in User IR slots are silent until HX Edit
-    Unbound has moved them (its Lite migration: Review, then Move), get it first, nothing is deleted, new captures go on with
-    Put on Floor. The converter (.wav files for User IR slots) and the printed slot list are for the build with the box ticked
+    Unbound has moved them (its Lite migration: Review, then Move), get it first, restart the Floor for the list by name,
+    nothing is deleted, captures go on with Put on Floor. The box with the build without the store says that it is for this
+    release only. The converter (.wav files for User IR slots) and the printed slot list are for the build with the box ticked
     and say so. The editor by its feature, with no version number."""
     note = re.search(r'</label>\s*</div>\s*<div class="warn" id="storeNote">.*?</div>', PAGE, re.S)[0]      # right after the box
     assert PAGE.index('id="keepIr"') < PAGE.index('id="storeNote"') < PAGE.index('id="buildBtn"')
     assert "storeNote" not in PAGE.split("<script>", 1)[1], "nothing hides it"
-    for words in ("captures that are still in User IR slots are silent until HX Edit Unbound has moved them",
-                  "play only from the Floor's NAM store", "Get HX Edit Unbound with NAM store support before you install",
+    for words in ("Get HX Edit Unbound first", "Captures that are still in User IR slots are silent until HX Edit Unbound has moved them",
+                  "play only from the Floor's NAM store", "Get HX Edit Unbound with NAM store support before you install", "Restart the Floor",
                   "Lite migration: Review, then Move", "Nothing is deleted", "Put on Floor"):
         assert words in note, (words, note)
     box = re.search(r'id="keepIr">.*?</label>', PAGE)[0]
+    assert "Temporary, for this release only." in box and "go away with the next firmware release" in box, box
     assert "no NAM store, no NAM Full and no IR Filter" in box and "do not all fit without the store" in box, box
     conv = PAGE.split('<section id="s2">', 1)[1].split("</section>", 1)[0]
     assert 'Only for a build with "Keep my captures in User IR slots" ticked.' in conv and "Put on Floor" in conv, conv[:600]
     assert '<h2>NAM captures by User IR slot (for a build with "Keep my captures in User IR slots" ticked)</h2>' in PAGE
-    assert "January 1" not in PAGE and "PC build" not in PAGE
+    assert not re.search(r"\b(January|February|20\d\d)\b", PAGE.split("<script", 1)[0]), "no release date"
+    assert "PC build" not in PAGE
     assert not re.search(r"upstream's builder|port's builder|savedadodo\.github\.io", PAGE), "no hosted IR-slot builder"
     assert not re.search(r"HX Edit Unbound v?\d|wip/|unbound-lite", PAGE), "the editor by feature only"

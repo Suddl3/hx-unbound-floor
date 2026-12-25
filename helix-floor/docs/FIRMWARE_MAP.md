@@ -2684,7 +2684,7 @@ The differences matter. The builder sets `NAM_DIAG=1` in its base, so no builder
 simulator at build time; the PC build runs KernelCheck unless `NAM_DIAG` or `--no-check` is given [code]. The
 builder runs the DSP rewrites for every mix, NAM Full (F) included; the PC build only with `NAM_DSP_OPT=1` [code]. The
 builder has no option for `NAM_ART`, custom costs, a custom splash or names file, or the test
-images; every mix has `NAM_TABLES_SDRAM=1`; the store (C, a preview; NAM Full has it too, and so has the page's build unless its box is ticked) adds the captures store and the lite store's release (`NAM_STORE_LITE`, `NAM_STORE_TITLE`, `NAM_LITE_POOL`, `NAM_RELEASE`: `build_floor2.store_mix_env`, the worker's `store` toggle), so its NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks play from the store; without it they play from User IR slots, and the store's debug twin is a PC `--mix` build only [code]. Its Look A stage uses prebuilt parts that exist for two layouts only: `dm_cfg` `0x1001fb34` (P and M) and
+images; every mix has `NAM_TABLES_SDRAM=1`; the store (C; NAM Full has it too, and so has the page's build unless its box is ticked) adds the captures store and the lite store's release (`NAM_STORE_LITE`, `NAM_STORE_TITLE`, `NAM_LITE_POOL`, `NAM_RELEASE`: `build_floor2.store_mix_env`, the worker's `store` toggle), so its NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks play from the store; without it they play from User IR slots, and the store's debug twin is a PC `--mix` build only [code]. Its Look A stage uses prebuilt parts that exist for two layouts only: `dm_cfg` `0x1001fb34` (P and M) and
 `0x1001fedc` (M without P); any other layout needs `--prebuild` or `LOOK_COMPILE=1`, with zig and the Roboto font
 [code]. To reproduce a builder mix on a PC: `build_floor2.py <stock> --mix <letters>` (the builder's environment, its
 stages in its order); `--mix all` builds every mix and prints their MD5s (`REFERENCE` holds only the short list) [code]. A NAM Full mix in the
@@ -2905,7 +2905,7 @@ Experimental flags:
 | M | `NAM_DSP_METER=1 NAM_FOCUS_VIEW=1 NAM_EMMC_ART=1` |
 | N | `NAM_NAMES` = `helix-floor/names/real_names.csv` |
 | L | the `stage_look.py` stage (Look A, savedadodo's work); needs M |
-| C | the NAM capture store (preview): `NAM_STORE_CMD=1 NAM_STORE_EMMC=1` and `store_mix_env` (`NAM_STORE_LITE=1 NAM_STORE_TITLE=1 NAM_LITE_POOL=1 NAM_RELEASE=1`); not with F (NAM Full has the store) |
+| C | the NAM capture store: `NAM_STORE_CMD=1 NAM_STORE_EMMC=1` and `store_mix_env` (`NAM_STORE_LITE=1 NAM_STORE_TITLE=1 NAM_LITE_POOL=1 NAM_RELEASE=1`); not with F (NAM Full has the store) |
 | F | NAM Full (beta): `build_floor2.py --mix` takes the `--full` path; the captures store (NAM Full's own: `NAM_STORE_CMD=1 NAM_STORE_EMMC=1`); drops `PAIR`, `NOSENT`, `LB_B0`, cost 3250 (NAM A2 Lite costs 3250; 3600 in the Full-only fallback); not with P |
 | I | `NAM_IR_FILTER=1` |
 | V | live look (preview): `NAM_BRIDGE_PORT=1 NAM_BLOCK_LOOK=1` (the second editor port and per-block looks); needs M |

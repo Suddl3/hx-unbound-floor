@@ -15,7 +15,7 @@ are recorded in [the November 12 review](../REVIEW-2026-11-12.md).
 ## What is different from the HX Stomp build
 
 - **Up to two NAM A2 Lite blocks per DSP** (four per preset: Path 1 runs on one DSP, Path 2 on the
-  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (a preview; in the builder's build unless its box is ticked) they
+  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (in the builder's build unless its box is ticked) they
   play the captures from the Floor's NAM store instead of User IR slots ([Captures](#captures)).
 - **Memory:** the Floor's DSP has far less free on-chip memory than the Stomp's. Each DSP's third
   "big" block slot (the room for a Cab Dual next to two amps) is cut to a normal slot, so a path
@@ -93,8 +93,8 @@ modules' addresses and the image's MD5: copy it to `floor/auto/live.json` or set
 ## Captures
 
 The [firmware builder](../floor-web/index.html) builds one firmware, `SMNLFIV` (every option; NAM Full has the Floor's NAM
-store), or with its box **Keep my captures in User IR slots** ticked `SPMNLV`: no store, no NAM Full and no IR filter. In
-`build_floor2.py --mix`, `C` is the store without NAM Full (`C` with `F` is refused). The store is a preview. With it, the NAM A2 Lite, NAM Pedal, NAM Lite
+store), or with its box **Keep my captures in User IR slots** ticked `SPMNLV`: no store, no NAM Full and no IR filter
+(for this release only: the box is planned to go away with the next one). In `build_floor2.py --mix`, `C` is the store without NAM Full (`C` with `F` is refused). With the store, the NAM A2 Lite, NAM Pedal, NAM Lite
 16 / 14 and NAM Full blocks play the capture at their **Model** number in the store, not in a User IR slot; a number
 without a capture the block plays is silent. Put captures in the store with HX Edit Unbound's NAM store support (Put on
 Floor, [EDITOR.md](../EDITOR.md)): stock HX Edit cannot, because the store takes captures through the `0x13` command that
