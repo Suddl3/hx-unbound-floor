@@ -199,12 +199,12 @@ FULL_ONLY_PLAIN_S4_MD5 = "edbf6a04b22786c0b839fda892b6cbc5"   # the same with FU
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
 LITE_RELEASE_S4_MD5 = "29405bdec3175d0d2e3d7046b7fcf186"
-LITE_RELEASE_MD5 = "ec6076369090128a396b10efef144750"
+LITE_RELEASE_MD5 = "d4ca1d1b736109fa511e49c1dcf54418"
 FULL_ONLY_RELEASE_S4_MD5 = "3a70b39e3eb7bf578de6bc9d9c18929a"
-FULL_ONLY_RELEASE_MD5 = "15e97e4bc3916e60e035dd24bdd46949"
+FULL_ONLY_RELEASE_MD5 = "90188cd1b0201538866cc3f9051c568b"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
 LITE_NOFILTER_S4_MD5 = "74febad2559bd525e4358b990df199c4"
-FULL_ONLY_NOFILTER_S4_MD5 = "9366bc5a3908d93b1caa7139a53d435d"
+FULL_ONLY_NOFILTER_S4_MD5 = "1f8333ebf0bee3ce2832e829a5271ddc"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
