@@ -49,6 +49,7 @@ import bridge_port  # noqa: E402
 import metro_settings  # noqa: E402
 METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
+import names_settings, names_switch  # noqa: E401,E402,F401  (the names' setting and its switch)
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -413,13 +414,15 @@ def filter_pids(pids, extras):
 # items (stage_full.cave_items: the guard, PRE, the hole's allocator), the settings module (settings.py) and, without
 # NAM Full, the store's hole allocator and placement (stage_store: sh, st; None otherwise) and the block-look module
 # (block_look.py: (address, code) or None)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro tt",
-                               defaults=(None, None, None, None))
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro tt switch",
+                               defaults=(None, None, None, None, None))
 
 
 def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     pool_check()
     im = Image(e0)
+    name_tables = (TAB2_BASE_PTR, TAB2_CNT_INSN, BLIST_PTR_TAB, BLIST_CNT_TAB)
+    stock_names = names_switch.names(im, name_tables) if names_switch.ENABLED else None
     name_log = rename(im, names) if names else None
     assert (im.segs[0][3], im.segs[0][2]) == SEG0, "seg0 is not the stock one"
     pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log = tables(im, src_ni, new_ni, n_params, xeno_ni, extras)
@@ -681,6 +684,13 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(bridge_port.apply(im))              # (in seg2's DSP-program copy, clear of NAM_TABLES_SDRAM's tables)
         if hole:                                       # the copy as built now holds the module too
             hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
+    switch = None
+    if names_switch.ENABLED:                           # Line 6's names for the boot to put back, by a setting (names_switch.py)
+        assert ui, "the names switch needs the info module: its reply says which names the Floor shows"
+        table = st["table"] if st else ui[1][unbound_info.load()[1]["ui_table"]:]
+        switch, line = names_switch.apply(im, name_tables, stock_names, ui[0], table)
+        log.append(line)
+        hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     # splice the cave after seg0's bytes and move every later segment
     b, segs = im.b, im.segs
     h0, p0, l0, d0, n0 = segs[0]
@@ -765,7 +775,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, tt)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, tt, switch)
 
 
 def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
@@ -819,6 +829,8 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         assert im.u32(sbase + ssyms["fs_next"]) == 0, "the settings module's value text goes on to the stock code"
     if bridge_port.ENABLED:
         bridge_port.verify(im)
+    if addrs.switch:
+        names_switch.verify(im, addrs.switch)
     if filt:
         assert im.rd(filt[0], len(filt[1])) == filt[1], "IR filter module"
         for va, b in ir_filter.site_patches(filt[0], filt[2]).items():

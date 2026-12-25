@@ -1210,6 +1210,10 @@ def _main():
     if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
         import stage_browse                  # sites must still not have touched
         print(stage_browse.apply_l6ia(s4, s4))
+    import names_switch
+    line = names_switch.check(s4)            # the model names' switch, where the build has it: in the finished program
+    if line:
+        print(line)
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)

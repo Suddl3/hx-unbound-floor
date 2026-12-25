@@ -31,12 +31,12 @@ var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> 
   "C": "d92ca36669470a802d23954826d68e58",
   "SPMC": "2613721df7481ce70f5c477099edc64d",
   "F": "6636e2efbb9497831017f6950392915d",
-  "SMNLF": "0ebc43abdbe9abd1f6b0ce4cd57d4a87",
+  "SMNLF": "0280a0806309cf3947cf1f857b8b37c8",
   "SPMLI": "e67d6e2a6e29910fe382c0a6d35a669f",
-  "MNLFI": "034abd4a378d42950941ae52dde417ad",
+  "MNLFI": "52f8061006e2a29c94037d2b262757ca",
   "SPMNLV": "11143d884a44953c7529a25ec02e7fec",
-  "PMNLCIV": "fa418d8c37534e24c3612837a6b32fbc",
-  "SMNLFIV": "58b0693789af964995de480affb7c623",
+  "PMNLCIV": "b433ca1dc7a9e1a96a5d10f177f611c1",
+  "SMNLFIV": "fa417ce67b9901cbe808d482109c6fda",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor (short-list mixes only)
 };
@@ -44,7 +44,7 @@ var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
 // when REFERENCE was made.
 // tests/test_floor_web_build.py fails when they change: rebuild the table with helix-floor/scripts/builder_references.py
 // <stock .hxf> (the short list: about 5 minutes).
-var INPUTS_SHA256 = "47c93a152e51526e7e3f82f12d325975d73a9b6bcb4ed32f7bcea16e71106e8b";
+var INPUTS_SHA256 = "74ae390e8a24801554fa05905672b8262eb27814f6a21c132c2c3e6a0ce2a99a";
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix,
 // the model tables in SDRAM, the metronome (helix-floor/floor/stage_metro.py; Off until it is switched on in Global
@@ -103,6 +103,10 @@ var SOURCES = [
   "helix-floor/floor/settings.py",
   "helix-floor/floor/look_settings.py",
   "helix-floor/floor/version_knob_settings.py",
+  "helix-floor/floor/names_settings.py",
+  "helix-floor/floor/names_switch.py",               // Line 6's names or the real gear's, by a setting: names with the store
+  "helix-floor/floor/m4/names_switch.bin",
+  "helix-floor/floor/m4/names_switch.json",
   "helix-floor/floor/metro_settings.py",
   "helix-floor/floor/stage_metro.py",                // the metronome (every build)
   "helix-floor/floor/metronome.py",

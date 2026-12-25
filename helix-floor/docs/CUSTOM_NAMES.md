@@ -1,7 +1,8 @@
 # Custom model names
 
 The Floor build can show your own names for the stock amps, cabs and effects instead of Line 6's. Text only:
-model ids, presets and code are unchanged.
+model ids, presets and code are unchanged. In a build with the captures store (the builder's main build), Global
+Settings > Unbound: Model Names switches between these names and Line 6's: see [NAMES_TOGGLE.md](NAMES_TOGGLE.md).
 
 The repository ships the mechanism, a neutral example (`helix-floor/names/names.example.csv`) and one ready-made
 list, `helix-floor/names/real_names.csv` (533 models, drafted from Line 6's public "Based on" list). The browser
@@ -52,4 +53,4 @@ The scripts ship no data of their own; `real_names.csv` is what they produced fo
 ## Cost labels (experiment)
 
 `NAM_COST_LABELS=1` appends each model's DSP cost as a percentage of one DSP, for example `Some Drive 10%`.
-Not hardware-verified for the 16-character limit in every list.
+Not hardware-verified for the 16-character limit in every list. A build with it has no names switch.

@@ -72,7 +72,7 @@ def test_the_browsing_page_is_in():
     im = image()
     assert S.image_has_module(im)
     t = S.read_blob(im.rd)
-    assert t["pages"][-1] == PAGE and t["groups"][-1] == "browse"
+    assert t["pages"].count(PAGE) == 1 and "browse" in t["groups"]
 
 
 def test_the_reset_code_leaves_it():

@@ -215,8 +215,9 @@ map. From firmware `ver` 1 it is:
   piece, and the kinds with Lite captures); the editor finds the store by it, not by `ver`.
 - `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
   is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
-- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with
-  a names list (builder's "Show real-gear names").
+- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it shows
+  the real-gear names (a build with a names list; `"helx"` in its place while a Floor that can switch them shows Line 6's:
+  [NAMES_TOGGLE.md](NAMES_TOGGLE.md)).
 
 A reply without `mf` (older builds) cannot say what is on the Floor; stock firmware refuses 0x4f. For those, `status`
 tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without Art packs.
@@ -254,7 +255,7 @@ One JSON line. Every key is always there:
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
 | `link` | The link the run used: `"usb"` (the Floor's own USB link, HX Edit closed) or `"bridge"` (through HX Edit, below). Every `--json` line of `send`, `look` and `status` has it. |
-| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
+| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is what the Floor shows: `"real"` (`"real"` in `feat`) or `"helix"`; `null` from a build older than `ver` 1. |
 
 A Floor that cannot be reached is an error line instead, exit code 1:
 

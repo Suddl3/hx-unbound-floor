@@ -198,13 +198,13 @@ FULL_ONLY_PLAIN_S4_MD5 = "9188bbf90b38365222d8f289f588c7ed"   # the same with FU
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "f53a6172de3c10cf49c933e89070b4b0"
-LITE_RELEASE_MD5 = "c68c5c549c70b8ddb5e559d8c901b990"
-FULL_ONLY_RELEASE_S4_MD5 = "925096bf444684232b99f27c7ab2d994"
-FULL_ONLY_RELEASE_MD5 = "492ca6031b37617c201af1ce52f82b4e"
+LITE_RELEASE_S4_MD5 = "d89cfd59dfbe577e9edde686fbd9f78d"
+LITE_RELEASE_MD5 = "dc01aa38966d39b31d3d7850b1c46323"
+FULL_ONLY_RELEASE_S4_MD5 = "8b9a7ce7e3252a8e10493c4641c0a29f"
+FULL_ONLY_RELEASE_MD5 = "76594a9195915e3ae81fbac570134d09"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "61018378c7684580b0f3a2d6420581a7"
-FULL_ONLY_NOFILTER_S4_MD5 = "aee8d9486861163f30e93d09bcc7cdd8"
+LITE_NOFILTER_S4_MD5 = "288734dedd2fec5177db7f9d0334af5a"
+FULL_ONLY_NOFILTER_S4_MD5 = "6322a136959e9c5fdb1dda4d6dbdf35e"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines

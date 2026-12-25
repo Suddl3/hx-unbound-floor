@@ -111,7 +111,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       their Global Settings first, so players may blame Look A.
     - **How to answer:** Install a build without Look A and compare settings before and after, noting all pages first.
     - **Needs:** A Floor.
-    - **Source:** FINDINGS.md:909; floor-web/index.html:107.
+    - **Source:** FINDINGS.md:909; floor-web/index.html:108.
 
 13. **Does the stock partition table's one-sector overlap (partition 12's last data sector `0x12090c` is partition 11's
     header) matter?**
@@ -301,7 +301,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       reuse needs address-based placement; the default-on step needs a run on a second Floor.
     - **How to answer:** Decide whether to add an address-placed allocator; follow-up PR; regenerate references.
     - **Needs:** A person (the owner; savedadodo's or the owner's Floor for the run).
-    - **Source:** floor/stage_main.py:436.
+    - **Source:** floor/stage_main.py:439.
 
 41. **What declared DSP cost do main builds use: 3600 or 3250?**
     - **Why it matters / what it unlocks:** HX Edit budgets NAM at 48% and refuses swaps (issue #23). README says 3600

@@ -22,8 +22,8 @@ reply without "mf" (older builds) or no reply (stock) cannot say. Whether the Fl
 `feat`. `ver` is VERSION, the HX Unbound firmware's release number for HX Edit: 1 is the first with the identify query;
 it goes up only when something every build relies on changes. An optional feature never changes it: it says itself in
 `feat`, so builds of different branches never disagree on what a number means. "blk" in `feat`: the build has the block
-table (block_look.py, NAM_BLOCK_LOOK=1, only with the eMMC pictures, so always with "art"). "real" in `feat`: the build has a names list (NAM_NAMES, the
-builder's "Show real-gear names"). (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
+table (block_look.py, NAM_BLOCK_LOOK=1, only with the eMMC pictures, so always with "art"). "real" in `feat`: the Floor shows the names list's names (NAM_NAMES, the
+builder's "Show real-gear names"); names_switch.py: "helx" in its place while it shows Line 6's. (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
 table may grow by at most what tests/test_floor_emulator.py's budget check allows.)
 
 `fmt` changes only when a key changes meaning; the editor ignores keys it does not know. Stock firmware and older
@@ -93,8 +93,8 @@ VERSION = 1                             # the HX Unbound firmware's release numb
 MANIFEST = (0x45FFF0, 8)                # auto/floor_manifest.py SECTOR, SECTORS (m4/unbound_info.s MFSEC, MFSIZE / 512)
 MFBUF = 0x29904000                      # m4/unbound_info.s: free SDRAM between Focus View's scene table and its picture cache
 
-# Build flags reported as features (the editor shows them; only "blocks" changes what it offers). "real": built with a
-# names list (NAM_NAMES is a path, not "1")
+# Build flags reported as features (the editor shows them; only "blocks" changes what it offers). "real": it shows the names of a
+# names list (NAM_NAMES is a path, not "1"); names_switch.py changes the word at boot
 FEATURES = (("pair", "NAM_PAIR"), ("mirror", "NAM_SCREEN_MIRROR"), ("meter", "NAM_DSP_METER"),
             ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"), ("irfilter", "NAM_IR_FILTER"),
             ("real", "NAM_NAMES"))

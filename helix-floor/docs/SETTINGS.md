@@ -62,6 +62,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `browse.back` | 0xE0 | 59 | 24 | 3 | Unbound: Browsing, slot 4 | - |
 | `version_knob.lock` | 0xDC | 59 | 11 | 1 | Unbound: NAM Knobs, slot 1 | - |
 | `version_knob.version_lock` | 0xE1 | 62 | 0 | 1 | Unbound: NAM Knobs, slot 2 | - |
+| `names.shown` | 0xE2 | 62 | 1 | 1 | Unbound: Model Names, slot 1 | - |
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -72,7 +73,7 @@ no change to `m4/settings.s`: a registry line and a declaration are enough.
 owner's decision. A freed ID is never used again as a plain setting. HX Edit's backup leaves out 118..125 and 132
 (GLOBAL_SETTINGS.md), so a setting in one of those words would not be in a backup. Words 58 and 59 come back whole from a
 backup (checked on a Floor); 62, 63, 130 and 131 are in it, their restore with a value not checked. No setting may use 129
-(`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 324 bits.
+(`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 323 bits.
 
 Pages: the Unbound pages come in the groups' fixed order (`GROUPS`), each setting in its fixed slot. A build without a
 feature leaves its page out (no blank page) and leaves its bits alone.
@@ -83,7 +84,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 0, 2, 0xE1, 0),   # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 2, 2, 0xE3, 0),   # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -265,6 +266,13 @@ Every `--mix` and web build has the page and the module behind it (`BROWSE=1` in
 ahead of time: after changing one of their sources (`m4/browse*`, `m4/look_panel.c`, `look_panel.py`), these settings or
 the registry's fields they use, run `floor/browse_prebuilt.py --prebuild` (needs `ziglang` 0.17.1). Tested on a
 Floor with Look A; with the original screens in the emulator only.
+
+## Worked example: the model names
+
+`names_settings.py` declares one setting, "Model Names / At Restart" (Helix, Real Gear; default Real Gear), on "Unbound:
+Model Names", in the builds with a names list and the captures store. It is read once, at the boot: `names_switch.py` puts
+the pack word's address, the bit and the magic into `m4/names_switch.s`, which the boot calls right after the settings are
+loaded. A setting that takes effect at the next start says so in its label. See [NAMES_TOGGLE.md](NAMES_TOGGLE.md).
 
 ## Tests
 

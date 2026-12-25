@@ -35,7 +35,7 @@ LOCK, UNLOCK, SLOT_PAINT = 0x2808EE38, 0x2808EE44, 0x280C2DA4
 PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb the page
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
-HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob")]   # what `images` (none) can show
+HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob", "names")]   # what `images` (none) can show
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
 
