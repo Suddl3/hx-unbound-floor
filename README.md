@@ -6,6 +6,55 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 > **Unofficial and experimental.** Not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Installing modified firmware is at your own risk and may void your warranty. No firmware is distributed here, and a built file must never be shared. Rehearse the [recovery](helix-floor/README.md#install-and-recovery) before you install anything.
 
+## What we've added (not in stock firmware)
+
+Everything on `main` that the stock Floor 3.80.0 does not have. Most of it is a toggle in the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) or a build flag, and off unless you turn it on; [helix-floor/README.md](helix-floor/README.md) has the details. **Adding something? Add its line here in the same pull request.**
+
+### New features
+
+| Feature | What it does | Pull request |
+|---|---|---|
+| NAM A2 Lite | Neural Amp Modeler captures as an amp block, two per DSP, from nocaseguy's HX Stomp work via the Floor port | [#1](../../pull/1), [#3](../../pull/3) |
+| NAM Pedal | A light NAM block for pedal captures, about a fifth of a NAM block's DSP | [#15](../../pull/15) |
+| NAM Lite 16 / 14 | Two lighter NAM blocks that skip layers, for more NAM on one DSP | [#36](../../pull/36) |
+| NAM Full | Every NAM block in one build | [#71](../../pull/71) |
+| NAM capture store | Captures stored by Model number instead of User IR slots, with a migration for IR-slot captures (preview, off by default) | [#71](../../pull/71) |
+| DSP meter | How much DSP each path and block uses, on the Floor's screen (from HXtra) | [#5](../../pull/5) |
+| Screen mirror | The Floor's screen in the editor (from HXtra, opt-in) | [#4](../../pull/4), [#6](../../pull/6) |
+| Focus View | A big picture of the selected block; each NAM capture shows its own, and each preset keeps its own scene | [#8](../../pull/8), [#9](../../pull/9), [#20](../../pull/20) |
+| Gear pictures | A picture store on the Floor for block tiles, the model list and Focus View, sent from a PC; art packs | [#12](../../pull/12), [#43](../../pull/43), [#44](../../pull/44), [#45](../../pull/45), [#47](../../pull/47), [#48](../../pull/48) |
+| New screens (Look A) | The Floor's screens restyled, with input / output level meters and a QWERTY keyboard for names (preview) | [#40](../../pull/40), [#42](../../pull/42) |
+| Live look | Per-block looks sent live from the editor (preview) | [#73](../../pull/73), [#74](../../pull/74) |
+| Unbound settings | A seventh Global Settings category, Unbound, where the features keep their own settings on the Floor | with the DSP meter; [#83](../../pull/83) made room for more |
+| Boot screen | An optional "HX FLOOR UNBOUND" boot screen | [#22](../../pull/22) |
+| Model names | Custom model names, and opt-in real-gear names | [#1](../../pull/1), [#7](../../pull/7) |
+| Editor link | Commands that tell HX Edit Unbound which firmware and features the Floor has | [#11](../../pull/11), [#18](../../pull/18) |
+| Firmware builder | Build the firmware in the browser from your own stock file, with toggles, and a capture converter | [#14](../../pull/14), [#25](../../pull/25) |
+
+### QoL improvements
+
+| Improvement | What it does | Pull request |
+|---|---|---|
+| IR / NAM slot filter | Knob 1 of an IR or NAM block steps only through the slots that suit it | [#37](../../pull/37) |
+| Faster DSP for stock amps and drives | Faster code for stock amp and drive models, so more fits on a DSP | [#24](../../pull/24), [#27](../../pull/27) |
+| Cheaper NAM blocks | A faster NAM kernel layout, and NAM declared at 3250 (about 43% of a DSP) instead of 3600 (48%) | [#1](../../pull/1), [#3](../../pull/3), [#80](../../pull/80) |
+| NAM tables in SDRAM | Frees code room for more features (off by default) | [#46](../../pull/46) |
+| Build guard | The build refuses a NAM cost lower than the block measures, so a DSP can't be overloaded | [#51](../../pull/51) |
+| Faster Send to Floor | Each picture goes over once; later looks take seconds | [#45](../../pull/45) |
+
+### Bug fixes
+
+| Fix | What was wrong | Where |
+|---|---|---|
+| Freeze with two NAM blocks | The Floor froze with a second NAM block on a DSP | the port's history ([README_FLOOR_NAM.md](README_FLOOR_NAM.md)) |
+| DMA abort | A DMA abort fix the builder had left out; now always on | [#30](../../pull/30) |
+| DSP rewrites that froze the Floor | The pitch groups and the Non-Linear reverb pair of the faster DSP code froze the Floor; taken out, and every jump checked | [#26](../../pull/26), [#27](../../pull/27), [#66](../../pull/66) |
+| NAM DSP figure | A NAM capture asked for 48% of a DSP though it uses about 36%; builds now declare 3250 (43%) | issue [#23](../../issues/23) |
+| Builder refused every build | Its reference checksums had gone stale; regenerated, and a test now catches that | [#72](../../pull/72) (issue [#67](../../issues/67)) |
+| Setting lost on restore | A setting in word 129 was overwritten by HX Edit's restore; moved out of it | [#83](../../pull/83) |
+
+In review: version knob ([#87](../../pull/87)), metronome ([#86](../../pull/86)), NAM as its own category ([#82](../../pull/82)), Focus View backgrounds for NAM ([#58](../../pull/58)), capture pictures by name ([#49](../../pull/49)).
+
 ## New screens (Look A)
 
 The Floor's own screens in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s style, with input and output level meters and a QWERTY keyboard for names. Pictures from a Helix Floor, stretched to the shape of its screen.
