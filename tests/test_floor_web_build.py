@@ -1,8 +1,8 @@
 """floor-web/floor-worker.js, the in-browser Floor build: it loads every Python module the build's scripts import.
 A module missing from its SOURCES list fails only in the browser (the Pyodide run cannot fetch it), so check here.
 FULL_SOURCES (NAM Full's modules) are fetched only for a NAM Full build; SOURCES alone build every other mix.
-Each mix (a letter per option, the worker's mixOf) is the file build_floor2.py --mix builds on a PC; REFERENCE holds the MD5s
-of a short list of them (builder_references.REFERENCE_MIXES), and a build of any other mix reports reference "none"."""
+Each mix (a letter per option, the worker's mixOf) is the file build_floor2.py --mix builds on a PC. The page offers two of
+them (index.html's BUILDS: everything, and one without the NAM store); REFERENCE holds the MD5s of a short list (builder_references.REFERENCE_MIXES), and a build of any other mix reports reference "none"."""
 import hashlib
 import json
 import os
@@ -259,7 +259,8 @@ def test_look_a_nam_parts():
 
 
 def page_mixes():
-    """Every mix the page can build, in the page's order (REFERENCE's short list keeps it)."""
+    """Every mix the worker can build, in the worker's order (REFERENCE's short list keeps it). The page offers two of them:
+    page_builds."""
     s3 = ["", "S", "P", "M", "SP", "SM", "PM", "SPM"]
     mixes = s3 + [m + "N" for m in s3]
     mixes += [m + "L" for m in mixes if "M" in m]           # Look A needs the meter
@@ -268,6 +269,17 @@ def page_mixes():
     mixes += [m + "I" for m in mixes]                       # the filter: with every mix
     mixes += [m + "V" for m in mixes if "M" in m]           # live look needs the meter too
     return [m for m in mixes if not needs_store(m)]
+
+
+PAGE_MIXES = {"main": "SMNLFIV", "noStore": "SPMNLV"}
+
+
+def page_builds():
+    """index.html's BUILDS: name -> the options its button sends to the worker."""
+    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
+    body = re.search(r"var BUILDS = \{\r?\n(.*?)\r?\n\};", page, re.S)[1]
+    return {n: {o: v == "true" for o, v in re.findall(r"(\w+): (true|false)", b)}
+            for n, b in re.findall(r"(\w+): \{([^}]*)\}", body)}
 
 
 def needs_store(mix):
@@ -303,14 +315,11 @@ def test_every_short_list_mix_has_a_reference():
 
 
 def test_short_list_covers_the_options():
-    """The short list holds the all-in-one (SMNLFIV), the fullest build without a store (SPMNLV), the page's default
-    selection, the mix with no options, SPMC, SPMN and MNLFI; between them every option letter is on in one mix and off
+    """The short list holds the page's two builds, the all-in-one (SMNLFIV) and the fullest build without a store (SPMNLV),
+    the mix with no options, SPMC, SPMN and MNLFI; between them every option letter is on in one mix and off
     in another, all three store states are built (none, C, F), and NAM Pedal both with and without the store."""
     short = short_list()
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    letters = dict(js_letters())
-    default = "".join(letters[o] for o in re.findall(r'data-opt="(\w+)" checked', page))
-    for mix in ("SMNLFIV", "SPMNLV", default, "", "SPMC", "SPMN", "MNLFI"):
+    for mix in (*PAGE_MIXES.values(), "", "SPMC", "SPMN", "MNLFI"):
         assert mix in short, mix
     for c in "SPMNLCFIV":
         assert any(c in m for m in short) and any(c not in m for m in short), c
@@ -346,13 +355,26 @@ def test_fingerprint_covers_what_the_worker_fetches():
     assert br.page_mixes() == page_mixes() and br.mixes() == [m for m, _ in reference()]
 
 
-def test_page_toggles_match_the_worker():
+def test_page_offers_two_builds():
+    """The page has no option boxes: one Build button (everything, SMNLFIV) and, in a fold that starts closed, one for the
+    fullest build without the NAM store (SPMNLV). Each sends every option the worker knows, and both have a reference, so
+    a build that differs from the PC's is caught."""
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    assert re.findall(r'data-opt="(\w+)" checked', page) == ["splash", "pedal", "meter", "names"]
-    assert re.findall(r'<input type="checkbox" data-opt="(\w+)"', page) == \
-        ["splash", "pedal", "meter", "names", "look", "store", "full", "filter", "live"]   # Look A, the store, NAM Full, the
+    builds, letters = page_builds(), js_letters()
+    assert {n: "".join(c for o, c in letters if b[o]) for n, b in builds.items()} == PAGE_MIXES
+    assert all(set(b) == {o for o, _ in letters} for b in builds.values()), builds
+    assert set(PAGE_MIXES.values()) <= set(dict(reference()))
+    assert "data-opt" not in page and page.count('type="checkbox"') == 1 and 'type="checkbox" id="agree"' in page
+    fold = re.search(r'<details id="fallback"([^>]*)>(.*?)</details>', page, re.S)
+    assert "open" not in fold[1] and 'id="fallbackBtn"' in fold[2] and 'id="buildBtn"' not in fold[2]
+    assert 'buildBtn.addEventListener("click", function () { build(BUILDS.main, ""); });' in page
+    assert 'fallbackBtn.addEventListener("click", function () { build(BUILDS.noStore, "Without the NAM store. "); });' in page
+    assert "buildBtn.disabled = fallbackBtn.disabled = busy || !stock.files.length || !agree.checked;" in page
+
+
+def test_worker_toggles():
     assert [o for o, _ in js_letters()] == \
-        ["splash", "pedal", "meter", "names", "look", "store", "full", "filter", "live"]   # filter, live look off
+        ["splash", "pedal", "meter", "names", "look", "store", "full", "filter", "live"]
     # live look: the bridge port (with its reply lock) and per-block looks together, behind one toggle that needs the meter
     assert 'live: { NAM_BRIDGE_PORT: "1", NAM_BLOCK_LOOK: "1" }' in WORKER
     assert 'if (options.live && !options.meter) throw new Error(' in WORKER
@@ -604,8 +626,8 @@ FULL_HAS_PEDAL = "NAM Full already includes NAM Pedal and Lite blocks: switch NA
 
 def test_full_refuses_pedal():
     """NAM Full with NAM Pedal and Lite blocks: NAM Full already includes those blocks (fn1_arm_facts.FN_ALL_BLOCKS), so
-    the worker refuses the pair before any work, with FULL_HAS_PEDAL (the page unticks the other box,
-    test_page_full_unticks_pedal; this is the backstop), and so does build_floor2.py --mix, with the same text."""
+    the worker refuses the pair before any work, with FULL_HAS_PEDAL (the page never sends it: test_page_offers_two_builds),
+    and so does build_floor2.py --mix, with the same text."""
     body = re.search(r"async function build\(stock, options\) \{\r?\n(.*?)\n\}", WORKER, re.S)[1]
     first = body.splitlines()[0].strip()
     m = re.fullmatch(r'if \(options\.full && options\.pedal\) throw new Error\("([^"]+)"\);', first)
@@ -637,97 +659,29 @@ def test_full_refuses_pedal():
     assert b.NEEDS_STORE in WORKER
 
 
-def test_page_full_unticks_pedal():
-    """Ticking NAM Full unticks NAM Pedal and Lite blocks (NAM Full already includes them), and the other way round (as
-    Look A ticks the meter)."""
+def test_page_says_what_fits_beside_nam_full():
+    """The page says that beside a NAM Full on path 1 one NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit and a NAM
+    Pedal block can't be added (PRE's rules: fullnam_cost.PRE_LAYERS_BESIDE_FULL, PRE_DOC_FN6A's X); that a preset load can
+    still put a NAM Pedal there, which then plays as a Lite (fn6a_island's note N5), and that NAM Full can't be added on
+    path 1, or chosen for a block there, until it is deleted (PRE's row F: no Full as the new block while DSP 0 holds an
+    X)."""
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    assert 'fullOpt.addEventListener("change", function () { if (fullOpt.checked) pedalOpt.checked = false; });' in page
-    assert 'pedalOpt.addEventListener("change", function () { if (pedalOpt.checked) { fullOpt.checked = false; setStore(); } });' in page
+    parts = re.search(r'<details id="parts">.*?</details>', page, re.S)[0]
+    for words in ("with path 2 empty and Preset Spillover off", "One NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit "
+                  "beside it on path 1; a NAM Pedal block can't be added there",
+                  "A preset can still load a NAM Pedal beside a NAM Full. It then plays as a Lite block",
+                  "NAM Full can't be added on path 1, or chosen for a block there, until that NAM Pedal is deleted"):
+        assert words in parts, words
 
 
-def test_page_says_full_includes_the_other_blocks():
-    """The NAM Full option says it includes the NAM Pedal, NAM Lite 16 and NAM Lite 14 blocks, and that beside it on path
-    1 one NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit and a NAM Pedal block can't be added (PRE's rules:
-    fullnam_cost.PRE_LAYERS_BESIDE_FULL, PRE_DOC_FN6A's X); that a preset load can still put a NAM Pedal there, which
-    then plays as a Lite (fn6a_island's note N5), and that NAM Full can't be added on path 1, or chosen for a block
-    there, until it is deleted (PRE's row F: no Full as the new block while DSP 0 holds an X); the filter option names
-    the Pedal's kind. No text says NAM Full can't be combined with them."""
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    full = re.search(r'data-opt="full">.*?</label>', page).group(0)
-    assert "includes the NAM Pedal, NAM Lite 16 and NAM Lite 14 blocks" in full, full
-    assert "One NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit beside it on path 1; a NAM Pedal block can't be " \
-        "added there" in full, full
-    assert "A preset can still load a NAM Pedal beside it: it then plays as a Lite block" in full, full
-    assert "NAM Full can't be added on path 1, or chosen for a block there, until that NAM Pedal is deleted" in full, full
-    assert "never a NAM Pedal" not in page
-    assert "not a NAM Pedal, NAM Lite 16 or NAM Lite 14 block" not in page
-    assert "already includes NAM Pedal and Lite blocks" in full and "can't be combined" not in full, full
-    assert "One NAM (Lite) block" not in page
-    filt = re.search(r'data-opt="filter">.*?</label>', page).group(0)
-    assert "each NAM block, Lite, Pedal or Full," in filt, filt
-
-
-def test_page_has_no_look_pedal_names_filter_clash():
+def test_worker_refuses_what_does_not_fit():
     """Look A, NAM Pedal and Lite blocks, real-gear names (or live look) and the IR/NAM filter build together with the
-    store (test_pmnli_fits); without it they do not fit, and the page says so (its note, Build held off: needsStore,
-    build_floor2.needs_store) and the worker refuses them. Nothing else is held off: the worker refuses only that, P
-    with F, and L or V without M. ready() is last among the toggles' listeners (after the boxes that tick others)."""
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    assert "clashNote" not in page and "function clash()" not in page and "can't be built" not in page
+    store (test_pmnli_fits); without it they do not fit, and the worker refuses them (build_floor2.needs_store). Neither of
+    the page's builds asks for that."""
     b = build_floor2()
-    note = re.search(r'<div class="status warnText noprint" id="storeNeeded" role="status" hidden>(.*?)</div>', page)[1]
-    assert note == b.NEEDS_STORE.replace("The new screens", "The new screens (Look A)"), note
-    assert "function ready() { var n = needsStore(); document.getElementById(\"storeNeeded\").hidden = !n; " \
-        "buildBtn.disabled = busy || n || !stock.files.length || !agree.checked;" in page
-    assert page.index('toggles.forEach(function (t) { t.addEventListener("change", ready); })') > \
-        max(page.index('pedalOpt.addEventListener("change"'), page.index('fullOpt.addEventListener("change", setStore);'))
     assert "too many" not in WORKER and WORKER.count("throw new Error(\"The new screens, NAM Pedal") == 1
-
-
-def test_store_is_a_preview_off_by_default():
-    """The NAM store box is off by default: one constant (STORE_DEFAULT) holds that, so making it the default is a
-    one-line change. Ticking NAM Full ticks it and locks it (ready(): NAM Full has the store), and the worker builds a
-    NAM Full mix without C (build_floor2.py refuses C with F)."""
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    assert re.findall(r"STORE_DEFAULT = (\w+);", page) == ["false"] and page.count("STORE_DEFAULT") == 2
-    assert "var storeChoice = STORE_DEFAULT;" in page and "function setStore() { storeOpt.checked = fullOpt.checked || storeChoice; }" in page
-    assert 'data-opt="store"><div><b>NAM store (preview)</b>' in page
-    store = re.search(r'data-opt="store">.*?</label>', page)[0]
-    assert "January 1" in store and "User IR slots" in store, store
-    assert 'fullOpt.addEventListener("change", setStore);' in page
-    assert "e.disabled = busy || (e === storeOpt && fullOpt.checked);" in page
-    assert "if (options.full) options = Object.assign({}, options, { store: false });" in WORKER
-
-
-STORE_BOX_JS = r"""
-function box(c) { var b = { checked: !!c, on: [] }; b.addEventListener = function (e, f) { b.on.push(f); }; return b; }
-function click(b, v) { b.checked = v; b.on.forEach(function (f) { f(); }); }
-var boxes = { store: box(), full: box(), pedal: box(true) };
-var document = { querySelector: function (q) { return boxes[/data-opt="(\w+)"/.exec(q)[1]]; } };
-var storeOpt = boxes.store, fullOpt = boxes.full, pedalOpt = boxes.pedal;
-%s
-var seen = [];
-function look() { seen.push(storeOpt.checked); }
-look();                                               // the default
-click(fullOpt, true); look(); click(fullOpt, false); look();          // Full on, then off: back to the default
-click(storeOpt, true); click(fullOpt, true); look(); click(fullOpt, false); look();   // the user's own tick is kept
-click(storeOpt, false); click(fullOpt, true); click(pedalOpt, true); look();          // ticking Pedal unticks Full
-console.log(JSON.stringify(seen));
-"""
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-def test_store_box_goes_back_to_the_users_choice():
-    """Ticking NAM Full ticks the NAM store box; unticking it (or ticking NAM Pedal, which unticks NAM Full) puts the box
-    back to what the user had chosen, the default (off) until the user ticks it: the page's own lines, run by node."""
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    lines = [l for l in page.splitlines() if l.startswith(("var STORE_DEFAULT", "var storeChoice", "function setStore",
-                                                           "storeOpt.addEventListener", "setStore();",
-                                                           "fullOpt.addEventListener", "pedalOpt.addEventListener"))]
-    assert len(lines) == 8, lines
-    r = subprocess.run(["node", "-e", STORE_BOX_JS % "\n".join(lines)], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == [False, True, False, True, True, False], r.stdout
+    assert b.NEEDS_STORE in WORKER and not any(needs_store(m) for m in PAGE_MIXES.values())
+    assert [b.mix_check(m) for m in PAGE_MIXES.values()] == list(PAGE_MIXES.values())
 
 
 @pytest.mark.slow
@@ -846,7 +800,7 @@ def fake_options(opts):
 
 @needs_node
 def test_worker_full_has_the_store_and_refuses_what_needs_it():
-    """The page sends NAM Full with the store box ticked (locked): the worker builds the NAM Full mix (no C) in its
+    """NAM Full with the store option on too: the worker builds the NAM Full mix (no C) in its
     environment, the store's switches included. Without the store it refuses what fits only with it
     (build_floor2.NEEDS_STORE); with the store it builds it."""
     b = build_floor2()
@@ -863,8 +817,8 @@ def test_worker_full_has_the_store_and_refuses_what_needs_it():
 @needs_node
 def test_off_list_mix_reports_none():
     """A mix off the short list (SPMNL, SPM; MNLF with NAM Full) builds through the same path as its nearest short-list
-    mix (the same scripts, plus or minus the letters' own stages) and reports reference "none"; the page then says the
-    build was not checked against a reference build, and that this is expected for most mixes."""
+    mix (the same scripts, plus or minus the letters' own stages) and reports reference "none". The page offers no such
+    mix."""
     short = short_list()
     assert not {"SPMNL", "SPM", "MNLF"} & set(short)
     r = fake(["SPMNLV", "SPMNL", "SPM", "MNLFI", "MNLF"])
@@ -873,9 +827,16 @@ def test_off_list_mix_reports_none():
     assert name(r[0]) == name(r[1]) and name(r[2]) == [n for n in name(r[1]) if n != "stage_look.py"]
     assert [a[:3] for a in r[3]["runs"]] == [a[:3] for a in r[4]["runs"]] and r[4]["runs"][0][3] == "MNLF"
     assert dict(r[1]["env"]) == worker_env("SPMNL") and dict(r[0]["env"]) == worker_env("SPMNLV")
-    page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    status = re.search(r'm\.reference === "none" \? "([^"]+)"', page)
-    assert status and "not checked against a reference build" in status[1] and "expected for most mixes" in status[1]
+
+
+@needs_node
+def test_page_builds_in_the_worker():
+    """What the page's two buttons send builds SMNLFIV and SPMNLV in the worker, in their own environments, one after the
+    other in one worker."""
+    r = fake_options(list(page_builds().values()))
+    assert [b["result"].get("mix") for b in r] == list(PAGE_MIXES.values()), [b["result"] for b in r]
+    for b, mix in zip(r, PAGE_MIXES.values()):
+        assert {k: v for k, v in b["env"].items() if k != "NAM_STAGE_DIR"} == worker_env(mix), mix
 
 
 @needs_node
@@ -1044,32 +1005,26 @@ def test_reference_without_full_sources(tmp_path):
 
 
 def test_page_says_where_captures_play_from():
-    """The store is a preview (C; NAM Full has it): with it the NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks play
-    only captures in the Floor's NAM store, never User IR slots; without it they play captures from User IR slots, as
-    before. The page says so beside the options (the store note, before them): off unless switched on, NAM Full switches
-    it on, planned to become the default on January 1; with it captures go on with HX Edit Unbound's NAM store support
-    (Put on Floor), and a Floor coming from a build that plays from User IR slots moves its Lite captures with the
-    editor's Lite migration first (until then those blocks are silent), keeping the IR-slot copies. The options, the
-    converter (its .wav files are for a build without the NAM store) and the printed slot list say the same. The editor
-    by its feature, with no version number."""
+    """The main build's NAM blocks play only captures in the Floor's NAM store, never User IR slots. The page says so before
+    the Build button: HX Edit Unbound puts them there (Put on Floor), stock HX Edit can't, and a Floor whose captures are in
+    User IR slots needs HX Edit Unbound before the install, then its Lite migration (until then those blocks are silent),
+    keeping the IR-slot copies; it points to the build without the store. That one's fold says what it plays from, what it
+    lacks and that it is for this release only. The converter (its .wav files are for the build without the NAM store) and
+    the printed slot list say the same. The editor by its feature, with no version number and no date."""
     page = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
-    note = re.search(r'<div class="warn" id="storeNote">.*?</div>', page, re.S).group(0)
-    assert page.index('id="storeNote"') < page.index('<div class="opts noprint">'), "the note before the options"
-    for words in ("preview", "off unless you switch it on", "NAM Full switches it on", "default on January 1",
-                  "play captures from User IR slots: convert", "NAM store", "NAM A2 Lite", "NAM Pedal",
-                  "NAM Lite 16 / 14", "not from User IR slots", "Put on Floor", "Lite migration", "silent",
-                  "Keep the IR-slot copies"):
+    note = re.search(r'<div class="warn" id="storeNote">.*?</div>', page, re.S)[0]
+    assert page.index('id="storeNote"') < page.index('id="buildBtn"') < page.index('id="fallback"'), "the note, Build, the fold"
+    for words in ("NAM store, not in User IR slots", "Put on Floor", "stock HX Edit can't", "Get HX Edit Unbound first",
+                  "Lite migration", "Review, then Move", "silent until you do", "Keep the copies in the User IR slots",
+                  'href="#fallback"'):
         assert words in note, (words, note)
-    assert "Every build" not in note and "no IR-slot option" not in note, note
-    pedal = re.search(r'data-opt="pedal" checked>.*?</label>', page).group(0)
-    assert "NAM store" in pedal, pedal
-    full = re.search(r'data-opt="full">.*?</label>', page).group(0)
-    assert "NAM store" in full and "Put on Floor" in full and "User IR" not in full, full
-    filt = re.search(r'data-opt="filter">.*?</label>', page).group(0)
-    assert "NAM store" in filt and "NAM Full" not in filt, filt
+    fold = re.search(r'<details id="fallback".*?</details>', page, re.S)[0]
+    for words in ("for this release only", "play captures from User IR slots", "go away with the next firmware release",
+                  "<b>not</b> have NAM Full, the list of captures by name, the Version knob, or the IR filter"):
+        assert words in fold, (words, fold)
     conv = page.split('<section id="s2">', 1)[1].split("</section>", 1)[0]
-    assert "(without the NAM store)" in conv and "Put on Floor" in conv and "NAM store" in conv, conv[:600]
-    assert "Without NAM Full" not in page and "builds without NAM Full" not in page and "PC build" not in page
+    assert "Only for the build without the NAM store." in conv and "Put on Floor" in conv, conv[:600]
     assert "<h2>NAM captures by User IR slot (for a build without the NAM store)</h2>" in page
+    assert "January" not in page and "preview" not in page.lower(), "no date, no preview"
     assert not re.search(r"upstream's builder|port's builder|savedadodo\.github\.io", page), "no hosted IR-slot builder"
     assert not re.search(r"HX Edit Unbound v?\d|wip/|unbound-lite", page), "the editor by feature only"

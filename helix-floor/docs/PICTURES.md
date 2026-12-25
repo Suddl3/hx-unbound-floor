@@ -53,7 +53,7 @@ HX Edit must be closed for all three: it holds the Floor's only USB link while i
 
 ## What you need
 
-- A Helix Floor running a builder firmware with **DSP meter and Focus View** ticked. New screens (Look A) is optional.
+- A Helix Floor running a firmware from the [builder](https://suddl3.github.io/hx-unbound-floor/floor-web/). An older build needs its **DSP meter and Focus View** option; New screens (Look A) was optional.
 - [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound) set up. It supplies the gear pictures, the backgrounds and your NAM capture pictures, and it needs Line 6 HX Edit installed.
 - Python 3.10 or newer, and a clone of this repository.
 - Your stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`, the file you built the firmware from.

@@ -10,7 +10,7 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 The Floor's own screens in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s style, with input and output level meters and a QWERTY keyboard for names. Pictures from a Helix Floor, stretched to the shape of its screen.
 
-In the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) as **New screens (Look A)**: off by default, and it needs the DSP meter. On a PC, [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. It has run on a Floor with the NAM store, the NAM Lite blocks and NAM Full (the builder's mixes `SPMNLI` and `MNLFI`). Note your Global Settings before installing: an install resets the stock ones to their defaults ([feature settings](helix-floor/docs/SETTINGS.md) keep theirs). Its gear pictures (block tiles, model list, Focus View) come from a picture store loaded separately from a PC: see [Gear pictures on the Floor](helix-floor/docs/PICTURES.md). With the DSP meter, Global Settings has a seventh category, Unbound ([feature settings](helix-floor/docs/SETTINGS.md)): Look A then shows its cards four a row, each picture over its name; the Global Settings picture below shows the six stock categories.
+In every build of the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/). On a PC, [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. It has run on a Floor with the NAM store, the NAM Lite blocks and NAM Full (the builder's mixes `SPMNLI` and `MNLFI`). Note your Global Settings before installing: an install resets the stock ones to their defaults ([feature settings](helix-floor/docs/SETTINGS.md) keep theirs). Its gear pictures (block tiles, model list, Focus View) come from a picture store loaded separately from a PC: see [Gear pictures on the Floor](helix-floor/docs/PICTURES.md). With the DSP meter, Global Settings has a seventh category, Unbound ([feature settings](helix-floor/docs/SETTINGS.md)): Look A then shows its cards four a row, each picture over its name; the Global Settings picture below shows the six stock categories.
 
 | | |
 |---|---|
@@ -64,13 +64,13 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 ## Build
 
 **In the browser:** the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) builds the firmware from your own
-stock file, with toggles for the boot screen, the NAM Pedal and NAM Lite 16 / 14 blocks, DSP meter and Focus View, and
-real-gear names. Its source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow.
+stock file. It offers one build with everything in it (`--mix SMNLFIV` on a PC) and, for this release only, one without the
+NAM store (`--mix SPMNLV`). Its source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow.
 
-**The NAM store (preview).** The builder's **NAM store** option (off by default; `C` in `build_floor2.py --mix`; NAM Full
-has the store too, so ticking NAM Full ticks it) is planned to become the default on January 1. With it, the NAM A2 Lite,
-NAM Pedal and NAM Lite 16 / 14 blocks play the capture at their Model number in the Floor's NAM store, not in a User IR
-slot; without it they play captures from User IR slots. Store captures go on the Floor with [HX
+**The NAM store.** The builder's main build has it (NAM Full brings it; `C` in `build_floor2.py --mix` adds it to a mix
+without NAM Full). With it, the NAM blocks play the capture at their Model number in the Floor's NAM store, not in a User
+IR slot; the builder's build without the store plays captures from User IR slots, and is planned to go away with the next
+firmware release. Store captures go on the Floor with [HX
 Edit Unbound](EDITOR.md)'s NAM store support (Put on Floor); stock HX Edit cannot do it (see [EDITOR.md](EDITOR.md#nam-store-builds-and-stock-hx-edit)). On a Floor coming from an IR-slot build, its Lite
 migration, when you run it, moves the Lite captures from the User IR slots into the store (each to the number of its
 slot where it can, and it tells you which Model to set where it cannot): get it before you install a store build, and run

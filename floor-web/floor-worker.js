@@ -22,7 +22,8 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // lock, bridge_port.py, and per-block looks, block_look.py; needs M).
 // (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
 // REFERENCE holds a short list of mixes (helix-floor/scripts/builder_references.py REFERENCE_MIXES says why these):
-// the page builds every mix, and a build of a mix not on it reports reference "none" (not checked against a PC build).
+// the page itself offers two of them (index.html's BUILDS): SMNLFIV, everything, and SPMNLV, the fullest build without
+// the store. The worker builds every mix; one that is not on the list reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
   "": "676361b77c2f88db46e4287aed7e7d8d",
   "M": "ae8706e5d4c85b4719ae99a6dcb4994f",

@@ -7,7 +7,7 @@ instead of a build choice, and what that collides with.
 
 The names are fixed when the firmware is built ([CUSTOM_NAMES.md](CUSTOM_NAMES.md)).
 
-- The builder's "Show real-gear names" box sets `NAM_NAMES` to `helix-floor/names/real_names.csv` (533 models).
+- The builder (mix letter N, in both of its builds) sets `NAM_NAMES` to `helix-floor/names/real_names.csv` (533 models).
 - `stage_main.rename` writes each name into the main program's image in two places:
   - the Table 2 short name: 16 bytes per row, at the table `0x280E027C` points to (the add-block catalog);
   - the browser list item: 26 bytes per item, through the lists at `0x28134220` / `0x28134350` (a block in a path).
