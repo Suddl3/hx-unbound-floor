@@ -2924,18 +2924,18 @@ carries a tested mark [code] (the Floor builds table below).
 <!-- TABLE: builder-mixes -->
 | Letters | Reference MD5 | Marked tested |
 |---|---|---|
-| (none) | `625505a2049149e8e1e32449016f84ba` | no |
-| M | `19a3a7fe614f13fbb6ab6a7afa94dc85` | no |
-| SPMN | `957621464e5b31f7877d3f1c0997b3e8` | no |
-| C | `e2957152c0803c94f5fcd31d9489b515` | no |
-| SPMC | `3ec2cb148affcc80211941d6aada94e9` | no |
-| F | `dd268fb26756b3a698e2a99df88f031b` | no |
-| SMNLF | `f9f1061757946a5312beaa2239946672` | no |
-| SPMLI | `98c18d658306c1dea5f5dad0c988d16f` | no |
-| MNLFI | `3f8ed58a866ed57a8d60498220971f15` | no |
-| SPMNLV | `7fe46360a7c663803abc9930817d45d4` | no |
-| PMNLCIV | `8cc98f5abc86df2c8bf9206f82a858ec` | no |
-| SMNLFIV | `4c3a5d08e7502e105ed2ef417ec5c4e3` | no |
+| (none) | `1de566f12a66f8ba4f49ac3766ae74b5` | no |
+| M | `5cc3145c70f7200a8075bf0570fed004` | no |
+| SPMN | `79c6c202e800be64bd54c6dada0d1bdc` | no |
+| C | `2f3a669726844ceedb2031fbb668b837` | no |
+| SPMC | `592fd2dd02db87071b542d467a5266bb` | no |
+| F | `8344018cb2749171f83f7e98f8c6efb3` | no |
+| SMNLF | `aaa7e2c1a68d3d8960754598f3159387` | no |
+| SPMLI | `fca7be632abfa84df6b77bb8812d12e4` | no |
+| MNLFI | `3bfa8a9069f137ae4aa8876b00410532` | no |
+| SPMNLV | `c21be0a1bfbe090caa03f1bab2a7f54a` | no |
+| PMNLCIV | `00a20d5983a904f8a5f3e073cd95ecbb` | no |
+| SMNLFIV | `09e031996db3d36726e9bce37ea0f1dd` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
