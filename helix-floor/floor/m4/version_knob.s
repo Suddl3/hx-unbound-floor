@@ -943,7 +943,18 @@ vk_late:
     add r2, r6, #12
     movs r3, #0x20                  @ T 24..27
     bl vk_restore
-    cmp r0, #0
+    adr r2, vk_mem                  @ the memory's "left on" number is the number now, from the look that wrote it on: a step
+    ldrb r1, [r2, #5]               @ back before the next look still finds the block's own number (not the new type's first)
+    cbz r1, 2f
+    ldr r1, [r2]
+    cmp r1, r7
+    bne 2f
+    adr r1, vk_idx
+    ldr r3, [r1]
+    str r3, [r2, #16]
+    ldr r3, [r1, #4]
+    str r3, [r2, #20]
+2:  cmp r0, #0
     beq 3f
     movs r0, #1                     @ it wrote: it may end once a look finds all in place
     strb r0, [r6, #2]
@@ -951,18 +962,7 @@ vk_late:
 3:  ldrb r0, [r6, #2]
     cmp r0, #0
     beq 5f                          @ in place, but the new type's defaults may not have come yet
-    adr r0, vk_mem                  @ all in place: the memory's "left on" number is the number now
-    ldrb r1, [r0, #5]
-    cbz r1, 2f
-    ldr r1, [r0]
-    cmp r1, r7
-    bne 2f
-    adr r1, vk_idx
-    ldr r2, [r1]
-    str r2, [r0, #16]
-    ldr r2, [r1, #4]
-    str r2, [r0, #20]
-2:  movs r1, #0                     @ done (T 0A 0)
+    movs r1, #0                     @ done (T 0A 0)
     b 7f
 5:  ldrb r2, [r6, #1]
     cmp r2, #32

@@ -32,6 +32,7 @@ WIDE, HIGH, SIZE = 800, 480, 768000
 FRAMES, FRAME_NOW = 0x285A3F50, 0x28173654
 RENDER, RENDER_END = 0x28089ECE, 0x28089F38             # the render task: the requests read, to the frame being done
 REQUESTS, REQUEST_LOCK, LAYER_REQUEST, FRAME_LOCK = 0x28175304, 0x281752F4, 0x281752F0, 0x2817590C
+OVERLAYS = 0x280CC764                                   # (frame, frame) what lies over the views, drawn after them
 IMAGE_INFO, IMAGE_LOOKUP, BLIT, BLIT_MASKED = 0x2808AF3C, 0x2808AF14, 0x2808CBEC, 0x2808CCCC
 CARD_READ, ICON_STORE, BLOCK_DESC = 0x1000504C, 0x440000, 0x28148CCC
 IN_TYPE, OUT_TYPE = 0x28139A24, 0x28139BB0              # of a path's end, by its position
@@ -207,11 +208,11 @@ class Screen(be.Rig):
                 self.call(self.syms["br_chain_colour"], item)
         self.call(self.syms["br_chain_redraw"])
 
-    def render(self, view=1):
-        """The render task, once round; -> the finished frame, which is copied into the next one."""
+    def render(self, view=1, layer=0):
+        """The render task, once round (layer: the knob panel too); -> the finished frame, which is copied into the next one."""
         mu, now = self.mu, self.get(FRAME_NOW)
         self.mu.mem_write(REQUESTS, bytes([view]))
-        self.mu.mem_write(LAYER_REQUEST, b"\0")
+        self.mu.mem_write(LAYER_REQUEST, bytes([layer]))
         for reg, v in ((UC_ARM_REG_R5, REQUEST_LOCK), (UC_ARM_REG_R6, FRAME_LOCK), (UC_ARM_REG_R7, FRAME_NOW),
                        (UC_ARM_REG_R8, REQUESTS), (UC_ARM_REG_R9, LAYER_REQUEST), (UC_ARM_REG_SP, me.SP - 0x800), (UC_ARM_REG_R3, 0)):
             mu.reg_write(reg, v)
@@ -219,6 +220,8 @@ class Screen(be.Rig):
         assert mu.reg_read(UC_ARM_REG_PC) == RENDER_END, hex(mu.reg_read(UC_ARM_REG_PC))
         assert mu.reg_read(UC_ARM_REG_SP) == me.SP - 0x800
         frame = FRAMES + SIZE * now
+        if layer:
+            self.call(OVERLAYS, frame, frame, count=200_000_000)
         self.call(be.PRESENT, frame, count=200_000_000)
         self.put(FRAME_NOW, now ^ 1)
         done = bytes(mu.mem_read(frame, SIZE))
