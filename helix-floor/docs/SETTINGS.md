@@ -3,7 +3,7 @@
 A feature can put its own options on the Floor, in **Global Settings > Unbound**: a 7th category beside Ins/Outs ..
 Displays (an open padlock), with a page per feature titled "Unbound: <feature>". The feature declares its options in
 Python and the build does the rest: labels, value strings, range and default, the page, saving, and carrying the values
-over firmware installs. Values are stored as bit fields of two "pack words" and shown through virtual IDs, so every
+over firmware installs. Values are stored as bit fields of "pack words" and shown through virtual IDs, so every
 build stores and shows each setting in the same place and switching builds keeps them. Code: `helix-floor/floor/settings.py` and
 `m4/settings.s`. Every setting the Floor has, and changing them from a PC: [GLOBAL_SETTINGS.md](GLOBAL_SETTINGS.md).
 
@@ -90,7 +90,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 13, 2, 0xE8, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 14, 2, 0xE9, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -220,7 +220,8 @@ small by reading right before each write, and reads back after it.
   its room is reserved from the hole's top, right below the editor info module's room.
   With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
   behind the metronome's, and never after segment 1.
-- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 11 (`next_place` gives the place).
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 14, with vid 0xE9 (`next_place` gives the place). Its bits
+  0 and 8..13 are taken, and 1..7 stay free.
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 

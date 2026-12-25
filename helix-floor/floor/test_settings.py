@@ -113,6 +113,15 @@ def full(entries):
     return [e.place.key for e in entries if e.full]
 
 
+def test_the_doc_gives_the_next_free_place():
+    """docs/SETTINGS.md's example line and its "Next setting" are next_place's answer."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "SETTINGS.md"), encoding="utf-8") as f:
+        doc = f.read()
+    word, lsb, vid = S.next_place(2)
+    assert f'Place("my_feature.mode", "my_feature", {word}, {lsb}, 2, 0x{vid:X}, 0)' in doc
+    assert f"{word} comes next, from bit {lsb}, with vid 0x{vid:X}" in doc
+
+
 def test_registry_lines():
     """The committed lines: their storage, vid and slot never move; each value has its own bits of a pack word."""
     assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot, p.legacy) for p in S.REGISTRY] == LINES
