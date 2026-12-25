@@ -10,7 +10,7 @@ build stores and shows each setting in the same place and switching builds keeps
 A build where no enabled feature declares a setting is unchanged: no module, no patch (its MD5 is the stock pipeline's).
 Installing such a build resets Global Settings as stock firmware does, ours included.
 
-With Look A (`stage_look.py`, the builder's "New screens") Global Settings shows the seven categories as cards four a
+With Look A (`stage_look.py`; Global Settings > Unbound: Interface) Global Settings shows the seven categories as cards four a
 row, each picture over its name, Unbound in the seventh (the third of the second row); with the six stock categories
 alone it keeps its three wide cards a row. Look A tells the two apart by the grid map's 7th byte (6: the 4 x 2 grid
 below). The joystick moves on that grid with or without Look A.

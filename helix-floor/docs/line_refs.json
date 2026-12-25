@@ -11,7 +11,7 @@
   "REVIEW-2026-11-12.md:36": ["8f42261857", "The amended handler still needs a deliberate hardware valida"],
   "floor-web/floor-worker.js:40-41": ["7859a1bd1e", "var TESTED = {          // mix -> MD5 of the build that was "],
   "floor-web/floor-worker.js:57-64": ["8f4010893f", "var BASE_ENV = {"],
-  "floor-web/index.html:90": ["1e8797a919", "<label><input type=\"checkbox\" data-opt=\"look\"><div><b>New sc"],
+  "floor-web/index.html:99": ["002c5a798d", "<li><b>Note your Global Settings first.</b> Installing any b"],
   "helix-floor/README.md:246": ["f9652d37c5", "- **Needs the PAIR layout** (`NAM_PAIR=1 NAM_NOSENT=1`): on "],
   "helix-floor/README.md:31": ["648d1b218a", "overload a DSP. With the faster PAIR kernel layout (`NAM_PAI"],
   "helix-floor/docs/FINDINGS.md:100-107": ["7d74754ec0", "| a | `0x96ba4..0x9ba5f` | 0x4ebb | Block 0 |"],

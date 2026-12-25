@@ -20119,7 +20119,7 @@
   {
    "name": "NAM_BLOCK_LOOK",
    "default": "off unless '1' (with NAM_EMMC_ART)",
-   "what": "Per-block looks on Focus View: the block table (block_look.py); identify reply \"blk\" in feat. The builder's \"Live look (preview)\" toggle, with NAM_BRIDGE_PORT",
+   "what": "Per-block looks on Focus View: the block table (block_look.py); identify reply \"blk\" in feat. Part of live look (V), with NAM_BRIDGE_PORT",
    "needs": [
     "NAM_EMMC_ART"
    ],
@@ -20132,7 +20132,7 @@
   {
    "name": "NAM_BRIDGE_PORT",
    "default": "off",
-   "what": "Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md). The builder's \"Live look (preview)\" toggle, with NAM_BLOCK_LOOK",
+   "what": "Second editor port 0x03F1 for HX Edit Unbound's link bridge (docs/BRIDGE_PORT.md). Live look (preview; V: both of the web builder's builds), with NAM_BLOCK_LOOK",
    "needs": [],
    "excludes": [],
    "group": "experimental",

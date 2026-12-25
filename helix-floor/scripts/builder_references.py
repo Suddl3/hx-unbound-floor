@@ -10,12 +10,13 @@
                                                     docs/firmware_map.json and FIRMWARE_MAP.md); --check only compares
                                                     them with the table and writes nothing
   python builder_references.py STOCK.hxf --all [--out DIR] [-n N]
-                                                    a one-off audit: build every mix the page offers
+                                                    a one-off audit: build every mix the worker can build
                                                     (build_floor2.page_mixes(), 194, about 31 minutes) and print their
                                                     MD5s; compares the short list's with the table, writes nothing
   python builder_references.py --check              only check that the fingerprint is current
 
-The page builds every mix; only the short list is checked against a PC build (the page says so for the rest).
+The worker builds every mix; the page asks for two of them (SMNLFIV, SPMNLV), both on the short list. Only the short
+list is checked against a PC build.
 A mix is built as the table says: build_floor2.py <stock> --mix <mix>, the worker's environment (BASE_ENV, the toggles'
 TOGGLE_ENV (C is the "store" toggle; F has it too), FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L;
 V is the "live" toggle), each in a
@@ -95,28 +96,29 @@ def recorded(text=None):
     return ref, m and m.group(1)
 
 
-# The short list: the mixes REFERENCE holds (in the page's order, mixes()). Until the next firmware release cuts the page
-# to two builds, the page builds all of its mixes but checks only these against a PC build, so a change to the firmware
+# The short list: the mixes REFERENCE holds (in the worker's order, mixes()): the page's two builds and the rest for developers
+# and tests. The worker builds every mix but checks only these against a PC build, so a change to the firmware
 # sources costs a 5-minute rebuild instead of 31. Chosen so that, between them, every option letter is on in one mix and
 # off in another, all three store states (none, C, F) are built, and NAM Pedal (P) is built with and without the store:
 #   ""         no option: the plain base build
 #   M          the meter alone (tests/test_floor_settings.py's meter build)
-#   SPMN       the page's default selection
+#   SPMN       the options without Look A, live look, the filter and a store
 #   C          the store alone: the Lite release (test_fn_release's MAIN_LITE_MD5)
 #   SPMC       NAM Pedal with the store
 #   F          NAM Full alone
 #   SMNLF      NAM Full with the boot screen, meter, names and Look A (test_fn_release's WORKER_MIX)
 #   SPMLI      the IR/NAM filter without a store, with NAM Pedal and Look A
 #   MNLFI      NAM Full with the filter: the lite release with Look A (test_fn_release's LITE_RELEASE_MD5)
-#   SPMNLV     the fullest no-store build (no room for I beside P and L without the store): the store-off build
+#   SPMNLV     the fullest no-store build (no room for I beside P and L without the store): the store-off build,
+#              the page's with "Keep my captures in User IR slots" ticked
 #   PMNLCIV    everything with the store (C) but the boot screen: the fullest non-Full layout
-#   SMNLFIV    the all-in-one: every option NAM Full allows
+#   SMNLFIV    the all-in-one: every option NAM Full allows; the page's build
 # TESTED (a mix run on a Floor) may only name short-list mixes (tests/test_floor_web_build.py).
 REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV")
 
 
 def page_mixes():
-    """Every mix the page offers, in its order (build_floor2.page_mixes, the one definition)."""
+    """Every mix the worker can build, in its order (build_floor2.page_mixes, the one definition)."""
     sys.path.insert(0, FLOOR)
     import build_floor2
     return build_floor2.page_mixes()
@@ -183,7 +185,7 @@ def main():
     ap.add_argument("stock", nargs="?")
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "references"))
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--all", action="store_true", help="build every mix the page offers (an audit: writes nothing)")
+    ap.add_argument("--all", action="store_true", help="build every mix the worker can build (an audit: writes nothing)")
     ap.add_argument("-n", type=int, help="builds at once (build_mixes_parallel.py's default without it)")
     a = ap.parse_args()
     check, stock = a.check or a.all, a.stock and os.path.abspath(a.stock)
