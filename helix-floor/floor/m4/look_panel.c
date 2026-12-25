@@ -4086,7 +4086,7 @@ FAR static void unthumb(u16 *fb, int n, int home)      /* home: the home screen 
             if (at[j * 800 + i] == src[j * s + i])
                 at[j * 800 + i] = 0;
     thumbed[n] = 0;
-    if (R32(HOME_VIEW) == 1) {
+    if (R32(HOME_VIEW) == 1 && R8(TITLE_PICTURES + 0x1d) == 1) {     /* (hidden: a notice's own icon stands there, and stays) */
         ((void (*)(void))0x2808ee39)();
         ((void (*)(u32))0x2808ee29)(R32(TITLE_PICTURES + 0x20));
         ((void (*)(void))0x2808ee45)();
@@ -5017,8 +5017,10 @@ FAR __attribute__((used)) static u32 lp_home(u32 a, u32 b, u32 c, u32 d)
     }
 #endif
     if (hidden) {
-        focus[FOCUS_LENT - 2] = 1;
+        __asm__ volatile("cpsid i" ::: "memory");
+        focus[FOCUS_LENT - 2] = *focus;         /* (pressed since it was read: off already, so nothing to put back) */
         *focus = 0;
+        __asm__ volatile("cpsie i" ::: "memory");
     }
 #ifdef NAM_VIOLET
     violet_panel();

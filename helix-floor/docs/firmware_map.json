@@ -5305,7 +5305,7 @@
    "owner": "look-a",
    "when": "Look A",
    "installed": "runtime",
-   "source": "helix-floor/floor/m4/look_panel.c:4999-5024,3540-3549",
+   "source": "helix-floor/floor/m4/look_panel.c:4999-5026,3540-3549",
    "evidence": "CODE",
    "where": "DM_CFG + 2"
   },
@@ -10253,7 +10253,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:5044-5048",
+   "source": "helix-floor/floor/m4/look_panel.c:5046-5050",
    "evidence": "STOCK"
   },
   {
@@ -10265,7 +10265,7 @@
    "used_by": [
     "look-a"
    ],
-   "source": "helix-floor/floor/m4/look_panel.c:5044-5048",
+   "source": "helix-floor/floor/m4/look_panel.c:5046-5050",
    "evidence": "STOCK"
   },
   {
@@ -14414,7 +14414,7 @@
    "hook": "header skips tiles; boot shortens Focus View; lp_home",
    "what_is_drawn": "header skips tiles; boot shortens Focus View to rows 52..299 (248) and centres the picture on row 177; lp_home turns Focus off for a paint with an empty block; merge leaves Focus as it was; tile underline row 43; lp_home notes the selected block's ring in fe_rows, so fe_old wipes it for a block without a picture too",
    "evidence": "EMU (test_floor_look.py, test_look_boot.py)",
-   "source": "helix-floor/floor/m4/look_header.c:234-235,254; helix-floor/floor/auto/look_panel_live.py:72-85; helix-floor/floor/m4/look_panel.c:4975-5023"
+   "source": "helix-floor/floor/m4/look_header.c:234-235,254; helix-floor/floor/auto/look_panel_live.py:72-85; helix-floor/floor/m4/look_panel.c:4975-5025"
   },
   {
    "screen": "Level meters",

@@ -605,7 +605,8 @@ fill_px:
 
 @ shown: Focus View has no picture for an empty block, and while the Action menu is open or a block is moved the chain has to be
 @ seen: for such a paint its flag (dm_cfg + 2) reads off, so the chain is drawn; it is put back after. LENT says so meanwhile:
-@ Home pressed during the paint takes it (plain_home), and the flag is left as pressed.
+@ Home pressed during the paint takes it (plain_home), and the flag is left as pressed. Pressed before that, since the flag was
+@ read (focus_pid): the flag is read again, off then, so nothing is lent and nothing is put back.
 shown:
     push {r0, r1, r4, lr}
     adr.w r4, dm_cfg
@@ -620,11 +621,13 @@ shown:
     cmp r0, #0
     bge sh_as_is
 sh_chain:
-    movs r2, #1
+    cpsid i
+    ldrb r2, [r4, #2]
     strb.w r2, [r4, #LENT]
     movs r2, #0
     strb r2, [r4, #2]
-    ldrd r0, r1, [sp]
+    cpsie i
+    pop {r0, r1}
     bl sh_body
     movs r3, #0
     cpsid i
@@ -634,7 +637,6 @@ sh_chain:
     strb.w r3, [r4, #LENT]
 sh_taken:
     cpsie i
-    add sp, #8
     pop {r4, pc}
 sh_as_is:
     pop.w {r0, r1, r4, lr}

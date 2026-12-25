@@ -2,7 +2,7 @@
  "sources": {
   "look_layout.py": "df1835ac7a44cec23c8f46baa2deb642",
   "m4/look_header.c": "f8ea6c805ec3bdcfd44779fe9a3b2fe3",
-  "m4/look_panel.c": "7b9a1cd36074466f44161aa06067cf88",
+  "m4/look_panel.c": "e4c71d56aeb62024d6f611d2ae93b10f",
   "m4/io_meter.c": "2b734427c8686e2e6612f2e82f2bb828",
   "m4/look_boot.c": "2f357c317240e03be20a409c0a1c4f61",
   "m4/look_ask.h": "3667f1b445a586347d69e1fbf28a523f",
@@ -23,40 +23,40 @@
   "panel": {
    "at": "0x1008e540",
    "file": "look_panel_nam_note_violet.bin",
-   "md5": "203326fd0bb73d84a042a162dc012703"
+   "md5": "964c3384389184db7bf083c33fefd7dd"
   },
   "far": {
    "at": "0x29f90000",
    "file": "look_panel_far_nam_note_violet.bin",
-   "md5": "f16f5f8b82669084cab18d256444583b"
+   "md5": "6f900181a221266e7e703a615a2cbdef"
   }
  },
  "places": {
-  "lp_home": "0x29f94168",
+  "lp_home": "0x29f94170",
   "nam_closed": "0x29f90318",
   "nam_open": "0x29f90336",
-  "nam_win_e": "0x29f981cc",
-  "nam_keep": "0x29f981c4",
-  "nam_tab": "0x29f981c8",
+  "nam_win_e": "0x29f981d8",
+  "nam_keep": "0x29f981d0",
+  "nam_tab": "0x29f981d4",
   "card_picture": "0x29f91004",
   "row_picture": "0x29f91114",
   "pictured": "0x10090bf8",
-  "nam_win_first": "0x29f981e8",
-  "nam_win_n": "0x29f981ec",
+  "nam_win_first": "0x29f981f4",
+  "nam_win_n": "0x29f981f8",
   "lp_turn": "0x29f9163e",
   "nam_rail": "0x29f91eba",
   "violet_panel": "0x29f92088",
-  "nam_top": "0x29f981f0",
-  "note_box": "0x29f94334",
+  "nam_top": "0x29f981fc",
+  "note_box": "0x29f94340",
   "named": "0x10090ec0",
-  "picture_of_name": "0x29f9569a",
+  "picture_of_name": "0x29f956a6",
   "violet_hooked": "0x10090ef0",
-  "violet_text": "0x29f940b4",
-  "violet_slider": "0x29f940d8",
-  "violet_slider_dim": "0x29f940fc",
-  "violet_slider_mid": "0x29f94120",
-  "violet_rect": "0x29f94144",
-  "noted": "0x29f981dc",
-  "note_locked": "0x29f981d8"
+  "violet_text": "0x29f940bc",
+  "violet_slider": "0x29f940e0",
+  "violet_slider_dim": "0x29f94104",
+  "violet_slider_mid": "0x29f94128",
+  "violet_rect": "0x29f9414c",
+  "noted": "0x29f981e8",
+  "note_locked": "0x29f981e4"
  }
 }

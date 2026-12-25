@@ -621,11 +621,11 @@ class Favorite(After):
         super()._count(uc, a, s, _)
 
     def _many(self, uc, *_):
-        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000 and uc.reg_read(UC_ARM_REG_SP) % 8 == 0
         self._ret(len(self.favs))
 
     def _favorite(self, uc, *_):
-        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000
+        assert uc.reg_read(UC_ARM_REG_R0) == 0x20305000 and uc.reg_read(UC_ARM_REG_SP) % 8 == 0
         i, out = uc.reg_read(UC_ARM_REG_R1), uc.reg_read(UC_ARM_REG_R2)
         uc.mem_write(out, bytes(1) + struct.pack("<I", self.favs[i]) + bytes(47))
         self._ret(0)

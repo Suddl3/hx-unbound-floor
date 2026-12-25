@@ -472,7 +472,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
 | Can `GET_VALUE` `0x28150828` fail at run time for the meter's two settings (vids 0xCC/0xCD; the meter keeps the last value)? | Offline reading | m4/floor_dsp_meter.s:42 |
 | Are `0x280d735c`, `0x280b1740` and `0x1000e034` veneers or leaf functions (no leading push)? | Offline reading | an earlier investigation (not in the repository) |
 | Which dev-mode tools still work? `dm_event2`, `event_log`, `fe_pre.s`, `rt_*.s`, `copy16` hard-code meter `0x1001f82c`. | A person (the user) | m4/dm_event2.s |
-| Home press value: does the panel post 0 or 1/2/3, and the mirror 1 or 1/2? | A Floor (spy) | m4/floor_dsp_meter.s:646; FINDINGS.md:902, 1032 |
+| Home press value: does the panel post 0 or 1/2/3, and the mirror 1 or 1/2? | A Floor (spy) | m4/floor_dsp_meter.s:648; FINDINGS.md:902, 1032 |
 | Sizes of dev-area addresses `0x29f00000`, `0x29f03000`, `0x29f05000`, `0x29f20000`, `ram_art`'s table | Offline reading | an earlier investigation (not in the repository) |
 | What is stock `0x2808ee50` (stubbed in tests; guess: widget registration)? | Offline reading | helix-floor/floor/test_look_panel.py:6-7, 36 |
 | Global EQ store `0x284e6998` (44-byte records) versus main store `0x284e80ac` (40-byte): two stores or two layouts? | Offline reading | an earlier investigation (not in the repository) |
