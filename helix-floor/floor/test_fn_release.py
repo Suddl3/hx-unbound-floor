@@ -193,18 +193,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "b42d481af667f5f6fdcf2bce8a3770b8"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "edbf6a04b22786c0b839fda892b6cbc5"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "13d77a0def32f599fc9a7c2ae8397905"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "b972aad274d3d97c874cc9458d9226e9"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "29405bdec3175d0d2e3d7046b7fcf186"
-LITE_RELEASE_MD5 = "d4ca1d1b736109fa511e49c1dcf54418"
-FULL_ONLY_RELEASE_S4_MD5 = "3a70b39e3eb7bf578de6bc9d9c18929a"
-FULL_ONLY_RELEASE_MD5 = "90188cd1b0201538866cc3f9051c568b"
+LITE_RELEASE_S4_MD5 = "48bdcd480a9977e46576aef0873faaf3"
+LITE_RELEASE_MD5 = "71fe6c921da5d49917b52f51a87b99c7"
+FULL_ONLY_RELEASE_S4_MD5 = "64ee4bd9c9260b51a3a0303035fbcf08"
+FULL_ONLY_RELEASE_MD5 = "ef74f181090218cf3ab95d7baaf8497f"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "74febad2559bd525e4358b990df199c4"
-FULL_ONLY_NOFILTER_S4_MD5 = "1f8333ebf0bee3ce2832e829a5271ddc"
+LITE_NOFILTER_S4_MD5 = "ffd827fa7af23f11f3de42bc3b90726f"
+FULL_ONLY_NOFILTER_S4_MD5 = "bdf8be5b2807a06a2edd0aa6b53fb9cc"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -1277,7 +1277,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "19729ead9c1b7d229c2208f6b3482cfa"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "c4c9d939aff54b6b121f4c9a87a54442"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
