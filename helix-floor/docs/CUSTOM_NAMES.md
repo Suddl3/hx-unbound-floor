@@ -6,7 +6,7 @@ Floor, **Global Settings > Unbound: Model Names**, chooses between them: Default
 
 The repository ships the mechanism, a neutral example (`helix-floor/names/names.example.csv`) and one ready-made
 list, `helix-floor/names/real_names.csv` (533 models, drafted from Line 6's public "Based on" list). The browser
-builder (`floor-web/`) has a box, "Real-gear names", that builds with that list. For a local build,
+builder (`floor-web/`) builds with that list. For a local build,
 point `NAM_NAMES` at it, or at your own copy. Real-gear names are third-party product names: see `NOTICE`.
 Pictures of the real gear to go with them are not in this repository; if you have a local pack, see
 [PICTURES.md](PICTURES.md#real-gear-pictures-when-real-gear-names-are-chosen).

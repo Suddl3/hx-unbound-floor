@@ -107,11 +107,11 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
 
 12. **Did the 22 Global Settings lost on savedadodo's Floor after installing Look A come from the firmware install's own
     "restore select factory settings" (FINDINGS.md:909), or from something Look A does?**
-    - **Why it matters / what it unlocks:** Whether Look A can damage user settings. The Look A web page tells players to note
-      their Global Settings first, so players may blame Look A.
+    - **Why it matters / what it unlocks:** Whether Look A can damage user settings. The builder page tells players to note
+      their Global Settings first.
     - **How to answer:** Install a build without Look A and compare settings before and after, noting all pages first.
     - **Needs:** A Floor.
-    - **Source:** FINDINGS.md:909; floor-web/index.html:90.
+    - **Source:** FINDINGS.md:909; floor-web/index.html:99.
 
 13. **Does the stock partition table's one-sector overlap (partition 12's last data sector `0x12090c` is partition 11's
     header) matter?**

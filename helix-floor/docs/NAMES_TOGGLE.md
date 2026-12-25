@@ -1,6 +1,6 @@
 # Line 6's names or the real gear's: the setting
 
-A build with both sets of model names (`NAM_NAMES`, the web builder's "Real-gear names", letter N) has the page **Global
+A build with both sets of model names (`NAM_NAMES`, letter N: both of the web builder's builds) has the page **Global
 Settings > Unbound: Model Names** with one knob:
 
 | Model Names | The lists, the block's title and knob panel show |
