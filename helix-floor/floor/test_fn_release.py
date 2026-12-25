@@ -3387,7 +3387,8 @@ def test_addrs_by_name():
     scripts/firmware_map.py indexes `addrs` by position or unpacks it as a tuple. On the Full-only release (LOOK_A_MIX, the
     meter declares settings) live.json's "settings" is Addrs.sett's base and "fs_tab" its table, as live_addresses gives
     them, and the module's value text goes on to the stock code (fs_next 0). (sh / st: the store's hole and placement
-    without NAM Full, stage_store; None here; metro: the metronome's place, METRONOME=1.)"""
+    without NAM Full, stage_store; None here; metro: the metronome's place, METRONOME=1;
+    switch: the names switch's, names_switch.py.)"""
     pos = re.compile(r"addrs\[|^\s*\w+(\s*,\s*\w+)+\s*=\s*addrs\s*(#.*)?$")
     hits = [f"{f}:{i}: {x.strip()}" for f in ADDRS_FILES
             for i, x in enumerate(open(os.path.join(HERE, f), encoding="utf-8").read().splitlines(), 1) if pos.search(x)]
@@ -3398,7 +3399,7 @@ def test_addrs_by_name():
         return
     d = addrs_facts()
     assert d["kind"] == "Addrs" and d["fields"][:12] == ["a1", "a2", "la", "ca", "cb", "tcode", "mirror", "meter", "fe",
-                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "tt"], d
+                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "tt", "switch"], d
     assert d["live"]["settings"] == d["sett"][0] == d["own_live"]["settings"], d
     assert d["live"]["fs_tab"] == d["own_live"]["fs_tab"] and d["fs_next"] == 0, d
     print(f"    Addrs {d['fields']}; live.json settings {d['live']['settings']}, fs_tab {d['live']['fs_tab']}")
@@ -3644,12 +3645,12 @@ if sett >= sm.RESERVE:          # the reserve: the module ends segment 1
     mod = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)
 else:                           # the tables' hole (NAM Full): reserved right below the info module's room
     mod = im.rd(sett, R.image_fn_hole(im, lite=LT).at("info") - sett)
-meter = S.collect([__import__("dsp_meter")])   # the meter's declarations (and Look A's, in every build): no filter's
+meter = S.collect([__import__("dsp_meter"), __import__("names_settings")])  # the meter's and the model names' (and Look A's, in every build): no filter's
 blob = S.read_blob(lambda va, n: im.rd(va, n))
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
-                                     ir_cls="ir_cls" in live,
-                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a"]
-                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD])],
+                                     ir_cls="ir_cls" in live, groups=blob["groups"], pages=blob["pages"],
+                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "names"]
+                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Model Names", [0xE2])],
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3666,8 +3667,8 @@ FILTER_OFF = {"lite": (LITE_NOFILTER_S4_MD5, 940, "0x1001ef38", "0x1001ed3c"),  
 def test_filter_off_mix():
     """The Full-only mix without NAM_IR_FILTER (the page's MNLF, the filter option unticked), in the release (the lite one:
     its store holds Lites, no filter steps the knob: stock stepping, the store title names by kind) and in the Full-only
-    fallback (FULL_ONLY_EXTRA): the filter's room is zeros, the live.json names no class table, the settings module is the
-    meter's alone (no IR Filter page: marker 2 has no ir_filter bit), and the editor info
+    fallback (FULL_ONLY_EXTRA): the filter's room is zeros, the live.json names no class table, the settings module has the
+    meter's and the model names' pages (no IR Filter page: marker 2 has no ir_filter bit), and the editor info
     module is where every FN mix of that profile puts it (the rooms do not depend on the switch). s4 == FILTER_OFF's
     pin. With the filter (test_store_look_a, test_lite_release_look_a) the room is the filter's."""
     res, why = build_res()
@@ -3682,14 +3683,14 @@ def test_filter_off_mix():
         s4 = os.path.join(stage, "floor2_s4.l6ia")
         assert md5(s4) == pin, (prof, md5(s4), pin)
         tmp = os.path.dirname(stage)
-        env = dict(base_env(), NAM_DSP_METER="1")
+        env = dict(base_env(), NAM_DSP_METER="1", NAM_NAMES="1", NAM_STORE_CMD="1", NAM_TABLES_SDRAM="1")   # the settings the mix has
         r = run_child(_FILTER_OFF, env, s4, os.path.join(tmp, "fn6c.hxf.live.json"), prof, timeout=600)
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 2924 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 3016 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's page alone), the info module at {d['info']}")
+              f"zeros, the settings module {d['size']} B (the meter's page and the model names'), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full
