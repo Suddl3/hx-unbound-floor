@@ -20652,7 +20652,7 @@
    "group": "everyday",
    "read_at": "helix-floor/floor/powercab_vol.py:58",
    "offline_evidence": "test_powercab_vol.py (the module in the emulator, with the link driver's callback, the EXP listeners and the cabs' reports), tests/test_floor_settings_powercab.py, tests/test_floor_web_build.py (test_powercab_volume_fits)",
-   "floor_evidence": "an earlier build, with the module in the seg0 cave and its settings stored as plain values, ran on a Floor with two Powercab 112 Plus cabs (2026-12-02); the placement in the tables' hole and the settings on pack word 62 have not run on a Floor",
+   "floor_evidence": "an earlier build, with the module in the seg0 cave and its settings stored as plain values, ran on a Floor with two Powercab 112 Plus cabs (2026-12-02); the placement in the tables' hole and the settings on pack word 62 ran on a Floor with two Powercab 112 Plus cabs on EXP 3 (2026-12-26: level, Max Volume, a cab's own knob put back, Off, settings kept over a restart); EXP 1 and EXP 2 have not run on a Floor in this placement",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_PC_VOLUME=0 in the shell builds a --mix without it, to compare with"
   },
   {
