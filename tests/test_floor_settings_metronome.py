@@ -45,7 +45,7 @@ def images(tmp_path_factory):
     def build(key):
         tmp = tmps[key]
         env = dict(os.environ, NAM_STAGE_DIR=str(tmp / "stage"), METRO_BANK="small", METRONOME="1" if key[-1] == "+" else "0",
-                   BROWSE="0")                           # (browsing's page: test_floor_settings_browse.py)
+                   BROWSE="0", NAM_PC_VOLUME="0")        # (their pages: test_floor_settings_browse.py, _powercab.py)
         out = tmp / "out.hxf"
         r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", key.strip("+"), "-o", str(out)],
                            env=env, cwd=FLOOR, capture_output=True, text=True, timeout=900)

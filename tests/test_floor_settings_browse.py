@@ -24,6 +24,7 @@ import settings as S  # noqa: E402
 PLACES = [("browse.presets", 59, 12, 4, 0xDD, 0), ("browse.blocks", 59, 16, 4, 0xDE, 1),
           ("browse.chain", 59, 20, 4, 0xDF, 2), ("browse.back", 59, 24, 3, 0xE0, 3)]
 KEYS = [p[0] for p in PLACES]
+MINE_LINES = [p for p in S.REGISTRY if p.group == "browse"]
 MINE = 0x7FFF << 12                                     # their bits of word 59: 12..26
 KEPT = S.Place("look_a.version", "look_a", 59, 11, 1, 0xDC, None)     # bit 11 and this vid: the version knob's (PR 87)
 LOADS = ("Default", "Click", "0.5 s", "1 s", "1.5 s", "2 s", "3 s", "5 s")
@@ -114,7 +115,8 @@ def images(tmp_path_factory):
     def build(key):
         mix, metronome, browse = BUILDS[key]
         tmp = tmps[key]
-        env = dict(os.environ, NAM_STAGE_DIR=str(tmp / "stage"), METRO_BANK="small", METRONOME=metronome, BROWSE=browse)
+        env = dict(os.environ, NAM_STAGE_DIR=str(tmp / "stage"), METRO_BANK="small", METRONOME=metronome, BROWSE=browse,
+                   NAM_PC_VOLUME="0")                    # (the Powercab page: test_floor_settings_powercab.py)
         out = tmp / "out.hxf"
         r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", mix, "-o", str(out)],
                            env=env, cwd=FLOOR, capture_output=True, text=True, timeout=900)

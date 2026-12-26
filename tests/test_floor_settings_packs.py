@@ -36,7 +36,7 @@ PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb th
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
 PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])           # with M, whose builds have the picture store
-HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob", "interface", "names")]   # what `images` (none) can show
+HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob", "interface", "names", "powercab_vol")]   # what `images` (none) can show
 GROUPS = S.MAGIC2 << 19 | sum(1 << S.GROUPS.index(g) for g in ("dsp_meter", "ir_filter", "look_a", "pictures"))
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
@@ -395,7 +395,7 @@ def old_image(tmp_path_factory):
     env = dict(os.environ)
     env.update(__import__("re").findall(r'(\w+): "([^"]*)"', WORKER.split("var BASE_ENV")[1].split("};")[0]))
     env.update(NAM_DSP_OPT="1", NAM_DSP_METER="1", NAM_IR_FILTER="1", NAM_STAGE_DIR=str(tmp / "stage"))
-    for k in ("NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE"):
+    for k in ("NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE", "NAM_PC_VOLUME"):
         env.pop(k, None)
     out = tmp / "old.hxf"
     r = subprocess.run([sys.executable, str(Path(root) / "helix-floor" / "floor" / "build_floor2.py"),

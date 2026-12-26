@@ -1401,7 +1401,7 @@ def worker_env():
     body = re.search(r"var BASE_ENV = \{(.*?)\};", src, re.S)[1]
     store = re.search(r"var TOGGLE_ENV = \{.*?\n  store: \{([^}]*)\}", src, re.S)[1]
     env = dict(re.findall(r'(\w+): "([^"]*)"', body) + re.findall(r'(\w+): "([^"]*)"', store))
-    assert env.pop("METRONOME") == env.pop("BROWSE") == "1"
+    assert env.pop("METRONOME") == env.pop("BROWSE") == env.pop("NAM_PC_VOLUME") == "1"
     return env
 
 
@@ -3385,7 +3385,7 @@ def test_addrs_by_name():
         return
     d = addrs_facts()
     assert d["kind"] == "Addrs" and d["fields"][:12] == ["a1", "a2", "la", "ca", "cb", "tcode", "mirror", "meter", "fe",
-                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "tt"], d
+                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "pcv", "tt"], d
     assert d["live"]["settings"] == d["sett"][0] == d["own_live"]["settings"], d
     assert d["live"]["fs_tab"] == d["own_live"]["fs_tab"] and d["fs_next"] == 0, d
     print(f"    Addrs {d['fields']}; live.json settings {d['live']['settings']}, fs_tab {d['live']['fs_tab']}")

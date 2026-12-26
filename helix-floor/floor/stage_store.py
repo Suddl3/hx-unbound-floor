@@ -17,8 +17,9 @@ as NAM Full's (fullnam_route.fn_hole), from hole_start() to the IR title:
 - from the top down, the rooms stage_main fills: the IR filter's (filter_room(): the lite filter's size, reserved
   whether or not the build has the filter, so nothing below depends on that switch), below it the editor info module's
   (info_room(blocks): the largest module of the build's NAM blocks), and below that, in a mix whose features declare
-  on-unit settings, the settings module's (stage_main reserves it at its built size). So the info module, the IR filter
-  and the settings module are never put after segment 1 or in the reserve: segment 1 ends with the Focus View reader,
+  on-unit settings, the settings module's (stage_main reserves it at its built size, with the Powercab volume module
+  behind it, one room). So the info module, the IR filter, the settings module and the Powercab volume module are never
+  put after segment 1 or in the reserve: segment 1 ends with the Focus View reader,
   the clock-stop wrappers and (NAM_PEDAL) the screen mirror, and Look A has their room;
 - from the start up, back to back, each word aligned (place()): the 0x13 command module and the store core (nam_store's
   lite variants, built for the feed host), the feed host (host_part(): the boot hook's target and a class-3 listener
@@ -128,7 +129,8 @@ def new_hole(end, blocks):
 
 
 def settings_room(h, size):
-    """The settings module's room (its built size), right below the info module's."""
+    """The settings module's room (its built size, with the Powercab volume module's behind it when the build has it),
+    right below the info module's."""
     return h.reserve("settings", (size + 3) & ~3)
 
 

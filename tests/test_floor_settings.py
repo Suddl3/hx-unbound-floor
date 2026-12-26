@@ -1,8 +1,8 @@
 """The Floor build with and without feature settings (settings.py), from the stock Helix Floor 3.80.0 .hxf (not in the
 repo: point HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf). Each build runs build_floor2.py with the web builder's
 environment (floor-web/floor-worker.js BASE_ENV + toggles; the page always runs the DSP rewrites) but without the
-metronome and browsing settings, which only a --mix build can have (their own tests are test_floor_settings_metronome.py
-and test_floor_settings_browse.py), about 15 s each.
+metronome and browsing settings, which only a --mix build can have, and without the Powercab volume (their own tests are
+test_floor_settings_metronome.py, _browse.py and _powercab.py), about 15 s each.
 
 - With no feature that declares a setting, the plain mix is its reference MD5: the framework adds nothing.
 - With the DSP meter, Global Settings gets the Unbound category: the built main program is run in unicorn (the stock
@@ -38,7 +38,7 @@ def build(tmp_path, mix="", **extra):
             env.update(re.findall(r'(\w+): "([^"]*)"', re.search(key + r": \{([^}]*)\}", toggles).group(1)))
     env["NAM_DSP_OPT"] = "1"
     env["METRO_MIX"] = mix                      # (as the worker's envOf: which features' pages the build has)
-    for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE"):
+    for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE", "NAM_PC_VOLUME"):
         env.pop(k, None)
     env.update(extra)
     # the stage files (floor2_s1..s4.l6ia, 90 MB each) next to the output, not in helix-floor/build, which every build of
@@ -56,8 +56,8 @@ def reference(mix):
     return dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))[mix]
 
 
-# The store's plain mix C and the meter's mix M without the metronome and browsing settings (as --mix with
-# METRONOME=0 BROWSE=0): no feature of C's
+# The store's plain mix C and the meter's mix M without the metronome, browsing settings and the Powercab volume (as
+# --mix with METRONOME=0 BROWSE=0 NAM_PC_VOLUME=0): no feature of C's
 # declares a setting then. The framework-adds-nothing check pins the build itself.
 MAIN_PLAIN = "c4c9d939aff54b6b121f4c9a87a54442"
 METER_PLAIN = "e8adce8687ddb17f1679b52e6468f01a"
@@ -351,8 +351,8 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
     by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
     "IR Filter", "Model Knob" (the version knob: every mix with NAM Full and Look A has the NAM features,
-    build_floor2.nam_features), the metronome's two, "Browsing", "Interface" and "Model Names", the switch's knob steps its vid 0xCE, marker 2 names
-    the eight groups (0x2F4000FF; the names' the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
+    build_floor2.nam_features), the metronome's two, "Browsing", "Interface", "Look A", "Pictures", "Model Names" and "Powercab", the switch's knob steps its vid 0xCE, marker 2 names
+    the ten groups (0x2F4003FF; the Powercab's the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
     is pack word 58's value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
     NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
     engine 517), and the seg0 cave ends below 0x1001ff00."""
@@ -379,14 +379,15 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     import look_settings as LS  # noqa: E402
     import pictures_settings as PS  # noqa: E402
     import names_settings as NS  # noqa: E402
+    import powercab_vol as PV  # noqa: E402
     import fn1_arm_facts as F  # noqa: E402
     im = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0))
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
     assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR Filter"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT, LS, PS, NS)])
-    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4001FF and S.groups_mask(decl) == 0x1FF
+    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT, LS, PS, NS, PV)])
+    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4003FF and S.groups_mask(decl) == 0x3FF
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
                                                                ("Unbound: IR Filter", [0xCE]),
                                                                ("Unbound: NAM Knobs", [0xDC, 0xE1]),
@@ -396,7 +397,8 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
                                                                ("Unbound: Interface (restart to apply)", [0xE4]),
                                                                ("Unbound: Look A", [0xCF, 0xD0]),
                                                                ("Unbound: Pictures", [0xE6, 0xE7]),
-                                                               ("Unbound: Model Names", [0xE8])]
+                                                               ("Unbound: Model Names", [0xE8]),
+                                                                ("Unbound: Powercab", [*range(0xE9, 0xEC)])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)

@@ -67,6 +67,9 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `pictures.blocks` | 0xE6 | 62 | 11 | 1 | Unbound: Pictures, slot 1 | - |
 | `pictures.focus_view` | 0xE7 | 62 | 12 | 1 | Unbound: Pictures, slot 2 | - |
 | `names.models` | 0xE8 | 62 | 13 | 1 | Unbound: Model Names, slot 1 | - |
+| `powercab_vol.cab1` | 0xE9 | 62 | 14 | 2 | Unbound: Powercab, slot 1 | - |
+| `powercab_vol.cab2` | 0xEA | 62 | 16 | 2 | Unbound: Powercab, slot 2 | - |
+| `powercab_vol.max` | 0xEB | 62 | 18 | 4 | Unbound: Powercab, slot 3 | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 
@@ -90,7 +93,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 14, 2, 0xE9, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 22, 2, 0xEC, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -220,8 +223,10 @@ small by reading right before each write, and reads back after it.
   its room is reserved from the hole's top, right below the editor info module's room.
   With the metronome (every `--mix` build; here without the store or NAM Full) a module the cave has no room for goes in the tables' hole, right
   behind the metronome's, and never after segment 1.
-- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 14, with vid 0xE9 (`next_place` gives the place). Its bits
-  0 and 8..13 are taken, and 1..7 stay free.
+  The Powercab volume module (`powercab_vol.py`, in every `--mix` build) sits right behind the settings module, in the
+  same room; in a store-off build without the metronome (`METRONOME=0`) that room is the hole's start when the cave is full.
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 22, with vid 0xEC (`next_place` gives the place). Its bits
+  0 and 8..21 are taken, and 1..7 stay free.
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 

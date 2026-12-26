@@ -22,7 +22,8 @@ import settings as S  # noqa: E402
 KEY = "interface.look"
 PAGE = ("Unbound: Interface (restart to apply)", [0xE4])
 LOOK_A = ("Unbound: Look A", [0xCF, 0xD0])              # behind it: Look A's own settings (look_settings.py)
-PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])          # the last (pictures_settings.py)
+PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])          # (pictures_settings.py)
+POWERCAB = ("Unbound: Powercab", [0xE9, 0xEA, 0xEB])  # the last (powercab_vol.py)
 PAGES_OF = """
 import json
 import dsp_meter, ir_filter, version_knob_settings, metro_settings, browse_settings, interface_settings, pictures_settings, settings as S
@@ -84,13 +85,14 @@ def table(f):
 def test_built_images(images):
     f, plain = Fw(images["look"]), Fw(images["plain"])
     t, other = table(f), table(plain)
-    assert t["pages"][-3:] == [PAGE, LOOK_A, PICTURES], t["pages"]
-    assert other["pages"][-1] == PICTURES and t["pages"][:-3] == other["pages"][:-1], "the other pages unmoved"
-    assert other["groups"][-1] == "pictures" and t["groups"] == other["groups"][:-1] + ["interface", "pictures"], t["groups"]
+    assert t["pages"][-4:] == [PAGE, LOOK_A, PICTURES, POWERCAB], t["pages"]
+    assert other["pages"][-2:] == [PICTURES, POWERCAB] and t["pages"][:-4] == other["pages"][:-2], "the other pages unmoved"
+    assert other["groups"][-2:] == ["pictures", "powercab_vol"]
+    assert t["groups"] == other["groups"][:-2] + ["interface", "pictures", "powercab_vol"], t["groups"]
     f.boot()
     v, s = V[KEY], I.SETTINGS[0]
     assert f.rec(62) == S.PACK_WORD and f.get(v) == I.LOOK_A
-    page = len(t["pages"]) - 3
+    page = t["pages"].index(PAGE)
     assert f.repaint(6, page, 62) == [0] and f.repaint(6, page, 58) == []
     assert f.label(v) == "\n".join(s.label) and [f.text(v, n) for n in (0, 1)] == ["Default", "Look A"]
     f.u.mem_write(SCRATCH + 0x400, bytes(0x28))

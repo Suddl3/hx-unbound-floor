@@ -29,8 +29,10 @@ LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1,
          ("version_knob.version_lock", 62, 0, 1, 0xE1, 1, 0), ("interface.look", 62, 8, 2, 0xE4, 0, 0),
          ("interface.asked", 62, 10, 1, 0xE5, None, 0), ("pictures.blocks", 62, 11, 1, 0xE6, 0, 0),
          ("pictures.focus_view", 62, 12, 1, 0xE7, 1, 0),
-         ("names.models", 62, 13, 1, 0xE8, 0, 0)]
-NEXT = (62, 14, 0xE9)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
+         ("names.models", 62, 13, 1, 0xE8, 0, 0),
+         ("powercab_vol.cab1", 62, 14, 2, 0xE9, 0, 0), ("powercab_vol.cab2", 62, 16, 2, 0xEA, 1, 0),
+         ("powercab_vol.max", 62, 18, 4, 0xEB, 2, 0)]
+NEXT = (62, 22, 0xEC)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
 
 
 class FakeImage:
@@ -128,13 +130,13 @@ def test_registry_lines():
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
-    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), 0xE4, 0xE5, 0xE6, 0xE7, 0xE8]
+    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), *range(0xE4, 0xEC)]
     assert [p.key for p in S.REGISTRY if p.word == 59 and p.lsb <= 11 < p.lsb + p.width] == ["version_knob.lock"]
     assert S.next_place(1, S.REGISTRY[:16]) == (59, 11, 0xDD), "and so is vid 0xDC: never given out"
     assert S.next_place(1) == NEXT, "a new setting: the next free bits and vid"
     assert S.next_place(22, S.REGISTRY[:5]) == (59, 0, 0xD1), "the next word when it does not fit"
     assert S.STORAGE_ORDER == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132, 61, 74, 122, 118, 119)
-    assert S.next_place(2) == NEXT, "past word 59: the next ID in the storage order (62 taken up to bit 13)"
+    assert S.next_place(2) == NEXT, "past word 59: the next ID in the storage order (62 taken up to bit 21)"
     full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 0, 27, 0x180 + w, None) for w in S.PACK_WORDS[2:])
     assert raises(lambda: S.next_place(1, full_up)), "every pack word full: the shipped IDs are not taken"
     no129 = tuple(p for p in full_up if p.word not in (129, 130))
@@ -146,7 +148,7 @@ def test_interface():
     """The interface (interface_settings.py): Look A unless set to Default, on a page of its own, after Browsing, only in a
     build that can carry Look A; room for two more looks in its field."""
     import interface_settings as I
-    assert S.GROUPS[-3] == "interface" and "interface" not in S.ALWAYS
+    assert S.GROUPS[-4] == "interface" and "interface" not in S.ALWAYS
     s, asked = I.SETTINGS
     S.check(s)
     S.check(asked)
@@ -164,10 +166,10 @@ def test_interface():
 
 
 def test_pictures():
-    """Block Pictures and Focus View (pictures_settings.py): On unless set to Off, on the last page, in every build with the
+    """Block Pictures and Focus View (pictures_settings.py): On unless set to Off, on a page of their own, in every build with the
     picture store."""
     import pictures_settings as P
-    assert S.GROUPS[-2] == "pictures" and "pictures" not in S.ALWAYS
+    assert S.GROUPS[-3] == "pictures" and "pictures" not in S.ALWAYS
     for s, key in zip(P.SETTINGS, ("pictures.blocks", "pictures.focus_view"), strict=True):
         S.check(s)
         assert (s.key, s.choices[P.OFF], s.choices[P.ON], s.default, s.category) == (key, "Off", "On", P.ON, S.UNBOUND)
@@ -230,7 +232,7 @@ def test_collect_rules():
 
 def test_registry_rules():
     """The registry's own rules: only pack words, fields inside them and apart, one vid, key and slot each."""
-    base = S.Place("ir_filter.x", "ir_filter", 62, 14, 2, NEXT[2], 1)
+    base = S.Place("ir_filter.x", "ir_filter", 62, NEXT[1], 2, NEXT[2], 1)
     S.check_registry(S.REGISTRY + (base,))
     for why, change in (("not a pack word", dict(word=56)), ("the marker", dict(word=57)),
                         ("the second marker", dict(word=60)), ("no spare ID", dict(word=64)),

@@ -447,7 +447,7 @@ def settings_pages(v):
     out = {}
     for category, steps in CATEGORIES:
         wide = v.get(PAGE_MARKER)
-        for page in range(round(800 / wide) if 80 <= wide <= 400 else 1):
+        for page in range(round(800 / wide) if 40 <= wide <= 400 else 1):
             if page:
                 v.press(PAGE_RIGHT)
             picture = v.done()

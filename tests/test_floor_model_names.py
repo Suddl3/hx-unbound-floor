@@ -318,7 +318,7 @@ def test_identify_and_the_settings_table(images, mix):
     page = ("Unbound: Model Names", [0xE8])
     assert (page in [(t, list(v)) for t, v in table["pages"]]) == ("N" in mix)
     if "N" in mix:
-        assert table["pages"][-1] == page and unit.get(M.HOME) == M.MAGIC
+        assert [p for p in table["pages"] if p[0] != "Unbound: Powercab"][-1] == page and unit.get(M.HOME) == M.MAGIC
         at = unit.get(M.HOME + M.HEAD_FEAT)
         assert unit.rd(at - 1, 5) == b"\xa4line"
         import unbound_info

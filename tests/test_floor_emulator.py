@@ -14,7 +14,8 @@ import pytest
 FLOOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helix-floor", "floor")
 
 EMULATOR = ["test_dsp_meter", "test_focus_emmc", "test_block_look", "test_block_icons", "test_emmc_art", "test_clk_stop", "test_tuner_trails", "test_screen_mirror", "test_unbound_info", "test_floor_look",
-            "test_ir_filter", "test_settings", "test_settings_m4", "test_settings_tab", "test_bridge_port"]
+            "test_ir_filter", "test_settings", "test_settings_m4", "test_settings_tab", "test_bridge_port",
+            "test_powercab_vol"]
 
 HOST_SCRIPTS = [
     "test_arm_guards", "test_dsp_opt", "test_fe_pre", "test_ir_title", "test_live_bulk", "test_probe", "test_ram_art",
@@ -140,7 +141,8 @@ def test_floor_scripts_are_classified():
 
 
 @pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "block_look.py", "unbound_info.py", "ir_filter.py",
-                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "path_note.py"])
+                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "path_note.py",
+                                    "powercab_vol.py"])
 def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")

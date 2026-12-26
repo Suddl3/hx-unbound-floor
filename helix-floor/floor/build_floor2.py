@@ -110,6 +110,8 @@ settings module go in the seg0 cave or after segment 1 (the reserve above Look A
 Every mix has the metronome (stage_metro.py) and browsing settings (stage_browse.py: presets, models and chain blocks can
 load after a delay or on a press), both off until they are switched on at the Floor. METRONOME=0 or BROWSE=0 builds the
 mix without that one, to compare with (the default name ends in _NOMETRO / _NOBROWSE); another build refuses them.
+Every mix also has the Powercab volume (powercab_vol.py: linked Powercab cabs follow an EXP input), off until a cab's
+source is set at the Floor. NAM_PC_VOLUME=0 builds the mix without it (the name ends in _NOPCVOL).
 Every mix with NAM Full and the new screens (nam_features: F and L) also has the NAM features, NAM_FEATURES: the NAM
 amp list (amp_list.py), "Used by NAM Full" (full_note.py), NAM in violet (Look A's violet parts) and the version knob
 (version_knob.py). Any of them =0 in the shell builds such a mix without it and what needs it (nam_features_off), to
@@ -226,7 +228,8 @@ MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": 
                 **{k: _STORE_ENV[k] for k in ("NAM_SCREEN_MIRROR", "NAM_CLK_STOP", "NAM_TUNER_TRAILS")},
                 "NAM_TABLES_SDRAM": "1",
                 "METRONOME": "1",            # the metronome (stage_metro.py): in every mix, Off until it is switched on
-                "BROWSE": "1"}               # browsing settings (stage_browse.py): likewise, each at Default until changed
+                "BROWSE": "1",               # browsing settings (stage_browse.py): likewise, each at Default until changed
+                "NAM_PC_VOLUME": "1"}        # the Powercab volume (powercab_vol.py): likewise, Off until a cab's source is set
 MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
                   "M": {k: _STORE_ENV[k] for k in ("NAM_DSP_METER", "NAM_FOCUS_VIEW", "NAM_EMMC_ART")},
                   "N": {"NAM_NAMES": _STORE_ENV["NAM_NAMES"]},
@@ -236,10 +239,12 @@ MIX_FULL_DROPS = ("NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_DSP_COST")   # NAM
 MIX_SPLASH = os.path.join(HERE, "splash", "unbound_boot.png")
 MIX_SHELL = ("NAM_", "LOOK_", "FN6")         # what --mix removes from the shell (LOOK_COMPILE starts zig; FN6* leak)
 # what --mix keeps from the shell: the stage folder, the NAM features' switches (NAM_FEATURES: =0 builds a mix without
-# one, =1 is refused on a mix without them; nam_features_off) and the version knob's controller mask
+# one, =1 is refused on a mix without them; nam_features_off), the version knob's controller mask and the Powercab
+# volume's switch (in every mix; =0 builds it without)
 MIX_KEEP = ("NAM_STAGE_DIR", "NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET",    # (NAM_FULL_NOTE: full_note.py, the same kind)
             "NAM_VERSION_KNOB", "NAM_VERSION_KNOB_KEEP",                       # (version_knob.py: the same kind)
-            "NAM_PATH_NOTE")                 # (path_note.py: "Used by NAM Full" on the stock's screens; =0 leaves it out)
+            "NAM_PATH_NOTE",                 # (path_note.py: "Used by NAM Full" on the stock's screens; =0 leaves it out)
+            "NAM_PC_VOLUME")                                                   # (powercab_vol.py: =0, a mix without it)
 # The NAM features: the NAM amp list (amp_list.py: NAM's captures in the model list, its own row in Look A's rail), "Used
 # by NAM Full" on path 2 (full_note.py), NAM in violet (Look A's nam_note_violet parts) and the version knob
 # (version_knob.py). On in every mix that can carry them, nam_features: NAM Full (F: the amp list takes over the boot
@@ -906,7 +911,7 @@ def _main():
                        and not (twin and k == fn_overlay.ENV))
         for k in shell:
             del os.environ[k]
-        no_metro, no_browse = (os.environ.get(k) == "0" for k in ("METRONOME", "BROWSE"))
+        no_metro, no_browse, no_pcvol = (os.environ.get(k) == "0" for k in ("METRONOME", "BROWSE", "NAM_PC_VOLUME"))
         nam_asked = [k for k in NAM_FEATURES if os.environ.get(k) == "1"]
         if nam_asked and not nam_features(mix):
             sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in nam_asked),
@@ -925,6 +930,9 @@ def _main():
         if no_browse:                        # BROWSE=0: likewise without browsing settings
             os.environ["BROWSE"] = "0"
             print("build_floor2: BROWSE=0: this mix without browsing settings")
+        if no_pcvol:                         # NAM_PC_VOLUME=0: likewise without the Powercab volume
+            os.environ["NAM_PC_VOLUME"] = "0"
+            print("build_floor2: NAM_PC_VOLUME=0: this mix without the Powercab volume")
         print(f"build_floor2: --mix {mix or 'none'} (the web builder's environment)" +
               (f"; removed from the shell's: {', '.join(shell)}" if shell else ""))
     elif any(os.environ.get(k) == "1" for k in NAM_FEATURES):
@@ -1004,6 +1012,8 @@ def _main():
         out = out[:-4] + "_NOMETRO.hxf"
     if mix is not None and os.environ.get("BROWSE") == "0" and "-o" not in argv:
         out = out[:-4] + "_NOBROWSE.hxf"
+    if mix is not None and os.environ.get("NAM_PC_VOLUME") == "0" and "-o" not in argv:
+        out = out[:-4] + "_NOPCVOL.hxf"
     b = os.path.join(ROOT, "build", FN6C_BUILDS[FULL_FLAG][2]) if fn6c else os.path.join(ROOT, "build")
     if fn6c:
         sys.stdout = _Tee(sys.stdout, open(out + ".log", "w", encoding="utf-8"))
@@ -1168,6 +1178,7 @@ def _main():
     if "L" in (mix or ""):                   # Look A, as the web builder adds it: before packing, in its environment
         env_now = dict(os.environ)
         os.environ.update(mix_env(mix), BROWSE=env_now["BROWSE"],        # (BROWSE=0: without its looks too;
+                          NAM_PC_VOLUME=env_now["NAM_PC_VOLUME"],
                           **{k: env_now[k] for k in NAM_FEATURES if k in env_now})   # NAM_VIOLET=0: its parts)
         bf.run(os.path.join(HERE, "stage_look.py"), "--l6ia", s4, s4 + ".look", "--live", s4 + ".live.json")
         os.environ.clear()
