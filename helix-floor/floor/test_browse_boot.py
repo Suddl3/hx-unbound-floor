@@ -72,7 +72,11 @@ def test_the_browsing_page_is_in():
     im = image()
     assert S.image_has_module(im)
     t = S.read_blob(im.rd)
-    assert t["pages"][-1] == PAGE and t["groups"][-1] == "browse"
+    assert t["pages"].count(PAGE) == 1 and [p[0] for p in t["pages"]].count(PAGE[0]) == 1
+    group = {e["vid"]: e["group"] for e in t["entries"]}
+    pages = list(dict.fromkeys(group[vids[0]] for _, vids in t["pages"]))
+    assert pages == [g for g in S.page_order() if g in pages], "the pages in their groups' order"
+    assert "browse" in t["groups"] and "browse" in pages
 
 
 def test_the_reset_code_leaves_it():
