@@ -10,20 +10,30 @@ read, the card busy for KBOUND ticks) or with every byte 0: the Lite captures, t
 Each entry of ours carries its group at +0x27 (KIND_AT, the name field's last byte; 0 without a table), which Look
 A's NAM tabs read (Amps, Amp+Cab, Pedals, Other; without: Amps, Pedals, Blocks). Picking an entry inserts its block (A2 Lite 380, Lite 16
 516, Lite 14 572, Pedal 768, by the file's kind and layer class) and sets the Model to the entry's store number. With
-no capture the folder is as before. Look A shows each entry's picture by its store number.
+no capture the folder is as before. Look A shows each entry's picture by its store number, or its type's drawing
+(look_panel.c card_picture) when the store has none for it.
 
 m4/amp_list.s (position independent, its bytes and symbols checked in like knob_lock's) holds the code. Patches:
 - the boot stub's last init word (stage_full's: afb_init, or nc_init) -> al_init, which registers the UI tick
   listener that writes the list once, then calls that init;
 - the assign stub's word 0x28148a88 (the IR filter's tramp; a stock stub gets the tramp) -> al_assign;
+- the favorites' two calls of the block's name (FAVNAME_SITES) -> al_favname: a favorite made of a NAM block is named
+  as its capture, by the block type's name with no capture at its Model; the footswitches' labels in Pedal Edit mode
+  (LABEL_SITE) the same;
+- the joystick wheel's calls (CALL_SITES: the next and the previous model, their search for the block's place) ->
+  al_next, al_prev, al_search, and the assign stub it uses (0x28148a8c) -> al_jassign: the wheel steps through the
+  captures one by one and sets each one's number. The block description (0x28148ccc) -> al_desc, which answers
+  Browsing's calls, the wheel's and, on the stock's screens, the opening model list's with the capture at the block's Model, one the block plays (ir_filter.KTAB: an A2
+  Lite also Lite 16 and Lite 14 captures, a Lite 16 also Lite 14 ones, whose entries have their own preset ids: for
+  the wheel; Browsing is told the block type's entry then, as Look A's list opens);
 - with Look A: a 32-byte SDRAM part AL_VENEER in Look A's reset copy (four `ldr.w pc` veneers), and in Look A's far
   part: the two calls of stored_picture (model grid, picture_of_name) -> al_pic_r4 / al_pic_r3; row_name's first
   word -> a branch to al_row (a row of ours: its 25-character name and its number's picture); the preview's
   `add.w r0, r4, #0xe` (an item's name) -> a call of al_pname (ours: the 25-character name).
 The items carry the name cut to 16 (the stock copies a row's name with strncpy(17) and no NUL: a longer name runs
-into the stack, "FNDR BFDRI VB Cle???Amp" on a Floor); NAMES (128 x 26 B) the name cut to 25, for Look A.
+into the stack, "FNDR BFDRI VB Cle???Amp" on a Floor); NAMES (133 x 26 B) the name cut to 25, for Look A.
 Every stock byte the module relies on is asserted first (STOCK); the module goes into the tables' hole's zeros, right
-below the lowest module at its top; the list (ITEMS, 128 x 48 B) and NAMES go to fixed places in the NAM block
+below the lowest module at its top; the list (ITEMS, 133 x 48 B) and NAMES go to fixed places in the NAM block
 (BLOCK, segment 2's unused DSP-program copy below Browsing), zeroed by the build. (Before: all three in the hole, with
 1 KB kept free for knob_lock.py's parked lock, which is in no branch.) A build without NAM_AMP_LIST=1 is byte for byte as before.
 
@@ -47,16 +57,19 @@ BIN = os.path.join(HERE, "m4", "amp_list.bin")
 SYMS = os.path.join(HERE, "m4", "amp_list.json")
 SYMBOLS = ("al_init", "al_tick", "al_fill", "al_kinds", "al_assign", "al_stock_assign", "al_pic_r4", "al_pic_r3", "al_pic",
            "al_cutlen", "al_putname", "al_rowitem", "al_row", "al_pname",
-           "al_fillnow", "al_desc", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
-CODE_SYMBOLS = 17                       # the first 17: code (Thumb, even offsets)
+           "al_fillnow", "al_desc", "al_model", "al_find", "al_plain", "al_favname",
+           "al_next", "al_prev", "al_here", "al_search", "al_jassign", "al_stock_jassign", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
+CODE_SYMBOLS = 27                       # the first 27: code (Thumb, even offsets)
 D = dict(ITEMS=0, ANCHOR=4, NTYPES=8, OLDINIT=12, OLDASSIGN=16, SPIC=20, ANC=24, STATE=40, COUNT=44, LSN=48, NAMES=76,
-         NAMED=80, PICTURED=84, PON=88, KSTATE=92, KBUSY=96, KMODE=100, KINDS=104, RET4=232, OLDDESC=236)
+         NAMED=80, PICTURED=84, PON=88, KSTATE=92, KBUSY=96, KMODE=100, KINDS=104, RET4=232, OLDDESC=236,
+         WDESC=240, OLDJ=244, HERE=248, PLACED=252, PBLOCK=256, PPID=260, PMODEL=264, PSTORED=268)
 # the kind table (m4/amp_list.s al_kinds): the icon store header's sectors 0..4 read into KBUF (free SDRAM between the
 # editor info manifest's buffer, 0x29904000..0x29905000, and Focus View's picture cache at 0x29910000)
 ICON_STORE, KSECS, NAM_MARK, KIND_TAB, KBUF, KBOUND, KIND_AT = 0x440000, 5, 1912, 2176, 0x29905000, 500, 0x27
 GROUPS = ("Amps", "Amp+Cab", "Pedals", "Other")       # group 1..4 (Look A's tab names with the kind table)
 TAG = (0xA1, 0x5E)                      # +0x2a, +0x2b of an entry of ours; +0x29 its store number
-MAXN, ISIZE, ROOM = 128, 48, 25         # ROOM: the names Look A draws (NAMES, 26 B each)
+MAXN, ISIZE, ROOM = 128, 48, 25         # store numbers; ROOM: the names Look A draws (NAMES, 26 B each)
+MAXE = MAXN + 5                         # entries: a capture at every number and the five block types (VISIBLE)
 SROOM, SCUTMIN = 16, 8                  # the item's own name (+0xe): what the stock's rows hold (strncpy 17, no NUL)
 # The NAM block: 64 KB of segment 2's unused DSP-program copy (FIRMWARE_MAP e2-copy) right below Browsing's module
 # (browse.BASE). The image holds the stock copy there (BLOCK_MD5, checked before anything is written); the boot loader
@@ -65,9 +78,10 @@ SROOM, SCUTMIN = 16, 8                  # the item's own name (+0xe): what the s
 # from BLOCK_FREE on nothing yet. Look A takes a list in 0x28000000..0x29000000 (look_panel.c's list checks).
 BLOCK, BLOCK_END = 0x28040000, 0x28050000
 BLOCK_MD5 = "ee30963209b65e4104e6b0e44bd87815"          # 3.80.0's bytes at BLOCK..BLOCK_END
-ITEMS_AT = BLOCK                                        # MAXN x ISIZE = 6,144 B
-NAMES_AT = ITEMS_AT + MAXN * ISIZE                      # MAXN x (ROOM + 1) = 3,328 B, to 0x28042500
-LISTS_END = 0x28043000                                  # (then the version knob's home)
+ITEMS_AT = BLOCK                                        # MAXE x ISIZE = 6,384 B
+NAMES_AT = ITEMS_AT + MAXE * ISIZE                      # MAXE x (ROOM + 1) = 3,458 B, to 0x28042672
+CALLS_AT = 0x28042F80                                   # 8-byte jumps to the module, for the stock's calls of it (the
+LISTS_END = 0x28043000                                  # module is out of their bl range); then the version knob's home
 BLOCK_FREE = 0x28048000
 
 FOLDER = (12, 2)
@@ -75,10 +89,21 @@ FOLDER_PTR = 0x28134220 + 4 * (4 * FOLDER[0] + FOLDER[1])      # 0x281342e8
 FOLDER_CNT = 0x28134350 + 4 * (4 * FOLDER[0] + FOLDER[1])      # 0x28134418
 ASSIGN_STUB, ASSIGN_WORD = 0x28148A84, 0x28148A88
 # The block description (ctx, block, out): with Browsing's picker in the build, al_desc answers Browsing's module's calls
-# of it (its NAM entry the capture at the block's Model, as Look A's list opens on it), every other call as it came. Its
+# of it and the stock's list's as it opens (its NAM entry the capture at the block's Model, as Look A's list opens on it), every other call as it came. Its
 # entry is fullnam_lock's 8-byte jump already (G3) or the stock's first four instructions (al_desc_rest replays them).
 DESC_SITE, DESC_WORD, DESC_STOCK = 0x28148CCC, 0x28148CD0, bytes.fromhex("f0b5064697b00846")
 ASSIGN_STOCK = bytes.fromhex("0023fff73fbf00bf")              # movs r3, #0; b.w 0x28148908 (the body); nop
+# The favorites' Add New and Replace ask for the block's name here, which they give the favorite: al_favname
+# (and the footswitches' labels in Pedal Edit mode, a block a switch, LABEL_SITE)
+BLOCK_NAME, LABEL_SITE, FAVNAME_SITES = 0x28148DD0, 0x280BC13C, (0x280B0EAE, 0x280B0F1A)
+# The joystick wheel's step (0x28091f38): its calls of the next and the previous model, and the search for the block's
+# place in both, by a preset id that the captures of one type share: al_next, al_prev, al_search
+CALL_SITES = tuple((at, BLOCK_NAME, "al_favname") for at in FAVNAME_SITES) + (      # (the call, its stock target, ours)
+    (0x28092252, 0x28149580, "al_next"), (0x280921DC, 0x28149E30, "al_prev"),
+    (0x281491B6, 0x281272C0, "al_search"), (0x28149BB2, 0x281272C0, "al_search"),
+    (LABEL_SITE, BLOCK_NAME, "al_favname"))
+# the assign stub the wheel (and the editor's set-model command) calls: al_jassign
+JASSIGN_STUB, JASSIGN_STOCK = 0x28148A8C, bytes.fromhex("0123fff73bbf00bf")     # movs r3, #1; b.w 0x28148908; nop
 TRAMP = bytes.fromhex("dff800f0")                              # ldr.w pc, [pc]
 RETS = (0x280CA499, 0x280CAAB3, 0x280CAB8F)                    # the browser's three calls of the stub return here
 # model symbol -> preset id, the NAM blocks (Table 1 is asserted to agree); the engine (517) is never an entry
@@ -211,8 +236,9 @@ def group(kinds, number, pedal):
 
 def check_layout(code, syms):
     assert set(syms) == set(SYMBOLS), sorted(set(SYMBOLS) ^ set(syms))
-    assert syms["al_data"] % 4 == 0 and syms["al_end"] == len(code) == syms["al_data"] + D["OLDDESC"] + 4
+    assert syms["al_data"] % 4 == 0 and syms["al_end"] == len(code) == syms["al_data"] + D["PSTORED"] + 4
     assert D["KINDS"] + MAXN == D["RET4"]
+    assert MAXE == MAXN + len(VISIBLE) and MAXE * ISIZE <= 0x1900 < MAXE * ISIZE + ISIZE      # (al_*: ISPAN)
     assert not any(code[syms["al_data"]:]), "al_data is zeros in the binary"
     assert code[syms["al_lname"]:syms["al_lname"] + 10] == b"nam_alist\0"
     assert code[syms["al_cap"]:syms["al_cap"] + 8] == b"Capture "
@@ -235,7 +261,7 @@ def nam_looks():
 
 
 def with_data(code, syms, base, items, anchor, ntypes, oldinit, oldassign, spic, anc, names, look=None, ret4=0,
-              olddesc=0):
+              olddesc=0, wdesc=0, oldj=0):
     """The module's bytes with al_data's build words written. look: Look A's far part's places (LOOK_PLAIN, or a
     NAM_AMP_LIST far part's, look_a_nam.json)."""
     check_layout(code, syms)
@@ -245,7 +271,7 @@ def with_data(code, syms, base, items, anchor, ntypes, oldinit, oldassign, spic,
     struct.pack_into("<6I", c, o, items, anchor, ntypes, oldinit, oldassign, spic)
     struct.pack_into("<4I", c, o + D["ANC"], *anc)
     struct.pack_into("<4I", c, o + D["NAMES"], names, look["named"], look["pictured"], look["picture_of_name"] | 1)
-    struct.pack_into("<2I", c, o + D["RET4"], ret4, olddesc)
+    struct.pack_into("<4I", c, o + D["RET4"], ret4, olddesc, wdesc, oldj)
     return bytes(c)
 
 
@@ -255,6 +281,7 @@ def with_data(code, syms, base, items, anchor, ntypes, oldinit, oldassign, spic,
 # It comes from Browsing's module: its symbol PICK_RET_SYMBOL when the module exports one, else the one `blx r8` whose
 # r8 holds the stub's address (movw/movt), found exactly once or the build stops.
 PICK_RET_SYMBOL = "br_assign_ret"
+WHEEL_DESC_SYMBOL = "br_wheel_desc_of"
 
 
 def picker_return_in(code, at, syms=None):
@@ -321,9 +348,20 @@ def picker_return(env=os.environ):
     return picker_return_in(code, browse.BASE, syms)
 
 
+def wheel_desc(env=os.environ):
+    """D_WDESC: the block's description as the wheel's step reads it: Browsing's (what waits, while a step runs on that),
+    or the firmware's."""
+    import browse_settings
+    if browse_settings.wanted(env):
+        import browse
+        if "wheel" in browse.PARTS:
+            return browse.build()[1][WHEEL_DESC_SYMBOL] | 1
+    return DESC_SITE | 1
+
+
 # Browsing's prebuilt module (browse_prebuilt.py, at browse.BASE) -> picker_return_in's answer for it, for a build without
 # capstone (the web builder's Pyodide). tests/test_floor_web_build.py test_amp_list_picker_pin holds it equal to the scan.
-PICK_RET_PINNED = {"acfa8cb41cb5337a2a26577ed28c0437": 0x28050EC3}
+PICK_RET_PINNED = {"53cb9fb285effa185ef16940c904334b": 0x28050EDB}
 
 
 def veneers(base, syms):
@@ -443,7 +481,7 @@ def place(im, size):
     base = (top - size) & ~7
     assert lo <= base - 256, "amp list: no room in the tables' hole"
     assert not any(im.rd(base - 256, top - (base - 256))), f"amp list: {base - 256:#x}..{top:#x} is not zeros"
-    assert NAMES_AT + MAXN * (ROOM + 1) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
+    assert NAMES_AT + MAXE * (ROOM + 1) <= CALLS_AT and CALLS_AT + 8 * len(CALL_SITES) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
     if hashlib.md5(im.rd(BLOCK, BLOCK_END - BLOCK)).hexdigest() != BLOCK_MD5:
         raise SystemExit(f"amp list: {BLOCK:#x}..{BLOCK_END:#x}, the NAM block, no longer holds the stock bytes: "
                          "something else in this build is there")
@@ -521,33 +559,46 @@ def apply_e0(e0, code=None, syms=None):
         else:
             look = nam[got]
         far = far[0]
-    spic = (look["stored_picture"] | 1) if far else 0
+    spic = (look.get("card_picture") or look["stored_picture"]) | 1 if far else 0      # a capture without a picture: its type's drawing
     ret4, ret4_from = picker_return()
-    desc_patch, olddesc = {}, 0
-    if ret4:                                     # Browsing's picker: its calls of the block description through al_desc
-        w = im.rd(DESC_SITE, 8)
-        if w[:4] == TRAMP:
-            olddesc = struct.unpack_from("<I", w, 4)[0]
-            desc_patch = {DESC_WORD: struct.pack("<I", (base + syms["al_desc"]) | 1)}
-        else:
-            assert w == DESC_STOCK, f"amp list: the block description's entry {w.hex()}"
-            olddesc = (base + syms["al_desc_rest"]) | 1
-            desc_patch = {DESC_SITE: TRAMP + struct.pack("<I", (base + syms["al_desc"]) | 1)}
+    w = im.rd(DESC_SITE, 8)                      # the block description, for Browsing's calls and the wheel's (al_here)
+    if w[:4] == TRAMP:
+        olddesc = struct.unpack_from("<I", w, 4)[0]
+        desc_patch = {DESC_WORD: struct.pack("<I", (base + syms["al_desc"]) | 1)}
+    else:
+        assert w == DESC_STOCK, f"amp list: the block description's entry {w.hex()}"
+        olddesc = (base + syms["al_desc_rest"]) | 1
+        desc_patch = {DESC_SITE: TRAMP + struct.pack("<I", (base + syms["al_desc"]) | 1)}
+    w = im.rd(JASSIGN_STUB, 8)
+    if w[:4] == TRAMP:
+        oldj = struct.unpack_from("<I", w, 4)[0]
+        assign_patch[JASSIGN_STUB + 4] = struct.pack("<I", (base + syms["al_jassign"]) | 1)
+    else:
+        assert w == JASSIGN_STOCK, f"amp list: the wheel's assign stub {w.hex()}"
+        oldj = (base + syms["al_stock_jassign"]) | 1
+        assign_patch[JASSIGN_STUB] = TRAMP + struct.pack("<I", (base + syms["al_jassign"]) | 1)
+    wdesc = wheel_desc()
+    calls = {}
+    for k, (at, stock, to) in enumerate(CALL_SITES):
+        assert im.rd(at, 4) == bl(at, stock), f"amp list: {at:#x} is not the stock's call of {stock:#x}"
+        jump = CALLS_AT + 8 * k
+        calls[at], calls[jump] = bl(at, jump), TRAMP + struct.pack("<I", (base + syms[to]) | 1)
     mod = with_data(code, syms, base, items, arr, hide[1], inits[-1][1], oldassign, spic, anc, names, look, ret4,
-                    olddesc)
-    patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch,
-               items: bytes(MAXN * ISIZE), names: bytes(MAXN * (ROOM + 1))}      # (the lists start as zeros)
+                    olddesc, wdesc, oldj)
+    patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch, **calls,
+               items: bytes(MAXE * ISIZE), names: bytes(MAXE * (ROOM + 1))}      # (the lists start as zeros)
     for va, b in patches.items():
         im.wr(va, b)
-    log = [f"NAM amp list: module {len(code)} B at {base:#x}, ITEMS {MAXN} x {ISIZE} B at {items:#x}..{items + MAXN * ISIZE:#x}, "
-           f"NAMES {MAXN} x {ROOM + 1} B at {names:#x} "
+    log = [f"NAM amp list: module {len(code)} B at {base:#x}, ITEMS {MAXE} x {ISIZE} B at {items:#x}..{items + MAXE * ISIZE:#x}, "
+           f"NAMES {MAXE} x {ROOM + 1} B at {names:#x} "
            f"in the NAM block ({BLOCK:#x}..{BLOCK_END:#x}), the module in the tables' hole below {top:#x}; "
            f"boot init word {pool_word:#x}: "
            f"{inits[-1][1]:#x} -> al_init; assign {ASSIGN_STUB:#x} -> al_assign (then {oldassign:#x}); "
            f"anchors {', '.join(f'{p}@{a:#x}' for p, a in zip(ANCHOR_PIDS, anc))}; folder {arr:#x}, {hide[1]} types; "
            f"a fourth caller of the stub: {ret4:#x} ({ret4_from}); "
-           + (f"the block description {DESC_SITE:#x} -> al_desc for Browsing's calls (then {olddesc:#x})" if ret4
-              else "the block description as it is (no Browsing picker)")]
+           f"the block description {DESC_SITE:#x} -> al_desc for Browsing's calls and the wheel's (then {olddesc:#x}); "
+           f"the wheel reads the block at {wdesc:#x}, its assign {JASSIGN_STUB:#x} -> al_jassign (then {oldj:#x}); "
+           f"the stock's calls {', '.join(f'{a:#x} -> {t}' for a, _, t in CALL_SITES)} by jumps at {CALLS_AT:#x}"]
     segdata = [bytearray(im.b[p:p + l]) for _, p, l, _, _ in im.segs]
     if far:
         a, wn, q = far
@@ -574,7 +625,7 @@ def apply_e0(e0, code=None, syms=None):
     info = dict(base=base, items=items, names=names, syms=syms, pool_word=pool_word, assign=assign_patch, far=bool(far),
                 nam_rail=look is not LOOK_PLAIN,
                 anchors=anc, folder=arr, ntypes=hide[1], oldinit=inits[-1][1], oldassign=oldassign, size=len(code), ret4=ret4,
-                desc=desc_patch, olddesc=olddesc)
+                desc=desc_patch, olddesc=olddesc, calls=calls)
     return out, info, log
 
 
@@ -583,9 +634,9 @@ def verify_e0(new, old, info):
     part's two calls, the appended part); segments 0, 1 and 3 keep their lengths."""
     import stage_main as sm
     a, b = sm.Image(new), sm.Image(old)
-    allowed = [(info["base"], info["size"]), (info["pool_word"], 4), (info["items"], MAXN * ISIZE),
-               (info["names"], MAXN * (ROOM + 1))] + [(va, len(p)) for va, p in info["assign"].items()] \
-        + [(va, len(p)) for va, p in info.get("desc", {}).items()]
+    allowed = [(info["base"], info["size"]), (info["pool_word"], 4), (info["items"], MAXE * ISIZE),
+               (info["names"], MAXE * (ROOM + 1))] + [(va, len(p)) for va, p in info["assign"].items()] \
+        + [(va, len(p)) for va, p in {**info.get("desc", {}), **info.get("calls", {})}.items()]
     if info["far"]:
         blob = look_blob(b)
         _, p2, _, d2, _ = b.segs[2]

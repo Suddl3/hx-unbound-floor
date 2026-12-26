@@ -15,7 +15,7 @@ are recorded in [the November 12 review](../REVIEW-2026-11-12.md).
 ## What is different from the HX Stomp build
 
 - **Up to two NAM A2 Lite blocks per DSP** (four per preset: Path 1 runs on one DSP, Path 2 on the
-  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (a preview in the builder) they
+  other), under Amp > NAM. Same knobs as upstream at `2e80164`; with the NAM store (in the builder's build unless its box is ticked) they
   play the captures from the Floor's NAM store instead of User IR slots ([Captures](#captures)).
 - **Memory:** the Floor's DSP has far less free on-chip memory than the Stomp's. Each DSP's third
   "big" block slot (the room for a Cab Dual next to two amps) is cut to a normal slot, so a path
@@ -81,7 +81,8 @@ and a block given a model (browser, joystick, Favorites, or the editor changing 
 slot of its kind, or on an empty slot when there is none, never on a slot of the other kind.
 Captures are recognised by the header the converter writes, at boot and on every import. A slot set directly (the
 editor's slot value, presets, snapshots) is taken as it is; Global Settings > Unbound > IR/NAM Filter switches it Off
-and On on the unit (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
+and On on the unit, in a build with the NAM store ("IR Filter" there) for the IR blocks only: there a NAM block's knob always skips the numbers
+without the block's own version (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
 Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
 `NAM_TABLES_SDRAM=1` puts the NAM model tables in SDRAM, in seg2's unused copy of Entry 2, instead of the seg0 cave, and
 leaves their 55 KB of the cave free (zeros) for other modules (FINDINGS.md, "Where the relocated tables go").
@@ -125,9 +126,9 @@ the L6 Link chain, **Powercab 1 / Vol Source** and **Powercab 2 / Vol Source**, 
 
 ## Captures
 
-The [firmware builder](../floor-web/index.html)'s **NAM store** option (a preview, off by default; `C` in
-`build_floor2.py --mix`) gives a build the Floor's NAM store. NAM Full has it too: ticking NAM Full ticks it (`C` with `F` is
-refused). The store is planned to become the builder's default on January 1. With it, the NAM A2 Lite, NAM Pedal, NAM Lite
+The [firmware builder](../floor-web/index.html) builds one firmware, `SMNLFIV` (every option; NAM Full has the Floor's NAM
+store), or with its box **Keep my captures in User IR slots** ticked `SPMNLV`: no store, no NAM Full and no IR filter
+(for this release only: the box is planned to go away with the next one). In `build_floor2.py --mix`, `C` is the store without NAM Full (`C` with `F` is refused). With the store, the NAM A2 Lite, NAM Pedal, NAM Lite
 16 / 14 and NAM Full blocks play the capture at their **Model** number in the store, not in a User IR slot; a number
 without a capture the block plays is silent. Put captures in the store with HX Edit Unbound's NAM store support (Put on
 Floor, [EDITOR.md](../EDITOR.md)): stock HX Edit cannot, because the store takes captures through the `0x13` command that
@@ -136,12 +137,12 @@ only our firmware has (what else stock HX Edit does with a store build: not chec
 IR slots, the editor's Lite migration, when you run it, moves the Lite captures into the store (each to the number of its
 IR slot where it can; it tells you which Model to set where it cannot); until then those blocks are silent. Keep the
 IR-slot copies until you are sure you will stay on a build with the NAM store: a build without it plays from them again.
-Without the store (the builder's option off, or the plain command under [Build](#build) without `NAM_STORE_CMD`) a build
+Without the store (the builder's box ticked, or the plain command under [Build](#build) without `NAM_STORE_CMD`) a build
 plays captures from User IR slots: turn a `.nam` A2 Lite file into a User IR `.wav` with the builder page's converter and
 import it into a User IR slot with HX Edit; in the NAM block, **Model** = the IR slot number; an empty slot is silent. A NAM block's picture follows its Model
 number the same way, so after switching between a build with the store and one without, apply the look once from the
 editor before the NAM pictures match. Look A,
-NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live look fit only with the store: the builder asks for it.
+NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live look fit only with the store: `--mix` refuses them without it.
 
 **The NAM store.** NAM Full, NAM A2 Lite and NAM Pedal captures live in the Floor's capture store, numbers 1 to 128, and
 the NAM blocks' **Model** value is the store number. Send, list and delete captures with HX Edit Unbound's NAM library
@@ -149,7 +150,7 @@ the NAM blocks' **Model** value is the store number. Send, list and delete captu
 keeps both kinds in the same numbering: a Full is an A2 8-channel capture, a Lite is an A2 Lite capture (layer 23, 16 or
 14) and a Pedal capture is a third kind. A block plays only the numbers that hold a capture of its own kind; on any
 other number it is silent and its title shows EMPTY (on a Floor whose store was never written, the block's own name),
-and with the IR/NAM filter on (Global Settings > Unbound) its knob skips them. Lite captures no longer come from User IR
+and with the IR/NAM filter in the build its knob always skips them (Global Settings > Unbound > IR Filter is the IR blocks'). Lite captures no longer come from User IR
 slots in these builds, so HX Edit's own IR import does not reach a Lite block.
 
 **Upgrading from a build that read Lites from User IR slots:** the Model value of a Lite block used to be the
@@ -210,7 +211,10 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   number added (the 25-character names in a table of their own);
   the folder's pointer word is written after them and its count word last. The items the boot scan saw are never
   written, so every preset, HX Edit and the joystick find their blocks as before.
-- A store change after boot shows after a restart. Up to 123 captures are listed (128 entries with the block types).
+- A store change after boot shows after a restart. A capture at every one of the 128 store
+  numbers is listed (133 entries with the block types).
+- The joystick wheel on a selected NAM block steps through the captures in the list's order, then the block types,
+  with Blocks on Default, Click and a delay alike.
 - With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
   entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
   other row is as before. The stock models' names are 16 characters or fewer and look as before.
@@ -247,6 +251,9 @@ pixels), about 460 instructions a steady home paint, about 105,000 when it is dr
 path 2's row A slots (all eight, laid out on one line), not by their pictures: the lock leaves path 2's slots empty, and
 the Floor shows no picture of an empty slot. Nothing is drawn where the row is not laid out as one line, or in Focus
 View. Tests: `floor/test_full_note.py`.
+On the stock's screens (`NAM_PATH_NOTE`; on in every mix with NAM Full and the DSP meter, `0` leaves it out; nothing of it
+is drawn once Look A has started) `path_note.py` puts the same words on path 2's line, in the Floor's own small font and NAM's violet: a 296 byte module
+in the tables' hole (`m4/path_note.s`). It is not drawn on Focus View's picture (it is on the chain shown there for an empty block or the Action menu) or while path 2 has two rows.
 
 ## Install and recovery
 

@@ -1,16 +1,16 @@
 @ floor_dsp_meter.s - Helix Floor DSP meter, ported from HXtra's dsp_meter.s (wisemandenny/hxtra, GPL-3.0).
-@ The home view shows each block's DSP cost in whole per cent under its icon, in grey, and each path's blocks' sum against
+@ The home view shows each block's DSP cost in whole per cent under its icon (beside it on a path with two rows), in grey, and each path's blocks' sum against
 @ what blocks may use on its DSP (90% less the firmware's fixed 15%) as "P1 used/75" and "P2 used/75", in white, in the
 @ title bar left of the snapshot icon (the paths' own ends move with the layout: a full path 2 lifts its output), or as
 @ "Pn" and a bar (green, yellow, red). Global Settings > Unbound > DSP Meter sets them: DSP Meter / Blocks (On/Off)
-@ and DSP Meter / Paths (Off/Meters/Numbers), declared in dsp_meter.py for settings.py, read by their vids (dm_text is unused).
+@ and DSP Meter / Paths (Off/Meters/Numbers), declared in dsp_meter.py for settings.py, read by their vids.
 @ The costs are the firmware's own declared ones (hundredths of a per cent), not measured load.
 @
 @ dm_paint takes the home view's paint function pointer (the literal 0x2809372c, which the boot registers at 0x28093592):
 @ it wipes (black) the labels that changed or went, runs the stock paint, which draws over the wipes whatever its own
 @ changes put there (a moved path line, an icon), then draws every label into the same frame. The Floor's frame is
-@ 800 x 480 RGB555, two buffers drawn in turn; the labels live outside every widget, so each buffer keeps the labels it
-@ got (dm_track).
+@ 800 x 480 RGB555, two buffers drawn in turn, the finished one copied into the next: so one list of the labels in it
+@ (dm_track), and a label is wiped once. The stock draws a line once too: a second wipe would leave a gap in it.
 @
 @ Home view (0x2818c21c): path p's 16 block slots are image widgets at view + 0x64 + 0x4c0 p + 0x4c k (k 0..7 row A,
 @ 8..15 row B, as the layout 0x280d38a0 places them); block record 16 p + k in the DSP model (the ID map 0x2813dfc2).
@@ -23,6 +23,9 @@
 .equ POST_ENTRY, 0x2808b669         @ the UI event post, as called (through the trampoline, so dm_event again)
 .equ POST_BODY, 0x2808b671          @ it goes on here (its first 8 bytes are replayed by dm_event)
 .equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
+.equ KNOB_LAYER, 0x281737d8         @ the home screen's layer (its knob panel), bit 0: shown; the Menu, the assign pages and Tempo are others
+.equ REQUEST, 0x2808a061             @ (1, 0): a paint of the home view
+.equ PANEL_MODE, 0x281852b4         @ that layer's mode: 0, or 1..3 in the Action menu, moving a block, assigning
 .equ FOCUS_Y, 52                    @ Focus View blanks the paths: below the title bar ...
 .equ FOCUS_H, 288                   @ ... down to the bottom panel (y 340)
 .equ IMG_WIDGET_PAINT, 0x2808e56d  @ (frame, -, widget): the image widget's paint
@@ -39,7 +42,6 @@
 .equ GET_VALUE, 0x28150829          @ (id, out): a Global Setting, value at out + 4
 .equ ID_BLOCKS, 0xcc                @ the vid of Unbound "DSP Meter / Blocks" (settings.py: On / Off, default Off = 1)
 .equ ID_PATHS, 0xcd                 @ the vid of Unbound "DSP Meter / Paths" (settings.py: Off / Meters / Numbers, default Meters = 1)
-.equ TEXT_REST, 0x280941c9          @ the value-text function (id, value, out, size) after its first 8 bytes
 .equ DSP_MODEL, 0x284e5758          @ -> the DSP model: block records of 0x54 bytes at +0x14, 32 of them
 .equ DSP_LOCK, 0x2813e63d           @ (0): its lock (mutex at model + 8), as the stock lookups take it
 .equ DSP_UNLOCK, 0x2813e655
@@ -57,6 +59,9 @@
 .equ ADV, 4 * SCALE
 .equ TALL, 5 * SCALE
 .equ GAP, 6                         @ between an icon's bottom and its label (the selection frame is outside the icon)
+.equ SIDE_X, 38                     @ a label beside its icon: its centre from the icon's,
+.equ SIDE_LOW, -12                  @ its top from the icon's bottom under the line (12 px from it, as a split's circle is there)
+.equ SIDE_HIGH, -46                 @ and over it
 .equ GREY, 0x6318                   @ RGB555 (24, 24, 24)
 .equ WHITE, 0x7fff
 .equ TOTAL_WIDE, 9 * ADV - SCALE   @ "P2 999/75"
@@ -64,6 +69,8 @@
 .equ TOTAL_RIGHT0, TOTAL_RIGHT1 - TOTAL_WIDE - 16
 .equ TOTAL_TOP, 24                  @ centred on the title bar's icon (y ~12..46); a 16-character name ends near x 530
 .equ NTRACK, 34                     @ 32 block labels and 2 totals a buffer
+.equ LENT, 140                       @ from dm_cfg, after dm_track's words: 1 while Focus View is on but its flag reads off for a paint
+                                    @ (shown; Look A's lp_home, m4/look_panel.c, knows the place)
 .equ VALID, 0x80000000              @ a label: value | left << 10 | top << 20 | PATH2 | TOTAL | VALID
 .equ TOTAL, 0x40000000
 .equ PATH2, 0x20000000
@@ -80,8 +87,9 @@
 
 .thumb_func
 dm_paint:                           @ r0 the frame, r1 the home view
-    push {r4-r11, lr}
-    sub sp, #140                    @ 0 the 32 records' costs (-1 none), 128 the stock's result, 132 the model
+    b.w shown                       @ (four bytes: the push {r4-r11, lr} is there) Focus View reads off for a paint that needs the chain
+paint_body:
+    sub sp, #140                    @ 0 the 32 records' costs (-1 none), 128 the stock's result, 132 the model, 136 block labels
     mov r4, r0
     mov r5, r1
     adr.w r6, dm_cfg                @ the two Preferences settings, as stored now (a failed read keeps the last)
@@ -137,19 +145,20 @@ dm_costed:
     ldr r3, =WLOCK
     blx r3
     adr.w r9, dm_track
-    ldr r3, =FB0
-    cmp r4, r3
-    it ne
-    addne r9, r9, #(NTRACK * 4)
+    ldr r0, [r9, #-4]               @ dm_cfg: bit 0 the block labels' setting, bit 16 Focus View: no block labels with it on,
+    bic r0, r0, r0, lsr #16         @ as its scene can end above the lowest row's
+    str r0, [sp, #136]
+    nop
     movs r6, #0                     @ i: 16 p + k, then 32 + p for the totals
 dm_item:
     movs r10, #0                    @ the label this buffer should have
     cmp r6, #32
     bhs dm_total
-    adr.w r0, dm_cfg
-    ldrb r0, [r0]
-    cmp r0, #0
-    beq dm_place                    @ block labels off
+    ldr r0, [sp, #136]
+    nop
+    nop
+    lsls r0, r0, #31
+    beq dm_place                    @ no block labels
     ldr.w r11, [sp, r6, lsl #2]
     cmp r11, #0
     blt dm_place
@@ -181,7 +190,7 @@ dm_item:
     ldr r0, [r8, #0x10]
     sub.w r0, r0, r1, asr #1
     add r0, r2
-    add.w r8, r0, #GAP              @ the label's top
+    bl beside                       @ the label's top, and its centre
     mov r0, r11
     bl ndigits
     lsls r0, r0, #3
@@ -272,7 +281,7 @@ dm_next:
     blx r3
     mov r0, r4
     mov r1, r5
-    ldr r3, =STOCK_PAINT
+    ldr.w r3, =STOCK_PAINT          @ (four bytes: focus_emmc.py puts its jump over them and the call)
     blx r3
     str r0, [sp, #128]
     movs r6, #0
@@ -594,50 +603,51 @@ fill_px:
     pop {r5, r6}
     bx lr
 
-.thumb_func
-dm_text:                            @ the value-text function's start (trampoline): our two settings' strings, else stock
-    cmp r0, #ID_BLOCKS
-    beq dt_blocks
-    cmp r0, #ID_PATHS
-    beq dt_paths
-    push.w {r4, r5, r6, r7, r8, r9, lr}  @ the 8 bytes the trampoline covers
-    vpush {d8}
-    ldr r12, =TEXT_REST             @ (r12 is free at a call)
-    bx r12
-dt_blocks:
-    adr.w r12, dt_onoff
-    ldr r0, [r1, #4]
-    cmp r0, #1
-    it hi
-    movhi r0, #1
-    b dt_copy
-dt_paths:
-    adr.w r12, dt_modes
-    ldr r0, [r1, #4]
-    cmp r0, #2
-    it hi
-    movhi r0, #2
-dt_copy:                            @ r12 + 8 value: the string (8 bytes, NUL padded) into out, at most size - 1 and a NUL
-    add.w r12, r12, r0, lsl #3
-    subs r3, #1
-    blt dt_done
-dt_char:
-    cbz r3, dt_end
-    ldrb r0, [r12], #1
-    cbz r0, dt_end
-    strb r0, [r2], #1
-    subs r3, #1
-    b dt_char
-dt_end:
-    movs r0, #0
-    strb r0, [r2]
-dt_done:
-    movs r0, #0
-    bx lr
+@ shown: Focus View has no picture for an empty block, and while the Action menu is open or a block is moved the chain has to be
+@ seen: for such a paint its flag (dm_cfg + 2) reads off, so the chain is drawn; it is put back after. LENT says so meanwhile:
+@ Home pressed during the paint takes it (plain_home), and the flag is left as pressed. Pressed before that, since the flag was
+@ read (focus_pid): the flag is read again, off then, so nothing is lent and nothing is put back.
+shown:
+    push {r0, r1, r4, lr}
+    adr.w r4, dm_cfg
+    ldrb r2, [r4, #2]
+    cbz r2, sh_as_is
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    subs r2, #1
+    cmp r2, #2
+    blo sh_chain                    @ 1, 2: the Action menu, moving
+    bl focus_pid
+    cmp r0, #0
+    bge sh_as_is
+sh_chain:
+    cpsid i
+    ldrb r2, [r4, #2]
+    strb.w r2, [r4, #LENT]
+    movs r2, #0
+    strb r2, [r4, #2]
+    cpsie i
+    pop {r0, r1}
+    bl sh_body
+    movs r3, #0
+    cpsid i
+    ldrb.w r2, [r4, #LENT]
+    cbz r2, sh_taken
+    strb r2, [r4, #2]
+    strb.w r3, [r4, #LENT]
+sh_taken:
+    cpsie i
+    pop {r4, pc}
+sh_as_is:
+    pop.w {r0, r1, r4, lr}
+sh_body:
+    push.w {r4-r11, lr}
+    b.w paint_body
+.org 1362                           @ (dm_event stays where the builds' other modules call it)
 
 @ dm_event: the UI event post (0x2808b668) enters here through a trampoline over its first 8 bytes (push {r3-r7, lr};
 @ mov r5, r0; ldr r0, =A; ldr r6, =B), which are replayed. Home (key 2, value 0 on the panel, 1 from the mirror's input)
-@ pressed while the home view is the active screen flips Focus View (dm_cfg + 2); the event goes on to the stock post.
+@ pressed on the plain home screen (plain_home) flips Focus View (dm_cfg + 2); the event goes on to the stock post.
 .thumb_func
 dm_event:
     push {r3-r7, lr}
@@ -647,21 +657,20 @@ dm_event:
     bne de_go
     ldrb r2, [r5, #1]
     cmp r2, #2
-    bne de_go
+    bne.w line_left
     adr.w r3, dm_cfg
-    ldrb r1, [r3, #3]               @ bit 0 a repaint is due, bit 1 our own Home is being posted
-    tst r1, #2
+    ldrb r1, [r3, #3]               @ bit 0 a repaint is due, bit 1 our own Home is being posted, bit 2 Focus View's setting is Off
+    tst r1, #6                      @ (focus_emmc.s fe_focus): then Home is the stock's
     bne de_go
     ldrb r2, [r5, #4]
     cmp r2, #1
     bhi de_rel
-    ldr r2, =HOME_VIEW              @ the press: flip Focus View when the home view is the active screen
-    ldr r2, [r2]
-    cmp r2, #1
+    bl plain_home                     @ the press: flip Focus View on the plain home screen; over it, Home only closes what is open
     bne de_go
     ldrb r2, [r3, #2]
     eor r2, r2, #1
     strb r2, [r3, #2]
+    cpsie i                         @ (plain_home)
     orr r1, r1, #1
     strb r1, [r3, #3]
     cbz r2, de_go
@@ -712,10 +721,24 @@ dm_imgs:                            @ Focus View's pictures: index, centre x, to
 dm_seq:                             @ key, value: gear menu press and release, Home press and release
     .byte 19, 1, 19, 2, 2, 1, 2, 2
 .balign 4
-dt_onoff:
-    .ascii "On\0\0\0\0\0\0Off\0\0\0\0\0"
-dt_modes:
-    .ascii "Off\0\0\0\0\0Meters\0\0Numbers\0"
+beside:                             @ r0 an icon's bottom, r3 its centre x, r6 the slot, r8 its widget -> r8 its label's top, r3 the
+    tst r6, #8                      @ label's centre x (r1, r2 used). Under the icon; on a path with two rows the line between them
+    bne bs_low                      @ runs there (and with Look A the next row's blocks begin), so it is to the right of the icon,
+    ldr.w r2, [r8, #0x10]           @ over the first row's line or under the second's: clear of the split's and the merge's
+    lsrs r1, r6, #4                 @ The first row's y says which: path 1's 126 alone and 90 with a second (Look A 119, 88), path
+    it ne                           @ 2's 270 and 234 (241, 211). (A hidden second row's own y is the view's first until a split)
+    subne r2, #134
+    cmp r2, #104                    @ (238 for path 2)
+    bhs bs_under
+    subs r0, #(SIDE_LOW - SIDE_HIGH)
+bs_low:
+    add.w r8, r0, #SIDE_LOW
+    adds r3, #SIDE_X
+    bx lr
+bs_under:
+    add.w r8, r0, #GAP
+    bx lr
+.org dm_seq + 50                    @ (what follows stays at its offset)
 .balign 2
 dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows of 3 bits: 0..9, '/', 'P', ' '
     .hword 0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001
@@ -724,5 +747,48 @@ dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows
 .balign 4
 dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 off / 1 numbers / 2 meters (the settings' defaults until read)
     .byte 1, 1, 0, 0
-dm_track:                           @ the labels each framebuffer has (FB0's, then the other's)
-    .space NTRACK * 4 * 2
+dm_track:                           @ the labels in the frame
+    .space NTRACK * 4
+    .word 0                         @ LENT
+@ code in the room left here, up to NTRACK * 8 bytes from dm_track: the module keeps its size
+plain_home:                           @ -> eq: the plain home screen is in front, nothing drawn over it (r2, r12 used): then interrupts
+                                      @ are off, until the flag is flipped, and a flag lent for a paint (LENT) is on again. r3 dm_cfg
+    ldr r2, =HOME_VIEW
+    ldr r2, [r2]
+    cmp r2, #1
+    bne ph_out
+    ldr r2, =KNOB_LAYER
+    ldr r2, [r2]
+    mvns r2, r2
+    lsls r2, r2, #31
+    bne ph_out
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    cmp r2, #0
+    bne ph_out
+    cpsid i
+    ldrb.w r2, [r3, #LENT]
+    cbz r2, ph_out
+    strb r2, [r3, #2]
+    mov.w r2, #0                    @ (the flags stay: eq)
+    strb.w r2, [r3, #LENT]
+ph_out:
+    bx lr
+line_left:                          @ dm_event, any other key: the Action menu shows a dashed line for a new second row, and the next paint
+    ldrb r2, [r5, #4]               @ after it closes takes it away. A move that is refused (path 2 while a NAM Full holds it) asks for
+    cmp r2, #2                      @ none, as nothing was selected: at the key's release, with the line there and the menu closed, one is
+    bne ll_go                       @ asked for
+    ldr r2, =HOME_VIEW + 0x1691
+    ldrb r2, [r2]
+    cbz r2, ll_go
+    ldr r2, =PANEL_MODE
+    ldrb r2, [r2]
+    cbnz r2, ll_go
+    movs r0, #1
+    movs r1, #0
+    ldr r3, =REQUEST
+    blx r3
+ll_go:
+    b.w de_go
+.ltorg
+.org dm_track + NTRACK * 4 * 2

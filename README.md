@@ -10,7 +10,7 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 The Floor's own screens in [HX Edit Unbound](https://github.com/Suddl3/hx-edit-unbound)'s style, with input and output level meters and a QWERTY keyboard for names. Pictures from a Helix Floor, stretched to the shape of its screen.
 
-In the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) as **New screens (Look A)**: off by default, and it needs the DSP meter. On a PC, [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. It has run on a Floor with the NAM store, the NAM Lite blocks and NAM Full (the builder's mixes `SPMNLI` and `MNLFI`). Note your Global Settings before installing: an install resets the stock ones to their defaults ([feature settings](helix-floor/docs/SETTINGS.md) keep theirs). Its gear pictures (block tiles, model list, Focus View) come from a picture store loaded separately from a PC: see [Gear pictures on the Floor](helix-floor/docs/PICTURES.md). With the DSP meter, Global Settings has a seventh category, Unbound ([feature settings](helix-floor/docs/SETTINGS.md)): Look A then shows its cards four a row, each picture over its name; the Global Settings picture below shows the six stock categories.
+Every build of the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) has it; **Global Settings > Unbound: Interface** on the Floor switches between Look A and Line 6's screens (Default), and the Floor asks once at the first start. On a PC, [`helix-floor/floor/stage_look.py`](helix-floor/floor/stage_look.py) adds it to a built image. It has run on a Floor with the NAM store, the NAM Lite blocks and NAM Full (the builder's mixes `SPMNLI` and `MNLFI`). Note your Global Settings before installing: an install resets the stock ones to their defaults ([feature settings](helix-floor/docs/SETTINGS.md) keep theirs). Its gear pictures (block tiles, model list, Focus View) come from a picture store loaded separately from a PC: see [Gear pictures on the Floor](helix-floor/docs/PICTURES.md). With the DSP meter, Global Settings has a seventh category, Unbound ([feature settings](helix-floor/docs/SETTINGS.md)): Look A then shows its cards four a row, each picture over its name; the Global Settings picture below shows the six stock categories.
 
 | | |
 |---|---|
@@ -65,18 +65,32 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 ## Build
 
 **In the browser:** the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) builds the firmware from your own
-stock file, with toggles for the boot screen, the NAM Pedal and NAM Lite 16 / 14 blocks, DSP meter and Focus View, and
-real-gear names. Its source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow.
+stock file: one firmware with everything in it (mix `SMNLFIV`), the NAM store and NAM Full included. Its one box, **Keep my captures in User IR slots**,
+off by default, builds `SPMNLV` instead: no NAM store, no NAM Full and no IR filter (they do not all fit without the store).
+That box is temporary: it is there for this release only and is planned to go away with the next firmware release.
+What the screens show is set on the Floor, in Global Settings > Unbound ([feature settings](helix-floor/docs/SETTINGS.md)).
+The page's source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow. Any other mix of options is
+for developers: `build_floor2.py --mix`.
 
-**The NAM store (preview).** The builder's **NAM store** option (off by default; `C` in `build_floor2.py --mix`; NAM Full
-has the store too, so ticking NAM Full ticks it) is planned to become the default on January 1. With it, the NAM A2 Lite,
-NAM Pedal and NAM Lite 16 / 14 blocks play the capture at their Model number in the Floor's NAM store, not in a User IR
-slot; without it they play captures from User IR slots. Store captures go on the Floor with [HX
-Edit Unbound](EDITOR.md)'s NAM store support (Put on Floor); stock HX Edit cannot do it (see [EDITOR.md](EDITOR.md#nam-store-builds-and-stock-hx-edit)). On a Floor coming from an IR-slot build, its Lite
-migration, when you run it, moves the Lite captures from the User IR slots into the store (each to the number of its
+**The NAM store.** Unless the box is ticked, the NAM blocks play the capture at their Model number in the Floor's
+NAM store, not in a User IR slot; with it ticked they play captures from User IR slots. Store captures go on the Floor with
+[HX Edit Unbound](EDITOR.md)'s NAM store support (Put on Floor); stock HX Edit cannot do it (see
+[EDITOR.md](EDITOR.md#nam-store-builds-and-stock-hx-edit)). On a Floor coming from an IR-slot build, captures still in User IR
+slots are silent until the editor's Lite migration (Review, then Move) has moved them into the store (each to the number of its
 slot where it can, and it tells you which Model to set where it cannot): get it before you install a store build, and run
-the migration before you play those presets. The builder's converter makes User IR `.wav` files, for builds without the
-store.
+the migration before you play those presets. Restart the Floor afterwards, so that the model list shows the moved captures by
+name. The User IR slots keep their copies. The builder's converter makes User IR `.wav`
+files, for the build with the box ticked.
+
+**A NAM block's title.** In every build, the knob panel's title of a selected NAM block reads `NAM Lite`, `NAM Full`,
+`NAM L16`, `NAM L14` or `NAM Pedal`, then the capture's name. For the four amp types the name starts at one place, so a
+Version knob step changes the word and leaves the name where it is. The word and the title's icon are in NAM's colour: the
+Amp icon for the four amp types and a pedal outline for the Pedal; with Look A and a picture store a capture's own
+picture takes the icon's place. A NAM block's chain tile, where it would show the plain amp box (a capture without a
+picture, or a build without pictures), shows an amp box with its type (Lite, Full, L16, L14) or a pedal with NAM, in
+NAM's colour and dimmed as the stock tiles are when bypassed. Look A's model list shows the same drawings for the NAM
+models and for captures without a picture ([`title_row.py`](helix-floor/floor/title_row.py)). The Favorites list shows a
+favorite made of a NAM block with the title's icon. HX Edit shows the blocks as before.
 
 **On a PC:** you need Python 3.10+, `capstone`, and your own Line 6 stock `Helix_Floor_v3.80.0_0x7d01f5efb.hxf` (MD5 `805caa03e8a30fd6ff7892f32ed5a9f4`):
 

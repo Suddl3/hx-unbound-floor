@@ -143,7 +143,12 @@ def test_contract_states_and_codes():
     assert re.search(r"\n\s+mvn r0, #65\b", src("emmc")) and K.READBACK == -66 and K.WRITE_FAILED == -65
     every = {K.BAD_PARAMS, K.BUSY, K.BAD_INDEX, K.NOT_MOUNTED, K.STORE_FULL, K.OUT_OF_STEP, K.CRC_MISMATCH, K.REFUSED,
              K.WRITE_FAILED, K.READBACK, K.OCCUPIED, K.LOCKED}
-    assert every == {-3, -32, -46} | set(range(-68, -59)) and set(K.ERROR_TEXT) == every
+    known = {-3, -32, -46} | set(range(-68, -59))
+    if hasattr(K, "AMP_OTHER"):                     # an editor with hx-edit-unbound#81: the version region's -69
+        assert K.AMP_OTHER == -69 and re.search(r"\nd_amp:\n\s+mvn r0, #68\b", text)
+        every.add(K.AMP_OTHER)
+        known.add(-69)
+    assert every == known and set(K.ERROR_TEXT) == every
     assert [getattr(K, n) for n in ("NOT_MOUNTED", "STORE_FULL", "OUT_OF_STEP", "CRC_MISMATCH", "REFUSED", "WRITE_FAILED",
                                     "READBACK", "OCCUPIED", "LOCKED")] == list(range(-60, -69, -1))
 

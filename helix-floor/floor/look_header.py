@@ -21,7 +21,7 @@ SRC = os.path.join(HERE, "m4", "look_header.c")
 BIN = os.path.join(HERE, "m4", "look_header.bin")
 VA = 0x1008CD00                 # the spare local SRAM range stage 0 tested (accepted for live trials), 0x40
                                 # above where it was tried: NAM Lite's builds end segment 1 at 0x1008CCCC
-CODE_LIMIT = 0x1008E540 - 0x1008CD00    # up to the screen module (look_panel.py)
+CODE_LIMIT = 0x1008E4E0 - 0x1008CD00    # up to the reset copy (look_boot.py RESET_VA)
 FONT_VA = 0x29F80000            # working memory stage 0 saw untouched
 FONT_LIMIT = 0xF000             # above it the module keeps a lifted block's rows
 FIRST, LAST = 32, 126

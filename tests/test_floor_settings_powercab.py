@@ -20,7 +20,7 @@ from test_floor_settings_packs import CTX, FLOOR, LIMITS_GET, RESET, SCRATCH, V 
 import powercab_vol as P  # noqa: E402  (floor/, by test_floor_settings_packs)
 import settings as S  # noqa: E402
 
-PAGE = ("Unbound: Powercab", [0xE1, 0xE2, 0xE3])
+PAGE = ("Unbound: Powercab", [0xE9, 0xEA, 0xEB])
 WORD = 62
 BUILDS = {"all": ("MI", "1", "1", ""), "without": ("MI", "1", "1", "0"), "alone": ("", "0", "0", "1")}
 # (mix, METRONOME, BROWSE, NAM_PC_VOLUME: "0" = without, else in); alone: no other feature has a page
@@ -83,7 +83,7 @@ def test_on_the_unit(images, key):
     at, syms = int(live["pcvol"], 16), P.load()[1]
     where = list(struct.unpack("<4H", f.u.mem_read(at + syms["pv_ids"], 8)))
     where += struct.unpack("<H", f.u.mem_read(at + syms["pv_maxid"], 2))
-    assert where == [WORD, WORD | 2 << 8, 0, 0, WORD | 4 << 8]
+    assert where == [WORD | 14 << 8, WORD | 16 << 8, 0, 0, WORD | 18 << 8]
     for s, w in zip(P.SETTINGS, (where[0], where[1], where[4])):
         v, p = V[s.key], S.registry(s.key)
         assert (w & 0xFF, w >> 8) == (p.word, p.lsb), s.key

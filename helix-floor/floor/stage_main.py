@@ -32,6 +32,7 @@ import l6ia  # noqa: E402
 import patch_amp as pa  # noqa: E402
 import arm_guards  # noqa: E402
 import ir_title  # noqa: E402
+import title_row  # noqa: E402
 import screen_mirror  # noqa: E402
 import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
@@ -49,6 +50,10 @@ import bridge_port  # noqa: E402
 import metro_settings  # noqa: E402
 METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
+import interface_settings  # noqa: E402,F401  (likewise: its page is in a build with Look A)
+import pictures_settings  # noqa: E402,F401  (likewise: in a build with the picture store)
+import names_settings  # noqa: E402,F401  (likewise: its page is in a build with NAM_NAMES)
+import model_names  # noqa: E402  (both sets of model names)
 E_MAIN, E_COPY, E_DB = 0, 1, 4
 E_PICTURES, E_PIXELS = 8, 9                          # the picture index and pixel store
 TAB1_BASE_PTRS = (0x28134D70, 0x28134DBC, 0x28134DD4, 0x28134EC8, 0x28134F80)
@@ -304,27 +309,6 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=()):
     return pids, (rd_cnt, n1 + 1, bytes(t1)), (rd2, n2 + n2x, bytes(t2)), lists, (cat, nsub, fb), log
 
 
-def rename(im, names):
-    """Real-gear names (names/names_map.csv via NAM_NAMES) in place in the stock Table 2 rows (16-byte short
-    name) and browser items (26-byte name): {name index: name}. Text only; ids, presets and code unchanged."""
-    tab2 = im.u32(TAB2_BASE_PTR)
-    n2 = pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1]
-    t2 = it = 0
-    for i in range(n2):
-        ni = im.u32(tab2 + 44 * i)
-        if ni in names:
-            im.wr(tab2 + 44 * i + 4, names[ni].encode('ascii')[:16].ljust(16, b'\0'))
-            t2 += 1
-    for idx in range(pa.E0_BLIST_SLOTS):
-        lp, lc = im.u32(BLIST_PTR_TAB + 4 * idx), im.u32(BLIST_CNT_TAB + 4 * idx)
-        for k in range(lc if lp else 0):
-            ni = im.u32(lp + 48 * k + 4)
-            if ni in names:
-                im.wr(lp + 48 * k + 14, names[ni].encode('ascii')[:25].ljust(26, b'\0'))
-                it += 1
-    return f"real names: {t2} Table 2 rows, {it} browser items renamed ({len(names)} models)"
-
-
 def cost_labels(im, t1, t2, lists):
     """EXPERIMENT (NAM_COST_LABELS=1, 2026-11-11): names end with the model's DSP cost as a share of one
     DSP's 9,000-unit budget (Table 1), e.g. "Some Drive (10%)". On the unit the browser item name (26
@@ -422,12 +406,12 @@ Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck
 def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     pool_check()
     im = Image(e0)
-    name_log = rename(im, names) if names else None
+    both = model_names.records(im, names) if names else None      # (from the stock's tables)
+    assert not (both and os.environ.get("NAM_COST_LABELS") == "1"), \
+        "NAM_COST_LABELS=1 writes into the names: not with both sets of them (NAM_NAMES)"
     assert (im.segs[0][3], im.segs[0][2]) == SEG0, "seg0 is not the stock one"
     pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log = tables(im, src_ni, new_ni, n_params, xeno_ni, extras)
     pid = pids[0]
-    if name_log:
-        log.append(name_log)
     if os.environ.get("NAM_COST_LABELS") == "1":
         t2 = bytearray(t2)
         log.append(cost_labels(im, t1, t2, lists))
@@ -568,12 +552,12 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         if sbase is not None:                          # NAM Full / the store: its room in the tables' hole, below the info
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)   # module's
             assert len(scode) == size
-            both = scode + (bytes(-size & 3) + pcode if pcode else b"")
+            room = scode + (bytes(-size & 3) + pcode if pcode else b"")
             if sf:
-                sput = sf.put_settings(cave, fx, sbase, both)   # (the write is outside the assert: it runs under -O)
+                sput = sf.put_settings(cave, fx, sbase, room)   # (the write is outside the assert: it runs under -O)
                 assert sput == sbase
             else:
-                ss.into(cave, sbase, both)
+                ss.into(cave, sbase, room)
         elif CAVE + len(cave) + rsize <= CAVE_END:
             sbase = CAVE + len(cave)
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
@@ -586,10 +570,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             sbase = metro["at"] + ((metro["size"] + 3) & ~3) if metro else hole[0]
             assert sbase + rsize <= hole[1], "the settings module (with the Powercab volume) does not fit in the tables' hole"
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
-            both = scode + (bytes(-size & 3) + pcode if pcode else b"")
+            room = scode + (bytes(-size & 3) + pcode if pcode else b"")
             o = sbase - CAVE
-            assert len(scode) == size and not any(cave[o:o + len(both)]), f"{sbase:#x} is not zeros in the hole"
-            cave[o:o + len(both)] = both
+            assert len(scode) == size and not any(cave[o:o + len(room)]), f"{sbase:#x} is not zeros in the hole"
+            cave[o:o + len(room)] = room
         else:                                          # the cave is full: after segment 1, behind the others,
             sbase = tail_next if tail_next + rsize <= LOOK_A else max(tail_next, RESERVE)   # or above Look A's place
             scode, ssyms = settings.build(decl, text_next, ub, sbase, counts, placement)
@@ -668,6 +652,11 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(screen_mirror.apply(im, mirror[0], mirror[2]))
     if meter:
         log.append(dsp_meter.apply(im, meter[0], meter[2]))
+    # the title row of a NAM block (title_row.py): in every build, never optional; after the DSP meter, whose build check
+    # reads the stock picture paint the title row's picture hook takes (Look A takes that hook over, stage_look)
+    log.append(title_row.install(im, store=LITE))                  # (in seg2's DSP-program copy, clear of the tables)
+    if hole:                                           # the copy as built now holds the title row too
+        hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if ck:
         for va, want in clk_stop.STOCK.items():
             assert im.rd(va, len(want)) == want, f"clock-stop site {va:#x} is not stock: {im.rd(va, len(want)).hex()}"
@@ -687,6 +676,13 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         log.append(settings.apply(im, sett[0], sett[2], sett[3], sett[4]))
     if pcv:
         log.append(powercab_vol.apply(im, pcv[0], pcv[2]))
+    if both:                                           # both sets of model names (in seg2's DSP-program copy too)
+        log.append(model_names.install(im, both))
+        if ui:
+            model_names.point_feat(im, *((st["table_va"], st["table"]) if st else
+                                         (ui[0] + unbound_info.load()[1]["ui_table"], unbound_info.table(ublocks))))
+        if hole:
+            hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if bridge_port.ENABLED:                            # NAM_BRIDGE_PORT=1: a second editor port, 0x03F1 (bridge_port.py)
         log.append(bridge_port.apply(im))              # (in seg2's DSP-program copy, clear of NAM_TABLES_SDRAM's tables)
         if hole:                                       # the copy as built now holds the module too
@@ -953,7 +949,7 @@ def main():
     assert e0 == pa.get_entry_swapped(data, E_COPY), "Entries 0 and 1 are not identical"
     xeno_ni = pa.find_model(db, XENO)['words'][2] if E555 else None
     names = None
-    if os.environ.get("NAM_NAMES"):                 # real-gear names (names/draft_names.py -> names_map.csv)
+    if os.environ.get("NAM_NAMES"):                 # both sets of names (model_names.py; the real ones: names/real_names.csv)
         import csv
         names = {pa.find_model(db, r['internal'])['words'][2]: r['real_name']
                  for r in csv.DictReader(open(os.environ["NAM_NAMES"], encoding='utf-8'))}

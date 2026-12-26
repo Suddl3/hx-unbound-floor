@@ -37,6 +37,7 @@ def build(tmp_path, mix="", **extra):
         if letter in mix:
             env.update(re.findall(r'(\w+): "([^"]*)"', re.search(key + r": \{([^}]*)\}", toggles).group(1)))
     env["NAM_DSP_OPT"] = "1"
+    env["METRO_MIX"] = mix                      # (as the worker's envOf: which features' pages the build has)
     for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE", "NAM_PC_VOLUME"):
         env.pop(k, None)
     env.update(extra)
@@ -58,12 +59,12 @@ def reference(mix):
 # The store's plain mix C and the meter's mix M without the metronome, browsing settings and the Powercab volume (as
 # --mix with METRONOME=0 BROWSE=0 NAM_PC_VOLUME=0): no feature of C's
 # declares a setting then. The framework-adds-nothing check pins the build itself.
-MAIN_PLAIN = "119459bc473fab99cc59e42a1be15a5f"
-METER_PLAIN = "1b013d7bf40389e80a620e1ee25fa3b6"
+MAIN_PLAIN = "c4c9d939aff54b6b121f4c9a87a54442"
+METER_PLAIN = "e8adce8687ddb17f1679b52e6468f01a"
 # The builder's PM without the tables in SDRAM and the store (NO_STORE): #38's own placement, the settings module in
 # the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store)
 NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": ""}
-PM_NO_STORE = "3d8841e2dc09690f4f1a2a0ff0c0b6dd"
+PM_NO_STORE = "ef19c8ff30bf3f0675dc4ab561c594bc"
 
 
 def test_no_settings_no_module(tmp_path):
@@ -213,7 +214,7 @@ def test_category6_arrays_in_bounds(meter_build):
                      (0x280C302C, "fs_icons7"), (0x280C31F4, "fs_icons7")):
         assert im.u32(lit) == base + syms[sym], hex(lit)
     counts = struct.unpack("<7I", im.rd(base + syms["fs_counts7"], 28))
-    assert counts == (4, 2, 2, 1, 1, 1, 1)
+    assert counts == (4, 2, 2, 1, 1, 1, 2)
     titles = struct.unpack("<7I", im.rd(base + syms["fs_titles7"], 28))
     assert im.rd(titles[6], 8) == b"Unbound\0" and titles[:6] == S.STOCK_TITLE_PTRS
     assert struct.unpack("<7I", im.rd(base + syms["fs_icons7"], 28))[6] == 435
@@ -236,7 +237,8 @@ def test_unbound_pages(meter_build):
     import settings as S
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(6)] == [0xCC, 0xCD] + [S.EMPTY] * 4
-    assert m.slot(6, 1, 0) == S.EMPTY, "past the last page"
+    assert [m.slot(6, 1, k) for k in range(6)] == [0xE6, 0xE7] + [S.EMPTY] * 4
+    assert m.slot(6, 2, 0) == S.EMPTY, "past the last page"
     base, syms = int(live["settings"], 16), S.load()[1]
     titles = im.u32(base + syms["fs_ub_titles"])
     assert im.rd(im.u32(titles), 19) == b"Unbound: DSP Meter\0"
@@ -277,8 +279,7 @@ def test_meter_and_filter_build(tmp_path):
 
 def test_look_a_builds_over_the_settings_module(tmp_path):
     """NAM Pedal + meter without the store (segment 1's tail full): the settings module goes to the reserve above Look A's
-    place, and Look A (stage_look.py) builds on it: its parts in the zeros left for them, the module untouched but for
-    the shown flags of Look A's two switches, the value-text trampoline in the form Look A's boot code checks. (The builder's PM has the store: the module is in the
+    place, and Look A (stage_look.py) builds on it: its parts in the zeros left for them, the module untouched, the value-text trampoline in the form Look A's boot code checks. (The builder's PM has the store: the module is in the
     tables' hole, test_settings_in_the_hole.)"""
     md5, log, live, out = build(tmp_path, "PM", **NO_STORE)
     assert md5 == PM_NO_STORE
@@ -297,14 +298,7 @@ def test_look_a_builds_over_the_settings_module(tmp_path):
     seg1 = lambda e0: next(e0[p:p + n] for _, p, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
     old, new = seg1(before), seg1(after)
     at = lambda a: a - stage_look.SEG01_BASES[1]
-    import settings as S  # noqa: E402
-    rd = lambda va, n: old[at(va):at(va) + n]
-    shown = S.mark_shown(int(live["fs_tab"], 16), ("look_a.model_list_view", "look_a.name_entry"), rd)
-    assert len(shown) == 2 and all(not rd(va, 1)[0] & S.F_SHOWN for va in shown), "unmarked in the build without Look A"
-    want = bytearray(old)
-    for va, b in shown.items():                     # Look A marks its two switches shown, and changes nothing else
-        want[at(va):at(va) + len(b)] = b
-    assert len(new) == len(old) and new[at(stage_main.RESERVE):] == bytes(want[at(stage_main.RESERVE):])
+    assert len(new) == len(old) and new[at(stage_main.RESERVE):] == old[at(stage_main.RESERVE):]
     assert not any(old[at(stage_main.LOOK_A):at(stage_main.RESERVE)])
     man = json.loads((FLOOR / "m4" / "look_a.json").read_text(encoding="utf-8"))
     for part in ("header", "panel"):
@@ -328,7 +322,7 @@ def test_settings_in_the_hole(tmp_path):
     data, _ = pa.load_l6ia_from_any(str(out))
     e0 = pa.get_entry_swapped(data, 0)
     d1, n1 = next((d, n) for _, _, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
-    assert d1 + n1 == 0x1008CB68 < stage_main.LOOK_A, hex(d1 + n1)
+    assert d1 + n1 == 0x1008CBA4 < stage_main.LOOK_A, hex(d1 + n1)
     stage_look.with_look(data, live)
 
 
@@ -356,9 +350,9 @@ def test_look_a_keeps_the_grid(meter_build):
 def test_filter_switch_with_full(tmp_path, monkeypatch):
     """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
     by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
-    "IR/NAM Filter", "Model Knob" (the version knob: every mix with NAM Full and Look A has the NAM features,
-    build_floor2.nam_features), the metronome's two, "Browsing" and "Powercab", the switch's knob steps its vid 0xCE, marker 2 names
-    the seven groups (0x2F40007F; Look A's among them), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
+    "IR Filter", "Model Knob" (the version knob: every mix with NAM Full and Look A has the NAM features,
+    build_floor2.nam_features), the metronome's two, "Browsing", "Interface", "Look A", "Pictures", "Model Names" and "Powercab", the switch's knob steps its vid 0xCE, marker 2 names
+    the ten groups (0x2F4003FF; the Powercab's the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
     is pack word 58's value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
     NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
     engine 517), and the seg0 cave ends below 0x1001ff00."""
@@ -381,22 +375,30 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     import metro_settings as MS  # noqa: E402
     import browse_settings as BS  # noqa: E402
     import version_knob_settings as VK  # noqa: E402
+    import interface_settings as INT  # noqa: E402
+    import look_settings as LS  # noqa: E402
+    import pictures_settings as PS  # noqa: E402
+    import names_settings as NS  # noqa: E402
     import powercab_vol as PV  # noqa: E402
     import fn1_arm_facts as F  # noqa: E402
     im = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0))
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
-    assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR/NAM Filter"
+    assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR Filter"
     assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, PV)])
-    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F40007F and S.groups_mask(decl) == 0b1111111
+    decl = S.collect([types.SimpleNamespace(ENABLED=True, SETTINGS=x.SETTINGS, __name__=x.__name__) for x in (DM, IF, MS, BS, VK, INT, LS, PS, NS, PV)])
+    assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4003FF and S.groups_mask(decl) == 0x3FF
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
-                                                               ("Unbound: IR/NAM Filter", [0xCE]),
-                                                               ("Unbound: Model Knob", [0xDC]),
+                                                               ("Unbound: IR Filter", [0xCE]),
+                                                               ("Unbound: NAM Knobs", [0xDC, 0xE1]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB)]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
-                                                               ("Unbound: Powercab", [*range(0xE1, 0xE4)])]
+                                                               ("Unbound: Interface (restart to apply)", [0xE4]),
+                                                               ("Unbound: Look A", [0xCF, 0xD0]),
+                                                               ("Unbound: Pictures", [0xE6, 0xE7]),
+                                                               ("Unbound: Model Names", [0xE8]),
+                                                                ("Unbound: Powercab", [*range(0xE9, 0xEC)])]
     sett = int(live["settings"], 16)
     if sett >= stage_main.RESERVE:
         module = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)      # (segment 1's last bytes)
@@ -420,7 +422,7 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
     assert im.rd(base + syms["if_fld"], 6) == bytes((3, 1, 1, 0, 1, 1)), "lsb 3, mask, default - min, min, max, default"
     ktab = [struct.unpack_from("<HBB", im.rd(base + syms["if_ktab"] + 4 * k, 4)) for k in range(IF.MAX_KTAB + 1)]
     ktab = ktab[:[k[0] for k in ktab].index(0)]
-    assert ktab == [(380, 2, 7), (383, 1, 1), (768, 3, 1), (516, 2, 6), (572, 2, 4)], ktab
+    assert ktab == [(380, 2, 1), (383, 1, 1), (768, 3, 1), (516, 2, 2), (572, 2, 4)], ktab
     assert ktab == [(p,) + IF.KTAB[p] for p in stage_full.filter_ktab()] and 517 not in [k[0] for k in ktab], ktab
     assert im.rd(base, len(code)) == code, "the lite filter, as stage_main builds it"
     assert im.segs[0][3] + im.segs[0][2] <= 0x1001FF00, hex(im.segs[0][3] + im.segs[0][2])

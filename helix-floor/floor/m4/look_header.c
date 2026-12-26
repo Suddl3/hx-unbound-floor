@@ -13,8 +13,8 @@
  * installed picture store's tables, so nothing is read from the frame to find them. Not in Focus View.
  *
  * Inputs and outputs: each shown input / output picture is covered by a tile like the blocks': IN or OUT, a small
- * drawing and the source's or destination's name; a selected one (the stock's lit picture) gets a white border. Which
- * one it is comes from the stock's picture table; where several share a picture, from the path's input / output type.
+ * drawing and the source's or destination's name; the selected one gets a white border (not every lit picture of the
+ * stock's: it lights an output for signal too). Which one it is comes from the stock's picture table; where several share a picture, from the path's input / output type.
  * Path 2 fed from path 1 (the stock's hook arrow) reads "From 1". Not in Focus View.
  *
  * A preset name has at most 16 characters, a snapshot name 10; one wider than its card is drawn narrower.
@@ -69,7 +69,6 @@ typedef unsigned int u32;
 
 #define SEL_BLOCK ((u32 (*)(u32 *))0x281043e9)
 #define PRESET_OBJ ((u32 (*)(void))0x28114a1d)
-#define BLOCK_DESC ((int (*)(u32, u32, void *))0x28148ccd)
 #define ICONS 0x29a00000u               /* the block picture store in RAM: "HXPI", +4 u16 size, +6 u16 preset ids, +16 the */
 #define ICONS_MAGIC 0x49505848u         /* bypassed frames' bitmap by image index, +144 u16 picture[preset id], */
 #define ICONS_OFF (ICONS + 16)          /* +1912 the NAM marker (a NAM preset id), +2304 u16 category colour by frame image */
@@ -232,8 +231,8 @@ static void tile(u16 *fb, int x, int y, int sel, u16 c, u16 mark)
         }
         if (full) span(row + 12, n - 24, sel ? (m < 4 ? c : 0) : (m ? 0 : TILE_EDGE));
     }
-    /* the underline, 36 x 3 with soft ends. Row 43, not 42: the installed build takes any lit pixel on screen row 180
-     * (x 150 .. 700, every 50th) for a leftover of Focus View and blanks the paths, and a row B frame's row 42 is there */
+    /* the underline, 36 x 3 with soft ends, on the frame's rows 43 .. 45: a black row between it and the picture (rows
+     * 6 .. 41), and one between it and the edge */
     for (int j = 0; j < 3; j++) {
         u16 *row = fb + (y + 43 + j) * W + x + 6;
         for (int i = 0; i < 2; i++) {
@@ -248,17 +247,6 @@ static void tile(u16 *fb, int x, int y, int sel, u16 c, u16 mark)
         for (int i = 0; i < 6; i++)
             if (dot[j][i]) row[i] = cover(row[i], mark, dot[j][i]);
     }
-}
-
-/* whether the picture module draws block `id`: only then does it also clean up outside the frame afterwards */
-static int pictured(u32 id)
-{
-    u32 d[13];
-    for (int k = 0; k < 13; k++) ((volatile u32 *)d)[k] = 0;
-    if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0) return 0;
-    u32 pid = d[0] >> 8 | (u32)((u8 *)d)[4] << 24;
-    if (pid >= *(volatile u16 *)(ICONS + 6)) return 0;
-    return pid == *(volatile u16 *)(ICONS + 1912) || *(volatile u16 *)(ICONS + 144 + 2 * pid) != 0xffff;
 }
 
 static void tiles(u16 *fb)
@@ -278,8 +266,7 @@ static void tiles(u16 *fb)
         if (anchor > 8 || x < 3 || x > W - 51 || y < ROWS + 3 || y > 480 - 51) continue;
         int off = R8(ICONS_OFF + (image >> 3)) >> (image & 7) & 1;
         u32 id = 10 * (2 * (i >> 4) + ((i & 15) >> 3)) + (i & 7) + 1;
-        int sel = id == selected && pictured(id);
-        tile(fb, x, y, sel, colour, off ? TILE_GREY : colour);   /* selected too: the ring keeps the colour */
+        tile(fb, x, y, id == selected, colour, off ? TILE_GREY : colour);   /* selected too: the ring keeps the colour */
     }
 }
 
@@ -500,6 +487,7 @@ static void io_tiles(u16 *fb, int buffer)
 {
     if (R32(ICONS) != ICONS_MAGIC || R32(FONT) != MAGIC || !DM_CFG || R8(DM_CFG + 2)) return;
     const struct font *f = (const struct font *)FONT;
+    u32 half = 0, chosen = SEL_BLOCK(&half);        /* half: a path's own second input or output, on its split's or merge's id */
     for (int n = 0; n < 16; n++) {      /* first every erasing, then the tiles: none cuts another */
         int k = n & 7;
         u32 w = IO_FIRST + 0x4c * k, image = R32(w), arrow = IO_ARROW + 0x24 * (k & 1);
@@ -519,10 +507,11 @@ static void io_tiles(u16 *fb, int buffer)
             continue;
         }
         if (!shown) continue;
-        int g = at / 6, selected = image - IO_PICTURES[6 * g] >= 3;
+        int g = at / 6, id = 10 * (k & 3) + 9 * out;
+        int selected = chosen == (u32)id && (half | (~k & 1));
         if (g < 29 && IO_PICTURES[6 * g] == IO_PICTURES[6 * g + 6]) {      /* a shared picture: ask the type */
             u8 type = 0xff;
-            int ok = (out ? OUT_TYPE : IN_TYPE)(PRESET_OBJ(), 20 * path + 10 * (k & 1) + (out ? 9 : 0), &type);
+            int ok = (out ? OUT_TYPE : IN_TYPE)(PRESET_OBJ(), (u32)id, &type);
             int want = type + (out ? 17 : 0);
             if (ok >= 0 && type < (out ? 13 : 17) && IO_PICTURES[6 * want] == IO_PICTURES[6 * g]) g = want;
         }

@@ -42,7 +42,8 @@ KEYS = ("powercab_vol.cab1", "powercab_vol.cab2")
 MAX = "powercab_vol.max"
 WORD = 62                             # the pack word of all three settings (settings.REGISTRY)
 WORD_AT = S.RECORDS + S.RECORD * WORD + S.VALUE
-CAB1, CAB2, MAXV = WORD, WORD | 2 << 8, WORD | 4 << 8     # their fields as the module holds them: word | lsb << 8
+AT1, AT2, ATM = (S.registry(s.key).lsb for s in P.SETTINGS)               # the bits their fields start at
+CAB1, CAB2, MAXV = (WORD | at << 8 for at in (AT1, AT2, ATM))             # the fields as the module holds them
 CALLEE = [getattr(A, "UC_ARM_REG_R%d" % i) for i in range(4, 12)]
 SAVED_D = [getattr(A, "UC_ARM_REG_D%d" % i) for i in range(8, 16)]
 SCRATCH_S = [getattr(A, "UC_ARM_REG_S%d" % i) for i in range(16)]
@@ -775,14 +776,14 @@ def test_fields_of_the_word():
     m = Machine(src=(1, 1), linked=True)
     m.set_word(S.PACK_WORD)
     m.unused(6, 0)                                   # every field 0: both cabs Off ...
-    m.set_word(S.PACK_WORD | 1 | 1 << 2)
+    m.set_word(S.PACK_WORD | 1 << AT1 | 1 << AT2)
     m.post(6, 0, 1.0)                                # ... and Max Volume 100 %
     assert [s for s, _ in m.sends] == [write(1, 255), write(2, 255)]
-    for other in (0, S.PACK_WORD ^ (S.PACK_WORD | 0x7FFFF00)):
+    for other in (0, 0x7FFFFFF & ~(3 << AT1 | 3 << AT2 | 15 << ATM)):
         for c1, c2 in itertools.product(range(4), repeat=2):
             for idx in (0, 4, 8, 9):
                 m = Machine(src=(0, 0), linked=True)
-                m.set_word(S.PACK_WORD | other | c1 | c2 << 2 | (idx ^ 9) << 4)
+                m.set_word(S.PACK_WORD | other | c1 << AT1 | c2 << AT2 | (idx ^ 9) << ATM)
                 if 1 not in (c1, c2):
                     m.unused(6, 0)
                     continue
@@ -1149,8 +1150,8 @@ def test_settings_declared():
         S.check(s)
     S.check_registry()
     assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in S.REGISTRY if p.group == "powercab_vol"] == [
-        ("powercab_vol.cab1", 62, 0, 2, 0xE1, 0), ("powercab_vol.cab2", 62, 2, 2, 0xE2, 1),
-        ("powercab_vol.max", 62, 4, 4, 0xE3, 2)]
+        ("powercab_vol.cab1", 62, 14, 2, 0xE9, 0), ("powercab_vol.cab2", 62, 16, 2, 0xEA, 1),
+        ("powercab_vol.max", 62, 18, 4, 0xEB, 2)]
     assert P.SETTINGS_TITLE == "Powercab"
     assert P.CAB_KEYS == KEYS and P.MAX_KEY == MAX
     assert P.ENABLED == (os.environ.get("NAM_PC_VOLUME") == "1")
@@ -1198,7 +1199,7 @@ def test_max_volume_declared():
     S.check(s)
     feature = types.SimpleNamespace(ENABLED=True, SETTINGS=P.SETTINGS, SETTINGS_TITLE="Powercab", __name__="powercab_vol")
     pages = S.unbound_pages([feature], S.collect([feature]))
-    assert pages == [("Unbound: Powercab", [0xE1, 0xE2, 0xE3, S.EMPTY, S.EMPTY, S.EMPTY])]
+    assert pages == [("Unbound: Powercab", [0xE9, 0xEA, 0xEB, S.EMPTY, S.EMPTY, S.EMPTY])]
     code, syms = P.build()
     assert struct.unpack_from("<H", code, syms["pv_maxid"])[0] == MAXV
     assert struct.unpack_from("<H", P.build(max_key=None)[0], syms["pv_maxid"])[0] == 0

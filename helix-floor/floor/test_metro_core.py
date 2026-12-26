@@ -47,18 +47,19 @@ def test_flag_off_declares_nothing():
     """Without METRONOME=1 the metronome's settings are in no build: no entry, no page, no group bit (its declarations are
     still there for the registry's check); with it they are, and the build gets the settings module."""
     import metro_settings as M
+    bit = lambda group: 1 << S.GROUPS.index(group)      # noqa: E731
     saved = os.environ.pop("METRONOME", None)
     try:
         importlib.reload(M)
         assert M.ENABLED is False and M in S.loaded_features()
         ir = types.SimpleNamespace(ENABLED=True, SETTINGS=S.importlib.import_module("ir_filter").SETTINGS, __name__="ir_filter")
         off = S.collect([M, ir])
-        assert off and not any(e.place.group == "metronome" for e in off) and not S.groups_mask(off) & 1 << 3
+        assert off and not any(e.place.group == "metronome" for e in off) and not S.groups_mask(off) & bit("metronome")
         assert S.collect([M]) == ()
         os.environ["METRONOME"] = "1"
         importlib.reload(M)
         on = S.collect([M])
-        assert M.ENABLED and S.has_module() and S.groups_mask(on) == 1 << 3 | 1 << 2
+        assert M.ENABLED and S.has_module() and S.groups_mask(on) == bit("metronome") | bit("look_a")
         assert sum(e.place.group == "metronome" for e in on) == 11
     finally:
         os.environ.pop("METRONOME", None)

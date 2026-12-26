@@ -16,8 +16,8 @@ FILTER = ir_filter.SETTINGS[0]                              # the IR/NAM filter'
 # the registry's lines as builds have used them (append only: a unit may hold their values)
 LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1, 2, 0xCD, 1, 122),
          ("ir_filter.enabled", 58, 3, 1, 0xCE, 0, 61),
-         ("look_a.model_list_view", 58, 4, 1, 0xCF, ("Preferences", PREFS + 20), 118),
-         ("look_a.name_entry", 58, 5, 1, 0xD0, ("Preferences", PREFS + 22), 119),
+         ("look_a.model_list_view", 58, 4, 1, 0xCF, 0, 118),
+         ("look_a.name_entry", 58, 5, 1, 0xD0, 1, 119),
          ("metronome.on", 58, 6, 2, 0xD1, 0, 0), ("metronome.switch", 58, 8, 4, 0xD2, 1, 0),
          ("metronome.hold_time", 58, 12, 3, 0xD3, 2, 0), ("metronome.sound", 58, 15, 4, 0xD4, 3, 0),
          ("metronome.level", 58, 19, 3, 0xD5, 4, 0), ("metronome.beats", 58, 22, 4, 0xD6, 5, 0),
@@ -26,9 +26,13 @@ LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1,
          ("metronome.dest_saved", 59, 7, 4, 0xDB, None, 0), ("version_knob.lock", 59, 11, 1, 0xDC, 0, 0),
          ("browse.presets", 59, 12, 4, 0xDD, 0, 0), ("browse.blocks", 59, 16, 4, 0xDE, 1, 0),
          ("browse.chain", 59, 20, 4, 0xDF, 2, 0), ("browse.back", 59, 24, 3, 0xE0, 3, 0),
-         ("powercab_vol.cab1", 62, 0, 2, 0xE1, 0, 0), ("powercab_vol.cab2", 62, 2, 2, 0xE2, 1, 0),
-         ("powercab_vol.max", 62, 4, 4, 0xE3, 2, 0)]
-NEXT = (62, 8, 0xE4)                                        # the next free bit (58 and 59 are full) and vid
+         ("version_knob.version_lock", 62, 0, 1, 0xE1, 1, 0), ("interface.look", 62, 8, 2, 0xE4, 0, 0),
+         ("interface.asked", 62, 10, 1, 0xE5, None, 0), ("pictures.blocks", 62, 11, 1, 0xE6, 0, 0),
+         ("pictures.focus_view", 62, 12, 1, 0xE7, 1, 0),
+         ("names.models", 62, 13, 1, 0xE8, 0, 0),
+         ("powercab_vol.cab1", 62, 14, 2, 0xE9, 0, 0), ("powercab_vol.cab2", 62, 16, 2, 0xEA, 1, 0),
+         ("powercab_vol.max", 62, 18, 4, 0xEB, 2, 0)]
+NEXT = (62, 22, 0xEC)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
 
 
 class FakeImage:
@@ -111,24 +115,69 @@ def full(entries):
     return [e.place.key for e in entries if e.full]
 
 
+def test_the_doc_gives_the_next_free_place():
+    """docs/SETTINGS.md's example line and its "Next setting" are next_place's answer."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "SETTINGS.md"), encoding="utf-8") as f:
+        doc = f.read()
+    word, lsb, vid = S.next_place(2)
+    assert f'Place("my_feature.mode", "my_feature", {word}, {lsb}, 2, 0x{vid:X}, 0)' in doc
+    assert f"{word} comes next, from bit {lsb}, with vid 0x{vid:X}" in doc
+
+
 def test_registry_lines():
     """The committed lines: their storage, vid and slot never move; each value has its own bits of a pack word."""
     assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot, p.legacy) for p in S.REGISTRY] == LINES
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
-    assert [S.vid(k) for k, *_ in LINES] == list(range(0xCC, 0xE4))
+    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), *range(0xE4, 0xEC)]
     assert [p.key for p in S.REGISTRY if p.word == 59 and p.lsb <= 11 < p.lsb + p.width] == ["version_knob.lock"]
     assert S.next_place(1, S.REGISTRY[:16]) == (59, 11, 0xDD), "and so is vid 0xDC: never given out"
     assert S.next_place(1) == NEXT, "a new setting: the next free bits and vid"
     assert S.next_place(22, S.REGISTRY[:5]) == (59, 0, 0xD1), "the next word when it does not fit"
     assert S.STORAGE_ORDER == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132, 61, 74, 122, 118, 119)
-    assert S.next_place(2, S.REGISTRY[:21]) == (62, 0, 0xE1), "past word 59: the next ID in the storage order"
+    assert S.next_place(2) == NEXT, "past word 59: the next ID in the storage order (62 taken up to bit 21)"
     full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 0, 27, 0x180 + w, None) for w in S.PACK_WORDS[2:])
     assert raises(lambda: S.next_place(1, full_up)), "every pack word full: the shipped IDs are not taken"
     no129 = tuple(p for p in full_up if p.word not in (129, 130))
-    assert S.next_place(1, no129) == (130, 0, 0xE4), "HX Edit's restore writes over 129: passed over"
+    assert S.next_place(1, no129) == (130, 0, NEXT[2]), "HX Edit's restore writes over 129: passed over"
     assert raises(lambda: S.check_registry(S.REGISTRY + (S.Place("look_a.x", "look_a", 129, 0, 1, NEXT[2], None),)))
+
+
+def test_interface():
+    """The interface (interface_settings.py): Look A unless set to Default, on a page of its own, after Browsing, only in a
+    build that can carry Look A; room for two more looks in its field."""
+    import interface_settings as I
+    assert S.GROUPS[-4] == "interface" and "interface" not in S.ALWAYS
+    s, asked = I.SETTINGS
+    S.check(s)
+    S.check(asked)
+    assert (asked.key, asked.default, asked.hidden) == ("interface.asked", 0, True), "not asked yet, and on no page"
+    assert (s.key, s.choices, s.default, s.category) == ("interface.look", ("Default", "Look A"), 1, S.UNBOUND)
+    S.check(S.Setting(s.key, s.label, ("Default", "Look A", "B", "C"), default=1))
+    meter = {"NAM_DSP_METER": "1"}
+    for mix, want in (("ML", True), ("SMNLFIV", True), ("M", False), ("SMNFIV", False), ("", False)):
+        assert I.wanted({"METRO_MIX": mix, **meter}) == want, mix
+    assert I.wanted(meter) and not I.wanted({}), "without --mix: a build with the meter can get Look A"
+    m = types.SimpleNamespace(ENABLED=True, SETTINGS=I.SETTINGS, SETTINGS_TITLE=I.SETTINGS_TITLE, __name__=I.__name__)
+    entries = S.collect([m, module(True, FILTER)])
+    assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Interface (restart to apply)", [0xE4] + [S.EMPTY] * 5)
+    assert "interface.look" not in full(S.collect([module(True, FILTER)]))
+
+
+def test_pictures():
+    """Block Pictures and Focus View (pictures_settings.py): On unless set to Off, on a page of their own, in every build with the
+    picture store."""
+    import pictures_settings as P
+    assert S.GROUPS[-3] == "pictures" and "pictures" not in S.ALWAYS
+    for s, key in zip(P.SETTINGS, ("pictures.blocks", "pictures.focus_view"), strict=True):
+        S.check(s)
+        assert (s.key, s.choices[P.OFF], s.choices[P.ON], s.default, s.category) == (key, "Off", "On", P.ON, S.UNBOUND)
+    assert P.wanted({"NAM_EMMC_ART": "1"}) and not P.wanted({})
+    assert P.AT == 0x284E8A68 and P.OFF_IS == (S.PACK_WORD | 1 << P.LSB) >> 27 << 1 | 1
+    m = types.SimpleNamespace(ENABLED=True, SETTINGS=P.SETTINGS, SETTINGS_TITLE=P.SETTINGS_TITLE, __name__=P.__name__)
+    entries = S.collect([m, module(True, FILTER)])
+    assert S.unbound_pages([m, module(True, FILTER)], entries)[-1] == ("Unbound: Pictures", [0xE6, 0xE7] + [S.EMPTY] * 4)
 
 
 def test_marker():
@@ -183,7 +232,7 @@ def test_collect_rules():
 
 def test_registry_rules():
     """The registry's own rules: only pack words, fields inside them and apart, one vid, key and slot each."""
-    base = S.Place("ir_filter.x", "ir_filter", 62, 12, 2, NEXT[2], 1)
+    base = S.Place("ir_filter.x", "ir_filter", 62, NEXT[1], 2, NEXT[2], 1)
     S.check_registry(S.REGISTRY + (base,))
     for why, change in (("not a pack word", dict(word=56)), ("the marker", dict(word=57)),
                         ("the second marker", dict(word=60)), ("no spare ID", dict(word=64)),
@@ -208,18 +257,38 @@ def test_place_existing_slot():
     assert S.place(im, S.collect([module(True, FILTER)])) == S.Placement([])
 
 
-def test_look_a_slots_stay_free():
-    """Preferences page 2's last two slots are Look A's (its boot code puts its switches' vids there): nothing else is
-    ever placed there, nor on a slot in use or outside the table."""
-    assert S.RESERVED_SLOTS == (PREFS + 20, PREFS + 22)
-    assert [S.registry(k).slot for k in ("look_a.model_list_view", "look_a.name_entry")] == \
-        [("Preferences", a) for a in S.RESERVED_SLOTS]
-    assert all(S.registry(k).boot_placed for k in ("look_a.model_list_view", "look_a.name_entry"))
+def test_look_a_page():
+    """Look A's settings: by their vids in every build, on their page behind the interface's only in one with Look A."""
+    import interface_settings as I
+    import look_settings as A
+    import pictures_settings as P
+    feature = lambda m: types.SimpleNamespace(ENABLED=True, SETTINGS=m.SETTINGS, SETTINGS_TITLE=m.SETTINGS_TITLE, __name__=m.__name__)
+    mods, was = [feature(P), feature(I), module(True, FILTER)], A.ENABLED
+    try:
+        for A.ENABLED in (True, False):
+            entries = S.collect(mods)
+            pages = S.unbound_pages(mods, entries)
+            want = ["Unbound: Interface (restart to apply)"] + ["Unbound: Look A"] * A.ENABLED + ["Unbound: Pictures"]
+            assert [t for t, _ in pages][-len(want):] == want and ("Unbound: Look A" in [t for t, _ in pages]) == A.ENABLED
+            assert not A.ENABLED or pages[-2][1] == [0xCF, 0xD0] + [S.EMPTY] * 4
+            assert {"look_a.model_list_view", "look_a.name_entry"} <= set(full(entries))
+            table = S.table_bytes(entries, None, 0, pages)
+            shown = {struct.unpack_from("<H", table, S.HEAD + S.E_SIZE * k)[0] for k in range(table[2])
+                     if table[S.HEAD + S.E_SIZE * k + 5] & S.F_SHOWN}
+            assert ({0xCF, 0xD0} <= shown) == A.ENABLED == bool({0xCF, 0xD0} & shown) and {0xE4, 0xE6, 0xE7} <= shown
+    finally:
+        A.ENABLED = was
+    assert S.groups_mask(entries) >> S.GROUPS.index("look_a") & 1, "marker 2's bit stays where it was"
+    assert S.GROUPS.index("look_a") == 2
+
+
+def test_stock_slots():
+    """Nothing is placed on a slot in use or outside the table."""
     pref = setting("t_pref.a", category="Preferences")
     def entry(at):
         return S.Entry(pref, S.Place(pref.key, "look_a", *NEXT[:2], 1, NEXT[2], ("Preferences", at)), True)
 
-    for at, why in ((PREFS + 20, "Look A's"), (PREFS + 22, "Look A's"), (PREFS + 24, "past it"), (PREFS + 17, "not a slot")):
+    for at, why in ((PREFS + 24, "past it"), (PREFS + 17, "not a slot")):
         assert raises(lambda: S.place(FakeImage(), (entry(at),))), why
     im = FakeImage()                                                        # a slot in use stops the build (apply)
     for va, stock in S.STOCK.items():
@@ -229,9 +298,6 @@ def test_look_a_slots_stay_free():
         raise RuntimeError("a slot in use was written")
     except AssertionError as e:
         assert "is not empty" in str(e), e
-    for at in S.RESERVED_SLOTS:                                             # no second line on Look A's slots
-        line = S.Place("look_a.x", "look_a", *NEXT[:2], 1, NEXT[2], ("Preferences", at))
-        assert raises(lambda: S.check_registry(S.REGISTRY + (line,)))
     for key in ("look_a.model_list_view", "look_a.name_entry"):            # Look A's lines can't be declared again
         other = S.Setting(key, ("A", "B"), ("Off", "On"))
         assert raises(lambda: S.collect([module(True, other)]))
@@ -350,7 +416,7 @@ def test_meter_declares_its_settings():
     assert [e.setting for e in entries if e.full and e.place.group == "dsp_meter"] == list(dsp_meter.SETTINGS)
     assert S.unbound_pages([m], entries) == [("Unbound: DSP Meter", [0xCC, 0xCD] + [S.EMPTY] * 4)]
     p = dsp_meter.patches(0x1001F000, dsp_meter.load()[1])
-    assert dsp_meter.TEXT_FN not in p and not any(0x28097C58 <= va < 0x2809A000 or 0x280C3E08 <= va < 0x280C3EA4
+    assert 0x280941C0 not in p and not any(0x28097C58 <= va < 0x2809A000 or 0x280C3E08 <= va < 0x280C3EA4
                                                   for va in p), "labels, slots and value text are the framework's"
 
 

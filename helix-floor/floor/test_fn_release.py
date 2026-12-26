@@ -28,7 +28,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   `DM(fn6b_island.PL) = R2;` there with every label at the same PC; the release image against the debug twin: that PM
   word is the other of Entry 2's two words outside the debug runs (its boot words only).
 - test_filter_off_mix: the Full-only mix without NAM_IR_FILTER (the page's MNLF), in the release (the lite form) and in the Full-only
-  fallback (FULL_ONLY_EXTRA): the filter's room is zeros (804 B / 784 B), no class table in the live.json, the settings module
+  fallback (FULL_ONLY_EXTRA): the filter's room is zeros (940 B / 892 B), no class table in the live.json, the settings module
   is the meter's alone, the info module at its usual room for that form (FILTER_OFF), s4 ==
   LITE_NOFILTER_S4_MD5 / FULL_ONLY_NOFILTER_S4_MD5.
 - test_trip_cap: the cap (NAM_AFB): FN_TRIP's ST_LATCHED increment is `IF EQ CALL fn_cap;` (2 after the hold word),
@@ -74,7 +74,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   form; the child checks the json's ARM lite is the form asked for): the IR title's caves name no id and their two exit
   words name the lite store title module (nam_title.entries(.., lite=True)), the info module at the lite room's place;
   with the filter FN's module is the lite variant (stage_full.lite_filter_build: no Full words for the FN6c step) in the
-  hole's last 804 B, the image without FN's ir_filter.build([Lite's id]).
+  hole's last 940 B, the image without FN's ir_filter.build([Lite's id]).
 - test_hole_contents: in the Full-only fallback (FULL_ONLY_EXTRA) the tables' cave hole (the json's FN6C.TABLES) holds FN's modules at its start, back to back
   (FN_HOLE: the guard, PRE, route, lock, 0x13 command, store core, AFB, boot stub and FN6c 0x4f table, each its
   builder's bytes; the only FN json ranges inside it), the editor info module filling its room (FN_INFO: the 404 B
@@ -86,7 +86,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   from the top below the info module's; zeros elsewhere.
 - test_lite_hole_contents, test_lite_hole_contents_with_filter: the same on the release build (the lite form): FN_HOLE_LITE
   (the tail's lite variants, the 0x4f table in its 256 B slot, the lite store title module), FN_INFO_LITE, the lite
-  filter in the hole's last 804 B (FN_FILTER_LITE), each its builder's bytes; zeros elsewhere.
+  filter in the hole's last 940 B (FN_FILTER_LITE), each its builder's bytes; zeros elsewhere.
 - test_ir_filter_excludes_full: NAM_IR_FILTER=1 with NAM Full filters the NAM A2 Lite only by the slot classes
   (stage_main.filter_pids; in the built Full-only fallback the module lists the build json's Lite id and neither Full's nor the
   engine's; its Full words name the Full's id and nam_store.SB: the Full steps by the store's filled numbers), placed in
@@ -94,7 +94,7 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   TestFullStore.
 - test_lite_ir_filter_excludes_engine: the release build with NAM_IR_FILTER=1 holds the lite filter: its bytes
   stage_full.lite_filter_build()'s, its kinds table every NAM block (the NAM A2 Lite, the Full, the NAM Pedal, the NAM
-  Lite 16 and NAM Lite 14, with ir_filter.KTAB's kind and classes), no engine, its state block word nam_store.SB, no Full words left for the FN6c step, in the hole's last 804 B
+  Lite 16 and NAM Lite 14, with ir_filter.KTAB's kind and classes), no engine, its state block word nam_store.SB, no Full words left for the FN6c step, in the hole's last 940 B
   (FN_FILTER_LITE), its six sites pointing at it.
 - test_ir_filter_refused_beside_a_full_main_row: NAM_FULL=1 without NAM_FN6A (one NAM row, the Full block itself) refuses
   NAM_IR_FILTER=1 at import, by name; --full's three models load with it.
@@ -176,6 +176,7 @@ then run in their order against those results, and check what they always did. O
 builds' own lines at the test that first uses them, TIME lines (seconds) after each test and at the end.
 
 usage: python test_fn_release.py [-k name]   (run directly, as test_fn6c_main)"""
+import atexit
 import hashlib
 import json
 import os
@@ -192,18 +193,18 @@ OVERLAY_ENV = "NAM_FN_OVERLAY"
 # The release carries the Lite captures in the store (fn_profile.RELEASE: NAM_STORE_LITE, NAM_LITE_POOL);
 # NAM_FN_FULL_ONLY (fn_profile.FULL_ONLY_ENV, FULL_ONLY_EXTRA as a build's extra) builds it without them: the Full-only's bytes, the fallback image.
 FULL_ONLY_EXTRA = ("NAM_FN_FULL_ONLY=1",)
-RELEASE_S4_MD5 = "f65e9e2ceae3ecca29cfbf8e25d6cf4c"     # the release --full s4 (the blank Full table, tables in SDRAM)
-FULL_ONLY_PLAIN_S4_MD5 = "5c85c65898a80b32512c4d8026ccb81d"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
+RELEASE_S4_MD5 = "13d77a0def32f599fc9a7c2ae8397905"     # the release --full s4 (the blank Full table, tables in SDRAM)
+FULL_ONLY_PLAIN_S4_MD5 = "b972aad274d3d97c874cc9458d9226e9"   # the same with FULL_ONLY_EXTRA (the Full-only's release --full s4)
 # The release of the Full-only mix (build_floor2.STORE_MIX, NAM_FN_OVERLAY unset): its s4, and the .hxf after stage_look.py (Look A),
 # the lite release (LITE_*) and the Full-only fallback (FULL_ONLY_*: FULL_ONLY_EXTRA, the Full-only's pins). The debug twin (the overlay, the blank
 # table) is the overlay's own pin: the overlay is not in the repository.
-LITE_RELEASE_S4_MD5 = "723a4ca31513d1d5f0af7a8baa93f3ba"
-LITE_RELEASE_MD5 = "27ebb80f64458375cfaf98d67576dfac"
-FULL_ONLY_RELEASE_S4_MD5 = "d95ed34dc8d018610b8ed2680fae4e26"
-FULL_ONLY_RELEASE_MD5 = "53e50499a6a401661058bdcb897d6728"
+LITE_RELEASE_S4_MD5 = "48bdcd480a9977e46576aef0873faaf3"
+LITE_RELEASE_MD5 = "71fe6c921da5d49917b52f51a87b99c7"
+FULL_ONLY_RELEASE_S4_MD5 = "64ee4bd9c9260b51a3a0303035fbcf08"
+FULL_ONLY_RELEASE_MD5 = "ef74f181090218cf3ab95d7baaf8497f"
 # The same mix without NAM_IR_FILTER (the page's MNLF, filter option off): the release s4 (lite; FULL_ONLY_EXTRA)
-LITE_NOFILTER_S4_MD5 = "7a10f8c718c8a2f0c025a6a7013efb59"
-FULL_ONLY_NOFILTER_S4_MD5 = "7e7cb47de673c1d87d9e1da789f93702"
+LITE_NOFILTER_S4_MD5 = "ffd827fa7af23f11f3de42bc3b90726f"
+FULL_ONLY_NOFILTER_S4_MD5 = "bdf8be5b2807a06a2edd0aa6b53fb9cc"
 RUNS = {"reader": (0xE4CD8, 107), "pk_tgt": (0xE44C9, 9), "poke": (0xE4464, 82)}    # release_debug_inventory 2.1
 _CACHE = {}
 # Prebuild (FN_RELEASE_JOBS, see prebuild() at the end): the results it computed wait in _CACHE like any build's, the lines
@@ -1100,11 +1101,19 @@ def fn6c_build(overlay, extra=(), a2=True):
     return _CACHE[key]
 
 
+def _build_dir(prefix):
+    """A build's temporary folder (up to 1.2 GB of firmware images). Later tests read the images through _CACHE, so it is
+    deleted when the process ends: after a failure too, under pytest as well as by main()."""
+    d = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def _fn6c_run(overlay, extra, a2, n_hidden):
     """One build_floor2.py --full run (the body of fn6c_build, which moves the earlier images aside around it) -> (the
     result tuple, the line to print). Touches no module state: its own temporary folder, its own child process."""
     (stock, _ov, a2_path), why = build_res()
-    tmp = tempfile.mkdtemp(prefix="fn_release_")
+    tmp = _build_dir("fn_release_")
     stage = os.path.join(tmp, "stage")
     os.makedirs(os.path.join(tmp, "audit"))
     open(os.path.join(tmp, "audit", "sitecustomize.py"), "w").write(_AUDIT)
@@ -1268,7 +1277,7 @@ def test_fn_run_stage():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-MAIN_LITE_MD5 = "119459bc473fab99cc59e42a1be15a5f"   # the web builder's store mix with no other option, without the metronome and
+MAIN_LITE_MD5 = "c4c9d939aff54b6b121f4c9a87a54442"   # the web builder's store mix with no other option, without the metronome and
                                                      # browsing settings (METRONOME=0 BROWSE=0 --mix C: BASE_ENV + the store + NAM_DSP_OPT=1, in the tables' hole)
 # A fresh process that builds as the web builder does (floor-worker.js's DRIVER: setenv, run = runpy of one script),
 # with every way to start a process refused. argv: <floor> <repository> <stock .hxf> <folder> <plan json>; prints
@@ -1414,7 +1423,7 @@ def worker_builds(top=None):
 def _worker_run(top):
     """The worker process (the body of worker_builds) -> (the result, the lines to print). Its own temporary folder."""
     stock = os.environ["HX_FLOOR_HXF"]
-    tmp = tempfile.mkdtemp(prefix="fn_worker_")
+    tmp = _build_dir("fn_worker_")
     fn = lambda n: dict(kind="fn", env={"NAM_DIAG": "1", "NAM_STAGE_DIR": os.path.join(tmp, n)},  # noqa: E731
                         out=os.path.join(tmp, n + ".hxf"))
     plan = [fn("fn1"), dict(kind="lite", env=worker_env(), work=os.path.join(tmp, "lite"),
@@ -2049,7 +2058,7 @@ def test_meter_at_prebuilt():
     == the same mix's without NAM Full (nofn_build: 0x1001F82C, dm_cfg 0x1001FEDC) relocated: each is dsp_meter's
     module with focus_emmc's patches for its own address, they differ only in the bl fe_hook (the same target), and
     the meter's sites point at its own module; look_layout.find on the image == look_a.json boot["0x1001fb34"]'s
-    layout (HOME_PAINT, FILL_AT and the Focus View reader's FE_CFG / PROBE_AT / WIPE_AT / WIPE_WORD / PICTURE_AT)."""
+    layout (HOME_PAINT, FILL_AT and the Focus View reader's FE_CFG / WIPE_AT / WIPE_WORD / PICTURE_AT)."""
     line = mix_child("NAM_DSP_METER=1")
     assert line == "BUILDS True True", line
     r = run_child(_PAD, base_env(), timeout=300)
@@ -2297,10 +2306,14 @@ if "settings" in live:
     import ir_filter as IFS
     import settings as ST
     assert "ir_cls" in live and "settings" in rlive, "the settings module is the filter's alone in this mix"
-    IFS.ENABLED = True
-    decl = ST.collect([IFS])
-    ub = ST.unbound_pages([IFS], decl)
     for im, lv, name in ((F, live, "FN"), (N, rlive, "without FN")):
+        if im is N:                                     # the image without FN has no NAM store: the switch's other name
+            import importlib
+            os.environ["NAM_STORE_LITE"] = "0"
+            importlib.reload(IFS)
+        IFS.ENABLED = True
+        decl = ST.collect([IFS])
+        ub = ST.unbound_pages([IFS], decl)
         sb = h(lv["settings"])
         smod, ssyms = ST.build(decl, 0, ub, sb, list(ST.STOCK_COUNTS), ST.Placement([]))
         assert im.rd(sb, len(smod)) == smod, f"{name}: the settings module is not settings.build's"
@@ -2379,6 +2392,13 @@ if "ir_cls" in live:
         fplace[name], flen[name] = fb, len(fcode)
     assert fplace["FN"] == R.filter_place(holes["FN"][1], LT) and fplace["FN"] + flen["FN"] == holes["FN"][1], fplace
     assert fplace["without FN"] == rm + r4(len(mcode)), "without FN the filter is not right after the mirror in the cave"
+# 6. "title row's store word": the title row's home is title_row.blob's in both images; the release holds the capture store
+#    (a block's Model is a store number), the image without FN and the Full-only fallback do not: tr_magic only
+import title_row as TRW
+trm = TRW.HOME + TRW.load()[1]["tr_magic"]
+for im, store, name in ((F, LT, "FN"), (N, False, "without FN")):
+    assert im.rd(TRW.HOME, TRW.HOME_END - TRW.HOME) == TRW.blob(bool(store)), f"{name}: the title row is not title_row.blob's"
+ex(trm, trm + 4, "title row's store word")
 # every other byte equal
 owner = lambda va: next((o for lo, hi, o in EX if lo <= va < hi), None)    # noqa: E731
 bad, hit = [], {}
@@ -2435,7 +2455,9 @@ def same_mix(mix):
       trampoline enters it.
     - "IR filter placement" (a mix with NAM_IR_FILTER=1): the filter's module is ir_filter.build with the Lite's id only
       in both images, in the hole's last bytes (fullnam_route.filter_place; the hole's zeros stop before it) with FN and
-      in the cave right after the mirror without it, and its six patch sites point at it.
+      in the cave right after the mirror without it, and its six patch sites point at it;
+    - "title row's store word": title_row's home is title_row.blob's in both, for a build with the capture store in the
+      release and without it in the other (its word tr_magic).
     Every other byte is equal."""
     stage, _rc, _log, _audit = fn6c_build(None, mix)
     tmp = os.path.dirname(stage)
@@ -2594,43 +2616,43 @@ print("HOLE " + json.dumps(dict(hole=[hex(lo), hex(hi)], size=hi - lo, inside=[[
 # 0x4f table: in its slot of stage_full.TABLE_SLOT bytes; then the store title module right after the slot, so the tail
 # ends at the same place in both profiles). PRE is 784 B (its rules S1 / S2)
 FN_HOLE = (("guard", 0x100119A4, 0x10011AE8), ("PRE", 0x10011AE8, 0x10011DF8), ("route", 0x10011DF8, 0x10012208),
-           ("lock", 0x10012208, 0x10012898), ("cmd", 0x10012898, 0x100142F4), ("emmc", 0x100142F4, 0x10015104),
-           ("afb", 0x10015104, 0x10015EBC), ("stub", 0x10015EBC, 0x10015EE8), ("table", 0x10015EE8, 0x10015F84),
-           ("title", 0x10015FB8, 0x100160A8))
-FN_HOLE_END = 0x100160A8
+           ("lock", 0x10012208, 0x10012898), ("cmd", 0x10012898, 0x10014330), ("emmc", 0x10014330, 0x10015140),
+           ("afb", 0x10015140, 0x10015EF8), ("stub", 0x10015EF8, 0x10015F24), ("table", 0x10015F24, 0x10015FC0),
+           ("title", 0x10015FF4, 0x100160E4))
+FN_HOLE_END = 0x100160E4
 # The hole's end (fullnam_route.fn_hole): the editor info module's room (fullnam_route.info_room: the largest base module
 # beside NAM Full) at 0x1001EE78, filled by the FN6c variant, then the IR filter's room (its last 728 B). Both rooms are
 # these in a build without the settings module (no meter, no filter); with it (settings.has_module) the info module
 # ends with the settings' table and the filter reads its switch's field: larger rooms, the *_FILTER pins here
 FN_INFO = ("info", 0x1001EE78, 0x1001F00C)
 FILTER_MIX = ("NAM_IR_FILTER=1",)                          # the Lite-only slot filter (ir_filter.py)
-FN_FILTER = ("filter", 0x1001EFD4, 0x1001F2E4)             # beside FN: the tables' hole's last 784 B (the filter's size)
+FN_FILTER = ("filter", 0x1001EF68, 0x1001F2E4)             # beside FN: the tables' hole's last 892 B (the filter's size)
 # With NAM_IR_FILTER=1 the 0x4f table lists the switch (9 B more), in the same slot: the tail ends where it does without
 # the filter
-FN_HOLE_FILTER = FN_HOLE[:-2] + (("table", 0x10015EE8, 0x10015F8D), FN_HOLE[-1])
+FN_HOLE_FILTER = FN_HOLE[:-2] + (("table", 0x10015F24, 0x10015FC9), FN_HOLE[-1])
 FN_HOLE_FILTER_END = FN_HOLE_END
-FN_INFO_FILTER = ("info", 0x1001EDF0, 0x1001EFD4)
+FN_INFO_FILTER = ("info", 0x1001ED84, 0x1001EF68)
 FN_ROOM = 728                                              # the filter's room (fullnam_route.filter_room)
-FN_ROOM_FILTER = 784                                       # ... with the settings module
+FN_ROOM_FILTER = 892                                       # ... with the settings module
 # The release itself (the lite form: NAM_STORE_LITE / NAM_LITE_POOL): the same seg0 block and lock, the tail's lite
 # variants (the command module and store core with the Lite kinds, AFB's lite feed), the 0x4f table in its slot of
 # stage_full.table_slot(True) bytes, the lite store title module after it; the filter's room is the lite variant's
-# (752 B; 804 B with the settings module: ir_filter_lite.bin), so the info module's room sits lower
-# It has every NAM block (fn1_arm_facts.FN_ALL_BLOCKS): PRE is 916 B (the Lite kind's three more symbols: + 132 B, and
-# everything after it 132 B on), the 0x4f table lists six blocks, the info module's room is 428 B (24 B more; 508 with settings)
-FN_HOLE_LITE = FN_HOLE[:1] + (("PRE", 0x10011AE8, 0x10011E7C), ("route", 0x10011E7C, 0x1001228C),
-                              ("lock", 0x1001228C, 0x1001291C), ("cmd", 0x1001291C, 0x10014790),
-                              ("emmc", 0x10014790, 0x100156A4), ("afb", 0x100156A4, 0x100173DC),
-                              ("stub", 0x100173DC, 0x10017408), ("table", 0x10017408, 0x100174C3),
-                              ("title", 0x10017508, 0x10017674))
-FN_HOLE_LITE_END = 0x10017674                              # (19,800 B from the lock's end: the Full-only's 14,344 + 5,456)
+# (752 B; 940 B with the settings module: ir_filter_lite.bin), so the info module's room sits lower
+# It has every NAM block (fn1_arm_facts.FN_ALL_BLOCKS): PRE is 956 B (the Lite kind's three more symbols and the
+# Pedal that a Full replaces in place: + 172 B, and everything after it 172 B on), the 0x4f table lists six blocks, the info module's room is 428 B (24 B more; 508 with settings)
+FN_HOLE_LITE = FN_HOLE[:1] + (("PRE", 0x10011AE8, 0x10011EA4), ("route", 0x10011EA4, 0x100122B4),
+                              ("lock", 0x100122B4, 0x10012944), ("cmd", 0x10012944, 0x1001490C),
+                              ("emmc", 0x1001490C, 0x10015858), ("afb", 0x10015858, 0x10017594),
+                              ("stub", 0x10017594, 0x100175C0), ("table", 0x100175C0, 0x1001767B),
+                              ("title", 0x100176C0, 0x10017860))
+FN_HOLE_LITE_END = 0x10017860                              # (20,252 B from the lock's end: the Full-only's 14,412 + 5,840)
 FN_INFO_LITE = ("info", 0x1001EE48, 0x1001EFF4)
-FN_INFO_FILTER_LITE = ("info", 0x1001EDC4, 0x1001EFC0)
+FN_INFO_FILTER_LITE = ("info", 0x1001ED3C, 0x1001EF38)
 FN_MORE_LITE = {"pedal": 0x109B, "l16": 0x109D, "l14": 0x109F}    # the NAM Pedal's and the NAM Lite n blocks' symbols
-FN_FILTER_LITE = ("filter", 0x1001EFC0, 0x1001F2E4)        # the lite filter (stage_full.lite_filter_build): the last 804 B
-FN_HOLE_FILTER_LITE = FN_HOLE_LITE[:-2] + (("table", 0x10017408, 0x100174CC), FN_HOLE_LITE[-1])
+FN_FILTER_LITE = ("filter", 0x1001EF38, 0x1001F2E4)        # the lite filter (stage_full.lite_filter_build): the last 940 B
+FN_HOLE_FILTER_LITE = FN_HOLE_LITE[:-2] + (("table", 0x100175C0, 0x10017684), FN_HOLE_LITE[-1])
 FN_ROOM_LITE = 752
-FN_ROOM_FILTER_LITE = 804
+FN_ROOM_FILTER_LITE = 940
 HOLE_PINS = {"full_only": (FN_HOLE, FN_HOLE_END, FN_INFO, FN_HOLE_FILTER, FN_HOLE_FILTER_END, FN_INFO_FILTER, FN_FILTER,
                            FN_ROOM, FN_ROOM_FILTER),
              "lite": (FN_HOLE_LITE, FN_HOLE_LITE_END, FN_INFO_LITE, FN_HOLE_FILTER_LITE, FN_HOLE_LITE_END,
@@ -2729,7 +2751,7 @@ def test_lite_hole_contents():
 
 def test_lite_hole_contents_with_filter():
     """test_lite_hole_contents in the F+I mix (NAM_IR_FILTER=1): the lite filter (stage_full.lite_filter_build, no Full
-    words for the FN6c step) in the hole's last 804 B (FN_FILTER_LITE), the settings module in its room below the info
+    words for the FN6c step) in the hole's last 940 B (FN_FILTER_LITE), the settings module in its room below the info
     module's; every other byte of the hole is zero."""
     res, why = build_res()
     if res is None:
@@ -2871,7 +2893,7 @@ def test_lite_ir_filter_excludes_engine():
     stage_full.lite_filter_build()'s (ir_filter's lite variant: no id list, no pedal / Full words), its kinds table lists
     every NAM block (the NAM A2 Lite, the Full, the NAM Pedal, the NAM Lite 16 and NAM Lite 14: the release rule,
     stage_full.filter_covers_every_block) with ir_filter.KTAB's kind and classes and nothing else (no engine), its state block word
-    is nam_store.SB, the FN6c step has no Full words to write, and it sits in the tables' hole's last 804 B
+    is nam_store.SB, the FN6c step has no Full words to write, and it sits in the tables' hole's last 940 B
     (FN_FILTER_LITE, fullnam_route.filter_place(.., lite=True)), past FN's tail and below segment 1, its six sites
     pointing at it."""
     res, why = build_res()
@@ -2946,7 +2968,7 @@ LOOK_A_MIX = store_mix()
 # Pinned: FN's changes never grow segment 1, and the editor info module is in the tables' hole, so segment 1 ends with
 # the screen mirror (the release: stock + the mirror; Look A's mix: + the Focus View reader and the clock-stop wrappers
 # before it); the info module's size does not move it
-SEG1_END = {"release": 0x1008C05C, "Look A": 0x1008CB68}
+SEG1_END = {"release": 0x1008C05C, "Look A": 0x1008CBA4}
 
 
 def test_seg1_below_look_a():
@@ -3016,19 +3038,14 @@ X, Y = sm.Image(e0), sm.Image(e1)
 swaps = [SL.RESET_CALL[0], SL.DELAY_SLOT, SL.M0_START_CALL, SL.M0_STOP_LITERAL, SL.M0_END_AT]
 hdr = int(man["parts"]["header"]["at"], 16)
 sett = int(live["settings"], 16) if int(live.get("settings", "0"), 16) >= SL.RESERVE else None   # (a module in the reserve)
-# Look A's two switches: the shown flags stage_look sets in the settings module's table, exactly those bytes
-shown = {a: v[0] for a, v in S.mark_shown(int(live["fs_tab"], 16), [p.key for p in S.REGISTRY if p.group == "look_a"],
-                                          X.rd).items()}
-grow, other, filled, marked = [], [], 0, 0
+grow, other, filled = [], [], 0
 for k, ((_, px, lx, dx, _), (_, py, ly, dy, _)) in enumerate(zip(X.segs, Y.segs)):
     assert dx == dy and ly >= lx, (hex(dx), hex(dy), lx, ly)
     xs, ys = bytes(X.b[px:px + lx]), bytes(Y.b[py:py + ly])
     for i in range(lx):
         if xs[i] == ys[i] or any(w <= dx + i < w + 4 for w in swaps):
             continue
-        if shown.get(dx + i) == ys[i]:
-            marked += 1
-        elif k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
+        if k == 1 and sett and hdr <= dx + i < SL.RESERVE and xs[i] == 0:   # Look A's parts in the build's zeros
             filled += 1
         else:
             other.append(hex(dx + i))
@@ -3037,7 +3054,7 @@ reserve = dict(at=hex(sett), zeros=not any(X.rd(hdr, sett - hdr)), filled=filled
 print("LOOK " + json.dumps(dict(dm_cfg=hex(dm), layout={k: hex(v) for k, v in lay.items()},
                                 prebuilt=man["boot"].get(hex(dm), {}).get("layout"), header=man["parts"]["header"]["at"],
                                 seg1_end=hex(X.segs[1][3] + X.segs[1][2]), grow=grow, other=other[:20], nother=len(other),
-                                reserve=reserve, marked=marked,
+                                reserve=reserve,
                                 entries_same=[i for i in range(1, n) if pa.get_entry_swapped(a, i) == pa.get_entry_swapped(b, i)],
                                 n=n, regall=[X.rd(U.REGALL, 8).hex(), Y.rd(U.REGALL, 8).hex()],
                                 swapped=[hex(w) for w in swaps if X.rd(w, 4) != Y.rd(w, 4)])))
@@ -3154,8 +3171,7 @@ def check_look(d, tag):
     with the settings module in the reserve above Look A's place, stage_main.RESERVE: the build's segment 1 holds zeros
     from the header to the module, and Look A writes its parts into those zeros, segment 1 keeping its length);
     Entry 0 only grows (every segment at its address, its bytes a prefix of the new one) but at the five words stage_look
-    swaps (the reset call, the system delay, the three audio-core sites), the shown flag of its two switches in the
-    settings module's table, and those zeros, the info trampoline untouched
+    swaps (the reset call, the system delay, the three audio-core sites) and those zeros, the info trampoline untouched
     (ldr.w pc, [pc, #-0]: 5ff800f0); every other entry identical."""
     assert d["dm_cfg"] == "0x1001fb34" and d["layout"] == d["prebuilt"], (tag, d["layout"], d["prebuilt"])
     if d["reserve"]:
@@ -3165,7 +3181,6 @@ def check_look(d, tag):
     else:
         assert int(d["seg1_end"], 16) <= int(d["header"], 16), (tag, d["seg1_end"])
     assert d["nother"] == 0 and len(d["swapped"]) == 5, (tag, d["other"], d["swapped"])
-    assert d["marked"] == 2, (tag, d["marked"])   # (the settings table: Look A's two switches marked shown)
     assert d["regall"][0] == d["regall"][1] and d["regall"][0].startswith("5ff800f0"), (tag, d["regall"])
     assert d["entries_same"] == list(range(1, d["n"])), (tag, d["entries_same"])
 
@@ -3310,7 +3325,7 @@ hooks = {S.LIMITS: "fs_limits", S.RESET: "fs_keep", S.TEXT: "fs_text", S.SAVED: 
 fn_sites = [(AG.TRAMP, 8), (G.PATCH_SITE, 8), (FR.SITE, 8), (SF.BOOT_SITE, 8)] + \
     [(va, len(FL.patch_bytes(0x1001))) for va, _, _ in FL.SITES] + [(U.REGALL, 8)]
 sranges = [(va, len(b)) for va, b in S.patches(sbase, ssyms, decl, placement).items()]
-words = [0x1001FB34, 0x1001FEDC, LL.PROBE_OLD]          # (dm_cfg and the meter's other word; fe_pre's PROBE0)
+words = [0x1001FB34, 0x1001FEDC]                        # (dm_cfg and the meter's other word)
 import struct
 print("ADDRS " + json.dumps(dict(
     kind=type(addrs).__name__, fields=list(type(addrs)._fields),
@@ -3425,7 +3440,7 @@ def test_hook_sites_disjoint():
     """On the Full-only release: FN's 10 hook sites (the budget check 0x28135070, the allocator call, the notice fan-out, the
     lock's six sites, the boot site) and the editor info trampoline 0x280ee594 against every range settings.patches
     writes: no byte in common. The settings module's bytes hold none of the patterns Look A's boot code finds once
-    (look_layout: FILL_OLD, WIPE_OLD, PICTURE_OLD, PROBE_OLD) nor the meter's words 0x1001FB34 / 0x1001FEDC: in seg0
+    (look_layout: FILL_OLD, WIPE_OLD, PICTURE_OLD) nor the meter's words 0x1001FB34 / 0x1001FEDC: in seg0
     now, it would be a second match."""
     res, why = build_res()
     if res is None:
@@ -3616,12 +3631,14 @@ if sett >= sm.RESERVE:          # the reserve: the module ends segment 1
     mod = im.rd(sett, im.segs[1][3] + im.segs[1][2] - sett)
 else:                           # the tables' hole (NAM Full): reserved right below the info module's room
     mod = im.rd(sett, R.image_fn_hole(im, lite=LT).at("info") - sett)
-meter = S.collect([__import__("dsp_meter")])   # the meter's declarations (and Look A's, in every build): no filter's
+meter = S.collect([__import__(m) for m in ("dsp_meter", "interface_settings", "pictures_settings", "names_settings")])   # every declaration but the filter's (Look A's is in every build)
 blob = S.read_blob(lambda va, n: im.rd(va, n))
 print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=not any(im.rd(fp, room)),
                                      ir_cls="ir_cls" in live,
-                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a"]
-                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD])],
+                                     m_meter=bool(meter) and S.words(meter) in mod and blob["groups"] == ["dsp_meter", "look_a", "interface", "pictures", "names"]
+                                     and blob["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: Interface (restart to apply)", [0xE4]),
+                                                                ("Unbound: Look A", [0xCF, 0xD0]), ("Unbound: Pictures", [0xE6, 0xE7]),
+                                                                ("Unbound: Model Names", [0xE8])],
                                      size=len(mod), info=hex(R.image_fn_hole(im, lite=LT).at("info")),
                                      seg0_end=hex(im.segs[0][3] + im.segs[0][2]))))
 """
@@ -3629,17 +3646,17 @@ print("FILTEROFF " + json.dumps(dict(filter_place=hex(fp), room=room, room_zero=
 
 NOFILTER_MIX = tuple(x for x in LOOK_A_MIX if not x.startswith("NAM_IR_FILTER="))
 # the filter's room and the info module's per profile: the lite release's filter is bigger (ir_filter's lite variant; by
-# 20 B with the settings module, as in this mix with the meter), its room and every place below it that much lower
+# 16 B with the settings module, as in this mix with the meter), its room and every place below it that much lower
 # (fullnam_route.filter_room(lite))
-FILTER_OFF = {"lite": (LITE_NOFILTER_S4_MD5, 804, "0x1001efc0", "0x1001edc4"),   # (six blocks: the info room is 24 B bigger)
-              "full_only": (FULL_ONLY_NOFILTER_S4_MD5, 784, "0x1001efd4", "0x1001edf0")}
+FILTER_OFF = {"lite": (LITE_NOFILTER_S4_MD5, 940, "0x1001ef38", "0x1001ed3c"),   # (six blocks: the info room is 24 B bigger)
+              "full_only": (FULL_ONLY_NOFILTER_S4_MD5, 892, "0x1001ef68", "0x1001ed84")}
 
 
 def test_filter_off_mix():
     """The Full-only mix without NAM_IR_FILTER (the page's MNLF, the filter option unticked), in the release (the lite one:
     its store holds Lites, no filter steps the knob: stock stepping, the store title names by kind) and in the Full-only
     fallback (FULL_ONLY_EXTRA): the filter's room is zeros, the live.json names no class table, the settings module is the
-    meter's alone (no IR/NAM Filter page: marker 2 has no ir_filter bit), and the editor info
+    meter's alone (no IR Filter page: marker 2 has no ir_filter bit), and the editor info
     module is where every FN mix of that profile puts it (the rooms do not depend on the switch). s4 == FILTER_OFF's
     pin. With the filter (test_store_look_a, test_lite_release_look_a) the room is the filter's."""
     res, why = build_res()
@@ -3654,14 +3671,14 @@ def test_filter_off_mix():
         s4 = os.path.join(stage, "floor2_s4.l6ia")
         assert md5(s4) == pin, (prof, md5(s4), pin)
         tmp = os.path.dirname(stage)
-        env = dict(base_env(), NAM_DSP_METER="1")
+        env = dict(base_env(), NAM_DSP_METER="1", NAM_EMMC_ART="1", NAM_NAMES="1")     # (the switches the declarations are read by)
         r = run_child(_FILTER_OFF, env, s4, os.path.join(tmp, "fn6c.hxf.live.json"), prof, timeout=600)
         assert r.returncode == 0 and "FILTEROFF " in r.stdout, f"{r.stdout[-2000:]}" + chr(10) + r.stderr[-3000:]
         d = json.loads(r.stdout.split("FILTEROFF ", 1)[1])
         assert d["room_zero"] and d["room"] == room and d["filter_place"] == place and not d["ir_cls"], (prof, d)
-        assert d["info"] == info and d["size"] == 2924 and d["m_meter"], (prof, d)
+        assert d["info"] == info and d["size"] == 3276 and d["m_meter"], (prof, d)
         print(f"    {prof}: the Full-only mix without the filter: s4 {md5(s4)}; the filter's room {d['filter_place']}+{d['room']} is "
-              f"zeros, the settings module {d['size']} B (the meter's page alone), the info module at {d['info']}")
+              f"zeros, the settings module {d['size']} B (every page but the filter's), the info module at {d['info']}")
 
 
 # ------------------------------------------------------------------ the DSP rewrites (stage_dsp_opt) beside NAM Full
@@ -3937,9 +3954,6 @@ def main():
             print(f"FAIL {t.__name__}: {e!r}")
             bad += 1
         print(f"TIME {t.__name__} {time.time() - t0:.1f} s")
-    for k, v in _CACHE.items():                      # the builds' temporary folders (firmware images: not kept)
-        if isinstance(k, tuple) and k[0] == "build":
-            shutil.rmtree(os.path.dirname(v[0]), ignore_errors=True)
     print(f"TIME total {time.time() - t_all:.0f} s ({JOBS_ENV}={release_jobs()})")
     print(f"{ok} passed, {bad} failed")
     sys.exit(1 if bad else 0)

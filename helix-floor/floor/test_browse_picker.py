@@ -1416,7 +1416,7 @@ def test_waits_change_only_under_the_listener_lock(path):
     rig.mu.hook_add(UC_HOOK_CODE, lock(-1), begin=UNLOCK, end=UNLOCK)
     rig.mu.hook_add(UC_HOOK_CODE, lambda u, a, s, _: entered.append(depth[0]), begin=NAV_SHOW, end=NAV_SHOW)
     rig.mu.hook_add(UC_HOOK_MEM_WRITE, lambda u, t, a, s, v, _: depth[0] or bare.append(hex(u.reg_read(UC_ARM_REG_PC))),
-                    begin=waits, end=waits + 3 * 28 - 1)
+                    begin=waits, end=waits + 3 * 32 - 1)
     rig.quiet(0x28147DC8, 0, 1, be.NO_FAVORITES + FAV_SIZE * n + FAV_RECORD)
     rig.quiet(0x28138C80, 0, 1, n)                                      # (marked as that favorite, with its notice)
     for notice in list(rig.core_notices):
@@ -1425,7 +1425,7 @@ def test_waits_change_only_under_the_listener_lock(path):
     rig.core_notices.clear()
     assert rig.cursor() == (FAVORITES, n) and rig.byte(VIEW + 0x42) and rig.get(be.NAV_MASK)
     rig.post(2, WHEEL, 1)
-    assert rig.waiting() == n + 1 and rig.get(waits + 28) and rig.get(waits + 28 + 4) == n + 1     # (the watched place)
+    assert rig.waiting() == n + 1 and rig.get(waits + 32) and rig.get(waits + 32 + 4) == n + 1     # (the watched place)
     rig.flush()
     assert entered == [0], "the navigation did not open the column, or held the lock already"
     assert depth == [0] and bare == []

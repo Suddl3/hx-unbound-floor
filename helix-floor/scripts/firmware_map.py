@@ -827,13 +827,16 @@ def place(src, look):
 
 
 def measure(m, hxf_path, only=None, work=None):
-    """-> {mix: what this checkout builds}, in the shape of the map's measured.mixes."""
+    """-> {mix: what this checkout builds}, in the shape of the map's measured.mixes. The images are built in `work`, or in
+    a temporary folder that is deleted at the end, also when a build fails."""
+    if work is None:
+        with tempfile.TemporaryDirectory(prefix="fwmap_", ignore_cleanup_errors=True) as tmp:
+            return measure(m, hxf_path, only, tmp)
     assert hashlib.md5(open(hxf_path, "rb").read()).hexdigest() == STOCK_MD5, "not the stock Helix Floor 3.80.0 file"
     by_id = {r["id"]: r for r in m["regions"]}
     cave_end = h(by_id[m["measured"]["zones"][0]]["end"])
     look_at = h(by_id[m["measured"]["look_a_first"]]["start"])
-    tmp = work or tempfile.mkdtemp(prefix="fwmap_")
-    s0, s1 = os.path.join(tmp, "s0.l6ia"), os.path.join(tmp, "s1.l6ia")
+    s0, s1 = os.path.join(work, "s0.l6ia"), os.path.join(work, "s1.l6ia")
     run([os.path.join(TOOLS, "hxf.py"), "unpack", hxf_path, s0], {})
     run([os.path.join(FLOOR, "stage_slots2.py"), s0, s1], {})
     staged, out = {}, {}
@@ -844,7 +847,7 @@ def measure(m, hxf_path, only=None, work=None):
         menv = {k: v for k, v in env.items() if k in MODEL_KEYS}
         key = json.dumps(menv, sort_keys=True)
         if key not in staged:
-            staged[key] = os.path.join(tmp, f"s2_{len(staged)}.l6ia")
+            staged[key] = os.path.join(work, f"s2_{len(staged)}.l6ia")
             run([os.path.join(FLOOR, "stage_model.py"), s1, staged[key]], menv)
         got = json.loads(run([os.path.abspath(__file__), "_place", staged[key], "1" if rec["look_a"] else "0"],
                              env).strip().splitlines()[-1])

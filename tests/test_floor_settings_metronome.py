@@ -28,7 +28,7 @@ pytestmark = pytest.mark.firmware
 SHOWN = [s for s in M.SETTINGS if not s.hidden]
 SAVED = "metronome.dest_saved"
 FULLEST = "SPMNIV+"                     # (a build's key: its mix, + with the metronome)
-GROUPS = S.MAGIC2 << 19 | 0b111
+GROUPS = S.MAGIC2 << 19 | 0b111 | 1 << S.GROUPS.index("pictures")
 WITH = GROUPS | 1 << S.GROUPS.index("metronome")
 
 
@@ -83,7 +83,7 @@ def test_defaults_labels_ranges(images):
     for key in ("MI+", "I+"):
         f = fw(images, key)
         f.boot()
-        groups = WITH if key == "MI+" else WITH & ~1                    # (I+: no meter)
+        groups = WITH if key == "MI+" else WITH & ~(1 | 1 << S.GROUPS.index("pictures"))      # (I+: no meter, no store)
         assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, groups]
         assert values(f) == DEFAULTS and f.get(V["metronome.on"]) == 0, "Off"
         for s in M.SETTINGS:
@@ -169,10 +169,10 @@ def table(images, key):
 
 def test_the_editors_table(images):
     on, only, off = (table(images, k) for k in ("MI+", "I+", "MI"))
-    assert on["groups"] == ["dsp_meter", "ir_filter", "look_a", "metronome"] and "metronome" not in off["groups"]
+    assert on["groups"] == ["dsp_meter", "ir_filter", "look_a", "metronome", "pictures"] and "metronome" not in off["groups"]
     v = [V[s.key] for s in SHOWN]
     pages = [("Unbound: Metronome", v[:6]), ("Unbound: Metronome", v[6:])]
-    assert on["pages"][-2:] == pages == only["pages"][-2:] and not any("Metronome" in t for t, _ in off["pages"])
+    assert on["pages"][-3:-1] == pages == only["pages"][-2:] and not any("Metronome" in t for t, _ in off["pages"])
     e, e2 = ({x["vid"]: x for x in t["entries"]} for t in (on, only))
     for s in M.SETTINGS:
         x, p = e[V[s.key]], S.registry(s.key)

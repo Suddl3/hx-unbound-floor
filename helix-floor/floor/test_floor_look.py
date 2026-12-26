@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "auto"), HERE]
 import floor_look as fl  # noqa: E402
 import bg_store  # noqa: E402
+import nam_shown_emu  # noqa: E402
 
 CODE = bytearray(open(os.path.join(HERE, "m4", "focus_emmc.bin"), "rb").read())
 BASE, FB, STORE = 0x1008ba38, 0x285a3f50, 0x400000
@@ -60,6 +61,7 @@ mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
 for b, s in ((0x10000000, 0x100000), (0x28000000, 0x2000000), (0x20000000, 0x10000)):
     mu.mem_map(b, s)
 mu.mem_write(BASE, bytes(CODE))
+nam_shown_emu.module(mu)
 for a in STUBS:
     mu.mem_write(a, b"\x70\x47")
 mu.mem_write(0x20000100, b"\x70\x47")

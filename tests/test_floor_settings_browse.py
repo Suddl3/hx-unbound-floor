@@ -34,12 +34,13 @@ PAGE = (TITLE, [0xDD, 0xDE, 0xDF, 0xE0])
 
 def test_registry_lines():
     """Their places, by value: what next_place gives after the lines before them and the kept one; a new group, the last one."""
-    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in MINE_LINES] == PLACES
-    before = S.REGISTRY[:S.REGISTRY.index(MINE_LINES[0])]                                            # (the version knob's line, PR 87, is in it)
+    first = [p.key for p in S.REGISTRY].index(KEYS[0])                 # (the Version knob's line, step 2, after them)
+    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in S.REGISTRY[first:first + 4]] == PLACES
+    before = S.REGISTRY[:first]                                         # (the version knob's line, PR 87, is in it)
     for key, word, lsb, width, vid, _ in PLACES:
         assert S.next_place(width, before) == (word, lsb, vid), key
         before += (S.registry(key),)
-    assert all(p.group == "browse" and not (p.legacy or p.boot_placed) for p in MINE_LINES)
+    assert all(p.group == "browse" and not p.legacy for p in S.REGISTRY[first:first + 4])
     assert S.GROUPS[S.GROUPS.index("metronome") + 1] == "browse" and S.GROUP_MODULES["browse"] == "browse_settings"
     S.check_registry()
     assert [(p.word, p.lsb, p.width, p.vid) for p in (S.registry("version_knob.lock"), KEPT)] == [(59, 11, 1, 0xDC)] * 2           # bit 11 and vid 0xDC: the version knob's
@@ -144,7 +145,8 @@ def test_the_page_is_in_browse_builds_only(images):
     for key, (_, _, browse) in BUILDS.items():
         vids = {e["vid"] for e in t[key]["entries"]}
         if browse != "0":                                       # ("": not set, so in)
-            assert t[key]["pages"][-1] == PAGE and t[key]["groups"][-1] == "browse", key
+            last = -1 if key == "alone" else -2                 # (Pictures behind it, but alone)
+            assert t[key]["pages"][last] == PAGE and t[key]["groups"][last] == "browse", key
         else:
             assert not vids & set(PAGE[1]) and "browse" not in t[key]["groups"], key
             assert not any(title == TITLE for title, _ in t[key]["pages"]), key

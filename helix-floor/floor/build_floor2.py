@@ -243,6 +243,7 @@ MIX_SHELL = ("NAM_", "LOOK_", "FN6")         # what --mix removes from the shell
 # volume's switch (in every mix; =0 builds it without)
 MIX_KEEP = ("NAM_STAGE_DIR", "NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET",    # (NAM_FULL_NOTE: full_note.py, the same kind)
             "NAM_VERSION_KNOB", "NAM_VERSION_KNOB_KEEP",                       # (version_knob.py: the same kind)
+            "NAM_PATH_NOTE",                 # (path_note.py: "Used by NAM Full" on the stock's screens; =0 leaves it out)
             "NAM_PC_VOLUME")                                                   # (powercab_vol.py: =0, a mix without it)
 # The NAM features: the NAM amp list (amp_list.py: NAM's captures in the model list, its own row in Look A's rail), "Used
 # by NAM Full" on path 2 (full_note.py), NAM in violet (Look A's nam_note_violet parts) and the version knob
@@ -937,13 +938,6 @@ def _main():
     elif any(os.environ.get(k) == "1" for k in NAM_FEATURES):
         sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in NAM_FEATURES if os.environ.get(k) == "1"),
                                           where="this build has no --mix", them="them"))
-    # NAM_FULL_NOTE=1: PRE lets a NAM A2 Full replace a NAM Pedal in place (fullnam_cost.pre_x_replace), told to every
-    # stage through FULLNAM_PRE_XREP (fullnam_cost.X_REPLACE_ENV: the stages' cleaned environments drop NAM_*); never
-    # from the shell otherwise, so only the page mixes with the NAM features (nam_features) have it
-    if os.environ.get("NAM_FULL_NOTE") == "1":
-        os.environ["FULLNAM_PRE_XREP"] = "1"
-    else:
-        os.environ.pop("FULLNAM_PRE_XREP", None)
     if os.environ.get("METRONOME") == "1":   # the metronome (stage_metro.py) needs --mix: a build without it is refused
         import stage_metro
         stage_metro.check_mix(mix)
@@ -999,6 +993,7 @@ def _main():
         assert fn6a_island.IMAGE_L_SLOT == image_l_slot(), \
             f"fn6a_island was imported with IMAGE_L_SLOT {fn6a_island.IMAGE_L_SLOT}, the profile's is {image_l_slot()}"
     fn6c_on = full_switches() if fn6c else ()
+    store_lite = False                                                      # NAM_STORE_LITE seen (the FN6c stage drops it)
     full_env = full_build_env() if fn6c else {}                             # --full's stages / checks / lock
     kenv = dict(FN6B_KERNEL_ENV, **{k: "1" for k in fn6c_on if k in FN6C_KERNEL_NAMES})   # and its kernel
     full_env = dict(full_env, **kenv) if fn6c else {}
@@ -1142,6 +1137,7 @@ def _main():
         fn6c_checks.check_json(fn1j, fn6b_res, linfo, finfo, g2)
         if ref:
             ref.check_json(fn1j, g2)
+        store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # (the version knob's vk_sb, below)
         for k in list(full_env) + ["NAM_MAX_BLOCKS"]:
             del os.environ[k]
         checked = hashlib.md5(open(s4, "rb").read()).hexdigest()    # the s4 every check above read
@@ -1202,9 +1198,19 @@ def _main():
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v
         bf.slots(s4)
-    if os.environ.get("NAM_VERSION_KNOB") == "1":   # knob 1 of a NAM block as Lock / Amp / Version (version_knob.py):
+    if mix is not None and fn6c and os.environ.get("NAM_DSP_METER") == "1" and \
+            os.environ.get("NAM_PATH_NOTE") != "0":     # the same note on the stock's screens (path_note.py; Look A up: none)
+        bf.run(os.path.join(HERE, "path_note.py"), "--l6ia", s4, s4 + ".pnote", f"{linfo['locked']:#x}")
+        os.replace(s4 + ".pnote", s4)
+        v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+        assert "ALL OK" in v
+        bf.slots(s4)
+    if os.environ.get("NAM_VERSION_KNOB") == "1":   # knob 1 of a NAM block: Model, press lock (version_knob.py):
         assert os.environ.get("NAM_AMP_LIST") == "1", "NAM_VERSION_KNOB=1 needs NAM_AMP_LIST=1"   # below its NAMES
-        bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk")
+        import nam_store
+        store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # vk_sb: the Lite store's state block
+        bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk", "--sb",
+               f"{nam_store.SB if store_lite else 0:#x}")
         os.replace(s4 + ".vk", s4)
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v

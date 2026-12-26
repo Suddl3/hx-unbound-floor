@@ -66,6 +66,9 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
 .opts b { display: block; }
 .opts span { color: var(--muted); font-size: .95rem; }
 .warnText { color: var(--warn); }
+.opts span .warnText { font-weight: 600; }
+.warn p { margin: 8px 0 0; }
+.warn ol { margin: 4px 0 0; padding-left: 24px; }
 </style>
 </head>
 <body>
@@ -78,23 +81,50 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
   <section id="s1">
     <h2>Build firmware</h2>
     <p class="sub">You need a <b>Helix Floor</b> (not LT, Rack, Stomp or Stadium) and Line 6's file <code>Helix_Floor_v3.80.0_0x7d01f5efb.hxf</code>, unchanged. Use Chrome or Edge on a computer.</p>
-    <p>Always included: two NAM A2 Lite blocks per path (a preset with a NAM Full block has its own rules, below), faster DSP code for stock amps and drives (about 15% less DSP per amp measured on one Floor; poly pitch models are not changed; the block limit is unchanged), HX Edit Unbound support, a fix for a stopped MIDI clock, a metronome, browsing settings and Powercab volume from an EXP pedal.</p>
-    <p class="muted">The metronome is off until you switch it on at the Floor: Global Settings &gt; Unbound: Metronome &gt; On/Off. Then hold footswitch 5 (you can choose another) to open it, and press START/STOP. It follows the Floor's tempo. While the metronome is on, a short press of that footswitch acts when you let go, so a momentary effect on it does not work: choose another footswitch for one.</p>
-    <p class="muted">Browsing settings change nothing until you set them at the Floor: Global Settings &gt; Unbound: Browsing. Presets, models and the selected block can then load after a delay, or only when you press, instead of at every step of the knob or joystick.</p>
-    <p class="muted">Powercab volume does nothing until you set it at the Floor: Global Settings &gt; Unbound: Powercab &gt; Vol Source. EXP 1, 2 or 3 can then set the master volume of each of the first two Powercabs on L6 Link. It is written for the Powercab 112 Plus; the 212 Plus is untested.</p>
-    <div class="warn" id="storeNote"><b>The NAM store is a preview, off unless you switch it on (NAM Full switches it on). It is planned to become the default on January 1.</b> Without it, NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks play captures from User IR slots: convert them below and import them in HX Edit. With it, NAM A2 Lite, NAM Pedal, NAM Lite 16 / 14 and NAM Full blocks play the capture at their Model number in the Floor's NAM store, not from User IR slots. Put captures there with HX Edit Unbound's NAM store support (Put on Floor), not by importing them as User IRs: stock HX Edit has no command for the store, and its User IR import fills slots that these NAM blocks no longer read. Coming from a build that plays captures from User IR slots: get HX Edit Unbound with NAM store support before you install a build with the store. After installing, start it first: it offers its Lite migration, and when you run it (Review, then Move) it moves the Lite captures from the User IR slots into the store, each to the number of its slot where it can, and tells you which Model to set where it cannot. Until then those NAM blocks are silent. Keep the IR-slot copies until you are sure you will stay on a build with the NAM store.</div>
+    <p>One firmware with everything in it: two NAM A2 Lite blocks per path, NAM Pedal and NAM Lite 16 / 14 blocks, NAM Full, the NAM store, new screens (Look A), Focus View, a DSP meter, real-gear names, an IR filter, a metronome, browsing settings, live look, a boot screen, HX Edit Unbound support, a fix for a stopped MIDI clock, and faster DSP code for stock amps and drives (about 15% less DSP per amp measured on one Floor; poly pitch models are not changed; the block limit is unchanged).</p>
+    <h3>Settings on the Floor</h3>
+    <p>What you see and use is set on the Floor, in <b>Global Settings &gt; Unbound</b>:</p>
+    <ul id="floorSettings">
+      <li><b>Interface</b>: Default (Line 6's screens) or Look A. The Floor also asks once, at the first start. A change applies after a restart.</li>
+      <li><b>Pictures</b>: Block Pictures and Focus View, each On or Off. A change shows at once.</li>
+      <li><b>Model Names</b>: Default (Line 6's names) or Real (the names of the real gear). A change shows at once.</li>
+      <li><b>DSP Meter</b>: the DSP load of the blocks and of the paths.</li>
+      <li><b>IR Filter</b>: knob 1 of an IR block skips empty User IR slots.</li>
+      <li><b>Metronome</b>: off until you switch it on. Then hold footswitch 5 (you can choose another) to open it, and press START/STOP. While it is on, a short press of that footswitch acts when you let go, so don't put a momentary effect on it.</li>
+      <li><b>Browsing</b>: presets, models and blocks can load after a delay, or only when you press.</li>
+      <li><b>NAM Knobs</b>: how the locks of the Model and Version knobs start when you select a NAM block.</li>
+      <li><b>Powercab</b>: an EXP pedal can set the master volume of the first two Powercabs on L6 Link. Off until you choose a pedal for a cab. It is made for the Powercab 112 Plus; the 212 Plus is untested.</li>
+    </ul>
+    <h3>NAM blocks on the Floor</h3>
+    <ul id="namBlocks">
+      <li><b>Which block for which capture.</b> NAM Full plays full-size A2 captures. NAM Pedal plays pedal captures. NAM Lite 16 and NAM Lite 14 play the Light and Lighter versions that HX Edit Unbound makes of a capture. They use less DSP: 37% and 34% of a DSP, instead of 43% for NAM A2 Lite.</li>
+      <li><b>Model knob.</b> It steps through the captures the block can play and skips the other numbers. A short press locks the knob, and another press unlocks it. It starts unlocked.</li>
+      <li><b>Version knob.</b> It is on the second page of a NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block, and changes the block between those three. The capture number stays the same, and you only get the versions your capture has. It starts locked: press it to unlock it.</li>
+      <li><b>Captures by name.</b> The model list shows your Lite and Pedal captures by name. In Look A, NAM has a row of its own there. When you add or remove a capture, the list shows it after you restart the Floor.</li>
+      <li><b>"Used by NAM Full".</b> NAM Full runs on path 2's DSP. While it does, path 2 is empty and shows these words.</li>
+      <li><b>Violet.</b> NAM blocks are marked in violet, so you can tell them from amps.</li>
+    </ul>
+    <h3>Before you build</h3>
+    <ul id="know">
+      <li><b>NAM Full is a beta, with rules.</b> It plays full-size A2 captures. Put it on path 1, with path 2 empty and Preset Spillover off: the Floor greys it out otherwise. One NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit beside it on path 1. A NAM Pedal block can't be added there, and no NAM block can be added to path 2 while it is there. If a preset loads a NAM Pedal beside it, delete the NAM Pedal: it is silent with a pedal capture and can overload the DSP with an amp capture.</li>
+      <li><b>Live look is a preview.</b> HX Edit Unbound can change Focus View's background and picture as you edit. For this the Floor has a second editor port, which only HX Edit Unbound's tools use.</li>
+      <li><b>Pictures load separately.</b> The gear pictures and Focus View's pictures are not in the firmware file. You load them from a PC: <a href="https://github.com/Suddl3/hx-unbound-floor/blob/main/helix-floor/docs/PICTURES.md">how</a>.</li>
+      <li><b>Note your Global Settings first.</b> Installing any build resets the stock ones to their defaults.</li>
+    </ul>
+    <h3>Your captures</h3>
     <div class="opts noprint">
-      <label><input type="checkbox" data-opt="splash" checked><div><b>Boot screen</b><span>HX Floor Unbound picture while it starts.</span></div></label>
-      <label><input type="checkbox" data-opt="pedal" checked><div><b>NAM Pedal and Lite blocks</b><span>Three lighter NAM blocks: NAM Pedal for pedal captures, and NAM Lite 16 / Lite 14 (37% and 34% of a DSP instead of 43%) for the Light and Lighter versions HX Edit Unbound makes of a capture. With the NAM store they play captures from it too.</span></div></label>
-      <label><input type="checkbox" data-opt="meter" checked><div><b>DSP meter and Focus View</b><span>DSP load on screen and a large view of one block. Focus View's pictures are loaded separately from a PC.</span></div></label>
-      <label><input type="checkbox" data-opt="names" checked><div><b>Real-gear names</b><span>Amps, cabs and effects named after the real gear. Text only.</span></div></label>
-      <label><input type="checkbox" data-opt="look"><div><b>New screens (Look A)</b><span>The Floor's own screens in HX Edit Unbound's style: block tiles and knob dials, input and output level meters, the model list as pictures, and a keyboard for names. Needs the DSP meter. It has run on a Floor, beside the NAM store, the NAM blocks and NAM Full. Note your Global Settings first: installing any build resets the stock ones to their defaults. The gear pictures load separately: <a href="https://github.com/Suddl3/hx-unbound-floor/blob/main/helix-floor/docs/PICTURES.md">how</a>.</span></div></label>
-      <label><input type="checkbox" data-opt="store"><div><b>NAM store (preview)</b><span>NAM blocks play captures from the Floor's NAM store instead of User IR slots (the note above). Planned to become the default on January 1. NAM Full includes it: switching NAM Full on switches it on.</span></div></label>
-      <div class="status warnText noprint" id="storeNeeded" role="status" hidden>The new screens (Look A), NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do not fit in the firmware's free room together without the NAM store: with the store their modules move into the larger space the store build makes, so switch the NAM store on (or one of them off).</div>
-      <label><input type="checkbox" data-opt="full"><div><b>NAM Full (beta)</b><span>NAM Full plays full-size A2 captures, and includes the NAM Pedal, NAM Lite 16 and NAM Lite 14 blocks (for pedal captures and the Light and Lighter versions of a capture). Put NAM Full on path 1 with path 2 empty and Preset Spillover off (the Floor greys it out otherwise): path 2's DSP runs it. One NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block can sit beside it on path 1; a NAM Pedal block can't be added there, and NAM blocks can't be added to path 2 while it is there. A preset can still load a NAM Pedal beside it: it then plays as a Lite block, silent with a pedal capture and able to overload the DSP with an amp capture (the IR/NAM filter, if built in and left On, keeps its knob on pedal captures), and NAM Full can't be added on path 1, or chosen for a block there, until that NAM Pedal is deleted. No capture is built in, and an empty slot is silent. Full captures go in the NAM store too, with HX Edit Unbound's NAM store support (Put on Floor). They reach the Floor the next time HX Edit Unbound starts or closes. As it already includes NAM Pedal and Lite blocks, switching it on switches that option off, and the other way round. Building it needs about 4 GB of free memory: on an 8 GB PC, close other tabs and programs first. A beta: it has run on one Floor, in the build with the DSP meter, real-gear names, New screens (Look A) and the IR/NAM filter. Other combinations of options have not, so know the recovery steps before you install it.</span></div></label>
-      <label><input type="checkbox" data-opt="filter"><div><b>IR/NAM filter</b><span>Knob 1 of an IR block steps only through User IR slots that hold IRs, and knob 1 of a NAM block only through those that hold a capture that block plays (with the NAM store, the NAM store numbers that hold one): each NAM block, Lite, Pedal or Full, steps only through those of its kind. Empty slots are skipped, and a new block starts on a filled slot of its kind. HX Edit, presets and snapshots can still choose any slot. Global Settings &gt; Unbound &gt; IR/NAM Filter switches it Off and On on the Floor.</span></div></label>
-      <label><input type="checkbox" data-opt="live"><div><b>Live look (preview)</b><span>HX Edit Unbound changes Focus View's background and picture as you edit, while HX Edit stays connected, and each block can have a look of its own. Adds a second editor port that only HX Edit Unbound's tools use. Needs the DSP meter. It has run on one Floor in a build without the NAM store; with the NAM store, these builds have not run on a Floor yet: its parts are checked in an emulator only.</span></div></label>
+      <label><input type="checkbox" id="keepIr"><div><b>Keep my captures in User IR slots</b><span><strong class="warnText">Temporary, for this release only.</strong> Tick this only if you are not ready to move your captures yet. Your NAM blocks then go on playing captures from User IR slots. That firmware has no NAM store, no NAM Full and no IR Filter (they do not all fit without the store). It also has no Version knob, no NAM Knobs page and no list of your captures by name. This choice is planned to go away with the next firmware release.</span></div></label>
     </div>
+    <div class="warn" id="storeNote"><b>If you leave it unticked, NAM blocks play only from the Floor's NAM store.</b> You put captures there with <a href="https://github.com/Suddl3/hx-edit-unbound/releases">HX Edit Unbound</a> (Put on Floor). Stock HX Edit can't do that.
+      <p><b>Are your NAM captures in User IR slots today? Get HX Edit Unbound first.</b></p>
+      <ol>
+        <li>Get HX Edit Unbound with NAM store support before you install this firmware.</li>
+        <li>Build and install the firmware. Captures that are still in User IR slots are silent until HX Edit Unbound has moved them.</li>
+        <li>Start HX Edit Unbound and run its Lite migration: Review, then Move. It tells you if a block needs another Model number.</li>
+        <li>Restart the Floor, so that the model list shows the moved captures by name.</li>
+      </ol>
+      <p>Nothing is deleted: the User IR slots keep their copies. Keep them until you are sure you will stay on a firmware with the NAM store.</p></div>
+    <p class="muted">Building takes several minutes and about 4 GB of free memory: on an 8 GB PC, close other tabs and programs first. With the box ticked it needs less.</p>
     <div class="row noprint"><input type="file" id="stock" accept=".hxf" aria-label="Stock firmware file"></div>
     <label class="noprint"><input type="checkbox" id="agree"> I know the recovery (footswitches <b>6 + 12</b> at power-on) and accept the risk.</label>
     <div class="row noprint"><button id="buildBtn" disabled>Build</button></div>
@@ -112,7 +142,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
         <li>Close HX Edit. Open <b>Line 6 Updater</b>, choose <b>Offline Mode</b>, then your Helix Floor.</li>
         <li><b>Choose File</b>, pick the downloaded file, then <b>Update</b> and <b>Accept</b>. Don't unplug or switch off until it finishes (about 20 minutes).</li>
         <li>The Floor restarts, possibly on a factory setlist: switch back to your own.</li>
-        <li>With the NAM store: start HX Edit Unbound. If Lite captures are still in User IR slots, run its Lite migration (Review, then Move) to put them in the NAM store before you play those presets.</li>
+        <li>Unless you ticked "Keep my captures in User IR slots": start HX Edit Unbound. If captures are still in User IR slots, run its Lite migration (Review, then Move) before you play those presets. Then restart the Floor.</li>
       </ol>
     </details>
     <p class="muted">Please don't share the built file: it is Line 6's firmware with changes. The DSP rewrites are <a href="https://github.com/nocaseguy/hx-stomp-nam-lite/tree/dsp-opt-patch-list">nocaseguy's work</a> (GPL-3.0).</p>
@@ -120,8 +150,8 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
 
   <section id="s2">
     <h2>Convert captures</h2>
-    <p class="sub">For a build with the NAM store (or NAM Full), don't convert: its NAM blocks play only captures in the Floor's NAM store. Put the <b>.nam</b> files on the Floor with HX Edit Unbound's NAM store support (Put on Floor); its Lite migration moves Lite captures that are already in User IR slots, when you run it.</p>
-    <p class="sub">For a build that plays captures from User IR slots (without the NAM store): pick <b>.nam</b> A2 Lite captures. Each becomes a <b>.wav</b> to import in HX Edit as a User IR (it carries the capture, not a sound). The files are numbered in slot order. On the Floor, add <b>Amp, NAM, NAM A2 Lite</b> and turn <span class="knob">Model</span> to the slot number.</p>
+    <p class="sub"><b>Only for a build with "Keep my captures in User IR slots" ticked.</b> With the box unticked, don't convert: put the <b>.nam</b> files in the Floor's NAM store with HX Edit Unbound (Put on Floor).</p>
+    <p class="sub">Pick <b>.nam</b> A2 Lite captures. Each becomes a <b>.wav</b> to import in HX Edit as a User IR (it carries the capture, not a sound). The files are numbered in slot order. On the Floor, add <b>Amp, NAM, NAM A2 Lite</b> and turn <span class="knob">Model</span> to the slot number.</p>
     <div class="row noprint">
       <input type="file" id="nams" accept=".nam" multiple aria-label="NAM captures">
       <label>First free slot <input type="number" id="firstSlot" min="1" max="128" value="1"></label>
@@ -138,7 +168,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
   </section>
 
   <section id="slotlist-print">
-    <h2>NAM captures by User IR slot (for a build without the NAM store)</h2>
+    <h2>NAM captures by User IR slot (for a build with "Keep my captures in User IR slots" ticked)</h2>
     <table><thead><tr><th>Slot</th><th>IR name</th><th>Capture</th></tr></thead><tbody id="printBody"></tbody></table>
   </section>
 
@@ -159,35 +189,21 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
 // ---------- build
 var stock = document.getElementById("stock"), buildBtn = document.getElementById("buildBtn");
 var prog = document.getElementById("prog"), bst = document.getElementById("buildStatus"), logEl = document.getElementById("log");
-var agree = document.getElementById("agree"), toggles = Array.prototype.slice.call(document.querySelectorAll("[data-opt]"));
+var agree = document.getElementById("agree"), keepIr = document.getElementById("keepIr");
 var worker = null, busy = false;
-var STORE_DEFAULT = false;   // the NAM store box's default (a preview; planned to become true on January 1)
-var storeOpt = document.querySelector('[data-opt="store"]'), fullOpt = document.querySelector('[data-opt="full"]');
-function needsStore() { return !storeOpt.checked && ["look", "pedal", "filter"].every(function (o) { return document.querySelector('[data-opt="' + o + '"]').checked; }) && ["names", "live"].some(function (o) { return document.querySelector('[data-opt="' + o + '"]').checked; }); }   // the worker refuses it too
-function ready() { var n = needsStore(); document.getElementById("storeNeeded").hidden = !n; buildBtn.disabled = busy || n || !stock.files.length || !agree.checked; [stock, agree].concat(toggles).forEach(function (e) { e.disabled = busy || (e === storeOpt && fullOpt.checked); }); }
+// The page's two builds, as the worker's options: SMNLFIV (everything; NAM Full brings the NAM store and the NAM Pedal
+// and Lite blocks, so those two are not asked for) and, with the box ticked, SPMNLV (captures in User IR slots),
+// the build without the store, kept for this release only.
+function optionsFor(keep) { return { splash: true, pedal: keep, meter: true, names: true, look: true, store: false, full: !keep, filter: !keep, live: true }; }
+function ready() { buildBtn.disabled = busy || !stock.files.length || !agree.checked; [stock, agree, keepIr].forEach(function (e) { e.disabled = busy; }); }
 stock.addEventListener("change", ready); agree.addEventListener("change", ready);
-toggles.forEach(function (t) { t.addEventListener("change", function () { document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true; bst.textContent = ""; }); });
-var lookOpt = document.querySelector('[data-opt="look"]'), meterOpt = document.querySelector('[data-opt="meter"]');
-var liveOpt = document.querySelector('[data-opt="live"]');
-lookOpt.addEventListener("change", function () { if (lookOpt.checked) meterOpt.checked = true; });     // Look A needs the meter
-liveOpt.addEventListener("change", function () { if (liveOpt.checked) meterOpt.checked = true; });     // so does live look
-meterOpt.addEventListener("change", function () { if (!meterOpt.checked) { lookOpt.checked = false; liveOpt.checked = false; } });
-var pedalOpt = document.querySelector('[data-opt="pedal"]');
-var storeChoice = STORE_DEFAULT;     // the user's own choice for the NAM store box; NAM Full only overrides it while ticked
-function setStore() { storeOpt.checked = fullOpt.checked || storeChoice; }
-storeOpt.addEventListener("change", function () { if (!fullOpt.checked) storeChoice = storeOpt.checked; });
-setStore();
-fullOpt.addEventListener("change", function () { if (fullOpt.checked) pedalOpt.checked = false; });     // NAM Full already includes them
-fullOpt.addEventListener("change", setStore);                                                          // and the NAM store (ready() locks it)
-pedalOpt.addEventListener("change", function () { if (pedalOpt.checked) { fullOpt.checked = false; setStore(); } });
-toggles.forEach(function (t) { t.addEventListener("change", ready); }); ready();     // last, after the boxes above have settled
+keepIr.addEventListener("change", function () { document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true; bst.textContent = ""; });
+ready();
 buildBtn.addEventListener("click", async function () {
   busy = true; ready(); prog.hidden = false; prog.value = 0; logEl.textContent = "";
   document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true;
   bst.className = "status"; bst.textContent = "Starting...";
-  var options = {};
-  toggles.forEach(function (t) { options[t.getAttribute("data-opt")] = t.checked; });
-  var full = options.full;
+  var options = optionsFor(keepIr.checked), full = options.full;
   function free() { if (full) { worker.terminate(); worker = null; } }   // NAM Full's 1.1 GB Python heap: freed
   var buf = await stock.files[0].arrayBuffer();
   if (!worker) worker = new Worker("floor-worker.js");
@@ -206,9 +222,9 @@ buildBtn.addEventListener("click", async function () {
       if (lv.href) URL.revokeObjectURL(lv.href);
       if (m.live) { lv.href = URL.createObjectURL(new Blob([m.live], { type: "application/json" })); lv.download = m.file + ".live.json"; }
       document.getElementById("devBox").hidden = !m.live || m.reference === "differs";
-      if (m.reference === "differs") { bst.className = "status bad"; bst.textContent = "Built, but it is not the same file as the reference build of this mix. Don't install it; please report this."; }
+      if (m.reference === "differs") { bst.className = "status bad"; bst.textContent = "Built, but it is not the same file as the reference build. Don't install it; please report this."; }
       else if (m.tested) { bst.className = "status ok"; bst.textContent = "Done. This exact file has run on a Helix Floor."; }
-      else { bst.className = "status warnText"; bst.textContent = "Done" + (m.reference === "match" ? " (same file as the reference build)" : m.reference === "none" ? ". This build was not checked against a reference build: until the next firmware release only a short list of option mixes is checked (the default selection and the all-in-one build, every option but NAM Pedal and Lite blocks, among them), so this is expected for most mixes" : "") + ". This mix has NOT been run on a Floor yet: know the recovery steps before you install it."; }
+      else { bst.className = "status warnText"; bst.textContent = "Done" + (m.reference === "match" ? " (same file as the reference build)" : ". This build was not checked against a reference build") + ". This build has NOT been run on a Floor yet: know the recovery steps before you install it."; }
       free(); busy = false; ready();
     }
   };

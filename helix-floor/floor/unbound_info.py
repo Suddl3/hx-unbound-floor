@@ -22,8 +22,9 @@ reply without "mf" (older builds) or no reply (stock) cannot say. Whether the Fl
 `feat`. `ver` is VERSION, the HX Unbound firmware's release number for HX Edit: 1 is the first with the identify query;
 it goes up only when something every build relies on changes. An optional feature never changes it: it says itself in
 `feat`, so builds of different branches never disagree on what a number means. "blk" in `feat`: the build has the block
-table (block_look.py, NAM_BLOCK_LOOK=1, only with the eMMC pictures, so always with "art"). "real" in `feat`: the build has a names list (NAM_NAMES, the
-builder's "Show real-gear names"). (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
+table (block_look.py, NAM_BLOCK_LOOK=1, only with the eMMC pictures, so always with "art"). "line" or "real" in `feat`: the build has both sets of
+model names (NAM_NAMES, the builder's letter N) and shows Line 6's, or the real ones: the image says "line", and
+model_names.py's module keeps the word right while it runs. Neither: a build with Line 6's names only. (Room is short after segment 1 in the pedal + meter + Look A mixes: the module and its
 table may grow by at most what tests/test_floor_emulator.py's budget check allows.)
 
 `fmt` changes only when a key changes meaning; the editor ignores keys it does not know. Stock firmware and older
@@ -93,11 +94,11 @@ VERSION = 1                             # the HX Unbound firmware's release numb
 MANIFEST = (0x45FFF0, 8)                # auto/floor_manifest.py SECTOR, SECTORS (m4/unbound_info.s MFSEC, MFSIZE / 512)
 MFBUF = 0x29904000                      # m4/unbound_info.s: free SDRAM between Focus View's scene table and its picture cache
 
-# Build flags reported as features (the editor shows them; only "blocks" changes what it offers). "real": built with a
-# names list (NAM_NAMES is a path, not "1")
+# Build flags reported as features (the editor shows them; only "blocks" changes what it offers). "line": built with
+# both sets of names (NAM_NAMES is a path, not "1"); "real" in its place while the real names are shown (model_names.py)
 FEATURES = (("pair", "NAM_PAIR"), ("mirror", "NAM_SCREEN_MIRROR"), ("meter", "NAM_DSP_METER"),
             ("focus", "NAM_FOCUS_VIEW"), ("art", "NAM_EMMC_ART"), ("clk", "NAM_CLK_STOP"), ("irfilter", "NAM_IR_FILTER"),
-            ("real", "NAM_NAMES"))
+            ("line", "NAM_NAMES"))
 # FN6c's ARM switches, reported only by the FN6c variant's table (table_fn6c): the base table never names them.
 # "store_debug" is the profile's (fn_profile): build_floor2.py --full sets NAM_STORE_DEBUG in the debug twin only, so
 # the release's table has "afb", "store" and "store_emmc" (and the base table's "mirror") and no "store_debug"
@@ -152,7 +153,7 @@ def table(blocks, env=None):
     data = {"fmt": FORMAT, "blocks": [[int(pid), int(cost)] for pid, cost in blocks],
             "feat": [name for name, flag in FEATURES if env.get(flag) == "1"
                      or (name == "focus" and env.get("NAM_EMMC_ART") == "1")     # the eMMC pictures imply Focus View
-                     or (name == "real" and env.get(flag))]
+                     or (name == "line" and env.get(flag))]
                     + (["blk"] if env.get("NAM_EMMC_ART") == "1" and env.get("NAM_BLOCK_LOOK") == "1" else []),
             "ver": VERSION}
     raw = pack(data)

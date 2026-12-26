@@ -24,7 +24,8 @@ HOST_SCRIPTS = [
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
 # helix-floor/floor as the working directory, just like the standalone checks above.
-PYTEST_MODULES = ["test_draft_names", "test_screen_mirror_host"]
+PYTEST_MODULES = ["test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_snapshot_store", "test_title_row",
+                  "test_dsp_meter_notice"]
 SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 
 # These checks need files which cannot be committed. The firmware tests below document the exact inputs and skip when
@@ -48,11 +49,14 @@ HAND_RUN_SCRIPTS = [
     "test_lite_build", "test_lite_feed", "test_lite_pool_wiring", "test_nam_title", "test_store_cmd",
     "test_store_contract", "test_store_emmc", "test_store_foreign_lite", "test_store_lite", "test_store_off",
     "test_store_tick", "test_store_versions",
+    "test_cache_cases",                         # (no tests of its own: the name cache entries the readers' tests share)
     # the NAM amp list's, Look A's NAM rail / tabs and NAM in violet: each needs a built image (HX_FLOOR_BUILD,
     # HX_FLOOR_NAMRAIL, HX_FLOOR_NOTE, HX_FLOOR_TRIAL, BROWSE_IMAGE_HXF; see each file's head) and skips without it
-    "test_amp_list", "test_amp_list_live", "test_amp_list_picker", "test_full_note", "test_nam_rail", "test_nam_violet",
+    "test_amp_list", "test_amp_list_live", "test_amp_list_picker", "test_amp_list_wheel", "test_full_note",
+    "test_nam_rail", "test_nam_violet",
     # the Version knob's (HX_FLOOR_HXF; the image's and the trial's HX_VK_IMAGE / HX_VK_TRIAL) and cb_log's
-    "test_version_knob", "test_version_knob_v7", "test_version_knob_live", "test_version_knob_image",
+    "test_version_knob", "test_version_knob_v7", "test_version_knob_guard", "test_version_knob_v9", "test_version_knob_live", "test_version_knob_knob3",
+    "test_version_knob_image", "test_version_knob_refs", "test_version_knob_notice",
     "test_cb_log_live",
 ]
 
@@ -68,9 +72,10 @@ METRONOME_MODULES = [
 # Browsing settings' checks and their rigs: pytest modules, run by hand in helix-floor/floor. They need the
 # stock firmware (HX_FLOOR_HXF); those for a built image take BROWSE_IMAGE_HXF (the rigs) or BROWSE_BOOT_HXF (a page
 # image, test_browse_boot).
-BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_copy", "test_browse_core", "test_browse_draw",
-                  "test_browse_draw_chain", "test_browse_lock", "test_browse_picker", "test_browse_presets",
-                  "test_browse_stock", "test_browse_wheel", "test_stage_browse"]
+BROWSE_MODULES = ["test_browse_boot", "test_browse_chain", "test_browse_columns", "test_browse_copy", "test_browse_core", "test_browse_draw",
+                  "test_browse_draw_chain", "test_favorite_edit", "test_home_focus", "test_path_note", "test_browse_lock", "test_browse_picker", "test_browse_presets",
+                  "test_browse_stock", "test_browse_wheel", "test_nam_follow", "test_stage_browse",
+                  "test_interface", "test_look_ask", "test_names_screens", "test_pictures_setting"]
 
 
 def run(*args, timeout=300):
@@ -136,7 +141,8 @@ def test_floor_scripts_are_classified():
 
 
 @pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "block_look.py", "unbound_info.py", "ir_filter.py",
-                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "powercab_vol.py"])
+                                    "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "path_note.py",
+                                    "powercab_vol.py"])
 def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")

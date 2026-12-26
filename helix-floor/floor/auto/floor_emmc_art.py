@@ -391,6 +391,13 @@ def icons_write(size=ICON_SIZE):
     print("written and checked")
 
 
+def _need_title_row(p):
+    """The module's nam_shown calls the title row's module at its fixed place: refuse a Floor without this one there."""
+    import title_row
+    if floor_peek.Peek(p.ctl).read(title_row.HOME + 4, 60) != title_row.load()[0][4:64]:
+        sys.exit("this Floor's firmware has another title row module than these files: install a build of them first")
+
+
 def icons_live():
     """Block icons without an install: the new module over the old one at 0x1008ba38, then the meter's two patches."""
     import focus_emmc
@@ -400,6 +407,7 @@ def icons_live():
     mpatch, focus_fill = focus_emmc.patches(meter, mcode)
     code = focus_emmc.with_literals(focus_emmc.load(), meter + json_sym("dm_cfg"), focus_fill)
     with floor_poke.Poke() as p:
+        _need_title_row(p)
         p.enable_bulk()
         site = focus_emmc.hook_site(mcode)                       # the module may be running: take the call out of dm_paint first
         p.patch_atomic(meter + site, mcode[site:site + 12])
@@ -431,6 +439,7 @@ def bg_live():
     code = focus_emmc.with_literals(focus_emmc.load(), meter + json_sym("dm_cfg"), _focus_fill(meter))
     veneer = lambda target: bytes.fromhex("dff800f0") + struct.pack("<I", target | 1)      # ldr.w pc, [pc]; .word target
     with floor_poke.Poke() as p:
+        _need_title_row(p)
         p.enable_bulk()
         assert LIVE_VA + len(code) <= floor_emmc.BUF, "the live focus module would reach the transfer buffer"
         p.write_bulk(LIVE_VA, code)                              # not referenced yet: nothing can run it half written

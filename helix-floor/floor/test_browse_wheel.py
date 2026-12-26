@@ -8,6 +8,7 @@ module.
 (-p no:faulthandler hides the "access violation" lines Windows shows while the emulator maps its memory.)"""
 import functools
 import os
+import struct
 import sys
 
 import pytest
@@ -22,7 +23,7 @@ import browse_emu as be  # noqa: E402
 import test_browse_core as core  # noqa: E402
 import test_browse_picker as tp  # noqa: E402
 import test_browse_stock as stock  # noqa: E402
-from unicorn import arm_const  # noqa: E402
+from unicorn import UC_HOOK_CODE, arm_const  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1  # noqa: E402
 
 IMAGES = core.images(2)
@@ -455,6 +456,58 @@ def test_the_dimmed_title_is_whole_again_after_the_load(rig):
     assert shown[0] == shown[1]
 
 
+def test_the_waiting_title_is_no_nam_title(rig):
+    """The waiting title takes the title row's state off (title_row.py: a NAM block's title, read by its picture paint
+    and by Look A): the category's picture it shows is the amp's, a NAM block's too, and stays the stock's."""
+    import title_row
+    rig.assign(1, *AMP)
+    rig.ready()
+    rig.set("click", 0)
+    rig.put(title_row.HOME, 0x1A5 << 16 | 1)
+    rig.turn(1)
+    assert rig.title()[2] == FADED
+    assert rig.get(title_row.HOME) == 0
+
+
+NAM_IDS, NAM_DIM, RED_DIM = (380, 383, 516, 517, 572, 768), 0x493B99, 0x990000      # NAM's and the amps' colour, at 60 %
+
+
+def test_a_waiting_nam_model_is_violet(rig):
+    """The word in NAM's colour as dim as the others, and the title row told to draw the icon in it (bit 2: no picture of
+    the loaded capture; bit 1: the Pedal's outline). A stock amp waiting is red, also on a NAM block."""
+    import title_row
+    rig.assign(1, 12, 0, 1)
+    rig.ready()
+    rig.set("click", 0)
+
+    ids = {}
+
+    def assign(u, *_):                                                  # a step's load, which the module notes: the model's id
+        desc = u.reg_read(arm_const.UC_ARM_REG_R2)
+        n = rig.get(desc + 16)
+        if n in ids:
+            u.mem_write(desc + 1, struct.pack("<I", ids[n]))
+    hook_ = rig.mu.hook_add(UC_HOOK_CODE, assign, begin=0x28092264, end=0x28092264)
+    rig.mu.ctl_flush_tb()                                                 # (the load has run: its translation knows no hook)
+    red = lambda: (rig.title()[2], rig.get(CATEGORY + 0x1C) & 0xFFFFFF, rig.get(title_row.HOME))
+    for pid in NAM_IDS:
+        for step in (1, -1):                                            # to the amp with the NAM id; to a stock one
+            ids[2] = pid
+            for block in (2, 1):                                        # (a step on from the made-up id would find no list)
+                rig.external_select(block, 0)
+                rig.tick(3)
+            assert rig.waiting() is None
+            rig.put(title_row.HOME, 0x175 << 16 | 1)                    # a NAM block's title before it
+            rig.turn(step)
+            if step < 0:
+                assert red() == (FADED, RED_DIM, 0), pid
+                continue
+            assert rig.title()[2] == FADED and rig.get(CATEGORY + 0x1C) & 0xFFFFFF == NAM_DIM, pid
+            icon = rig.get(PICTURE) & 0xFFFF
+            assert rig.get(title_row.HOME) == icon << 16 | 4 | 2 * (pid == title_row.PEDAL_PID), pid
+    rig.mu.hook_del(hook_)
+
+
 # ---- with the chain ----
 @pytest.mark.parametrize("path", stock.images())
 def test_the_newest_of_wheel_and_chain_wins(path):
@@ -549,12 +602,13 @@ def posted(rig):
 
 @pytest.mark.parametrize("path", METER_IMAGES)
 @pytest.mark.parametrize("phase,mode", [(2, "click"), (2, 500), (3, "click")])
-@pytest.mark.parametrize("was_on", [0, 1])
+@pytest.mark.parametrize("was_on", [0, 1, None], ids=["0", "1", "set to Off"])
 @pytest.mark.parametrize("held", [False, True], ids=["waits before", "waits while held"])
 @pytest.mark.parametrize("what", ["a model", "None"])
 def test_home_loads_nothing(path, phase, mode, was_on, held, what):
     """Home (Focus View, where the image has it) puts the loaded model back. The meter module posts a joystick press and Home
-    of its own as Home is let go: that is no press on a model that waits, also on one reached while Home was held."""
+    of its own as Home is let go: that is no press on a model that waits, also on one reached while Home was held.
+    None: Focus View's setting is Off, and Home is as in an image without it."""
     class Wheel(Wheeling):
         pass
     Wheel.phase = phase
@@ -562,6 +616,12 @@ def test_home_loads_nothing(path, phase, mode, was_on, held, what):
     rig.assign(1, 2, 0, 0)
     rig.ready()
     meter = focus(rig, was_on) is not None
+    if was_on is None:
+        if not meter:
+            pytest.skip("no Focus View")
+        note = (rig.get(0x2809372C) & ~1) + 1712 + 3                    # (its paint's note of the setting)
+        rig.mu.mem_write(note, bytes([rig.byte(note) | 4]))
+        meter = False
     if was_on and not meter:
         pytest.skip("no Focus View")
     title, joystick = rig.title(), posted(rig)
@@ -584,6 +644,7 @@ def test_home_loads_nothing(path, phase, mode, was_on, held, what):
         rig.turn(step)
     rig.tap()                                                           # the player's own press loads, as ever
     assert rig.desc(1) == ([] if what == "None" else [(2, 0, 1)]) and rig.view() == 0
+    assert was_on is not None or focus(rig) == 0
 
 
 @pytest.mark.parametrize("path", METER_IMAGES)
