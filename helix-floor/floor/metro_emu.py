@@ -35,7 +35,7 @@ import settings as S  # noqa: E402
 STOCK = os.environ.get("HX_FLOOR_HXF")
 MNLFI = os.environ.get("METRO_IMAGE_HXF")
 MNLFI = MNLFI if MNLFI and os.path.exists(MNLFI) else None
-AT = 0x10016A88                                 # the start of the tables' hole in MNLFI (zeros there)
+AT = 0x10018000                                 # where the builds place it in the tables' hole (zeros in MNLFI without it)
 CTL = m0_click.FREE[0]
 RET, SP = 0x29B00000, 0x29E00000
 SCRATCH = 0x29A00000                            # events, listener nodes, the recording handler

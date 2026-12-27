@@ -38,11 +38,11 @@ Pair it with HX Edit Unbound [v0.7.6](https://github.com/Suddl3/hx-edit-unbound/
 
 ### NAM Pedal
 
-HX Edit Unbound v0.7.9 or later can switch a selected NAM block to NAM Pedal (`HD2_AmpNAMPedal`, preset ID 768) for a Pedal capture version and back again, while preserving the block's knobs. In the firmware builder it comes with NAM Lite 16 / 14 under **NAM Pedal and Lite blocks**, ticked by default; for a PC build it is `NAM_PEDAL=1`. The editor's current README still lists the NAM Pedal firmware as not tested.
+HX Edit Unbound v0.7.9 or later can switch a selected NAM block to NAM Pedal (`HD2_AmpNAMPedal`, preset ID 768) for a Pedal capture version and back again, while preserving the block's knobs. Both of the firmware builder's builds have it, with NAM Lite 16 / 14; for a PC build it is `NAM_PEDAL=1`. The editor's current README still lists the NAM Pedal firmware as not tested.
 
 ### IR / NAM slot filter (`NAM_IR_FILTER=1`)
 
-This option (**IR/NAM filter** in the firmware builder) changes knob stepping, and the first slot a block starts on when it is given a model, whether on the Floor or by the editor. The editor needs no special pairing change: it then sets the slot directly, and slot values sent by the editor, presets or snapshots are taken as they are. The editor still verifies and manages the chosen slot itself.
+This option (in the firmware builder's build unless **Keep my captures in User IR slots** is ticked) changes knob stepping, and the first slot a block starts on when it is given a model, whether on the Floor or by the editor. The editor needs no special pairing change: it then sets the slot directly, and slot values sent by the editor, presets or snapshots are taken as they are. The editor still verifies and manages the chosen slot itself.
 
 ### NAM tables in SDRAM (`NAM_TABLES_SDRAM=1`)
 
@@ -50,7 +50,7 @@ This changes where the firmware stores its model tables and frees code-cave spac
 
 ### Look A, Floor art, and `.live.json`
 
-HX Edit Unbound v0.8.0 or later can send the Floor's gear pictures, capture pictures and scenes, and later look changes, from its **Art packs** / **Floor look** pages. This needs firmware built with **DSP meter and Focus View** (ticked by default in the builder). **New screens (Look A)** is an optional builder preview that also needs the DSP meter; with it the same pictures appear in the block tiles and the model list.
+HX Edit Unbound v0.8.0 or later can send the Floor's gear pictures, capture pictures and scenes, and later look changes, from its **Art packs** / **Floor look** pages. This needs firmware with the DSP meter and Focus View, which both of the firmware builder's builds have. With Look A (Global Settings > Unbound: Interface) the same pictures appear in the block tiles and the model list.
 
 The first send or a write needs the small `*.live.json` developer file downloaded beside the built firmware. It records the addresses and firmware hash for that exact build; do not reuse one from another image. Reading the Floor's current art status uses the firmware's identify query and does not need this file. The editor asks for the file when a write needs it.
 
@@ -58,11 +58,11 @@ Look A and the art workflow have more limited hardware coverage than the normal 
 
 ### Live look (preview)
 
-**Live look (preview)** in the firmware builder lets HX Edit Unbound v0.9.0 or later change Focus View's look on the Floor while HX Edit stays open, including a look for one block in one preset. It needs **DSP meter and Focus View** and that build's `.live.json`. On the editor side it is off unless you turn it on (one command, see the [setup guide](https://github.com/Suddl3/hx-edit-unbound/blob/main/docs/FLOOR-SETUP.md#live-look-preview)), and `setup.ps1` downloads the link bridge file it uses. It has run on one Floor so far. Without it, looks wait for **Apply now** or for HX Edit to close, as before.
+Live look, a preview in both of the firmware builder's builds, lets HX Edit Unbound v0.9.0 or later change Focus View's look on the Floor while HX Edit stays open, including a look for one block in one preset. It needs that build's `.live.json`. On the editor side it is off unless you turn it on (one command, see the [setup guide](https://github.com/Suddl3/hx-edit-unbound/blob/main/docs/FLOOR-SETUP.md#live-look-preview)), and `setup.ps1` downloads the link bridge file it uses. It has run on one Floor so far. Without it, looks wait for **Apply now** or for HX Edit to close, as before.
 
 ## NAM store builds and stock HX Edit
 
-A builder build with the NAM store (the NAM store option, a preview, or NAM Full) plays the capture at its NAM blocks' Model number in the store, not in a User IR slot; without the store they play from User IR slots. **HX Edit Unbound is needed to put captures there** (Put on Floor): the store takes captures through the Floor's `0x13` command, which stock firmware leaves free and stock HX Edit has no reason to send [code: FIRMWARE_MAP.md, "Commands our firmware adds or changes"]. Stock HX Edit's own IR import writes User IR slots, which the NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks of these builds no longer read; NAM Full never read them. Store builds need the first HX Edit Unbound release with NAM store support (Put on Floor and the store contract); an earlier release, including the Lite 16 / 14 one above, cannot put a capture in the store, and until one is there the store's NAM blocks stay silent.
+A builder build with the NAM store (every one but that with **Keep my captures in User IR slots** ticked) plays the capture at its NAM blocks' Model number in the store, not in a User IR slot; without the store they play from User IR slots. **HX Edit Unbound is needed to put captures there** (Put on Floor): the store takes captures through the Floor's `0x13` command, which stock firmware leaves free and stock HX Edit has no reason to send [code: FIRMWARE_MAP.md, "Commands our firmware adds or changes"]. Stock HX Edit's own IR import writes User IR slots, which the NAM A2 Lite, NAM Pedal and NAM Lite 16 / 14 blocks of these builds no longer read; NAM Full never read them. Store builds need the first HX Edit Unbound release with NAM store support (Put on Floor and the store contract); an earlier release, including the Lite 16 / 14 one above, cannot put a capture in the store, and until one is there the store's NAM blocks stay silent.
 
 What stock HX Edit does with a store build, beyond that, is not checked: listing or deleting store captures (no stock command is known for it), and loading, restoring or backing up presets that hold the NAM store's blocks. The one known result is older and unchanged: stock HX Edit can drop NAM blocks when it rewrites or backs up a preset ([helix-floor/README.md](helix-floor/README.md#install-and-recovery)). HX Edit Unbound's migration of Lite captures from IR slots into the store is described in [helix-floor/README.md](helix-floor/README.md#captures).
 

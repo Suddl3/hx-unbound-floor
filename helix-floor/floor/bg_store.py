@@ -91,8 +91,13 @@ def scene_rgb(path):
     return im.crop((0, Y0, W, Y0 + ROWS))
 
 
+NAM_PIDS = (380, 383, 516, 517, 572, 768)       # the NAM blocks' preset ids (floor_emmc_art.NAM_PIDS)
+
+
 def categories():
-    """{preset id: HX Edit category (icons_category picture name, lower case)} and {preset id: symbol}."""
+    """{preset id: HX Edit category (icons_category picture name, lower case)} and {preset id: symbol}. The NAM blocks
+    (NAM_PIDS) are amps, as the Floor files them: HX Edit's own files have other, unused models at their ids (an input,
+    outputs, fillers), whose categories are not theirs."""
     import art_map
     syms = [e.get("symbol") for e in json.load(open(os.path.join(art_map.RES, "Helix.sym")))]
     cat = json.load(open(os.path.join(art_map.RES, "HX_ModelCatalog.json")))
@@ -108,6 +113,7 @@ def categories():
                     key = sym[:-len(sfx)]
         if key in models and models[key][1]:
             out[pid] = category_name(models[key][1])
+    out.update(dict.fromkeys(NAM_PIDS, "amp"))
     return out, syms
 
 

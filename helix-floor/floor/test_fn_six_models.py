@@ -14,6 +14,7 @@ by its member init P_LIM (instance word 16), and the settings around them, for b
   is the entry point's own; on, stage_model's image checks pass on six models, and models / blobs / symbols up to the
   engine are the off build's.
 usage: python test_fn_six_models.py [-k name]   (run directly, as the other FN tests)"""
+import atexit
 import hashlib
 import os
 import shutil
@@ -269,6 +270,7 @@ def stage_s1():
     if "s1" not in _CACHE:
         d = tempfile.mkdtemp(prefix="fn_six_models_")
         _CACHE["dir"] = d
+        atexit.register(shutil.rmtree, d, ignore_errors=True)                    # (main() deletes it too; pytest does not run main)
         s0, s1 = os.path.join(d, "s0.l6ia"), os.path.join(d, "s1.l6ia")
         env = clean_env(NAM_KERNEL="nam_floor5", NAM_MAX_BLOCKS="16")
         run([PY, os.path.join(TOOLS, "hxf.py"), "unpack", stock(), s0], env)

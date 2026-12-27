@@ -26,6 +26,7 @@ models' DSP side is another step's), so the input of stage_main is stage_model's
   store (NAM_STORE_LITE).
 Needs HX_FLOOR_HXF (the stock .hxf; the release image is built from it or HX_FN_IMAGE names it); skips without.
 usage: python test_fn_all_blocks.py [-k name]   (run directly, as the other FN tests)"""
+import atexit
 import hashlib
 import os
 import re
@@ -64,7 +65,7 @@ import unbound_info  # noqa: E402
 
 PY = sys.executable
 SIX = [(380, 3250), (383, 100), (517, 7500), (768, 750), (516, 2800), (572, 2575)]
-PRE_THREE, PRE_SIX = 784, 916                    # PRE with rules S1 / S2: the three models; with the Lite kind's others
+PRE_THREE, PRE_SIX = 784, 956                    # PRE with rules S1 / S2: the three models; with the Lite kind's others
 _CACHE = {}
 # a stage with the switch set before its own imports
 WRAP = ("import sys, runpy; sys.path.insert(0, {here!r}); import fn1_arm_facts as f; f.FN_ALL_BLOCKS = {on}; "
@@ -124,6 +125,7 @@ def stage(script, *args, on=True, full_only=False, ok=True, **more):
 def folder():
     if "dir" not in _CACHE:
         _CACHE["dir"] = tempfile.mkdtemp(prefix="fn_all_blocks_")
+        atexit.register(shutil.rmtree, _CACHE["dir"], ignore_errors=True)      # (main() deletes it too; pytest does not run main)
     return _CACHE["dir"]
 
 
@@ -306,7 +308,8 @@ def test_arm_checks_on():
     assert len(set(arm["SYMS"].values())) == 6 and arm["LITES_WITH_FULL"] == 1
     syms = F.fn6a_symbols(out)
     kind = C.pre_kind(syms)
-    assert kind == dict(layer_symbols=(syms["l16"], syms["l14"]), pedal_symbol=syms["pedal"], layers_beside_full=True)
+    assert kind == dict(layer_symbols=(syms["l16"], syms["l14"]), pedal_symbol=syms["pedal"], layers_beside_full=True,
+                        x_replace=True)
     pva = int(arm["PRE"], 16)
     im = sm.Image(sm.pa.get_entry_swapped(sm.pa.load_l6ia_from_any(out)[0], 0))
     three = C.build_fn6a(pva, sm.CAVE, syms["full"], syms["engine"], syms["lite"]).assemble()

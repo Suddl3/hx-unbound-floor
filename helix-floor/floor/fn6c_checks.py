@@ -22,6 +22,7 @@ own module graph and environment).
 - Entry 0 against the locked Entry 0 before FN6c's ARM step: every byte run (stage_full.entry0_diff) inside A5's
   regions: the info module [finfo.info_module, + info_size) (in its room in the tables' hole, fullnam_route.info_place),
   the FN6c ARM tail in the hole [finfo.tail = linfo.end, finfo.end), below that room, the boot site [BOOT_SITE, + 8);
+  with both sets of model names, model_names.point_feat's word;
   the info trampoline 0x280ee594's 8 bytes unchanged; no segment changes length. Every FN6c ARM switch off: Entry 0 is
   the locked one byte for byte.
 - Entry 0's content (the --entry0 stage, in the build's environment; a standalone run on a built image does not run it,
@@ -345,6 +346,7 @@ def entry0_part(data, locked, linfo, finfo, on):
     exit words: stage_full.title_words, the title module itself is in the tail; with the IR / NAM slot filter too, the
     filter's two words for the Full: stage_full.filter_full_words); AFB both or neither."""
     import stage_full as sf
+    import model_names
     import stage_main as sm
     _l6ia, pa = _tools()
     e0 = pa.get_entry_swapped(data, 0)
@@ -367,6 +369,12 @@ def entry0_part(data, locked, linfo, finfo, on):
     allowed = [(0, finfo["info_module"], finfo["info_module"] + finfo["info_size"]),
                (0, finfo["tail"], finfo["end"]),
                (2, sf.BOOT_SITE, sf.BOOT_SITE + 8)]
+    if model_names.there(sm.Image(e0l)):                         # (both sets of model names: where the 0x4f table says which)
+        want = sm.Image(e0l)
+        model_names.point_feat(want, finfo["place"]["table"], bytes.fromhex(finfo["table"]))
+        at = model_names.HOME + model_names.HEAD_FEAT
+        assert sm.Image(e0).u32(at) == want.u32(at), "the names' module does not point at the 0x4f table"
+        allowed.append((2, at, at + 4))
     title = "NAM_STORE_TITLE" in on
     assert title == ("title" in finfo), f"NAM_STORE_TITLE {title}, finfo title {'title' in finfo}"
     lite = "NAM_STORE_LITE" in on

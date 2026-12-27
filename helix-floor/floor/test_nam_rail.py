@@ -24,7 +24,7 @@ import nam_store as NS  # noqa: E402
 FILTER_OFF = 1 << settings.registry("ir_filter.enabled").lsb     # pack word 58's filter bit set: the filter Off
 
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC  # noqa: E402
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC, UC_ARM_REG_XPSR  # noqa: E402
 
 STOCK_HXF = os.environ.get("HX_FLOOR_HXF")
 BUILD = os.environ.get("HX_FLOOR_NAMRAIL")
@@ -123,7 +123,7 @@ class Floor:
         self.base = self.u32(al.AL_VENEER + 4) - self.syms["al_pic_r4"] - 1
         if os.environ.get("NAMRAIL_FRESH") == "1":            # the module's places in Look A: the fresh part's
             d, pl = self.base + self.syms["al_data"], self.places
-            self.w32(d + al.D["SPIC"], pl["stored_picture"] | 1)
+            self.w32(d + al.D["SPIC"], pl["card_picture"] | 1)
             u.mem_write(d + al.D["NAMED"], struct.pack("<3I", pl["named"], pl["pictured"], pl["picture_of_name"] | 1))
         u.mem_write(OLD, b"\x77\x20\x70\x47")                    # the stock's paint of the list: movs r0, #0x77; bx lr
         u.mem_write(self.u32(0x28137B00) + 8, b"\x02")           # the app's ready byte
@@ -136,6 +136,7 @@ class Floor:
         self.stubs[0x28124CC8] = lambda: self.r0(0xFFFFFFFF)     # the scroll arrows' path query: none
         self.repaints = 0
         self.stubs[REPAINT] = self.repaint
+        self.settles = False                                     # True: picks holds the slot filter's settles (steps of 0) too
         self.picks, self.cur = [], 1                             # the block's assign body / its number's get and adjust
         self.stubs[BODY] = self.body
         self.stubs[GET_PARAM] = self.get
@@ -154,8 +155,8 @@ class Floor:
         for dsp in (0, 1):
             for cat in range(19):
                 self.w32(TYPE_BITS + 4 * (19 * dsp + cat), nam_bits if cat == 12 else bits)
-        # pack word 58: the grid view on; the IR/NAM slot filter (bit 3, stored inverted) Off, as Global Setting 61's
-        # zero word was before the settings packs (with it On a Blocks card's pick also moves the number: not covered here)
+        # pack word 58: the grid view on; IR / Slot Filter (bit 3, stored inverted) Off, as Global Setting 61's zero word
+        # was before the settings packs (every assignment is followed by the filter's settle all the same: self.settles)
         self.w32(lp.PACK_AT, lp.word(grid=1) | FILTER_OFF)
         self.store(caps)
         self.w32(VIEW + 0x40, 0)
@@ -167,6 +168,8 @@ class Floor:
         f = self.stubs.get(addr)
         if f:
             f()
+            # (a call out of an IT block leaves its state set, and the emulator would skip instructions later)
+            uc.reg_write(UC_ARM_REG_XPSR, uc.reg_read(UC_ARM_REG_XPSR) & ~0x0600FC00)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
     def r0(self, v):
@@ -208,7 +211,8 @@ class Floor:
 
     def adjust(self):
         d = self.regs(4)[3]
-        self.picks.append(("number", (d - (1 << 32) if d >> 31 else d) + self.cur))
+        if d or self.settles:                                    # (al_assign itself never steps by 0)
+            self.picks.append(("number", (d - (1 << 32) if d >> 31 else d) + self.cur))
         self.r0(0)
 
     def read(self):
@@ -609,13 +613,13 @@ class TestRail(unittest.TestCase):
         self.assertEqual(f.state()["col"], 0, "left of the second line's first card: the rail, as from any first card")
         self.assertEqual(f.window(), None)
 
-    def test_filter_on_settles_only_block_type_picks(self):
-        """The IR/NAM slot filter On (its default): a capture card is the block and its number as with it Off (al_assign
+    def test_the_filter_settles_only_block_type_picks(self):
+        """The IR/NAM slot filter, whatever its switch says: a capture card is the block and its number alone (al_assign
         runs the body itself: no settle); a block-type card goes on to the filter's if_assign, whose settle is a knob
         step of 0 after the body (recorded here as the number unchanged, 99: the rig stubs the knob path, so if_step's
         keep-or-first-of-the-kind is test_ir_filter's), never a move of the number by the list"""
         f = Floor(CAPS)
-        f.w32(lp.PACK_AT, lp.word(grid=1))                          # the filter On
+        f.settles = True
         f.open(0, 12, 2, top=7)
         f.cur = 99
         f.picks.clear()
@@ -1028,7 +1032,7 @@ class TestKindTabs(unittest.TestCase):
     def test_open_on_the_blocks_own_capture(self):
         """The list shown on a NAM block (lp_ml -> nam_open): the stock chose the first entry with the block's preset id;
         ours is the capture at the block's Model, of that block type, on its page (nam_page's rule), nothing picked. A
-        Model with no capture stored: the plain block's entry. Not a capture chosen, or the grid off: as the stock left"""
+        Model with no capture stored: the plain block's entry. Not a capture chosen: as the stock left"""
         for kinds in (KINDS, None):
             f = Floor(CAPS, kinds=kinds)
             lst = f.full_list()
@@ -1059,16 +1063,43 @@ class TestKindTabs(unittest.TestCase):
                     self.assertEqual(f.picks, [], "nothing picked: the block keeps its model")
                     self.assertEqual(len(refresh), 1)
             f.call(f.places["nam_closed"])
-            f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)           # a plain block chosen: the stock's own
-            f.cur = lst[0][0x29]
-            f.call(f.places["nam_open"])
-            self.assertEqual(f.full_chosen(), n - 1)
-        f.call(f.places["nam_closed"])
-        f.open(2, 12, 2, top=7, chosen=0, mtop=0)                   # the grid off
+            self.assertEqual(pid[n - 1], 572)
+            for to in (0, next(i for i in range(n) if ours[i] and pid[i] not in (380, 516, 572))):
+                # a Lite 14 block (the Version knob's): the capture at its Model, listed as its first version; a Model of
+                # another type's: the plain block, as the stock chose
+                f.call(f.places["nam_closed"])
+                f.open(2, 12, 2, top=7, chosen=n - 1, mtop=0)
+                f.cur = lst[to][0x29]
+                f.call(f.places["nam_open"])
+                self.assertEqual(f.full_chosen(), to if pid[to] in (380, 516, 572) else n - 1)
+
+    def test_the_list_view_opens_on_the_blocks_own_capture(self):
+        """The grid off: the same choice in the whole list, no part of it, from the row the stock's own rule (0x280c921c) shows
+        first; a stock amp, or a plain block's entry: as the stock left"""
+        f = Floor(UNIT_CAPS, kinds=UNIT_KINDS)
         f.w32(lp.PACK_AT, lp.word(grid=0) | FILTER_OFF)
-        f.cur = lst[1][0x29]
+        refresh = []
+        f.stubs[0x28114A1C] = lambda: f.r0(0x28700000)
+        f.stubs[0x280C9ACC] = lambda: (refresh.append(1), f.r0(0))
+        lst = f.full_list()
+        n, pid = len(lst), [struct.unpack_from("<H", it, 12)[0] for it in lst]
+        for column in (0, 2):
+            for to, it in enumerate(lst):
+                stock = pid.index(pid[to])
+                ours = it[0x2A:0x2C] == bytes(al.TAG)
+                if not ours:
+                    stock = to
+                f.call(f.places["nam_closed"])
+                f.open(column, 12, 2, top=7, chosen=stock, mtop=5)
+                f.cur, f.picks[:], refresh[:] = it[0x29] if ours else 0, [], []
+                f.call(f.places["nam_open"])
+                s = f.state()
+                first = 0 if to <= 3 else n - 8 if to > n - 4 else to - 4
+                self.assertEqual((s["chosen"], s["mtop"]), (to, 5 if to == stock else first), (column, to))
+                self.assertEqual((f.window(), f.picks, len(refresh)), (None, [], int(to != stock)), (column, to))
+        f.open(2, 12, 0, top=7, chosen=1, mtop=0)
         f.call(f.places["nam_open"])
-        self.assertEqual(f.state()["chosen"], 0)
+        self.assertEqual((f.state()["chosen"], f.window()), (1, None), "Guitar: untouched")
 
     def test_junk_and_zero_tables(self):
         """Junk bytes (above 4) count as 0; every byte 0 or junk, or no "HXPI", or the marker 0: the tabs of before"""
@@ -1211,6 +1242,202 @@ class TestUnitKinds(unittest.TestCase):
         self.assertEqual((f.window(), len(f.nam_list())), (None, 27))
         s = f.key(DOWN)
         self.assertEqual((f.window(), s["col"]), (None, 2))
+
+
+ICONS, TR_CARDS, MARKS = 0x29A00000, 0x28031000, 0x28050010
+FAVORITES_AT = 0x28710000                                        # (the favorites' store here: names 0x150 apart, + 1)
+GRID_CELL = lambda i: (198 + 150 * (i & 3), 58 + 138 * (i >> 2))      # a card of the grid (look_panel.c cell)
+DRAWINGS = (380, 383, 516, 572, 768)                             # the type drawings' order (title_row.py)
+
+
+@NEED
+class TestCardPictures(unittest.TestCase):
+    """A capture's card: its own picture when the store has one, else its type's drawing (the amp box with the type's word, the
+    Pedal's stompbox), in the grid, its preview, the list view and the favorites"""
+    MINE = (1, 7)                                                # CAPS with a picture of their own: a Lite, a Pedal
+
+    def floor(self, mine=MINE, store=True, grid=True):
+        f = Floor(CAPS, kinds=KINDS)
+        if not grid:
+            f.w32(lp.PACK_AT, lp.word(grid=0) | FILTER_OFF)
+        h = bytearray(5120 + 3 * 512 * len(self.MINE) * 2)
+        if store:
+            struct.pack_into("<4sHHIHH", h, 0, b"HXPI", 36, 1024, 0, len(self.MINE), 6)
+            h[144:1912] = b"\xff" * (1912 - 144)
+            struct.pack_into("<H", h, 1912, 380)
+            struct.pack_into("<128H", h, 1920, *[self.MINE.index(n) if n in mine else 0xFFFF for n in range(1, 129)])
+            for k in range(len(self.MINE)):
+                h[5120 + 3072 * k:5120 + 3072 * k + 2592] = struct.pack("<H", 0x1234 + k) * 1296
+        f.u.mem_write(ICONS, bytes(h))
+        return f
+
+    def wanted(self, f, item, mine=MINE):
+        """the picture an entry's card should have"""
+        n, pid = item[0x29], struct.unpack_from("<H", item, 12)[0]
+        if item[0x2A:0x2C] == bytes(al.TAG) and n in mine:
+            return struct.pack("<H", 0x1234 + self.MINE.index(n)) * 1296
+        art = f.rd(TR_CARDS + 2592 * DRAWINGS.index(pid), 2592)
+        assert any(art)
+        return art
+
+    def shown(self, f, i, picture):
+        """the grid's card i has this picture (every second pixel is the picture's own)"""
+        x, y = GRID_CELL(i)
+        for j in range(36):
+            row = struct.unpack("<72H", f.rd(FRAME + 2 * (800 * (y + 8 + 2 * j) + x + 37), 144))[::2]
+            want = struct.unpack_from("<36H", picture, 72 * j)
+            if [w or g for w, g in zip(want, [f.ground] * 36)] != list(row):
+                return False
+        return True
+
+    def cards(self, f, mine=MINE, items=None):
+        """the cards on show are right -> their entries"""
+        items = items or f.nam_list()[f.state()["mtop"]:][:8]
+        for i, item in enumerate(items):
+            x, y = GRID_CELL(i)
+            f.ground = struct.unpack("<H", f.rd(FRAME + 2 * (800 * (y + 8) + x + 30), 2))[0]
+            self.assertTrue(self.shown(f, i, self.wanted(f, item, mine)), (i, item[14:30]))
+        return {(item[0x29], struct.unpack_from("<H", item, 12)[0]) for item in items}
+
+    def test_grid(self):
+        """every tab, with the store's pictures and with no store at all"""
+        for mine, store in ((self.MINE, True), ((), False)):
+            f, seen = self.floor(store=store), set()
+            f.open(0, 12, 2, top=7)
+            f.key(RIGHT)
+            for k in range(4):
+                TestKindTabs.to_tab(f, k)
+                f.key(DOWN)
+                seen |= self.cards(f, mine)
+            self.assertEqual({pid for _, pid in seen}, set(DRAWINGS))
+            self.assertTrue({n for n, _ in seen} >= {1, 2, 3, 7, 8}, seen)
+
+    def test_list_view_drawings_are_whole(self):
+        """The list view's rows hold 32 of a picture's 36 rows: a type's drawing loses none of its lines, the Pedal's its plain
+        rows only (the grid's keeps all 36)"""
+        f = self.floor(store=False, grid=False)
+        items, seen = [], set()
+        f.open(2, 12, 2, top=7, chosen=3)
+        for _ in range(4):
+            items = f.nam_list()[f.state()["mtop"]:][:8]
+            for i, item in enumerate(items):
+                pid = struct.unpack_from("<H", item, 12)[0]
+                art = f.rd(TR_CARDS + 2592 * DRAWINGS.index(pid), 2592)
+                rows = [struct.unpack_from("<36H", art, 72 * j) for j in range(36)]
+                if pid == 768:
+                    self.assertTrue(rows[3] == rows[2] and rows[12] == rows[11] and rows[21] == rows[22] == rows[20])
+                    rows = [r for j, r in enumerate(rows) if j not in (3, 12, 21, 22)]
+                else:
+                    self.assertFalse(any(map(any, rows[:2] + rows[34:])))
+                    rows = rows[2:34]
+                at = FRAME + 2 * ((24 + 39 * i) * 800 + 484)
+                got = [struct.unpack("<36H", f.rd(at + 1600 * j, 72)) for j in range(32)]
+                ground = struct.unpack("<H", f.rd(at - 2, 2))[0]
+                self.assertEqual([[bool(v) for v in r] for r in rows], [[v != ground for v in r] for r in got],
+                                 (i, pid, item[14:30]))
+                seen.add(pid)
+            for _ in range(8):
+                f.key(DOWN)
+        self.assertEqual(seen, set(DRAWINGS))
+
+    def test_preview(self):
+        """in the bar, before the models are entered: each tab's first cards"""
+        f, seen = self.floor(), set()
+        f.open(0, 12, 2, top=7)
+        f.key(RIGHT)
+        for k in range(4):
+            TestKindTabs.to_tab(f, k)
+            self.assertEqual(f.state()["col"], 1)
+            tab = (K_AMPS, K_CAB, K_PEDALS, K_OTHER)[k]
+            items = [it for it in f.full_list() if (it[0x29] in tab if it[0x2A:0x2C] == bytes(al.TAG) else k == 3)]
+            seen |= self.cards(f, items=items)
+        self.assertEqual({pid for _, pid in seen}, set(DRAWINGS))
+
+    def test_list_view(self):
+        f = self.floor(grid=False)
+        for top in (0, 8, 11):
+            f.open(2, 12, 2, top=7, chosen=top, mtop=top)
+            for i, item in enumerate(f.nam_list()[top:top + 8]):
+                at = f.u32(f.places["pictured"] + 4 * i)
+                self.assertTrue(at, (top + i, item[14:30]))
+                self.assertEqual(f.rd(at, 2592), self.wanted(f, item), (top + i, item[14:30]))
+
+    def test_list_view_pictures_go_with_their_rows(self):
+        """out of the models with the joystick, the stock's own keys and fills: a row it hides keeps no picture; back in,
+        they are there again. The stock's amps and NAM"""
+        for type_ in (0, 2):
+            f = self.floor(grid=False)
+            f.u.mem_write(ICONS + 144, bytes(1912 - 144))               # a picture for every stock model
+            f.open(1, 12, type_, top=7)
+            f.key(RIGHT)
+            self.assertEqual(f.state()["col"], 2)
+            lit = lambda: [any(any(f.rd(FRAME + 2 * ((24 + 39 * i + j) * 800 + 484), 72)) for j in range(32)) for i in range(8)]
+            self.assertEqual(lit(), [True] * 8, type_)
+            for k in (LEFT, LEFT):
+                f.key(k)
+                self.assertFalse(any(f.b(MODELS + 0x30 * i + 0x2A) for i in range(8)), (type_, f.state()))
+                self.assertFalse(any(lit()), (type_, f.state(), lit()))
+            f.key(RIGHT)
+            f.key(RIGHT)
+            self.assertEqual(lit(), [True] * 8, type_)
+
+    def test_list_view_rows_in_nams_colour(self):
+        """the chosen row: violet in Amp > NAM, Amp's red for the stock's amps; the category's own card stays red. (The waiting
+        row's dashes: test_browse_draw.py)"""
+        def look(f, x, y, w):
+            """a card's ground, and the colours its top edge has"""
+            row = struct.unpack(f"<{w}H", f.rd(FRAME + 2 * (800 * y + x), 2 * w))
+            return struct.unpack("<H", f.rd(FRAME + 2 * (800 * (y + 18) + x + w - 12), 2))[0], set(row[16:-16])
+        c5 = lambda r, g, b: r << 10 | g << 5 | b
+        cards = {0: (c5(6, 1, 2), c5(31, 0, 0) ^ 1), 2: (c5(3, 3, 7), c5(15, 12, 31) ^ 1)}
+        card = c5(2, 3, 4)
+        for type_, (ground, edge) in cards.items():
+            f = self.floor(grid=False)
+            f.open(2, 12, type_, top=7, chosen=2)
+            self.assertEqual(look(f, 472, 22 + 39 * 2, 324), (ground, {edge}), type_)
+            self.assertEqual(look(f, 472, 22 + 39 * 3, 324)[0], card, type_)
+            at = next(i for i in range(8) if f.b(0x281897CC + 0x30 * i + 0x18) == 1)
+            self.assertEqual(look(f, 4, 22 + 39 * at, 240), (cards[0][0], {cards[0][1]}), "the category")
+
+    def favorites(self, f, names):
+        """the favorites: [(its name, the entry's place in Amp > NAM)]"""
+        for i, (name, at) in enumerate(names):
+            f.u.mem_write(FAVORITES_AT + 0x150 * i + 1, name + b"\0")
+            f.w32(FAVORITES_AT - 0x100 + 4 * i, at)
+            f.w32(MODELS + 0x30 * i, FAVORITES_AT + 0x150 * i + 1)
+            f.u.mem_write(MODELS + 0x30 * i + 0x2A, b"\1")
+        # the stock's three calls as code, not hooks (a hook that sets the pc can leave the emulator inside an IT block)
+        for at, code in ((0x280B20F0, struct.pack("<2H", 0x2000 | len(names), 0x4770)),            # movs r0, #n; bx lr
+                         (0x280B2DD8, struct.pack("<2HI", 0x4800, 0x4770, FAVORITES_AT)),          # ldr r0, =; bx lr
+                         # (favorites, row, out): out + 16 the entry's place, + 12 its category and type (12, 2)
+                         (0x280B21D0, struct.pack("<10HI", 0x4B04, 0xF853, 0x3021, 0x6113, 0xF240, 0x230C, 0x8193, 0x2000,
+                                                  0x4770, 0xBF00, FAVORITES_AT - 0x100))):
+            f.stubs.pop(at, None)
+            f.u.mem_write(at, code)
+
+    def test_favorites(self):
+        """a favorite of a capture: the picture of the Model saved in it, else its type's drawing, whatever it is called (the row's
+        name and picture as both views take them; the painted cards are not checked: the emulator loses its IT state in the
+        card's edge)"""
+        for grid in (True, False):
+            f = self.floor(grid=grid)
+            f.open(2, 12, 2, top=7)
+            items = f.full_list()
+            at = {it[0x29]: k for k, it in enumerate(items) if it[0x2A:0x2C] == bytes(al.TAG)}
+            name = lambda n: items[at[n]][14:30].split(b"\0")[0]
+            fav = [(name(1), at[1]), (name(5), at[5]), (b"My lead", at[5]), (b"My drive", at[2]), (name(20), at[20]),
+                   (name(1), at[2]), (name(5), at[1])]          # another capture's name
+            f.open(0, 12, 2, top=7)                               # out of the models: the list whole again
+            f.paint = lambda: None
+            f.open(6, 1, 0, top=0)
+            self.favorites(f, fav)
+            for i, (_, k) in enumerate(fav):                      # the saved block: its first parameter, a whole number
+                f.u.mem_write(FAVORITES_AT + 0x150 * i + 0x2C + 18, struct.pack("<BI", 2, items[k][0x29]))
+            for i, (label, k) in enumerate(fav):
+                f.call(f.base + f.syms["al_row"], i, EV)
+                got = f.call(f.places["row_picture"], i, f.u32(EV), int(grid))
+                self.assertTrue(got, label)
+                self.assertEqual(f.rd(got, 2592), self.wanted(f, items[k]), label)
 
 
 if __name__ == "__main__":

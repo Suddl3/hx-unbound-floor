@@ -15,7 +15,8 @@ What it adds to stage_main (the caller passes what it owns; nothing here imports
   six symbols) and the info module's room holds six blocks (fn6a_blocks);
 - the tables' hole's rooms at its end (fullnam_route.fn_hole): the IR filter (put_filter), below it the editor info
   module (info_place / put_info), which stage_main puts there instead of after segment 1, and below that, in a mix
-  whose features declare on-unit settings, the settings module (settings_place);
+  whose features declare on-unit settings, the settings module (settings_place) with the Powercab volume module's bytes
+  behind it, in the same room;
 - the cave items (cave_items): the record-reset guard (fullnam_guard.py; the allocator call in insertBlock,
   0x28118924, 8 bytes, jumps to it) and, with NAM_FULL_COST=1, the budget pre-hook PRE (fullnam_cost.py; the stock budget
   check 0x28135070 jumps to PRE, and PRE to HOOK), after every other cave item. With NAM_FN6A=1 the guard resets Full
@@ -59,6 +60,7 @@ import unbound_info  # noqa: E402
 import fullnam_guard  # noqa: E402
 import fullnam_cost  # noqa: E402
 import nam_cost  # noqa: E402
+import model_names  # noqa: E402
 
 E_MAIN = 0
 CAVE = arm_guards.CAVE
@@ -245,7 +247,8 @@ def put_info(cave, hole, code):
 
 
 def settings_place(fx, size):
-    """The settings module's place beside NAM Full (settings.py; size: its built size): the allocator's room for it in
+    """The settings module's place beside NAM Full (settings.py; size: its built size, with the Powercab volume module's
+    when the build has it, which stage_main puts right behind the settings module): the allocator's room for it in
     the tables' hole (fx.hole, fn_hole.Hole), reserved from the top, right below the info module's room
     (fullnam_route.fn_hole's "settings"): stage_main places it before FN's tail exists, and FN's tail, taken from the
     bottom up, stays below it (fullnam_route.image_fn_hole replays the room from the image). None without NAM_FN6A
@@ -665,6 +668,7 @@ def _fn6c_apply_e0(e0, linfo, template=None, env=None):
     more = ns["nc_register"] if cmd else 0
     umod = unbound_info.build_fn6c(ui_va, ui_size, ui_impl, more, place["table"], traw)
     im.wr(ui_va, umod)
+    model_names.point_feat(im, place["table"], traw)   # (with both sets of names: which one the reply names)
     im.wr(BOOT_SITE, boot_tramp(place["stub"]))
     # every module's stock facts on the built Entry 0
     if cmd:
@@ -718,7 +722,8 @@ def fn6c_verify_e0(new, base, info):
     """The FN6c Entry 0 against the locked one it was built from: no segment moves or changes length; seg0 = base's
     with the FN6c ARM tail [tail, end) in the tables' hole over base's zeros (the stub and the table as built) and the
     info module replaced in place (padded to its room in the hole: fullnam_route.info_place); seg1 identical; seg2
-    identical except BOOT_SITE's 8 bytes; seg3 identical. -> a log line."""
+    identical except BOOT_SITE's 8 bytes and, with both sets of model names, model_names.point_feat's word; seg3 identical.
+    -> a log line."""
     a, b = Image(base), Image(new)
     lite = bool(info and info.get("lite"))
     if not info:
@@ -779,13 +784,16 @@ def fn6c_verify_e0(new, base, info):
             continue
         if k == 2:
             o = BOOT_SITE - x[3]
-            assert yb[:o] == xb[:o] and yb[o + 8:] == xb[o + 8:], "segment 2 differs outside the boot site"
-            assert yb[o:o + 8] == bytes.fromhex(info["boot_tramp"]) and xb[o:o + 8] == BOOT_STOCK
+            want = Image(base)                         # (both sets of model names: where the identify table says which)
+            model_names.point_feat(want, info["place"]["table"], bytes.fromhex(info["table"]))
+            want.wr(BOOT_SITE, bytes.fromhex(info["boot_tramp"]))
+            assert yb == bytes(want.b[x[1]:x[1] + x[2]]), "segment 2 differs outside the boot site"
+            assert xb[o:o + 8] == BOOT_STOCK
             continue
         assert xb == yb, f"segment {k} differs"
     return (f"FN6c read back: seg0 = the locked one + the {info['end'] - info['tail']} B tail in the tables' hole "
             f"({info['tail']:#x}..{info['end']:#x}) and the info module {info['info_module']:#x} ({info['info_size']} B) "
-            f"replaced; seg1 identical; seg2: only {BOOT_SITE:#x} (8 B); seg3 identical; no segment changes length")
+            f"replaced; seg1 identical; seg2: only {BOOT_SITE:#x} (8 B) and the names' pointer; seg3 identical; no segment changes length")
 
 
 def filter_ktab():

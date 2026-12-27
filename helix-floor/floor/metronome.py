@@ -87,7 +87,7 @@ def _u32(b, o=0):
 
 
 ALIGN = 16                              # each part starts 16-byte aligned
-MODE_ROOM, CORE_ROOM = 6512, 3808       # metro_mode.c's and metro_core.c's lengths, padded to them: the compiler's own
+MODE_ROOM, CORE_ROOM = 6576, 3808       # metro_mode.c's and metro_core.c's lengths, padded to them: the compiler's own
 #                                         change by a few bytes with the addresses they build, and the module's length
 #                                         must be one for every `at`
 # Stand-ins compiled where the image's words go; build() puts the image's words in their place (one compile per place)

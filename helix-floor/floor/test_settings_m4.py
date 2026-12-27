@@ -5,7 +5,7 @@ default (and, on the boot after an install, the word carried over), other IDs go
 fs_keep (over the Globals reset 0x280fa758): on an install's boot (state 0x100) it reads Globals file 1 first and carries
 the pack words over, with the values older builds stored as plain IDs where the rules allow. The vid hooks (GET_VALUE,
 limits_get, setting_class, long label, step, reset) and fs_text (over the value-text function 0x280941c0) serve a vid
-from its field of a pack word; other IDs go to the stock code (fs_text: or the DSP meter's dm_text) with the covered
+from its field of a pack word; other IDs go to the stock code (fs_text: or the function in fs_next) with the covered
 instructions replayed. Also the build's patches."""
 import os
 import struct
@@ -24,7 +24,7 @@ BASE = 0x1001F000
 STACK = 0x20008000
 REC = 0x20001000                      # a loose record for fs_limits
 OUT, VAL = 0x20002000, 0x20003000     # value text: out buffer, value struct
-DM_TEXT = 0x20009000                  # a fake dm_text
+DM_TEXT = 0x20009000                  # a stand-in for the function in fs_next
 BOOT_LR, RESET_LR = 0x2815139E | 1, 0x28150F14 | 1     # limits called from the boot's first loop / the reset loop
 STATE = 0x282C574C
 LIMITS_BODY, LIMITS_ERR, KEEP_REST, READ_FILE, TEXT_REST = 0x2814EA36, 0x2814F0F0, 0x280FA760, 0x280FA8E8, 0x280941C8

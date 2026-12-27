@@ -4,6 +4,7 @@ import struct
 
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_LR, UC_ARM_REG_SP
+import nam_shown_emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = open(os.path.join(HERE, "m4", "focus_emmc.bin"), "rb").read()
@@ -38,6 +39,7 @@ def machine(with_store=True, bg=None, setb=False, nam=False, stored=None, holes=
     for b, s in ((0x10000000, 0x100000), (0x28000000, 0x2000000), (0x20000000, 0x10000)):
         mu.mem_map(b, s)
     mu.mem_write(BASE, CODE)
+    nam_shown_emu.module(mu)
     for a in STUBS:
         mu.mem_write(a, b"\x70\x47")
     mu.mem_write(0x20000100, b"\x70\x47")
@@ -212,6 +214,36 @@ st["mu"].mem_write(0x29900000 + 1792 + 2 * 2, struct.pack("<H", 0xFFFF))      # 
 assert drawn(run(516, slot=4), 2) and st["reads"] == [(FIRST + 2 * SPP, SPP)]
 assert drawn(run(516, slot=3), 0) and (STORE, 12) not in st["reads"]
 print("focus_emmc: a capture slot table changed in RAM shows at the next paint: OK")
+# with the capture store, a number's picture shows only on a block that plays what the number holds: an empty number, or one
+# with another type's capture, shows what a number without a picture does (as the title says <EMPTY>); a number the name
+# cache has not read yet keeps its picture; a version stored at the number counts for the block that plays its place
+for pid in NAM_IDS:
+    own = 0 if pid != 768 else None
+    run, st = machine(nam=True)
+
+    def shown(kept):
+        fb = run(pid, slot=3)
+        return drawn(fb, 1) if kept else (drawn(fb, own) if own is not None else not any(drawn(fb, p) for p in (0, 1, 2)))
+
+    for what in nam_shown_emu.KIND:
+        for named in (True, False):
+            nam_shown_emu.store(st["mu"], {3: what}, named=named)
+            assert shown(what in nam_shown_emu.PLAYS[pid]), (pid, what)
+    nam_shown_emu.store(st["mu"], {})
+    assert shown(False), pid
+    nam_shown_emu.store(st["mu"], {3: None})
+    assert shown(True), pid
+    for place, plays in {1: (380,), 2: (516,), 3: (572,), 4: (768,)}.items():
+        nam_shown_emu.store(st["mu"], {3: "full" if pid not in (383, 517) else "lite"}, {3: [place]})
+        assert shown(pid in plays), (pid, place)
+        nam_shown_emu.store(st["mu"], {3: "empty"}, {2: [place], 4: [place]})              # (another number's)
+        assert shown(False), (pid, place)
+    for what in ("full", "lite", "empty"):                     # after a start the versions are read later than the names:
+        nam_shown_emu.store(st["mu"], {3: what}, unscanned=[3])                          # until then the picture stays
+        assert shown(pid not in (383, 517) or what == "full"), (pid, what)
+        nam_shown_emu.store(st["mu"], {3: what}, unscanned=[2, 4, 11, 35, 128])
+        assert shown(what in nam_shown_emu.PLAYS[pid]), (pid, what)
+print("focus_emmc: with the capture store, no picture for an empty number or another type's capture: OK")
 
 # per-preset scenes: the table at STORED_SEC (read once) overrides the model's background; setlist * 128 + preset indexes it
 run, st = machine(bg=bg_section(), stored=stored_table({3: 0, 129: 1, 4: 0xFF}))

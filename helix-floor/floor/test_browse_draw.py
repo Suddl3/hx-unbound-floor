@@ -1,8 +1,9 @@
 """The waiting highlight of browsing settings (m4/browse_draw.c, faded; m4/look_panel.c built with BROWSE, dashed) in an emulator: the
 stock list code and paints run as they are, pictures are compared by pixel.
 
-  python -m pytest test_browse_draw.py      needs HX_FLOOR_HXF (the stock look) and HX_FLOOR_BUILT_HXF (Look A: an image
-                                            with it), and zig; BROWSE_IMAGE_HXF (a build with Look A): the tests with everything off;
+  python -m pytest test_browse_draw.py      needs HX_FLOOR_HXF (the stock look) and HX_FLOOR_BUILT_HXF (Look A: a BROWSE=0 image
+                                            with it), and zig; BROWSE_IMAGE_HXF (a BROWSE=0 build with Look A and the
+                                            real gear names, without NAM Full): the tests with everything off;
                                             BROWSE_SHOTS=folder writes a PNG of each state
 
 Text is drawn as a box in its colour, the bold style's wider (the glyphs are not loaded here): where and when a row is drawn, its
@@ -25,6 +26,7 @@ FB0, FB1 = tp.FB0, tp.FB1
 PRESETS, PRESETS_PAINT, PRESETS_SLOT = 0x2818AD84, 0x280D12B8, 0x28175374
 NUMBERS, NAMES = 0x2818BA20, 0x2818BDB8             # eight labels, their redraw areas (+0x180) and their list (+0x2c0)
 MEASURE, DRAW_TEXT, DIRTY = 0x2808C4D0, 0x2808C760, 0x2808EE28
+CLEAR = 0x2808A0E0                                      # makes the next frame black
 MUTEX = (0x281567E0, 0x281569F8)
 INIT, SET_TEXT, SELECT = 0x2808E43C, 0x2808E390, 0x2808E3F4
 FADED, WHITE = 0x999999, 0xFFFFFF
@@ -123,7 +125,7 @@ class Screen:
         return (11 if font == 1 else 8) * len(text), 24 if font == 1 else 20
 
     def text(self, at):
-        return bytes(self.mu.mem_read(at, 32)).split(b"\0")[0] if at else b""
+        return bytes(self.mu.mem_read(at, 64)).split(b"\0")[0] if at else b""
 
     def measure(self, mu, *_):
         out, s, _, font = (mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3))
@@ -684,6 +686,36 @@ def test_picker_the_wait_ends_and_the_kept_frames_are_as_without_the_feature(loo
         assert [with_.style(i) for i in range(8)] == [without.style(i) for i in range(8)]
 
 
+def test_picker_a_nam_row_is_violet_in_the_list(monkeypatch):
+    """Look A's list view (its NAM builds' parts): the loaded row's card and edge, and the highlighted one's dashes, in NAM's
+    colour in Amp > NAM, in the category's in every other list; no dash stays where the highlight was."""
+    parts = tuple(open(p, "rb").read() for p in lp.variant_paths("nam_note_violet" + lp.BROWSE_SUFFIX)[:2])
+    monkeypatch.setitem(globals(), "panel", lambda: parts)
+    c5 = lambda r, g, b: r << 10 | g << 5 | b
+    violet, red = (c5(3, 3, 7), c5(15, 12, 31) ^ 1), (c5(6, 1, 2), c5(31, 0, 0) ^ 1)
+    for category, kind, (ground, edge) in ((12, 2, violet), (12, 0, red), (12, 1, red), (11, 2, red)):
+        v = Picker("A", True, MODELS)
+        v.mu.mem_write(PICKER + 0x4F, bytes([category, 0, kind, 0]))
+        cards = [v.box(i) for i in range(8)]
+        for i in range(8):                                      # the categories' own column: Amp's red, one chosen
+            v.put(0x281897CC + 0x30 * i + 0x1C, 0xFF0000)
+            v.mu.mem_write(0x281897CC + 0x30 * i + 0x18, bytes([1 if i == 3 else 3]))
+        look = lambda now, i: tuple(struct.unpack_from("<H", now, 2 * (y * 800 + x))[0]
+                                    for x, y in ((cards[i][0] + 300, cards[i][1] + 18), (cards[i][0], cards[i][1] + 18)))
+        v.highlight(1, 0)
+        v.marks(0, 1)
+        assert look(v.frame(), 1) == (ground, edge), (category, kind)
+        for high in (2, 0, 2):
+            v.highlight(high)
+            v.marks(1, 1)
+            now = v.frame()
+            assert look(now, 1) == (ground, edge) and look(now, high) == (CARD, faint(CARD, edge)), (category, kind, high)
+            assert {look(now, i) for i in set(range(8)) - {1, high}} <= {(CARD, CARD), (0, 0)}, (category, kind, high)
+        v.marks(0, 2)
+        now = v.frame()
+        assert look(now, 2) == (ground, edge) and look(now, 1) == (CARD, CARD), (category, kind)
+
+
 @pytest.mark.parametrize("look", ["A", "grid"])
 @COLUMNS
 def test_picker_a_frame_a_move_leaves_no_dash_behind(look, column):
@@ -713,6 +745,61 @@ def test_picker_a_frame_a_move_leaves_no_dash_behind(look, column):
         assert kept(look, [with_.frame()]) == kept(look, [without.frame()]), end
 
 
+@pytest.mark.parametrize("feature", [True, False], ids=["waiting", "plain"])
+@COLUMNS
+def test_picker_no_letter_stays_on_its_black_box(column, feature):
+    """Look A's list view: the stock writes every row again at each step of the highlight, a black box behind each letter. No
+    card keeps one, whichever way the highlight goes and with nothing changed at the next paint."""
+    (loaded, top), (high, _) = places(column)[:2]
+    v = Picker("A", feature, column)
+    left = column in (INPUT, OUTPUT)                            # there only the loaded and the highlighted row have a card
+    black = {}
+    for step, cursor in enumerate((loaded, high, high - 1, high, loaded, loaded)):
+        v.highlight(cursor, top)
+        if feature:
+            v.marks(int(cursor != loaded), loaded)
+        now = struct.unpack("<384000H", v.frame())
+        for i in range(v.rows()):
+            if left and i + top not in ((loaded, cursor) if feature else (cursor,)):
+                continue
+            x, y, w, h = v.box(i)
+            n = sum(now[(y + j) * 800 + x + 12:(y + j) * 800 + x + w - 12].count(0) for j in range(3, h - 3))
+            if n:
+                black[step, i] = n
+    assert not black, f"(step, row): black pixels {black}"
+
+
+@pytest.mark.parametrize("feature", [True, False], ids=["waiting", "plain"])
+@COLUMNS
+def test_picker_a_row_the_highlight_left_is_as_painted_afresh(column, feature):
+    """Look A's list view: no part of the chosen card's edge stays, its round corners included."""
+    (loaded, top), (high, _) = places(column)[:2]
+
+    def at(v, cursor):
+        v.highlight(cursor, top)
+        if feature:
+            v.marks(int(cursor != loaded), loaded)
+        for i in range(8):
+            v.put(0x281897CC + 0x30 * i + 0x1C, 0xFF0000)       # Amp's colour
+        return v
+
+    def cards(v, picture):
+        for i in range(v.rows()):
+            x, y, w, h = v.box(i)
+            yield [picture[2 * ((y + j) * 800 + x):2 * ((y + j) * 800 + x + w)] for j in range(h)]
+    v = Picker("A", feature, column)
+    at(v, loaded).frame()
+    for cursor in (high, high - 1, high, loaded):
+        now, fresh = at(v, cursor).frame(), at(Picker("A", feature, column), cursor).fresh()[0]
+        assert [i for i, (a, b) in enumerate(zip(cards(v, now), cards(v, fresh))) if a != b] == [], cursor
+
+
+def a_letter():
+    """Where the grid's cards draw a letter of a name: after the card and its dashes."""
+    assert lp.compiled(lp.browsing_defs(), lp.prebuilt_tables(), symbols=("glyph",), debug=True) == panel()
+    return lp.LAST_SYMBOLS["glyph"]
+
+
 @pytest.mark.parametrize("look", ["A", "grid"])
 def test_picker_a_highlight_that_moves_during_the_paint_leaves_no_dash_behind(look):
     """The keys' task can move it while its card is being drawn."""
@@ -727,11 +814,16 @@ def test_picker_a_highlight_that_moves_during_the_paint_leaves_no_dash_behind(lo
     edge = struct.unpack("<H", v.mu.mem_read(FB0 + 2 * ((v.box(1)[1] + 18) * 800 + v.box(1)[0]), 2))[0]
     at, moved = FB1 + 2 * (y * 800 + x + w // 2), []
 
-    def drawn(mu, access, to, size, value, _):
-        if value & 0xFFFF == faint(CARD, edge) and not moved:
-            moved.append(to)
+    def move(now):
+        if faint(CARD, edge) in now and not moved:
+            moved.append(at)
             v.put(v.list + 4, 4)
-    hook = v.mu.hook_add(UC_HOOK_MEM_WRITE, drawn, begin=at, end=at + 3)
+    if look == "grid":              # at the name's first letter: a hook on the writes makes the emulator skip a return there
+        letter = a_letter()
+        hook = v.mu.hook_add(UC_HOOK_CODE, lambda mu, *_: move(struct.unpack("<2H", mu.mem_read(at, 4))), begin=letter, end=letter)
+        v.mu.ctl_flush_tb()
+    else:
+        hook = v.mu.hook_add(UC_HOOK_MEM_WRITE, lambda mu, access, to, size, value, _: move([value & 0xFFFF]), begin=at, end=at + 3)
     v.frame()
     v.mu.hook_del(hook)
     assert moved
@@ -941,6 +1033,12 @@ def off_rig(feature, grid):
             dc.Screen._replace(self)
             self._at(MEASURE, lambda u, *_: Screen.measure(self, u))
             self._at(DRAW_TEXT, lambda u, *_: Screen.draw(self, u))
+            self._at(CLEAR, self.clear)
+
+        def clear(self, u, *_):
+            """The next frame made black (the firmware's is a DMA), as a view does before it is drawn whole."""
+            u.mem_write(dc.FRAMES + dc.SIZE * self.get(dc.FRAME_NOW), bytes(dc.SIZE))
+            self._back(u)
 
     return Rig()
 
@@ -989,13 +1087,24 @@ def test_off_the_preset_list_is_the_build_without_the_feature(feature=True):
             v.home()
 
 
+def real_names(v):
+    """The names of the gear in the rig's tables, as with Model Names at Real: put there by the image's own code (model_names.py;
+    its tables hold Line 6's, and the rig does not run app init). An image from before it has them in the tables already."""
+    import model_names as mn
+    if v.get(mn.HOME) == mn.MAGIC:
+        v.call(mn.load()[1]["nm_apply"], 1, count=40_000_000)
+        assert v.get(mn.HOME + mn.HEAD_STATE) == 1
+
+
 @pytest.mark.parametrize("cat,sub,cab", [(14, 1, 3), (14, 0, None), (2, 0, None)], ids=["dual cab", "single cab", "distortion"])
 @pytest.mark.parametrize("before", [0, 1])
 def test_off_a_label_over_a_cards_edge_is_left_as_without_the_feature(cat, sub, cab, before):
     """The grid's cards are drawn again when what they show changes, not for a name the stock wrote over a border: nothing is
-    in dashes, so nothing looks for any. A frame for each input, and one more at first: the two frames take turns."""
+    in dashes, so nothing looks for any. A frame for each input, and one more at first: the two frames take turns. With the
+    real gear names: none of Line 6's here is long enough to reach the middle of an edge."""
     pair = [off_rig(f, 1) for f in (True, False)]
     for v in pair:
+        real_names(v)
         v.picker(model=(cat, sub, 0), **({"cab": cab} if cab else {}))
         for _ in range(2 + before):
             v.render()
@@ -1010,7 +1119,7 @@ def test_off_a_label_over_a_cards_edge_is_left_as_without_the_feature(cat, sub, 
         assert not off, (k, len(off), off[:4])
         over |= {i for i in range(8) if not b[(58 + 138 * (i >> 2) + 67) * 800 + 198 + 150 * (i & 3)]}
     if cab and before:
-        assert over, "no name lay over the middle of a card's edge: nothing was tested"
+        assert over, "no name lay over the middle of a card's edge: nothing was tested (has the build the real gear names?)"
 
 
 def test_no_category_colour_makes_a_chosen_card_look_like_a_waiting_one():

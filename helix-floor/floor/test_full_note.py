@@ -84,7 +84,7 @@ class Floor:
             self.selected, self.pids = 0, {}        # stand-ins, none selected unless a test says (test_nam_violet.py)
             for at, f in ((0x281043E8, self.sel_stub), (0x28114A1C, self.obj_stub), (0x28148CCC, self.desc_stub)):
                 u.hook_add(UC_HOOK_CODE, f, begin=at, end=at)
-        self.p2_y, self.p2_shown = P2_Y, True
+        self.p2_y, self.p2_shown, self.marked = P2_Y, True, False
         self.empty_core()
         self.w32(PAINT_FRAME, 0)
         for n in (0, 1):                                # the screen as the stock drew it before: both buffers
@@ -171,12 +171,13 @@ class Floor:
         self.paints.append((n, full))
         if getattr(self, "line_only", False):
             self.u.mem_write(FB0 + FB_SIZE * n + self.p2_y * 1600 + 60 * 2, struct.pack("<H", LINE) * 680)
-        if full:
+        if full and self.marked:                                          # (an item is drawn only while it is marked, once)
+            self.marked = False
             fb = FB0 + FB_SIZE * n
             self.u.mem_write(fb + 60 * 1600, bytes(1600 * 280))           # the paths' area blanked
             for y in (P1_Y,) + ((self.p2_y,) if self.p2_shown else ()):
                 self.u.mem_write(fb + y * 1600 + 60 * 2, struct.pack("<H", LINE) * 680)
-            self.u.mem_write(FULL, b"\x00")
+        self.u.mem_write(FULL, b"\x00")
         uc.reg_write(UC_ARM_REG_R0, 0x77)
 
     def paint(self):
@@ -192,7 +193,13 @@ class Floor:
         assert u.reg_read(UC_ARM_REG_R0) == 0x77, "the stock paint's result"
         n = self.u32(PAINT_FRAME) & 1
         self.w32(PAINT_FRAME, n ^ 1)
+        u.mem_write(FB0 + FB_SIZE * (n ^ 1), bytes(u.mem_read(FB0 + FB_SIZE * n, FB_SIZE)))     # the finished frame's copy
         return n
+
+    def redraw(self):
+        """the stock marks its items (a new preset, the row laid out anew): its next paint draws them all"""
+        self.marked = True
+        self.u.mem_write(FULL, b"\x01")
 
     def frame(self, n):
         return struct.unpack("<384000H", bytes(self.u.mem_read(FB0 + FB_SIZE * n, FB_SIZE)))
@@ -272,22 +279,27 @@ class TestNote(unittest.TestCase):
                 self.assertEqual(f.note_in(n), (0, 0), name)
 
     def test_full_removed_leaves_nothing(self):
-        """locked, then the Full goes: each buffer's next paint wipes the box and asks for everything (the line drawn
-        again through it); no letter left in either buffer; afterwards no more full repaints"""
-        f = Floor()
-        f.full_preset()
-        self.both(f)
-        f.empty_core()
-        f.block(16, ENGINE_PID)
-        f.paints.clear()
-        self.both(f)
-        self.assertEqual(f.paints, [(0, 1), (1, 1)], "both buffers repainted whole, once each")
-        for n in (0, 1):
-            self.assertEqual(f.note_in(n), (0, 0))
-            self.assertTrue(all(v == LINE for v in f.frame(n)[P2_Y * 800 + 60:P2_Y * 800 + 740]), "the line whole")
-        f.paints.clear()
-        self.both(f)
-        self.assertEqual(f.paints, [(0, 0), (1, 0)], "nothing more asked")
+        """locked, then the Full goes, with the stock's own redraw (another preset) or none: from the first paint on both
+        buffers are as they were before the note, the line whole and no part of a letter left; what the stock draws there
+        in that paint stays; nothing is asked of the stock"""
+        for redrawn in (True, False):
+            f = Floor()
+            before = f.frame(0)
+            f.full_preset()
+            self.both(f)
+            self.assertNotEqual(f.frame(0), before)
+            f.empty_core()
+            f.block(16, ENGINE_PID)
+            if redrawn:
+                f.redraw()
+            f.paints.clear()
+            for k in range(3):
+                f.paint()
+                for n in (0, 1):
+                    self.assertEqual(f.note_in(n), (0, 0))
+                    left = [(i % 800, i // 800) for i, (a, b) in enumerate(zip(f.frame(n), before)) if a != b]
+                    self.assertEqual(left[:4], [], (redrawn, k, n, len(left)))
+            self.assertEqual([p[1] for p in f.paints], [int(redrawn), 0, 0], "nothing asked")
 
     def test_steady_no_flicker_no_repaint(self):
         """locked and nothing changing: every paint draws the same box again, never asks for a full repaint; cost"""
@@ -311,9 +323,8 @@ class TestNote(unittest.TestCase):
         f.full_preset()
         self.both(f)
         f.p2_y = P2_SPLIT_Y
-        f.paints.clear()
+        f.redraw()
         self.both(f)
-        self.assertEqual([p[1] for p in f.paints], [1, 1])
         for n in (0, 1):
             rec, ink = f.note_in(n)
             self.assertEqual((rec - 1) & 0xFFFF, P2_SPLIT_Y - 11)
@@ -344,7 +355,7 @@ class TestNote(unittest.TestCase):
         f = Floor()
         f.full_preset()
         self.both(f)
-        f.u.mem_write(FULL, b"\x01")
+        f.redraw()
         self.both(f)
         for n in (0, 1):
             self.assertGreater(f.note_in(n)[1], 40)
@@ -356,9 +367,9 @@ class TestNote(unittest.TestCase):
         self.both(f)
         f.u.mem_write(FOCUS, bytes([0, 0, 1, 0]))
         f.w32(lp.VA + 152, FOCUS)
-        # empty_selected(): the selection (0x281043e8), the preset (0x28114a1c), the block's description (0x28148ccc,
-        # -1 here: not an empty block, so Focus View shows): stand-ins
-        for at, r0 in ((0x281043E8, 3), (0x28114A1C, 0x28700000), (0x28148CCC, 0xFFFFFFFF)):
+        # no_picture(): the selection (0x281043e8), the preset (0x28114a1c), the block's description (0x28148ccc,
+        # 0 and no word of it -1 here: a block with a picture, so Focus View shows): stand-ins
+        for at, r0 in ((0x281043E8, 3), (0x28114A1C, 0x28700000), (0x28148CCC, 0)):
             f.u.hook_add(UC_HOOK_CODE, lambda uc, a, s, ud, r=r0: (uc.reg_write(UC_ARM_REG_R0, r),
                                                                 uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))),
                          begin=at, end=at)

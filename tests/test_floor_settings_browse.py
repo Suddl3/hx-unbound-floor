@@ -24,6 +24,7 @@ import settings as S  # noqa: E402
 PLACES = [("browse.presets", 59, 12, 4, 0xDD, 0), ("browse.blocks", 59, 16, 4, 0xDE, 1),
           ("browse.chain", 59, 20, 4, 0xDF, 2), ("browse.back", 59, 24, 3, 0xE0, 3)]
 KEYS = [p[0] for p in PLACES]
+MINE_LINES = [p for p in S.REGISTRY if p.group == "browse"]
 MINE = 0x7FFF << 12                                     # their bits of word 59: 12..26
 KEPT = S.Place("look_a.version", "look_a", 59, 11, 1, 0xDC, None)     # bit 11 and this vid: the version knob's (PR 87)
 LOADS = ("Default", "Click", "0.5 s", "1 s", "1.5 s", "2 s", "3 s", "5 s")
@@ -33,12 +34,13 @@ PAGE = (TITLE, [0xDD, 0xDE, 0xDF, 0xE0])
 
 def test_registry_lines():
     """Their places, by value: what next_place gives after the lines before them and the kept one; a new group, the last one."""
-    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in S.REGISTRY[-4:]] == PLACES
-    before = S.REGISTRY[:-4]                                            # (the version knob's line, PR 87, is in it)
+    first = [p.key for p in S.REGISTRY].index(KEYS[0])                 # (the Version knob's line, step 2, after them)
+    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot) for p in S.REGISTRY[first:first + 4]] == PLACES
+    before = S.REGISTRY[:first]                                         # (the version knob's line, PR 87, is in it)
     for key, word, lsb, width, vid, _ in PLACES:
         assert S.next_place(width, before) == (word, lsb, vid), key
         before += (S.registry(key),)
-    assert all(p.group == "browse" and not (p.legacy or p.boot_placed) for p in S.REGISTRY[-4:])
+    assert all(p.group == "browse" and not p.legacy for p in S.REGISTRY[first:first + 4])
     assert S.GROUPS[S.GROUPS.index("metronome") + 1] == "browse" and S.GROUP_MODULES["browse"] == "browse_settings"
     S.check_registry()
     assert [(p.word, p.lsb, p.width, p.vid) for p in (S.registry("version_knob.lock"), KEPT)] == [(59, 11, 1, 0xDC)] * 2           # bit 11 and vid 0xDC: the version knob's
@@ -113,7 +115,8 @@ def images(tmp_path_factory):
     def build(key):
         mix, metronome, browse = BUILDS[key]
         tmp = tmps[key]
-        env = dict(os.environ, NAM_STAGE_DIR=str(tmp / "stage"), METRO_BANK="small", METRONOME=metronome, BROWSE=browse)
+        env = dict(os.environ, NAM_STAGE_DIR=str(tmp / "stage"), METRO_BANK="small", METRONOME=metronome, BROWSE=browse,
+                   NAM_PC_VOLUME="0")                    # (the Powercab page: test_floor_settings_powercab.py)
         out = tmp / "out.hxf"
         r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", mix, "-o", str(out)],
                            env=env, cwd=FLOOR, capture_output=True, text=True, timeout=900)
@@ -142,7 +145,8 @@ def test_the_page_is_in_browse_builds_only(images):
     for key, (_, _, browse) in BUILDS.items():
         vids = {e["vid"] for e in t[key]["entries"]}
         if browse != "0":                                       # ("": not set, so in)
-            assert t[key]["pages"][-1] == PAGE and t[key]["groups"][-1] == "browse", key
+            last = -1 if key == "alone" else -2                 # (Pictures behind it, but alone)
+            assert t[key]["pages"][last] == PAGE and t[key]["groups"][last] == "browse", key
         else:
             assert not vids & set(PAGE[1]) and "browse" not in t[key]["groups"], key
             assert not any(title == TITLE for title, _ in t[key]["pages"]), key

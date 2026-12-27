@@ -186,7 +186,8 @@ def fn_hole(end=None, settings=0, lite=None, every=None):
     filter_room() bytes reserved for the IR filter (filter_place), the info_room() bytes below them for the editor info
     module (info_place), the rest for FN's modules from the start up (fn6a_place). Both reservations hold whether or not
     the build has the module, so FN's modules never depend on those switches and the two addresses are the same in every
-    mix. settings: the settings module's room (settings.py, a mix whose features declare on-unit settings), reserved
+    mix. settings: the settings module's room (settings.py, a mix whose features declare on-unit settings; with the
+    Powercab volume module behind the settings module, in the same room), reserved
     below the info module's (stage_full.settings_place; 0: none); a built image's is settings_room(im), image_fn_hole.
     end: the hole's end (stage_main's `hole`, image_hole_end); None: no end and no reservation (a placement without an
     image: the listing demos). every: info_room's (None: the switch in force; a reader of an image gives the image's,

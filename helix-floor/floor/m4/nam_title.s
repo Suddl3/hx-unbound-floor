@@ -19,9 +19,11 @@
 @ title as the Full does: ir_title's caves are built without their ids then (they reach NON_IR / B_RET), every id in
 @ nt_pids is served, and the entry's state is its low two bits (the state byte also carries the kind and the layer
 @ class: nam_store.TITLE_KIND_SHIFT / TITLE_CLASS_SHIFT). The title shows the name of the number the Model selects only
-@ when that capture is of the block's kind and class (nt_km: the same {kind, class mask} as ir_filter's if_ktab); a number
-@ of another kind or class (a Full block on a Lite number, a Lite 14 on a Lite 16 number, a new Lite block that found no
-@ Lite and stayed on a Full number) shows the stock empty-slot text, as an empty number does: the block plays nothing.
+@ when that capture is of the block's kind and class (nt_km: the same {kind, class mask} as ir_filter's if_ktab), or when
+@ the entry's places mask (nam_store.TITLE_MASK) holds a version of the block's own (as ir_filter's if_okn: a Lite block's
+@ class c is place c + 1, a Pedal's place 4); a number of another kind or class with no such version (a Full block on a
+@ Lite number, a Lite 14 on a Lite 16 number, a new Lite block that found no Lite and stayed on a Full number) shows the
+@ stock empty-slot text, as an empty number does: the block plays nothing.
 @
 @ nt_title: site A (caveA's NON_IR exit). r6 = the block's descriptor (+1 its preset id, a word; +12 its category),
 @ r5 = what the stock IR branch passes to PARAM_FN, r9 = the title buffer, sp = the title builder's frame. Only the
@@ -93,19 +95,38 @@ nt_pl:
     adr r12, nt_pids                @ since the call above, as in nt_stock's paths after it)
 nt_kf:
     ldr r3, [r12], #4
-    cbz r3, nt_stock
+    cmp r3, #0
+    beq nt_stock                    @ (cbz no longer reaches it)
     cmp r3, r1
     bne nt_kf
     ldr r1, [r12, #KM_OFF]          @ the block's {kind - 1, class mask << 2} (nt_km - nt_pids - 4)
     ubfx r3, r2, #T_KSHIFT, #2
     and r12, r1, #3
     cmp r3, r12
-    bne nt_empty                    @ another kind: as an empty number
+    bne nt_ver                      @ another kind: a version of its own, or as an empty number
     ubfx r3, r2, #T_CSHIFT, #2
-    lsrs r1, r1, #2
+    adds r3, #2
     lsr.w r3, r1, r3                @ the class bit (class 3 reaches the mask's bit 3: never set)
     lsls r3, r3, #31
-    bpl nt_empty                    @ another class
+    bmi nt_kok
+nt_ver:                             @ not of its kind and class: the number's places mask holds a version the block
+    ldrb r3, [r0, #T_MASK]          @ plays (ir_filter's if_okn rule: a Lite block's class c is place c + 1, a Pedal's
+    dmb sy                          @ place 4, a Full none yet) -> the number's name; else as an empty number
+    ldr.w lr, [r0]
+    cmp lr, r2
+    bne nt_stock                    @ rewritten meanwhile: the mask is not that word's
+    cmp r12, #2
+    beq 1f
+    cmp r12, #1
+    bne nt_empty
+    lsrs r3, r3, #1
+    and.w r3, r3, r1, lsr #2
+    cmp r3, #0
+    beq nt_empty
+    b nt_kok
+1:  tst r3, #(1 << 4)
+    beq nt_empty
+nt_kok:
     and r3, r2, #3                  @ NAMED / NONAME again
 .else
     uxtb r3, r2

@@ -366,6 +366,13 @@ static const char *bw_split_name(u32 type)
     return type == 0x101 ? "Y" : type == 0x100 ? "A/B" : type == 0x102 ? "Crossover" : "Dynamic";
 }
 
+#define TITLE_ROW_STATE 0x28030000u                     /* the title row's (title_row.py, every build): whose title it is */
+#define TITLE_ROW_WAITS 4u                              /* a NAM model that waits */
+#define TITLE_ROW_PEDAL 2u
+#define TITLE_ICON R32(0x281b899cu)                     /* the title's picture widget: its picture's id */
+
+static int bw_nam_pedal(const u8 *id) { return (id[0] | id[1] << 8) == 768; }
+
 static void bw_title_model(const struct bw_thing *t, char *text, u32 room)
 {
     char category[0x14];
@@ -378,9 +385,13 @@ static void bw_title_model(const struct bw_thing *t, char *text, u32 room)
     CATEGORY_NAME(cat, category, 0x11);
     if (t->kind == BW_FAVORITE) BW_FAV_NAME(BP_STORE(), t->n, text, room - 1);
     else br_model_name(bw_item(t), text, room);
+    int nam = br_is_nam(t->desc.models + 4 * half);
     TITLE_PICTURE(t->kind == BW_FAVORITE ? PICTURE_FAVORITE : info[9]);
+    if (nam && t->kind == BW_MODEL)                     /* the title row draws the icon in NAM's colour, or the Pedal's */
+        *(volatile u32 *)TITLE_ROW_STATE = (TITLE_ICON & 0xffffu) << 16 | TITLE_ROW_WAITS |
+                                           (bw_nam_pedal(t->desc.models + 4 * half) ? TITLE_ROW_PEDAL : 0);
     TITLE_CATEGORY(category);
-    TITLE_CATEGORY_COLOUR(bw_dimmed(info[7]));
+    TITLE_CATEGORY_COLOUR(bw_dimmed(nam ? BR_NAM_COLOUR : info[7]));
     TITLE_CATEGORY_ON(1);
     if (halves) TITLE_HALF_PLACE();                     /* the same dual block: which half it is still holds */
     else TITLE_HALF_ON(0);
@@ -391,6 +402,7 @@ static void bw_title(const struct bw_thing *t)
 {
     char text[0x40];
     const char *name = text;
+    *(volatile u32 *)TITLE_ROW_STATE = 0;               /* ours is no NAM block's title: no capture's picture */
     bw_zero(text, sizeof text);
     if (t->kind == BW_MODEL || t->kind == BW_FAVORITE) bw_title_model(t, text, sizeof text);
     else if (t->kind == BW_NONE) {

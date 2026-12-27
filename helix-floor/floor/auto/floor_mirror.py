@@ -7,7 +7,7 @@ Each frame is one request on HX Edit's editor service (command 0x52), so HX Edit
 
 Reply format (m4/floor_mirror.s): u16 0xF100, u16 width, u16 height, u16 rows sent, u32 frame address, u32 LCD CTRL,
 u16[30] bitmap of the rows sent, the rows (width x u16 each), u32 x 3 timings (µs). The first request, and any
-after a seq gap, gets every row; later ones only the rows whose hash changed.
+after a seq gap, gets every row; later ones only the pairs of rows whose hash changed.
 """
 import argparse
 import os

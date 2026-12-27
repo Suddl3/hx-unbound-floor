@@ -1,13 +1,14 @@
-"""Look A's settings: the two switches on Preferences page 2 (Look A's boot code puts their vids there). settings.py
-labels them, keeps their values in a pack word and includes them in every build with its module (settings.ALWAYS), as
-Look A switches itself on at boot. Look A is not a build switch of its own here (stage_look.py adds it). Kept apart
-from look_panel.py, whose build needs the font tools, so every build reads them."""
+"""Look A's settings: Global Settings > Unbound, page "Look A", in builds with Look A only (interface_settings.wanted).
 
+    Model List / View           List, or Grid (the default value): the model list as pictures
+    Name Entry / Keyboard       Wheel, or QWERTY (the default value)
+
+Kept apart from look_panel.py, whose build needs the font tools, so every build reads them."""
+
+import interface_settings
 import settings
 
-SETTINGS = (settings.Setting("look_a.model_list_view", ("Model List", "View"), ("List", "Grid"), default=1,
-                             category="Preferences"),
-            settings.Setting("look_a.name_entry", ("Name Entry", "Keyboard"), ("Wheel", "QWERTY"), default=1,
-                             category="Preferences"))
+SETTINGS = (settings.Setting("look_a.model_list_view", ("Model List", "View"), ("List", "Grid"), default=1),
+            settings.Setting("look_a.name_entry", ("Name Entry", "Keyboard"), ("Wheel", "QWERTY"), default=1))
 SETTINGS_TITLE = "Look A"
-ENABLED = False
+ENABLED = interface_settings.wanted()

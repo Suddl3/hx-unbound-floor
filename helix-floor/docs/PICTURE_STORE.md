@@ -65,7 +65,8 @@ A background is `rows` rows of 800 RGB555 pixels, ordered dither anchored at abs
 before it reads (magic, count, slot, rows, sectors); a bad header draws no background and the picture still shows.
 
 Assignment JSON (the input of `write --assign`): `{"scenes": [names in slot order], "default": name or null, "category":
-{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. `auto/assign_default.json` is
+{HX Edit category: name}, "preset": {model symbol: name}}`; `preset` wins over `category`. Every NAM block (Lite, Lite 16,
+Lite 14, Full, its engine, Pedal) is of the category `amp`. `auto/assign_default.json` is
 the default look.
 
 ## Per-preset scenes (the scene table)
@@ -91,7 +92,7 @@ then `preset` (the model), then `category`, then `default`.
 A block can have its own scene, and its own picture, inside one preset: "in stored preset P, the block with model M shows
 scene B and picture X". The table is **6 sectors at `0x45fff8`** (between the manifest and the scene table), read once into
 free SDRAM at `0x29902400` at the first Focus View paint, by firmware built with it (`block_look.py`, `m4/block_look.s`,
-`NAM_BLOCK_LOOK=1`: off by default, the builder's "Live look (preview)" toggle; identify `"blk"` in `feat`). A block's
+`NAM_BLOCK_LOOK=1`: off by default, on in both of the browser builder's builds (live look); identify `"blk"` in `feat`). A block's
 picture is used only when its index is below the store's picture count (the header's +6). On Focus View the last of these wins: the model's own slot, the preset's scene (the scene
 table), the block's entry.
 
@@ -214,8 +215,8 @@ map. From firmware `ver` 1 it is:
   piece, and the kinds with Lite captures); the editor finds the store by it, not by `ver`.
 - `mf`: the manifest's 8 sectors, read from the eMMC when the command comes and sent as they are (blank sectors when there
   is no manifest). The firmware does no checks; the PC parses them like the eMMC way in (magic, length, CRC).
-- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"real"` when it was built with
-  a names list (builder's "Show real-gear names").
+- `feat` has `"art"` when the build has the Floor's pictures (Art packs work at all), and `"line"` or `"real"` when it has
+  both sets of model names (both of the browser builder's builds): the one it shows now ([NAMES_TOGGLE.md](NAMES_TOGGLE.md)).
 
 A reply without `mf` (older builds) cannot say what is on the Floor; stock firmware refuses 0x4f. For those, `status`
 tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without Art packs.
@@ -253,7 +254,7 @@ One JSON line. Every key is always there:
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
 | `link` | The link the run used: `"usb"` (the Floor's own USB link, HX Edit closed) or `"bridge"` (through HX Edit, below). Every `--json` line of `send`, `look` and `status` has it. |
-| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is the build's: `"real"` (`"real"` in `feat`, the builder's "Show real-gear names") or `"helix"`; `null` from a build older than `ver` 1. |
+| `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is what the Floor shows now: `"real"` (`"real"` in `feat`: Model Names is Real) or `"helix"`; `null` from a build older than `ver` 1. |
 
 A Floor that cannot be reached is an error line instead, exit code 1:
 
@@ -337,7 +338,7 @@ instead of a send.
   - A slot that `nam.slots` does not list stays as it is: a look changes only the slots it lists. (HX Edit Unbound lists the slots it remembers; one renamed on the Floor and not read back yet must not lose its picture.) `"<slot>": null` takes a slot's picture off.
   - A store sent before the capture set (no `captures` in the record) keeps its slots, and the rest of the look goes on (editors from before the set list every slot in every look). A changed slot is named in `missing_captures`: it needs a send.
 - **RAM state** in the look event: `icons_ram` says what happened to the chain icons: `live`, `next-open` (not loaded yet: they read the new header), `restart` (they show an older store) or `same`.
-- Look A only reads the icon header's NAM preset id (1912), never the slot tables.
+- Look A reads the icon header's NAM preset id (1912) itself; for a NAM block's title it reads the slot table through the title row's `tr_picture` (below).
 
 **Cost.** A Focus View picture at 240 px (Look A) is 225 sectors (115,200 bytes). A 36 px chain icon is 6 sectors (3,072 bytes).
 - Today's 17 capture pictures take 2.0 MB, about 1 minute at 36 KB/s.
@@ -396,7 +397,8 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - The Model number is a capture number of `nam.slots`: on a store build the store's Model number, on a store-off build
   the User IR slot. The card holds one table, written for the build the editor finds: after switching between a store
   build and a store-off build, one look update from the editor (Apply, or the live look) makes the NAM pictures match.
-- A number with no picture (`0xffff`) shows the stock frame. There are no pictures per NAM type.
+- A number with no picture (`0xffff`) shows its NAM type's drawing (the title row's, in NAM's colour). The store holds no
+  pictures per NAM type.
 - So the stores hold no picture at these ids (`floor_emmc_art.NAM_PIDS`): `0xffff` in set A's and set B's `map` of the
   picture header, and `0xfffe` (`floor_emmc_art.ICON_NAM_NONE`) in the icon header's `map`. Look A treats an icon map
   entry other than `0xffff` as a block the picture module draws (a NAM block gets its capture's icon from the slot
@@ -419,6 +421,21 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
 - `nam_slot` (shared by the three below): a block whose preset id is a NAM block's (`nam_ids`: 380, 383, 516, 517, 572,
   768), with the header's NAM marker set, gives its Model number: knob 0, read with the block title's parameter reader, as
   the title reads it (the store Model number in a build with the NAM store, the User IR slot in a build without).
+- `tr_shows` (the title row's module, `0x28030014`): whether the slot table's picture for a number is the block's. The table
+  goes by number alone, so in a build with the capture store the number must hold something the block plays: a capture of
+  its kind and layer class by the store's name cache (the rule by which the title shows a name or `<EMPTY>`), or a
+  version in one of the block's places. An empty number, or one with another type's capture, counts as one without a
+  picture. A number whose name, or whose versions, are not read yet (after a start, a save or a delete) keeps its
+  picture, an empty one too, until the first paint after they are; a build without the store shows the table as it is. The
+  title, the chain tile, `fe_img` and `fe_hook` (through `nam_shown`) all ask it; the block table goes by the number alone.
+  It can't tell two captures of the same type apart: after another capture is stored at a number, the number shows the
+  old picture until a look writes the slot table.
+- `tr_picture` (the title row, `m4/title_row.s`, called by Look A): the title of a selected NAM block (380, 383, 516,
+  572, 768) gets `nam[Model - 1]`, with Model read as `nam_slot` reads it, when the header is there, its side is 1..38,
+  the NAM marker is set and the entry is a stored picture; else none, and the title keeps its icon (the Amp icon in
+  NAM's colour, the Pedal's outline). Look A draws it in place of its own title picture. The stock's screens show the
+  icon. The chain tile of a NAM block whose capture has no picture shows its type's drawing (tr_after), so a picture
+  in the slot table always wins on the tile (fe_hook draws it).
 - `fe_img` (Focus View): the selected block's preset id gives the picture, via `map` (set A, or set B when the mode word is
   1). A NAM block at Model 1..128 takes `nam[Model - 1]` (picture header 1792) when that is not `0xffff`, else
   `map[preset id]`. A Model outside 1..128, or a marker of 0: `map[preset id]`, as for any model. The background comes
@@ -427,7 +444,10 @@ When the headers' NAM marker is set, every NAM block shows the picture of its Mo
   picture (above). A NAM block at Model 1..128 is looked up as `0x8000 | Model` first, then by its preset id.
 - `fe_hook` (signal-flow view): each block's frame gets its picture from the icon store: `map[preset id]`, or for a NAM
   block at Model 1..128 `nam[Model - 1]` (icon header 1920; `0xffff` there: the stock frame). It is dimmed 0 % on a
-  bypassed frame, with a category-coloured outline.
+  bypassed frame, with an outline in the category's colour, or in NAM's (RGB555 15, 12, 31) round a picture from `nam[]`;
+  12/32 of it on a bypassed frame.
+- Block Pictures at Off (Global Settings > Unbound > Pictures, SETTINGS.md): `fe_hook`, `tr_picture`, `tr_after` and Look A's lists
+  take every block and capture as one without a picture. `fe_img` does not read it.
 - A store that is missing, has a wrong magic or fails a read: nothing is drawn, and nothing else changes.
 
 ## Test vectors

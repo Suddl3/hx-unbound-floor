@@ -326,9 +326,9 @@ On the availability pass and C1 only (C2: preset load, move, paste commit, never
   F on DSP 1: refused (Full belongs on path 1; path 2's NAM is the route's engine).
   F on DSP 0: refused when DSP 0 would hold more than LITES_WITH_FULL Lites (FN6a: 0; FN6b: 1), or DSP 1 holds any block
       that is not E (rule G, an engine exemption: our engine never greys Full; a Lite on path 2 does), or DSP 0 holds
-      an X (records in use, also when F replaces that X: delete it first). With x_replace (pre_x_replace():
-      NAM_FULL_NOTE=1) the one F replaces is left out: C1's replaced record, the availability pass's replaced
-      descriptor when it is an X, so a Pedal -> Full in place passes and any other X still refuses.
+      an X (records in use). With x_replace (PRE_X_REPLACE: the builds) the one F replaces is left out: C1's replaced
+      record, the availability pass's replaced descriptor when it is an X, so a Pedal -> Full in place passes and any
+      other X still refuses.
   E: refused, except C1 on DSP 1 while the OWN word is not 0 (the route block's insert and fullnam_lock's H1 set it
       around their setBlockModel call). The availability pass never offers it (its item is not listed: stage_full.hide_engine).
   L on DSP 0: refused when DSP 0 would hold an F and more than LITES_WITH_FULL Lites (FN6b: one Lite beside Full on
@@ -368,17 +368,10 @@ PRE_S1S2 = True
 PRE_LAYERS_BESIDE_FULL = True
 
 
-# build_floor2 sets this from NAM_FULL_NOTE=1 (and removes it otherwise) before any stage: the stages' cleaned
-# environments drop NAM_* but keep it, so every PRE rebuild and check of one build agrees
-X_REPLACE_ENV = "FULLNAM_PRE_XREP"
-
-
-def pre_x_replace():
-    """Pedal -> Full in place (PRE_DOC_FN6A's row F, x_replace): the X the Full replaces is not counted (XREP: PRE
-    40 B longer with an X, everything placed after it in the tables' hole 40 B on). On with NAM_FULL_NOTE=1 (the
-    NAM_VIOLET builds' switch; X_REPLACE_ENV in a build's stages), read by pre_kind() when called; off, PRE byte for
-    byte as before."""
-    return os.environ.get(X_REPLACE_ENV) == "1" or os.environ.get("NAM_FULL_NOTE") == "1"
+# Pedal -> Full in place (PRE_DOC_FN6A's row F, x_replace): the X the Full replaces is not counted (XREP: PRE 40 B longer
+# with an X, everything placed after it in the tables' hole 40 B on). In every NAM Full build. The builders pass it through
+# pre_kind(), which reads it when called.
+PRE_X_REPLACE = True
 # The Lite kind's other models: preset id -> internal name (stage_model's NAM_MODELS). A builder reads their symbols
 # from the image by name, as fn1_arm_facts.fn6a_symbols reads A2 Lite's. PRE prices none of them (Table 1 does).
 LITE_KIND_LAYERS = {516: "HD2_AmpNAMLite16", 572: "HD2_AmpNAMLite14"}
@@ -403,7 +396,7 @@ def pre_kind(syms):
     of one image (stage_full, fn_arm_checks, fullnam_route, fullnam_lock) passes these, so they agree. The three
     symbols only: the defaults, PRE byte for byte as without the Lite kind's other blocks."""
     return dict(layer_symbols=tuple(syms[k] for k in ("l16", "l14") if k in syms), pedal_symbol=syms.get("pedal"),
-                layers_beside_full=PRE_LAYERS_BESIDE_FULL, x_replace=pre_x_replace())
+                layers_beside_full=PRE_LAYERS_BESIDE_FULL, x_replace=PRE_X_REPLACE)
 
 
 def build_fn6a(base, hook, full_symbol, engine_symbol, lite_symbol, lites_with_full=LITES_WITH_FULL, s1s2=PRE_S1S2,

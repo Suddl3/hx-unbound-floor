@@ -45,7 +45,7 @@ def test_freed_ids_are_not_ours(m):
     other = copy.deepcopy(m)
     row = next(r for r in other["settings"] if r["id"] == 61)
     assert row["freed"] == "ir_filter.enabled" and "ours" not in row and not row.get("spare")
-    row["ours"] = {"key": "ir_filter.enabled", "label": "IR/NAM Slot Filter"}
+    row["ours"] = {"key": "ir_filter.enabled", "label": "IR Slot Filter"}
     other["settings"][[r["id"] for r in other["settings"]].index(74)]["freed"] = "dsp_meter.paths"
     bad = sl.problems(other)
     assert any(b.startswith("ID 61: settings were stored here") for b in bad)

@@ -26,13 +26,15 @@ from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_A
 
 # the widgets' erase and paint routines -> where a widget (r2) has its redraw area, whose +0x24 says "draw it"
 WIDGETS = {0x2808DE50: 0x2C, 0x2808DE84: 0x2C, 0x2808EA08: 0x18, 0x2808EA38: 0x18, 0x2808E4E0: 0x20, 0x2808E56C: 0x20}
+# The grid's refill has asked the core for a path's split and join (two words on its stack). The core is not here and nothing
+# fills them: they are what an empty preset has, none, and not what an earlier call left there.
+JOINTS_READ = 0x280D1E1C
 CLEAR = 0x2808A0E0
 PANEL_WIDGETS = 0x280CE260                              # puts the lower panel's widgets in their places (app init's call)
 LOAD, LOAD_BODY = 0x28104484, 0x28104488                # every preset load; past the hook that counts them
-# Look A draws the corners of the chain's paths and of the lower panel over what is there, so these get a shade darker with every
-# paint, with browsing settings or without (test_the_dots_are_look_as_own)
+# Look A draws the corners of the chain's paths over what is there, so these get a shade darker with every paint,
+# with browsing settings or without (test_the_dots_are_look_as_own)
 PATH_DOTS = {(65, 122), (65, 145), (225, 115), (226, 92), (573, 92), (574, 115), (735, 122), (735, 145)}
-PANEL_DOTS = {(x, y) for x in (60, 61, 739, 740) for y in (300, 301)}
 LOOKS = ("stock", "list", "grid")                       # grid, list: Look A, its model list as a grid or as a list
 
 
@@ -75,6 +77,7 @@ class Screen(dc.Screen):
         self._at(draw.DRAW_TEXT, lambda u, *_: self.letters(u))
         self._at(CLEAR, self.clear)
         self._at(LOAD_BODY, self._load_body)
+        self._at(JOINTS_READ, lambda u, *_: u.mem_write(u.reg_read(UC_ARM_REG_SP) + 0x14, bytes(8)))
         for at, area in WIDGETS.items():
             self._at(at, lambda u, a, s, _, area=area: self.force(u, area))
 
@@ -231,7 +234,7 @@ class Screen(dc.Screen):
         """The part of a screen the tests compare."""
         if self.view() == 0 and self.look_a:
             out = bytearray(picture)
-            for x, y in PATH_DOTS | PANEL_DOTS:
+            for x, y in PATH_DOTS:
                 out[2 * (y * 800 + x):2 * (y * 800 + x) + 2] = b"\0\0"
             return bytes(out)
         if self.view() != 1:
@@ -504,4 +507,4 @@ def test_the_dots_are_look_as_own(look):
         step()
         v.tick(3)
         off |= set(dc.changed(v.settle(), v.fresh()))
-    assert off == (PATH_DOTS | PANEL_DOTS if look != "stock" else set())
+    assert off == (PATH_DOTS if look != "stock" else set())

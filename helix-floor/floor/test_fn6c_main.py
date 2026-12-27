@@ -84,6 +84,7 @@ import nam_afb  # noqa: E402
 import fn_profile  # noqa: E402
 import unbound_info  # noqa: E402
 import screen_mirror  # noqa: E402
+import title_row  # noqa: E402
 
 if IMAGE_MODELS == 6:
     assert fn_profile.LITE == fn_profile_lite and sm.LITE and len(sm.EXTRAS) == 5, sm.EXTRAS
@@ -849,6 +850,11 @@ def test_lite_variant():
     for k, lo, hi in sf.entry0_diff(new_d, new):
         if k == 2 and sf.BOOT_SITE + 4 <= lo and hi <= sf.BOOT_SITE + 8:
             assert struct.unpack("<I", sm.Image(new).rd(sf.BOOT_SITE + 4, 4))[0] == info["place"]["stub"] | 1
+            continue
+        magic = title_row.HOME + title_row.load()[1]["tr_magic"]
+        if k == 2 and magic <= lo and hi <= magic + 4:      # the title row's: does a number of the store make the picture
+            assert [struct.unpack("<I", sm.Image(x).rd(magic, 4))[0] for x in (new, new_d)] == \
+                [nam_store.FN6C_MAGIC, ~nam_store.FN6C_MAGIC & 0xFFFFFFFF]
             continue
         # the lite build also has the lite filter (24 B bigger: the settings / info / filter reserve at the hole's top moves
         # down), ir_title's caves without the Lite's id (12 B shorter, the relay and the filter's sites pointing into them):

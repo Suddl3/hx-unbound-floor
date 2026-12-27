@@ -768,30 +768,30 @@ def empty_selected(path, chain="click"):
     return rig.on(SPLIT_MERGE, 4)
 
 
-@pytest.mark.parametrize("path", BUILT)
+@pytest.mark.parametrize("path", FOCUS)
 def test_a_move_in_the_middle_of_look_as_paint(path):
-    """With an empty block selected Look A sets Focus View's switch to off while it paints the home screen: a move that
+    """With an empty block selected Focus View's switch is off while the home screen is painted: a move that
     comes then is as now all the same."""
     rig = empty_selected(path)
     rig.focus(1)
 
     def move():
-        assert rig.focus() == 0                                     # Look A's
+        assert rig.focus() == 0                                     # the paint's
         rig.press(RIGHT)
         return rig.selects(), rig.waiting(), rig.highlight()
     assert paint(rig, move) == ([(5, 0)], None, None)
     assert rig.focus() == 1
 
 
-@pytest.mark.parametrize("path", BUILT)
+@pytest.mark.parametrize("path", FOCUS)
 def test_two_moves_in_the_middle_of_look_as_paint(path):
-    """The first selects a block that isn't empty; the switch is still Look A's off."""
+    """The first selects a block that isn't empty; the switch is still off for the paint."""
     rig = empty_selected(path)
     rig.focus(1)
     assert paint(rig, lambda: (rig.press(LEFT), rig.press(LEFT), rig.selects(), rig.waiting())[2:]) == ([(3, 0), (2, 0)], None)
 
 
-@pytest.mark.parametrize("path", BUILT)
+@pytest.mark.parametrize("path", FOCUS)
 def test_a_move_in_look_as_paint_with_home_still_held(path):
     """Home has just switched Focus View on and isn't let go yet."""
     rig = empty_selected(path)
@@ -800,9 +800,9 @@ def test_a_move_in_look_as_paint_with_home_still_held(path):
     assert paint(rig, lambda: (rig.press(RIGHT), rig.selects(), rig.waiting())[1:]) == ([(5, 0)], None)
 
 
-@pytest.mark.parametrize("path", BUILT)
+@pytest.mark.parametrize("path", FOCUS)
 def test_a_press_of_home_in_the_middle_of_look_as_paint(path):
-    """Look A takes it for a press that switches Focus View on: it stays on, and a move is as now."""
+    """It switches Focus View off, though the switch reads off for the paint: the next move waits."""
     rig = empty_selected(path)
     rig.focus(1)
 
@@ -810,8 +810,9 @@ def test_a_press_of_home_in_the_middle_of_look_as_paint(path):
         rig.key(HOME_KEY, 1)
         rig.press(RIGHT)
         return rig.focus(), rig.selects(), rig.waiting()
-    assert paint(rig, home) == (1, [(5, 0)], None)
-    assert rig.focus() == 1
+    focus, selects, waiting = paint(rig, home)
+    assert (focus, selects) == (0, []) and waiting is not None
+    assert rig.focus() == 0
 
 
 @pytest.mark.parametrize("path", FOCUS)
@@ -832,9 +833,9 @@ def test_focus_view_left_is_seen_at_once(path, start):
     assert selects == [] and waiting is not None
 
 
-@pytest.mark.parametrize("path", BUILT)
+@pytest.mark.parametrize("path", FOCUS)
 def test_home_pressed_and_let_go_within_one_frame(path):
-    """The one case that is seen late with Look A: until that frame ends a move is as now, after it the next one waits."""
+    """The one case that is seen late: until that frame ends a move is as now, after it the next one waits."""
     rig = empty_selected(path)
     rig.no_views()
     rig.focus(1)

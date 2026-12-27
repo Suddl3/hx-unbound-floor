@@ -365,7 +365,8 @@ def art_images():
 
 
 def runs(im):
-    """A drawing's 16 levels as bytes, each a run of up to 16 pixels of one level: (run - 1) << 4 | level."""
+    """A drawing's 16 levels as bytes, each a run of up to 16 pixels of one level: (run - 1) << 4 | level. After a blank
+    run of 16 (0xf0) a byte says how many more pixels are blank."""
     levels = [(v * 15 + 127) // 255 for v in im.tobytes()]
     out, i = bytearray(), 0
     while i < len(levels):
@@ -374,7 +375,24 @@ def runs(im):
             n += 1
         out.append((n - 1) << 4 | levels[i])
         i += n
+        if out[-1] == 0xF0:
+            n = 0
+            while n < 255 and i + n < len(levels) and not levels[i + n]:
+                n += 1
+            out.append(n)
+            i += n
     return bytes(out)
+
+
+def runs_end(data, o, size):
+    """Where the runs from data[o] have made `size` pixels, or None if they do not come to just that."""
+    while size > 0 and o < len(data):
+        size -= (data[o] >> 4) + 1
+        o += 1
+        if data[o - 1] == 0xF0 and o < len(data):
+            size -= data[o]
+            o += 1
+    return None if size else o
 
 
 def corner(r):
@@ -396,9 +414,6 @@ def prebuilt_tables():
         assert len(found) == 1, f"m4/look_panel_far.bin: {len(found)} tables like {what}"
         return found[0]
 
-    def pixels(a, b):
-        return sum((v >> 4) + 1 for v in far[a:b])
-
     def places(o):
         at = struct.unpack_from(f"<{n}H", far, o)
         return at if at[0] == 0 and all(a < b for a, b in zip(at, at[1:])) else None
@@ -406,11 +421,9 @@ def prebuilt_tables():
     at = only((v for v in map(places, range(0, len(far) - 2 * n, 2)) if v), "the drawings' places")
     sizes = [w * h for w, h in ART_SIZES]
     start = only((o for o in range(len(far) - at[-1])
-                  if all(pixels(o + a, o + b) == size for a, b, size in zip(at, at[1:], sizes))), "the drawings")
-    end = start + at[-1]
-    while pixels(start + at[-1], end) < sizes[-1]:
-        end += 1
-    assert pixels(start + at[-1], end) == sizes[-1]
+                  if all(runs_end(far, o + a, size) == o + b for a, b, size in zip(at, at[1:], sizes))), "the drawings")
+    end = runs_end(far, start + at[-1], sizes[-1])
+    assert end, "the last drawing"
 
     def font(o):
         place = 4 + 8 * 95
@@ -511,8 +524,8 @@ def parts(elf):
     return bytes(out[VA]), bytes(out[FAR_VA])
 
 
-AMP_LIST_PLACES = ("named", "pictured", "picture_of_name", "stored_picture")    # what amp_list.py's module calls / keeps
-NAM_PLACES = AMP_LIST_PLACES + ("lp_turn", "nam_rail", "nam_top", "nam_tab", "nam_open", "nam_win_e", "nam_win_n",
+AMP_LIST_PLACES = ("named", "pictured", "picture_of_name", "card_picture")    # what amp_list.py's module calls / keeps
+NAM_PLACES = AMP_LIST_PLACES + ("row_picture", "lp_turn", "nam_rail", "nam_top", "nam_tab", "nam_open", "nam_win_e", "nam_win_n",
                                  "nam_win_first", "nam_keep", "nam_closed")   # and what test_nam_rail.py calls / reads
 NOTE_PLACES = ("note_locked", "noted", "lp_home", "note_box")          # what full_note.py writes, test_full_note.py reads
 VIOLET_PLACES = ("violet_text", "violet_slider", "violet_slider_dim", "violet_slider_mid", "violet_rect",

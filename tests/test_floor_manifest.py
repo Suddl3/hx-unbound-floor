@@ -398,11 +398,15 @@ def test_identify_without_a_manifest_and_no_poke(floor):
 
 
 def test_identify_says_names_and_no_pictures(floor, monkeypatch):
-    """"real" in feat: built with the real-gear names list. A build without "art" has no Floor pictures: no eMMC read."""
+    """"line" / "real" in feat: a build with both sets of names, and the one it shows. A build without "art" has no Floor pictures: no eMMC read."""
     stored_floor(floor)
     env = {"NAM_EMMC_ART": "1", "NAM_NAMES": "/x/names.json"}
     monkeypatch.setattr(floor, "reply", lambda: msgpack.unpackb(
         unbound_info.table([], env) + floor.sectors(fm.SECTOR, fm.SECTORS), raw=True, strict_map_key=False))
+    out = fl.status(None)
+    assert out["firmware"]["names"] == "helix" and out["firmware"]["artPacks"] is True and out["via"] == "emmc"
+    monkeypatch.setattr(floor, "reply", lambda: msgpack.unpackb(                 # Model Names on Real (model_names.py)
+        unbound_info.table([], env).replace(b"\xa4line", b"\xa4real") + floor.sectors(fm.SECTOR, fm.SECTORS), raw=True, strict_map_key=False))
     out = fl.status(None)
     assert out["firmware"]["names"] == "real" and out["firmware"]["artPacks"] is True and out["via"] == "emmc"
     env = {"NAM_DSP_METER": "1"}

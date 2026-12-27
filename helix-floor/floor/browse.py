@@ -82,12 +82,15 @@ PICKER_HOOKS = (
     (0x280CB054, "b", "2de9f041", "br_pick_output", 2),
     (0x280C9D78, "b", "f0b583b0", "br_pick_notice", 2),
     (0x280CBA0C, "b", "2de9f04f", "br_pick_show", 2),           # the view shown or hidden
+    (0x280CBC56, "bl", "fdf739ff", "br_pick_layout", 2),        # its columns laid out: as it opens
+    (0x280CBAAA, "bl", "fef70ff8", "br_pick_layout", 2),        # and where it is open already
     # in the key routine: the press, and the own-notice flag after right opened the models
     (0x280CB3B8, "b", "40f05d81", "br_pick_press", 2),
     (0x280CB396, "b", "86f84a40", "br_pick_own", 2),
     # the block inspector's keys and knobs: no editing of a favorite that waits
     (0x280AFFFC, "b", "2de9f04f", "br_pick_panel_key", 2),
     (0x280AE6D8, "b", "2de9f041", "br_pick_panel_knob", 2),
+    (0x280B1818, "bl", "82f8a400", "br_pick_panel_again", 2),   # and the inspector shown again: none once the list has left Favorites
 )
 WHEEL_HOOKS = (
     # the joystick's wheel on the home screen, its press, the knob panel's title

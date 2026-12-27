@@ -35,9 +35,9 @@ LOOK = None                                                 # (with Look A: its 
 # without the meter (the replay in the module's own tail, stage_metro.thunk). The store's and NAM Full's places are on a
 # 4 KB boundary (fn_hole.ALIGN): a part before the module that grows stays below it, up to the boundary
 PLACES = tuple((at, target) for at, targets in (
-    (0x100119A4, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x10014361)),
-    (0x10016000, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x100189BD)),
-    (0x10018000, (LOOK, 0x1001F9D7, 0x1001A9BD))) for target in targets)
+    (0x100119A4, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x100143A1)),
+    (0x10016000, (LOOK, 0x1001FD7F, 0x1001F9D7, 0x100189FD)),
+    (0x10018000, (LOOK, 0x1001F9D7, 0x1001A9FD))) for target in targets)
 _MAN = {}
 
 

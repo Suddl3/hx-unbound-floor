@@ -164,7 +164,8 @@ def test_bpm_keys(select, sid):
     f.mu.hook_add(UC_HOOK_CODE, lambda u, a, s, _: seen.append((u.reg_read(UC_ARM_REG_R1),
                                                                  bytes(u.mem_read(u.reg_read(UC_ARM_REG_R2), 8)))),
                   begin=0x28150914, end=0x28150914)
-    for k, bpm, want in ((1, 120.0, 121), (7, 235.4, 240), (0, 40.2, 40), (6, 100.6, 91)):
+    for k, bpm, want in ((1, 120.0, 121), (7, 235.4, 240), (0, 40.2, 39), (6, 100.6, 91),
+                         (0, 28.8, 28), (1, 28.8, 30), (6, 28.8, 20), (0, 20.0, 20), (7, 20.0, 30)):     # stock's range: 20..240
         f.tempo = bpm
         n = len(seen)
         assert f.press(k) == [] and len(seen) == n                     # the event side only queues the step
@@ -681,3 +682,106 @@ def test_level_press_louder_hold_quieter():
     assert f.get(CTL + 12) == 0 and f.strip(4)[1] == "-6 DB"
     f.press(4, hold=True), f.press(4, hold=True)
     assert f.get(CTL + 12) == 2 and f.strip(4)[1] == "-18 DB" and f.data()["mode"] == 1
+
+
+STOMP_REDRAW, BLANK = 0x280B510C, 0x2808A320       # stock's redraw at a block's bypass; its blank switch (strip cleared)
+
+
+def send_all(f):
+    """The send task: every dirty strip sent (sender: MK's packets come back from it, all go through mm_send)."""
+    sender(f)
+
+
+@need_mnlfi
+@pytest.mark.parametrize("per_tick", [1, 2, 4])
+def test_each_strip_is_sent_once_by_a_slow_sender(per_tick):
+    """Stock's sender takes every dirty strip at once, then sends them one by one: a tick between two of them draws none
+    of those still to come again."""
+    f, fk = installed(MNLFI)
+    bank(f, ["Click", "Clave"])
+    f.press(MK, hold=True)
+    waiting, sent = [], []
+
+    def send_one():
+        if not waiting:
+            for k in range(13):
+                if f.read(0x28174A1C + k, 1) != b"\0":
+                    at = STRIPS + 0x4A * k
+                    p = bytearray(f.read(at, 0x4A))
+                    p[0] = k
+                    f.mu.mem_write(at + 2, struct.pack("<H", struct.unpack_from("<H", p, 2)[0] & ~0x3FE & 0xFFFF))
+                    f.mu.mem_write(0x28174A1C + k, b"\0")
+                    waiting.append(bytes(p))
+        if waiting:
+            sent.append(waiting[0][0])
+            f.mu.mem_write(SCRATCH + 0xC00, waiting.pop(0))
+            f.mu.reg_write(UC_ARM_REG_R2, 0x4A)
+            f.call(M.SEND_AT, 2, SCRATCH + 0xC00)
+    for _ in range(30):
+        for _ in range(per_tick):
+            send_one()
+        f.tick()
+    assert sorted(k for k in sent if k <= 10) == list(range(11)), sent
+    assert not waiting and not any(f.read(0x28174A1C, 11))
+
+
+@need_mnlfi
+@pytest.mark.parametrize("how", ["blank", "named", "ring", "inverse"])
+def test_switches_stock_draws_over_come_back(how):
+    """A single switch redrawn by stock in the mode (not through 0x280b6238) is ours again at the next tick."""
+    f, fk = installed(MNLFI)
+    bank(f, ["Click", "Clave"])
+    f.press(MK, hold=True)
+    send_all(f)
+    f.tick()
+    assert not any(f.read(0x28174A1C, 11)), "nothing to redraw while they hold"
+    for k in range(11):
+        want, ring = f.strip(k), f.ring(k)
+        if how == "blank":
+            f.call(BLANK, k)
+            f.call(RMODE_SET, k, 0)
+            assert f.strip(k) == want                                  # the record keeps our texts
+        elif how == "named":
+            f.mu.mem_write(SCRATCH + 0x900, b"Drive\0")
+            f.call(TEXT_SET, k, SCRATCH + 0x900)
+            assert f.strip(k) != want
+        elif how == "ring":
+            f.call(RGB_SET, k, 0x123456)
+            f.call(RMODE_SET, k, 2)
+        else:
+            f.call(0x2808A3BC, k, 1)
+        send_all(f)
+        n = len(f.sent)
+        f.tick()
+        send_all(f)
+        assert (f.strip(k), f.ring(k)) == (want, ring), k
+        if how != "ring":
+            fl = struct.unpack_from("<H", [p for d, p in f.sent[n:] if d == 2 and p[0] == k][-1], 2)[0]
+            assert fl & 0x40 and fl & 6 == 6 and not fl & 0x100, (k, hex(fl))
+        f.tick()
+        assert not any(f.read(0x28174A1C, 11)), "drawn once"
+
+
+@need_mnlfi
+def test_stomp_redraw_at_a_bypass_in_the_mode():
+    """Stock's own redraw of the stomp switches (a block's bypass, the BYPASS key) in the mode: ours a tick later."""
+    f, fk = installed(MNLFI)
+    bank(f, ["Click", "Clave"])
+    f.press(MK, hold=True)
+    f.put(0x281854A0 + 0xB0, 8)                                        # eight stomp switches
+    ctx = f.call(0x280928CC)
+    for k in (1, 2, 3, 4, 7, 8, 9, 10):
+        f.mu.mem_write(ctx + 4 + 2 * k, b"\x02")
+    send_all(f)
+    n = len(f.sent)
+    f.call(STOMP_REDRAW, 0x281854A0)
+    send_all(f)
+    over = {p[0] for d, p in f.sent[n:] if d == 2 and p[0] <= 10}
+    assert over == {1, 2, 3, 4, 7, 8, 9, 10}
+    n = len(f.sent)
+    f.tick()
+    send_all(f)
+    assert {p[0] for d, p in f.sent[n:] if d == 2 and p[0] <= 10} == over
+    for k, want in LABELS.items():
+        assert f.strip(k) == want, k
+    assert f.ring(4) == (2, b"\xc0\x00\xff")

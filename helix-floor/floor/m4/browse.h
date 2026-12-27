@@ -76,6 +76,14 @@ static inline u16 br_faint(u16 under, u16 over)
     return (u16)out;
 }
 
+#define BR_NAM_COLOUR 0x7b63ffu             /* NAM's, as in its titles (title_row.py NAM_COLOUR), in place of its category's */
+
+static inline int br_is_nam(const u8 *id)   /* a preset id, unaligned: one of the NAM blocks' */
+{
+    u32 pid = id[0] | (u32)id[1] << 8;
+    return !id[2] && !id[3] && (pid == 380 || pid == 383 || pid == 516 || pid == 517 || pid == 572 || pid == 768);
+}
+
 /* What the drawing code (Look A's panel module too, at BR_MARKS) reads. A list row that is highlighted but not loaded is
  * drawn faded (Look A: a plain card, its border in dashes); the loaded one's row is drawn as the chosen one. The marks show
  * at the next paint: after changing them without a stock redraw, ask for one (0x2808a060(1, 0)). */

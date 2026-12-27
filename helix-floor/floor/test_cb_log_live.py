@@ -257,15 +257,15 @@ class TestCbLog(unittest.TestCase):
     def test_version_knob_module_left(self):
         """A version knob trial module (LEFT_VK) left in the range is accepted while the version knob's six hook words
         are the image's, refused while one points elsewhere; `on` writes over it."""
-        import version_knob_live as vkl
-        vp = vkl.Plan(IMAGE)
         if self.plan.hxf_md5 != "a73c417efb5be91f17b1202bc629294f":
             self.skipTest("LEFT_VK holds the hashes for the v6 image")
-        mods = [vp.module]
-        old = os.path.join(MODULES, "vk-02facda.bin")
-        if os.path.isfile(old):
-            mods.append(open(old, "rb").read())
+        # (2026-12-21: the modules LEFT_VK names, as saved; this commit's version_knob_live module is not one of them,
+        # it changes with every version_knob.s change and that tool's reads accept a cb_log module, not this way round)
+        mods = [open(p, "rb").read() for p in (os.path.join(MODULES, "vk-02facda.bin"),) if os.path.isfile(p)]
+        if not mods:
+            self.skipTest("the saved version knob modules (cb_log_modules)")
         for mod in mods:
+            self.assertIsNotNone(cb.vk_left(mod), "a LEFT_VK module")
             m = Machine(self.plan)
             u = Unit(m)
             u.write_bulk(cb.TBASE, mod)

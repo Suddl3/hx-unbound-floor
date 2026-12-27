@@ -177,22 +177,36 @@ print("full frame: OK (480 rows)")
 
 # 3. next seq: nothing changed -> no rows; then three rows change -> just those
 assert request(2)[2] == []
-for row in (0, 100, 479):
+for row in (0, 101, 479):
     frame[row * ROW + 7] ^= 0xFF
 mu.mem_write(FB0, bytes(frame))
 fb, ctrl, rows, got = request(3)
-assert rows == [0, 100, 479] and all(got[i] == frame[i * ROW:(i + 1) * ROW] for i in rows), rows
+assert rows == [0, 1, 100, 101, 478, 479] and all(got[i] == frame[i * ROW:(i + 1) * ROW] for i in rows), rows
 print("changed rows only: OK", rows)
 
+# 3b. every changed row is found: 4 frames with all rows different, and rows whose pixels only change in their top bit
+seq = 3
+for _ in range(4):
+    frame = bytearray(random.randbytes(W * H * 2))
+    mu.mem_write(FB0, bytes(frame))
+    seq += 1
+    assert request(seq)[2] == list(range(H)), "a changed row was not sent"
+for row in range(H):
+    for px in (3, 4 + row % 700, 799):
+        frame[row * ROW + 2 * px + 1] ^= 0x80
+mu.mem_write(FB0, bytes(frame))
+assert request(seq + 1)[2] == list(range(H)), "a changed row was not sent"
+print("no changed row missed: OK")
+
 # 4. a seq that does not follow -> every row again
-assert request(9)[2] == list(range(H))
+assert request(19)[2] == list(range(H))
 print("resync on a seq gap: OK")
 
 # 5. the LCD shows the second buffer; an address outside SDRAM falls back to FB0
 frame2 = bytearray(random.randbytes(W * H * 2))
 mu.mem_write(FB1, bytes(frame2))
 mu.mem_write(LCD + 0x10, struct.pack("<I", FB1))
-fb, _, rows, got = request(12)                     # a seq gap: every row (the 8-bit row hashes can collide)
+fb, _, rows, got = request(12)                     # a seq gap: every row
 assert fb == FB1 and all(got[i] == frame2[i * ROW:(i + 1) * ROW] for i in rows) and len(rows) == H
 mu.mem_write(LCD + 0x10, struct.pack("<I", 0))
 assert request(1)[0] == FB0

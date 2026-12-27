@@ -7,6 +7,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_AR
 
 import block_look
 import focus_emmc
+import nam_shown_emu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOCUS = open(os.path.join(HERE, "m4", "focus_emmc.bin"), "rb").read()
@@ -46,6 +47,7 @@ def machine(patched=True, blocks=None, stored=None, nam=True, image=None):
     else:
         focus = block_look.patched_focus(FOCUS, CAVE_AT) if patched else FOCUS
         mu.mem_write(BASE, focus)
+        nam_shown_emu.module(mu)
         if patched:
             mu.mem_write(CAVE_AT, block_look.build(CAVE_AT))
     for a in STUBS:

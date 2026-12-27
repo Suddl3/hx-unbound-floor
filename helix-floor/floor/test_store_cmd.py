@@ -2153,8 +2153,8 @@ def refilled(fl, before):
 
 def sanitised(raw):
     """What the cache keeps of a header's name field: up to its NUL, the title font's glyphs only, at most
-    TITLE_NAME - 1 of them."""
-    return bytes(c for c in raw[:NAME_FIELD].split(b"\0")[0] if 0x20 <= c <= 0x7A and c != 0x60)[:NS.TITLE_NAME - 1]
+    TITLE_NAME - 2 of them (the entry's last byte is the places mask)."""
+    return bytes(c for c in raw[:NAME_FIELD].split(b"\0")[0] if 0x20 <= c <= 0x7A and c != 0x60)[:NS.TITLE_NAME - 2]
 
 
 def truth(fl, n):
@@ -2177,7 +2177,7 @@ def check_names(fl, what=""):
     for n in ALL:
         st, _, nm, field = cache(fl, n)
         assert (st, nm) == truth(fl, n), (what, n, st, nm, truth(fl, n))
-        assert field == nm.ljust(NS.TITLE_NAME, b"\0"), (what, n, field)
+        assert field == nm.ljust(NS.TITLE_NAME, b"\0"), (what, n, field)   # (no version: the places mask 0)
 
 
 def named_card(names):
@@ -2193,7 +2193,7 @@ def named_card(names):
 def test_names_after_a_host_mount():
     """A host op's mount from 0 reads every number into the name cache after its reply (GEN as the mount alone moves
     it, every dirty bit cleared, TREADY 1): an OK capture -> NAMED with its sanitised name (bytes 0x20..0x7a but the
-    backquote, up to the first NUL, at most TITLE_NAME - 1) or NONAME when nothing printable is left; empty, damaged,
+    backquote, up to the first NUL, at most TITLE_NAME - 2) or NONAME when nothing printable is left; empty, damaged,
     needs-fix, foreign and re-send -> EMPTY. Before: nothing read (nc_init zeroed the stale SDRAM), TREADY 0."""
     names = {1: b"Plexi 59", 2: b"Plexi\r\n 59`{|}~\xc3\xa9!", 3: b"Z" * NAME_FIELD, 4: b"\x01\x02\x80", 5: b"",
              6: b"a\0hidden", 128: b"Top"}
@@ -2202,7 +2202,7 @@ def test_names_after_a_host_mount():
     info = fl.op({1: 0})[1]
     assert info[5] == 1 and fl.sb("GEN") == 1
     check_names(fl, "INFO")
-    want = {1: b"Plexi 59", 2: b"Plexi 59!", 3: b"Z" * (NS.TITLE_NAME - 1), 6: b"a", 128: b"Top"}
+    want = {1: b"Plexi 59", 2: b"Plexi 59!", 3: b"Z" * (NS.TITLE_NAME - 2), 6: b"a", 128: b"Top"}
     for n in ALL:
         st, gen, nm, _ = cache(fl, n)
         assert gen == 1, (n, gen)
@@ -2354,7 +2354,7 @@ STEP_FN = 0x28122A48
 def knob(fl, old, new, delta=None, switch=1, pid=None, lite=False):
     """One turn of the Full's Model knob from old to new (the stock step stubbed: it gives new; delta its sign, or 0
     for the settle) through ir_filter's if_step, from the knob window to its return -> the value the knob lands on.
-    switch: Global Settings > Unbound "IR/NAM / Slot Filter" (pack word 58, bit 3; 1 On, its default; 0 Off).
+    switch: Global Settings > Unbound "IR / Slot Filter" (pack word 58, bit 3; 1 On, its default; 0 Off).
     lite: the NAM_STORE_LITE filter (every store block in if_ktab); pid: the block's preset id (the Full's).
     Asserts: no store or card code runs, no card read or write, nothing written in FN's SDRAM block."""
     import ir_filter as IFL
@@ -2511,7 +2511,7 @@ def lite_body(f, seed, kind, layer):
 # number -> (kind, layer byte): Fulls 1, 4, 6, 9 around Lites 2, 5 (16), 7 (14), 8 and the Pedal 3
 MIXED = {2: (2, 0), 3: (3, 0), 5: (2, 16), 7: (2, 14), 8: (2, 0)}
 MIXED_FULL = [1, 4, 6, 9]
-MIXED_WANT = {FULL_PID: [1, 4, 6, 9], A2_PID: [2, 5, 7, 8], L16_PID: [5, 7], L14_PID: [7], PEDAL_PID: [3]}
+MIXED_WANT = {FULL_PID: [1, 4, 6, 9], A2_PID: [2, 8], L16_PID: [5], L14_PID: [7], PEDAL_PID: [3]}
 
 
 def mixed_card():
@@ -2525,12 +2525,13 @@ def mixed_card():
 def test_knobs_on_a_mixed_store():
     """NAM_STORE_LITE on the live name cache of a mixed store (Fulls 1 4 6 9, Lites 2 8, a Lite 16 at 5, a Lite 14 at 7, the
     Pedal at 3): each block's Model knob steps only through numbers of its kind and layer class (the Full: kind 1; A2
-    Lite: any Lite; Lite 16: classes 16 and 14; Lite 14: its own; Pedal: kind 3), both ways, with the settle on the first;
-    stock until the mount's refill is complete; the switch Off: stock; a DELETE and a Lite COMMIT change the sets at
+    Lite, Lite 16 and Lite 14: their own class only; Pedal: kind 3), both ways, with the settle on the first;
+    before a mount a turn stays; the switch Off: the same (it is the IR blocks'); a DELETE and a Lite COMMIT change the sets at
     once; no store code runs and no card access. The Full store filter on the same store would put the Full knob on a Lite."""
     fl = booted(mixed_card(), env=LITE_ENV)
     for pid in MIXED_WANT:
-        assert knob(fl, 1, 2, pid=pid, lite=True) == 2 and knob(fl, 4, 3, pid=pid, lite=True) == 3, pid     # no mount yet: stock
+        assert knob(fl, 1, 2, pid=pid, lite=True) == 1 and knob(fl, 4, 3, pid=pid, lite=True) == 4, pid     # no mount yet,
+        assert knob(fl, 6, 6, 0, pid=pid, lite=True) == 6, pid                                  # nothing read: stays
     assert fl.op({1: 0})[0] == "ok" and fl.sb("TREADY") == 1
     for pid, want in MIXED_WANT.items():
         assert sweep(fl, 0, 1, pid=pid, lite=True) == want, pid
@@ -2540,7 +2541,8 @@ def test_knobs_on_a_mixed_store():
         assert knob(fl, 6 if pid != FULL_PID else 3, 6 if pid != FULL_PID else 3, 0, pid=pid, lite=True) == want[0], pid
         assert knob(fl, 128, 128, 0, pid=pid, lite=True) == want[0], pid                        # (an empty number: the first)
         assert knob(fl, 10, 10, 1, pid=pid, lite=True) == 10, pid                               # a turn that changed nothing
-        assert knob(fl, 4, 5, switch=0, pid=pid, lite=True) == 5 and knob(fl, 128, 128, 0, switch=0, pid=pid, lite=True) == 128
+        assert sweep(fl, 0, 1, pid=pid, lite=True, switch=0) == want, pid                       # the switch Off: the same
+        assert knob(fl, 128, 128, 0, switch=0, pid=pid, lite=True) == want[0], pid
     assert [cache(fl, n)[0] for n in (1, 2, 3, 5, 7)] == [NAMED, NAMED | 1 << 2, NAMED | 2 << 2,
                                                           NAMED | 1 << 2 | 1 << 4, NAMED | 1 << 2 | 2 << 4]
     assert knob(fl, 1, 2, pid=FULL_PID, lite=True) == 4                 # the next Full, over the Lite at 2
@@ -2549,7 +2551,7 @@ def test_knobs_on_a_mixed_store():
     assert fl.arm() == ("ok", {14: 1}) and fl.op({1: 6, 11: 5, 9: bytes(random.Random(5 * 13 + 5).randrange(256)
                                                                        for _ in range(16))}) == ("ok", {11: 5})
     assert cache(fl, 5)[0] == TEMPTY
-    assert sweep(fl, 0, 1, pid=L16_PID, lite=True) == [7] and sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 7, 8]
+    assert sweep(fl, 0, 1, pid=L16_PID, lite=True) == [] and sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 8]
     assert sweep(fl, 0, 1, pid=FULL_PID, lite=True) == [1, 4, 6, 9]
     d = lite_body(10, 99, 2, 0)[128:]                                   # a Lite COMMIT at number 10 (layer byte 0)
     p = {1: 2, 2: 9, 5: 2, 6: len(d), 7: zlib.crc32(d), 8: b"L", 9: bytes(range(16)), 11: 10}
@@ -2557,7 +2559,7 @@ def test_knobs_on_a_mixed_store():
     for off in range(0, len(d), NS.PUT_MAX):
         assert fl.op({1: 3, 2: 9, 3: off, 4: d[off:off + NS.PUT_MAX]})[0] == "ok"
     assert fl.op({1: 4, 2: 9})[0] == "ok" and cache(fl, 10)[0] == NAMED | 1 << 2
-    assert sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 7, 8, 10] and sweep(fl, 0, 1, pid=L14_PID, lite=True) == [7]
+    assert sweep(fl, 0, 1, pid=A2_PID, lite=True) == [2, 8, 10] and sweep(fl, 0, 1, pid=L14_PID, lite=True) == [7]
     assert sweep(fl, 0, 1, pid=FULL_PID, lite=True) == [1, 4, 6, 9] and sweep(fl, 0, 1, pid=PEDAL_PID, lite=True) == [3]
 
 
@@ -3077,7 +3079,7 @@ MUTANTS = [  # (part, old, new, what)
     ("cmd", "    bic r1, r1, r10\n    str r1, [r9, #SB_DIRTY]", "    bic r1, r1, r10\n    nop", "names: the bit not cleared"),
     ("cmd", "    cmp r0, #0x60\n    beq 7f", "    cmp r0, #0x60\n    nop", "names: the backquote kept"),
     ("cmd", "    cmp r0, #0x7A\n    bhi 7f", "    cmp r0, #0x7B\n    bhi 7f", "names: 0x7b kept"),
-    ("cmd", "    cmp r3, #(T_NAME - 1)\n    beq 5f", "    cmp r3, #T_NAME\n    beq 5f", "names: one byte too many"),
+    ("cmd", "    cmp r3, #(T_NAME - 2) ", "    cmp r3, #(T_NAME - 1) ", "names: one byte too many"),
     ("cmd", "    movs r3, #T_NONAME\n3:", "    movs r3, #T_NAMED\n3:", "names: an OK capture without a name taken as named"),
     ("cmd", "    cmp r2, #ST_OK\n    bne 3f", "    cmp r2, #ST_OK\n    nop", "names: every class taken as a capture"),
     ("cmd", "    blt tf_unread                   @ a card error: not read yet (never the old name), the bit stays", "    nop",

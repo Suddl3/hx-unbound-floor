@@ -1,8 +1,8 @@
 @ floor_mirror.s - Helix Floor screen mirror, ported from HXtra's screen_mirror.s (wisemandenny/hxtra, GPL-3.0).
 @ HX Edit's editor service (service 6) gets one more command, CMD 0x52: it replies with the rows of the LCD's frame that
-@ changed since the last reply. The Floor's frame is 800 x 480 x 16 bit (750 KB), too big to keep a copy of, so each row
-@ keeps only an 8-bit hash (fm_hash) and a changed row is sent whole. (A change that keeps a row's hash is missed until
-@ the row changes again or the host skips a seq, which resends every row.)
+@ changed since the last reply. The Floor's frame is 800 x 480 x 16 bit (750 KB), too big to keep a copy of, so each pair
+@ of rows keeps only a 16-bit hash (fm_hash) and a changed pair is sent whole. (A change that keeps a pair's hash, one in
+@ 65,536, is missed until the pair changes again or the host skips a seq, which resends every row.)
 @
 @ Reply (the editor's own map {0x66: seq, 0x67: 0, 0x68: bin32}), the bin32 being, little-endian:
 @   u16 0xF100 (format), u16 width, u16 height, u16 rows sent n,
@@ -307,7 +307,7 @@ fm_screen:
     str r0, [sp, #8]
     str r0, [sp, #16]
 
-    @ pass 1: hash each row; a row whose hash changed (or every row) is marked in the bitmap
+    @ pass 1: hash each pair of rows; a pair whose hash changed (or every one) is marked in the bitmap
     adr r5, fm_head
     movs r0, #0
     movs r1, #0
@@ -318,28 +318,27 @@ fm_clear:                           @ the bitmap: 60 bytes at fm_head + 16
     cmp r1, #60
     blo fm_clear
     adr r6, fm_hash                 @ r6 the hash table
-    movs r7, #0                     @ r7 the row
+    movs r7, #0                     @ r7 the pair's first row
     movs r8, #0                     @ r8 rows marked
 fm_row:
     mov r0, r4
     movw r1, #ROW_BYTES
-    mla r0, r1, r7, r0              @ the row's pixels
-    add r1, r0, #ROW_BYTES
-    ldr r2, =0x811c9dc5             @ FNV-1a over words
+    mla r0, r1, r7, r0              @ the pair's pixels
+    add r1, r0, #2 * ROW_BYTES
+    ldr r2, =0x811c9dc5             @ FNV-1a over words, turned at each one so that a pixel's top bits reach every bit
     ldr r12, =0x01000193
 fm_hash_words:
     ldm r0!, {r3, r9}
-    eors r2, r3
+    eor r2, r3, r2, ror #15
     mul r2, r2, r12
-    eor r2, r2, r9
+    eor r2, r9, r2, ror #15
     mul r2, r2, r12
     cmp r0, r1
     blo fm_hash_words
-    eor r2, r2, r2, lsr #16         @ folded to 8 bits: the table stays small (the cave is nearly full with the DSP meter)
-    eor r2, r2, r2, lsr #8
-    uxtb r2, r2
-    ldrb r3, [r6, r7]
-    strb r2, [r6, r7]
+    eor r2, r2, r2, lsr #16         @ folded to 16 bits: the table stays small (the cave is nearly full with the DSP meter)
+    uxth r2, r2
+    ldrh r3, [r6, r7]
+    strh r2, [r6, r7]
     cmp r11, #0
     bne fm_mark
     cmp r2, r3
@@ -349,13 +348,13 @@ fm_mark:
     add r0, r5, r0, lsl #1
     ldrh r1, [r0, #16]
     and r2, r7, #15
-    movs r3, #1
+    movs r3, #3
     lsls r3, r3, r2
     orrs r1, r3
     strh r1, [r0, #16]
-    adds r8, #1
+    adds r8, #2
 fm_row_next:
-    adds r7, #1
+    adds r7, #2
     cmp r7, #H
     bhs fm_hashed
     ands r0, r7, #YIELD_ROWS - 1
@@ -544,5 +543,5 @@ fm_trailer:
     .space TRAILER
 fm_head:                            @ the result's fixed part: 16 bytes, then the 60-byte bitmap
     .space HDR
-fm_hash:                            @ an 8-bit hash a row
+fm_hash:                            @ a 16-bit hash a pair of rows
     .space H
