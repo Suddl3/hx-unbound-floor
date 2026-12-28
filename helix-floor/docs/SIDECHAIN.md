@@ -14,8 +14,8 @@ The stock blocks stay as they are, and so do their numbers in presets. (One exce
 | Knob | What it does |
 |---|---|
 | **Sidechain** | What the block listens to: Self (default: the block's own signal, as in stock), Guitar, Aux, Mic, Return 1, Return 2, Return 3, Return 4, Return 1-2, Return 3-4, USB 1-2, USB 3-4, USB 5-6, USB 7-8 |
-| **SC Low Cut** | Low cut for the sidechain signal, up to 1 kHz; at its lowest value it is Off |
-| **SC High Cut** | High cut for the sidechain signal, down to 1 kHz; at its highest value it is Off |
+| **Low Cut** | Low cut for the sidechain signal, up to 1 kHz; at its lowest value it is Off |
+| **High Cut** | High cut for the sidechain signal, down to 1 kHz; at its highest value it is Off. (Ducked Delay has a Low Cut and a High Cut of its own, so there these two are SC Low Cut and SC High Cut) |
 | **SC Listen** | On: you hear the sidechain signal, after the two cuts, in the headphones instead of the mix |
 
 - **The sidechain signal is only listened to**, it is never mixed into the sound. The two cuts change only what the block hears. A pair (Return 1-2, USB
@@ -30,8 +30,8 @@ The stock blocks stay as they are, and so do their numbers in presets. (One exce
 
 ## The blocks
 
-Each line: the block's number in presets and its DSP cost, stock block → Sidechain block. The sidechain adds 135 to 220, about 2 to 3% of a DSP; 3-Band
-Comp more, since its crossover filters are there twice.
+Each line: the block's number in presets and its DSP cost, stock block → Sidechain block. The sidechain adds 135 to 220, about 2% of a path's DSP; 3-Band
+Comp more (4 and 7%), since its crossover filters are there twice.
 
 | Folder | Block | Mono | Cost | Stereo | Cost |
 |---|---|---|---|---|---|
@@ -62,6 +62,25 @@ Comp more, since its crossover filters are there twice.
   only stock blocks that go. In the stereo one Attack and Sustain worked on the left side only; here they work on both.
 - **3-Band Comp Stereo** is a copy of the stock block with its fault: the low band's crossover filter on the left side does not follow Lo X Freq. PR #124
   fixes the stock block; once it is merged, the copy gets the fix as well.
+
+### What each block does with the sidechain signal
+
+A mono block hears the mix of a pair, so a pair with only one side playing counts 6 dB less. The stereo blocks:
+
+| Block | A pair in the stereo block | Good to know |
+|---|---|---|
+| Hard Gate, Noise Gate | One detector on the mix of both sides, as stock | |
+| Deluxe Comp | The louder side works both channels | |
+| Autoswell | Both sides added, one swell for both channels | |
+| Horizon Gate | Left works left, right works right, as stock | Mode's filters and Sensitivity work on the sidechain signal |
+| Mutant Filter, Mystery Filter, Autofilter | The louder side moves both filters | Mutant Filter reacts strongly to very low lows (Low Cut helps); its Gain and Drive work on both signals |
+| Rochester Comp, Kinky Comp, LA Studio Comp, Red Squeeze | The louder side works both channels | Another source than Self skips the block's first tone filters |
+| 3-Band Comp | Left works left, right works right; with Detector on Link (its default) the louder side works both | The sidechain signal is split in three bands too, and each band works its own band of the sound |
+| Ampeg Opto Comp | Left works left, right works right, as stock | Compression works on both signals |
+| Transient Shaper | Left shapes left, right shapes right | By far the heaviest: the stereo one takes 46% of a path |
+| Dynamix Flanger | The louder side moves both channels | Works with Ctl Select on Envelope; the mono block starts on LFO |
+| Ducked Delay | Left ducks left, right ducks right | It turns the repeats down, not the dry sound |
+| Adriatic Swell, Vintage Swell | One swell for both channels, on the mix | The swell is in front of the delay, so with a silent sidechain signal there is no dry sound either |
 
 ## How it works
 

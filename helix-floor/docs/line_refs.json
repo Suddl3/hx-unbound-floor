@@ -9,8 +9,8 @@
  "cites": {
   "EDITOR.md:35": ["e3399bb6ee", "Pair it with HX Edit Unbound [v0.7.6](https://github.com/Sud"],
   "REVIEW-2026-11-12.md:36": ["8f42261857", "The amended handler still needs a deliberate hardware valida"],
-  "floor-web/floor-worker.js:41-44": ["ce9ee07123", "var TESTED = {          // mix -> MD5 of the build that was "],
-  "floor-web/floor-worker.js:61-69": ["0b37ffc9a0", "var BASE_ENV = {"],
+  "floor-web/floor-worker.js:43-46": ["ce9ee07123", "var TESTED = {          // mix -> MD5 of the build that was "],
+  "floor-web/floor-worker.js:63-71": ["0b37ffc9a0", "var BASE_ENV = {"],
   "floor-web/index.html:112": ["002c5a798d", "<li><b>Note your Global Settings first.</b> Installing any b"],
   "helix-floor/README.md:285": ["f9652d37c5", "- **Needs the PAIR layout** (`NAM_PAIR=1 NAM_NOSENT=1`): on "],
   "helix-floor/README.md:31": ["648d1b218a", "overload a DSP. With the faster PAIR kernel layout (`NAM_PAI"],

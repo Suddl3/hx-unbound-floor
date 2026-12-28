@@ -21901,7 +21901,7 @@
   {
    "name": "NAM_KEY_FILTERS",
    "default": "off (builder K)",
-   "what": "SC Low Cut and SC High Cut: two stock biquads on the sidechain signal",
+   "what": "Low Cut and High Cut: two stock biquads on the sidechain signal",
    "needs": [
     "NAM_SIDECHAIN"
    ],
@@ -22879,6 +22879,16 @@
    "mix": "SMNLFIV",
    "reference_md5": "72052b31d502a9c84e4e4706fc4cb208",
    "tested_mark": true
+  },
+  {
+   "mix": "SPMNLVK",
+   "reference_md5": "720005cda1fe0c1a73a72773d87cfc52",
+   "tested_mark": false
+  },
+  {
+   "mix": "SMNLFIVK",
+   "reference_md5": "70888c3d204a96aa73039678728e5824",
+   "tested_mark": false
   }
  ],
  "measured": {

@@ -1573,8 +1573,8 @@ def test_od_filter_build(built_od):
             u32 = staticmethod(lambda va: 1)
             rd = staticmethod(lambda va, n: struct.pack("<IIiH", 1, 0, -1, m.src_pid) + (real or m.title[:-4]).encode().ljust(34, b"\0"))
         got[m.name] = sc.names_in(Menu, sm, m)
-    # (names/real_names.csv spells it "Octo")
-    assert [got[m.name][1].replace("Octo", "Opto") for m in OD_MODELS] == ["Ampeg Opto Key", "AmpegOpto Key St", "Transient Key", "Transient Key St",
+    # ("Ampeg Octo Comp" in names/real_names.csv: another name than the stock item's, and no room for its "St")
+    assert [got[m.name][1] for m in OD_MODELS] == ["Ampeg Octo Key", "Ampeg Octo Key", "Transient Key", "Transient Key St",
                                                   "TC 2290 Key", "TC 2290 Key St"]
 
 

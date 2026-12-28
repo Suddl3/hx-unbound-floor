@@ -2920,7 +2920,7 @@ Memory section's table of measured sizes. Groups:
 | `NAM_VIOLET` | experimental | on in every builder mix with NAM Full and Look A (F and L: build_floor2.py nam_features, floor-worker.js namFeatures); off in every other mix, which refuses it =1; =0 … | NAM in violet: everything of a NAM block that the stock and Look A draw in Amp's red (and IR's pink) in violet #7F66FF instead (its dims in the stock's proportion): the … |  | helix-floor/floor/build_floor2.py:1232 | test_nam_violet.py, test_nam_rail.py | on a Floor 2026-12-17 (image eb75e2d1) and with the tab filter 2026-12-18 (c2eff10d) |
 | `NAM_VERSION_KNOB` | experimental | on in every builder mix with NAM Full and Look A (F and L: build_floor2.py nam_features, floor-worker.js namFeatures); off in every other mix, which refuses it =1; =0 … | Two knobs (version_knob.py, m4/version_knob.s). Model (step 1): knob 1 of a NAM block (NAM A2 Lite / Lite 16 / Lite 14, A2 Full, Pedal) on the first page is the stock … |  | helix-floor/floor/build_floor2.py:1250 | test_version_knob.py, test_version_knob_knob3.py | none yet |
 | `NAM_SIDECHAIN` | experimental | off (builder K) | The Sidechain blocks (docs/SIDECHAIN.md): Dynamics > Sidechain with a copy of Hard Gate whose detector can listen to another input; the other flags of builder K build on … |  | helix-floor/floor/stage_sidechain.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
-| `NAM_KEY_FILTERS` | experimental | off (builder K) | SC Low Cut and SC High Cut: two stock biquads on the sidechain signal | NAM_SIDECHAIN | helix-floor/floor/stage_sidechain.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
+| `NAM_KEY_FILTERS` | experimental | off (builder K) | Low Cut and High Cut: two stock biquads on the sidechain signal | NAM_SIDECHAIN | helix-floor/floor/stage_sidechain.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
 | `NAM_KEY_LISTEN` | experimental | off (builder K) | SC Listen: the sidechain signal in the headphones; ListenWrite / ListenRead (bus 11), and the guards on the ARM (never saved, one block at a time, Clear Listen, the … | NAM_KEY_FILTERS | helix-floor/floor/key_listen.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
 | `NAM_KEY_LISTEN_OUT` | experimental | off (builder K) | SC Listen Output: Global Settings > Ins/Outs, page 3 knob 5 (key_listen.output, pack word 132 bits 25..26, vid 0xBD) | NAM_KEY_LISTEN | helix-floor/floor/key_listen_out.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
 | `NAM_KEY_STEREO` | experimental | off (builder K) | The stereo blocks | NAM_SIDECHAIN | helix-floor/floor/stage_sidechain.py | tests/test_floor_sidechain.py | the same code passed on a Floor, 2026-12-27, in a build with more options than K |
@@ -3034,6 +3034,8 @@ carries a tested mark [code] (the Floor builds table below).
 | SPMNLV | `b31601f51b7207a8283578266bfe94a5` | yes |
 | PMNLCIV | `c425d3123c030a5777f5a28edac3e239` | no |
 | SMNLFIV | `72052b31d502a9c84e4e4706fc4cb208` | yes |
+| SPMNLVK | `720005cda1fe0c1a73a72773d87cfc52` | no |
+| SMNLFIVK | `70888c3d204a96aa73039678728e5824` | no |
 <!-- END TABLE -->
 
 ### Which builds have run on a Floor
