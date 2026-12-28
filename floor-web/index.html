@@ -98,7 +98,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
     <h3>NAM blocks on the Floor</h3>
     <ul id="namBlocks">
       <li><b>Which block for which capture.</b> NAM Full plays full-size A2 captures. NAM Pedal plays pedal captures. NAM Lite 16 and NAM Lite 14 play the Light and Lighter versions that HX Edit Unbound makes of a capture. They use less DSP: 37% and 34% of a DSP, instead of 43% for NAM A2 Lite.</li>
-      <li><b>Model knob.</b> It steps through the captures the block can play and skips the other numbers. A short press locks the knob, and another press unlocks it. It starts unlocked.</li>
+      <li><b>Model knob.</b> It steps through the captures the block can play and skips the other numbers. It starts locked: press it to unlock it, and press it again to lock it.</li>
       <li><b>Version knob.</b> It is on the second page of a NAM A2 Lite, NAM Lite 16 or NAM Lite 14 block, and changes the block between those three. The capture number stays the same, and you only get the versions your capture has. It starts locked: press it to unlock it.</li>
       <li><b>Captures by name.</b> The model list shows your Lite and Pedal captures by name. In Look A, NAM has a row of its own there. When you add or remove a capture, the list shows it after you restart the Floor.</li>
       <li><b>"Used by NAM Full".</b> NAM Full runs on path 2's DSP. While it does, path 2 is empty and shows these words.</li>
@@ -113,7 +113,7 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
     </ul>
     <h3>Your captures</h3>
     <div class="opts noprint">
-      <label><input type="checkbox" id="keepIr"><div><b>Keep my captures in User IR slots</b><span><strong class="warnText">Temporary, for this release only.</strong> Tick this only if you are not ready to move your captures yet. Your NAM blocks then go on playing captures from User IR slots. That firmware has no NAM store, no NAM Full and no IR Filter (they do not all fit without the store). It also has no Version knob, no NAM Knobs page and no list of your captures by name. This choice is planned to go away with the next firmware release.</span></div></label>
+      <label><input type="checkbox" id="keepIr"><div><b>Keep my captures in User IR slots</b><span><strong class="warnText">Temporary, for this release only.</strong> Tick this only if you are not ready to move your captures yet. Your NAM blocks then go on playing captures from User IR slots. That firmware has no NAM store, no NAM Full and no IR Filter (they do not all fit without the store). It also has no Version knob, no NAM Knobs page (the Model knob has no lock) and no list of your captures by name, and its NAM blocks are not marked in violet. This choice is planned to go away with the next firmware release.</span></div></label>
     </div>
     <div class="warn" id="storeNote"><b>If you leave it unticked, NAM blocks play only from the Floor's NAM store.</b> You put captures there with <a href="https://github.com/Suddl3/hx-edit-unbound/releases">HX Edit Unbound</a> (Put on Floor). Stock HX Edit can't do that.
       <p><b>Are your NAM captures in User IR slots today? Get HX Edit Unbound first.</b></p>

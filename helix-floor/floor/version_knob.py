@@ -14,7 +14,7 @@ version keep.
   boot. Drawn only on the home screen (not the Action menu / move mode, not a menu, not the tuner), on a NAM block's
   first page, where the "Model" label is in the frame.
 - The lock is RAM only: every block selection (a preset load's too) starts again from Global Settings > Unbound "Model
-  Knob / Lock" (Off, the default: unlocked; On: locked). No setting, no preset or snapshot holds the lock itself.
+  Knob / Lock" (On, the default: locked; Off: unlocked). No setting, no preset or snapshot holds the lock itself.
 - Version (step 2): knob 3 on the second page of a NAM A2 Lite / Lite 16 / Lite 14 block (after Ch Vol and Polarity),
   a slot the stock leaves empty and hidden: vk_slot (the page draw's bl at 0x280ae0f4) draws it, "Version" with the
   version's name ("A2 Lite", "Lite 16", "Lite 14") and the slider at 0 / 0.5 / 1. A turn steps the block to the next

@@ -1182,9 +1182,19 @@ NEAR static void plain(u16 *p, int w, int h, u16 c);
 FAR static void page_letters(u16 *fb, int right, int mid, u32 marker, int erase)
 {
     int x = (int)(marker >> 16), w = (int)(marker & 0xffff);
-    char s[] = "Page 1 of 2";
-    s[5] = (char)('1' + (x + w / 2) / w);
-    s[10] = (char)('0' + (800 + w / 2) / w);
+    char s[] = "Page 1 of 2\0\0", *p = s + 5;             /* room for "Page 10 of 11" */
+    int page = 1 + (x + w / 2) / w, pages = (800 + w / 2) / w;
+    if (page > 9)
+        *p++ = '1';
+    *p++ = (char)('0' + page % 10);
+    *p++ = ' ';
+    *p++ = 'o';
+    *p++ = 'f';
+    *p++ = ' ';
+    if (pages > 9)
+        *p++ = '1';
+    *p++ = (char)('0' + pages % 10);
+    *p = 0;
     u32 atlas = FONT + R32(FONT + 24 + 4 * 4);
     int at = right;
     for (int i = 0; s[i]; i++)
@@ -1192,11 +1202,11 @@ FAR static void page_letters(u16 *fb, int right, int mid, u32 marker, int erase)
     for (int i = 0; s[i]; i++) {
         u32 g = atlas + 4 + 8 * (s[i] - 32);
         int wide = R8(g + 1), rows = R8(g + 3);
-        const volatile u32 *p = (const volatile u32 *)(FONT + R32(g + 4));
+        const volatile u32 *q = (const volatile u32 *)(FONT + R32(g + 4));
         u16 *row = fb + (mid - R8(FONT + 16 + 4) + R8(g + 2)) * 800 + at;
-        for (int j = 0; j < rows; j++, row += 800, p += (wide + 7) / 8)
+        for (int j = 0; j < rows; j++, row += 800, q += (wide + 7) / 8)
             for (int k = 0; k < wide; k++) {
-                int v = (int)(p[k >> 3] >> 4 * (k & 7) & 15), l = (v * 18 + 7) / 15;
+                int v = (int)(q[k >> 3] >> 4 * (k & 7) & 15), l = (v * 18 + 7) / 15;
                 u16 c = (u16)C5(l, l, l + 1);
                 if (v && !erase)
                     row[k] = c;
@@ -1222,7 +1232,7 @@ FAR static void page_number(u16 *fb, int left, int right, int mid, int half, int
     int x = (int)R32(MARKER + 4), w = (int)R32(MARKER + 0xc), n = fb != (u16 *)FB0;
     if (R32(FONT) != 0x3546414c)
         return;
-    int one = w < 89 || w > 400 || x < 0 || x >= 800;
+    int one = w < 42 || w > 400 || x < 0 || x >= 800;       /* 2 to 19 pages (Unbound has 11) */
     if (!wipe) {
         one |= !(R32(SETTINGS_NODE) & GS_ON);
         if (one) {

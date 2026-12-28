@@ -754,8 +754,8 @@ def test_page_says_how_the_nam_blocks_work():
     nam = re.search(r'<ul id="namBlocks">.*?</ul>', PAGE, re.S)[0]
     part = {k: v for k, v in re.findall(r"<li><b>([^<]+)</b> (.*?)</li>", nam)}
     start = {s.key: s.choices[s.default] for s in vk.SETTINGS}
-    assert start == {"version_knob.lock": "Off", "version_knob.version_lock": "On"}
-    assert "It starts unlocked." in part["Model knob."] and "It starts locked: press it" in part["Version knob."]
+    assert start == {"version_knob.lock": "On", "version_knob.version_lock": "On"}
+    assert "It starts locked: press it" in part["Model knob."] and "It starts locked: press it" in part["Version knob."]
     assert "by name" in part["Captures by name."] and "after you restart the Floor" in part["Captures by name."]
     assert "path 2" in part['"Used by NAM Full".'] and "violet" in part["Violet."]
     cost = nam_cost.TESTED["full"]

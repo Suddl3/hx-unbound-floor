@@ -69,9 +69,9 @@ def boot(v):
 
 
 @functools.lru_cache(None)
-def frames(how, screen, grid=1):
+def frames(how, screen, grid=1, lock=None):
     """how: "real" / "default" (chosen before the start), "to real" / "to default" (while it runs), "static real" /
-    "static default" (the names in the tables, no module running), "old real" / "old default" (an older build)."""
+    "static default" (the names in the tables, no module running), "old real" / "old default" (an older build). lock: Model Knob Lock, None: its default."""
     old = {"old real": "NAMES_OLD_REAL_HXF", "old default": "NAMES_OLD_STOCK_HXF"}.get(how)
     if old:
         if not os.environ.get(old):
@@ -86,6 +86,8 @@ def frames(how, screen, grid=1):
         clear()
         first, setting = {"real": (1, 1), "default": (0, 0), "to real": (0, 1), "to default": (1, 0)}.get(how, (None, None))
         v = L.rig("look", grid)
+        if lock is not None:
+            v.setting("version_knob.lock", lock)
         if first is not None:
             v.setting(KEY, first)
             boot(v)
@@ -120,7 +122,7 @@ def test_screens(name, way, screen):
 @pytest.mark.parametrize("name", ["real", "default"])
 @pytest.mark.parametrize("screen", SCREENS)
 def test_the_same_as_the_older_builds(name, screen):
-    got, want = frames(name, screen), frames("old " + name, screen)
+    got, want = frames(name, screen, lock=0), frames("old " + name, screen)    # (their Model knob starts unlocked)
     for step in want:
         if got[step] != want[step]:
             L.shot(f"names - older {name} {screen} {step}", got[step], want[step])

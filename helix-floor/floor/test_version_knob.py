@@ -402,7 +402,7 @@ NAM = (380, 516, 572, 383, 768)         # every NAM block type: A2 Lite, Lite 16
 
 @unittest.skipUnless(HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
 class TestLockOff(unittest.TestCase):
-    """The lock setting Off (the default): knob 1 of a NAM block starts unlocked, the stock Model knob; a short press
+    """The lock setting Off: knob 1 of a NAM block starts unlocked, the stock Model knob; a short press
     toggles the lock."""
     def test_without_hook(self):
         f = Floor(hooked=False)
@@ -410,11 +410,14 @@ class TestLockOff(unittest.TestCase):
         self.assertIn("adjust", kinds(f.turn()))
         self.assertIn("reset", kinds(f.short_press()))
 
-    def test_default_is_off(self):
-        self.assertEqual(vk.LOCK.default, 0)
-        f = Floor(word=0)                                   # no pack magic: the default
-        f.panel()
-        self.assertIn("adjust", kinds(f.turn()), "the default: unlocked")
+    def test_default_is_on(self):
+        self.assertEqual(vk.LOCK.default, 1)
+        for word in (0, settings.PACK_WORD):                # no pack magic; every setting at its default
+            f = Floor(word=word)
+            f.panel()
+            self.assertNotIn("adjust", kinds(f.turn()), "the default: locked")
+            f.short_press()
+            self.assertIn("adjust", kinds(f.turn()), "a press unlocks it")
 
     def test_unlocked_is_stock(self):
         for pid in NAM:
@@ -1288,7 +1291,7 @@ class TestModule(unittest.TestCase):
         code, syms = vk.build([1, 2, 3], OLD)
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_on"])[0], LOCK_WORD)
         self.assertEqual(struct.unpack_from("<4I", code, syms["vk_old"]), (OLD, 1, 2, 3))
-        self.assertEqual(code[syms["vk_fld"]:syms["vk_fld"] + 6], bytes([PLACE.lsb, 1, 0, 0, 1, 0]))
+        self.assertEqual(code[syms["vk_fld"]:syms["vk_fld"] + 6], bytes([PLACE.lsb, 1, 1, 0, 1, 1]))
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_pnext"])[0], vk.PRESENT | 1)
 
     def test_registry_line(self):

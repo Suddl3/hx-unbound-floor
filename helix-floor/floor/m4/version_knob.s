@@ -7,7 +7,7 @@
 @           Locked: a turn and a press-and-turn change nothing; the value text reads with the lock mark (vk_lockmark,
 @           the one place a padlock drawing can replace the text "LOCK ").
 @           The lock is RAM only: every block selection (a preset load's too: the selection store) starts again from
-@           Global Settings > Unbound "Model Knob / Lock" (Off, the default: unlocked; On: locked).
+@           Global Settings > Unbound "Model Knob / Lock" (On, the default: locked; Off: unlocked).
 @   Version (step 2) knob 3 on the second page of a NAM A2 Lite / Lite 16 / Lite 14 block, a slot the stock leaves
 @           empty (hidden): vk_slot draws it ("Version", the version's name, the slider at 0 / 0.5 / 1). A turn steps
 @           the block to the next version that way (vk_step) that every Model number of the block has (each

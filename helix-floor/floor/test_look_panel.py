@@ -450,6 +450,16 @@ def settings_widgets(segs):
         assert any(rows) == shown, (x, w)
         seen.append(rows)
     assert seen[0] != seen[1] != seen[2], "the page number did not follow the marker"
+    for pages in range(2, 20):                      # every page of every count has a number of its own (Unbound: 11)
+        w, each = 800 // pages, set()
+        for page in range(pages):
+            mu.mem_write(marker + 4, struct.pack("<3i", w * page, 300, w))
+            mu.mem_write(FB0, bytes(768000))
+            f.call(lp.VA + lp.PRESENT_AT, FB0, count=20_000_000)
+            rows = bytes(b for y in range(306, 332) for b in mu.mem_read(FB0 + 2 * (y * 800 + 660), 260))
+            assert any(rows), f"no page number on page {page + 1} of {pages}"
+            each.add(rows)
+        assert len(each) == pages, f"{pages} pages, {len(each)} numbers"
     mu.mem_write(lp.VA + lp.GS_ON_AT, bytes(4))
     mu.mem_write(marker + 4, struct.pack("<3i", 0, 300, 400))
     mu.mem_write(FB0, bytes(768000))
@@ -490,6 +500,8 @@ def settings_one_page(segs):
     for fb in (FB0, FB1):
         mu.mem_write(fb, bytes(768000))
     for first in ((FB0, FB1), (FB1, FB0), (FB0,), (FB1,)):      # one frame alone: the stock copies what it shows
+        pages(11, 10)                                       # two digits, then one: nothing of the longer one left
+        assert all(present(fb) for fb in first), "no page number on page 11 of 11"
         pages(4, 2)
         assert all(present(fb) for fb in first), "no page number"
         for fb in (FB0, FB1):
