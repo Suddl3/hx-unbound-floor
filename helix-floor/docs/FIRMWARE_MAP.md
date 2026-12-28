@@ -3007,13 +3007,14 @@ Experimental flags:
 | F | NAM Full (beta): `build_floor2.py --mix` takes the `--full` path; the captures store (NAM Full's own: `NAM_STORE_CMD=1 NAM_STORE_EMMC=1`); drops `PAIR`, `NOSENT`, `LB_B0`, cost 3250 (NAM A2 Lite costs 3250; 3600 in the Full-only fallback); not with P |
 | I | `NAM_IR_FILTER=1` |
 | V | live look (preview): `NAM_BRIDGE_PORT=1 NAM_BLOCK_LOOK=1` (the second editor port and per-block looks); needs M |
+| K | the Sidechain blocks (`SIDECHAIN.md`): all the `NAM_KEY_*` flags and `NAM_SIDECHAIN`, `stage_sidechain.py` before stage_main; only with the page's two mixes (`build_floor2.KEY_MIXES`) |
 
-These give 194 mixes (74 without the store, 80 with C, 40 with F; refused: P with F, C with F, L or V without M, and
+These give 196 mixes (74 without the store, 80 with C, 40 with F, and the page's two with K; refused: P with F, C with F, L or V without M, and
 without the store L, P and I with N or V, `build_floor2.needs_store`: Look A does not fit, as the info module ends 4 to
 12 bytes past Look A's header; every V mix fits beside the store and every NAM type). The worker and `--mix` build all of them;
-the page asks for two, `SMNLFIV` and, with "Keep my captures in User IR slots" ticked, `SPMNLV`. Only a short list of 12 (`REFERENCE_MIXES` in `helix-floor/scripts/builder_references.py`, which says why each is there)
+the page asks for `SMNLFIV` or, with "Keep my captures in User IR slots" ticked, `SPMNLV`, each with K when "Add the Sidechain blocks" is ticked. Only a short list of 14 (`REFERENCE_MIXES` in `helix-floor/scripts/builder_references.py`, which says why each is there)
 has a reference MD5 of the same mix built on a PC by `build_floor2.py --mix` (`REFERENCE` in `floor-worker.js`, written
-by `builder_references.py`, about 5 minutes); both of the page's mixes are on it, and a build of a mix off it reports reference "none" [code]. `builder_references.py --all` builds all 194 for a one-off audit (about 31
+by `builder_references.py`, about 5 minutes); all four of the page's mixes are on it, and a build of a mix off it reports reference "none" [code]. `builder_references.py --all` builds all 196 for a one-off audit (about 31
 minutes) and writes nothing. Live look adds nothing to a mix
 without V, and C adds nothing to a mix but the store. A mix's MD5 changes whenever one of its build inputs does, so
 the Floor builds table below names each build by its own name and MD5, not by the builder's letters. `TESTED` is empty, so no mix

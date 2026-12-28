@@ -20,6 +20,10 @@ EMULATOR = ["test_dsp_meter", "test_focus_emmc", "test_block_look", "test_block_
 HOST_SCRIPTS = [
     "test_arm_guards", "test_dsp_opt", "test_fe_pre", "test_ir_title", "test_live_bulk", "test_probe", "test_ram_art",
     "test_sharc_ramboot", "test_stage_splash", "test_stored_scenes",
+    # the Sidechain blocks' titles and SC Listen (key_title_arm.py, key_listen_arm.TESTS)
+    "test_assign_guard", "test_clear_listen", "test_clip_guard", "test_flow_guard", "test_key_title",
+    "test_listen_store_arm", "test_listen_table", "test_listen_warn", "test_load_guard", "test_notify_guard",
+    "test_save_guard",
 ]
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
