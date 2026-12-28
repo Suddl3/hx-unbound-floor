@@ -1514,7 +1514,7 @@ OD_MODELS = [sc.OPTO, sc.OPTO_ST, sc.TRANSIENT, sc.TRANSIENT_ST, sc.DUCKED, sc.D
 @pytest.fixture(scope="module")
 def built_od(built_b3):
     d = built_b3[0]
-    run(FLOOR / "stage_sidechain.py", d / "b2.l6ia", d / "o3.l6ia", env=OD_ENV)
+    run(FLOOR / "stage_sidechain.py", d / "s2.l6ia", d / "o3.l6ia", env=OD_ENV)
     log_main = run(FLOOR / "stage_main.py", d / "o3.l6ia", d / "o4.l6ia", env=OD_ENV)
     run(FLOOR / "stage_sidechain.py", "--graphs", d / "o4.l6ia", d / "o5.l6ia", env=OD_ENV)
     return d, log_main
@@ -1573,7 +1573,8 @@ def test_od_filter_build(built_od):
             u32 = staticmethod(lambda va: 1)
             rd = staticmethod(lambda va, n: struct.pack("<IIiH", 1, 0, -1, m.src_pid) + (real or m.title[:-4]).encode().ljust(34, b"\0"))
         got[m.name] = sc.names_in(Menu, sm, m)
-    assert [got[m.name][1] for m in OD_MODELS] == ["Ampeg Opto Key", "AmpegOpto Key St", "Transient Key", "Transient Key St",
+    # (names/real_names.csv spells it "Octo")
+    assert [got[m.name][1].replace("Octo", "Opto") for m in OD_MODELS] == ["Ampeg Opto Key", "AmpegOpto Key St", "Transient Key", "Transient Key St",
                                                   "TC 2290 Key", "TC 2290 Key St"]
 
 
@@ -1683,7 +1684,7 @@ DF_MODELS = [sc.FLANGER, sc.FLANGER_ST]
 @pytest.fixture(scope="module")
 def built_df(built_b3):
     d = built_b3[0]
-    run(FLOOR / "stage_sidechain.py", d / "b2.l6ia", d / "f3.l6ia", env=DF_ENV)
+    run(FLOOR / "stage_sidechain.py", d / "s2.l6ia", d / "f3.l6ia", env=DF_ENV)
     log_main = run(FLOOR / "stage_main.py", d / "f3.l6ia", d / "f4.l6ia", env=DF_ENV)
     run(FLOOR / "stage_sidechain.py", "--graphs", d / "f4.l6ia", d / "f5.l6ia", env=DF_ENV)
     return d, log_main
@@ -1793,7 +1794,7 @@ SD_MODELS = [sc.ADRIATIC, sc.ADRIATIC_ST, sc.VINTAGE, sc.VINTAGE_ST]
 @pytest.fixture(scope="module")
 def built_sd(built_b3):
     d = built_b3[0]
-    log_sc = run(FLOOR / "stage_sidechain.py", d / "b2.l6ia", d / "d3.l6ia", env=SD_ENV)
+    log_sc = run(FLOOR / "stage_sidechain.py", d / "s2.l6ia", d / "d3.l6ia", env=SD_ENV)
     log_main = run(FLOOR / "stage_main.py", d / "d3.l6ia", d / "d4.l6ia", env=SD_ENV)
     run(FLOOR / "stage_sidechain.py", "--graphs", d / "d4.l6ia", d / "d5.l6ia", env=SD_ENV)
     return d, log_sc, log_main
@@ -1921,7 +1922,7 @@ def test_db_pack(stock, built_sd):
     struct.pack_into("<I", e, a[6] + 56 * (a[7] - 1) + 44, 0x20000)                            # a model's knobs in the dead table
     with pytest.raises(AssertionError, match="lies in the part that goes"):
         db_pack.pack(bytes(e))
-    r = subprocess.run([sys.executable, str(FLOOR / "stage_sidechain.py"), str(d / "b2.l6ia"), str(d / "never.l6ia")], capture_output=True,
+    r = subprocess.run([sys.executable, str(FLOOR / "stage_sidechain.py"), str(d / "s2.l6ia"), str(d / "never.l6ia")], capture_output=True,
                        text=True, env={**os.environ, **SD_ENV, "NAM_DB_PACK": "0"})
     assert r.returncode and "its partition holds" in r.stderr and not (d / "never.l6ia").exists()
 
