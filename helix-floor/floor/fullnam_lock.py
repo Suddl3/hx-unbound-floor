@@ -1195,9 +1195,7 @@ def check_input(im, sym, fn6a=None, release=False):
     assert im.rd(0x280928C4, 2) == bytes.fromhex("0048") and im.u32(0x280928C8) + 0x19B0 == VIEW_FLAG
     assert im.rd(0x280D66C2, 8) == bytes.fromhex("00f5805090f8b039"), "the view callback's flag at +0x19b0"
     assert im.rd(0x28093018, 2) == bytes.fromhex("014b") and im.u32(0x28093020) == BUSY
-    for va, want in FN_STOCK.items():
-        if want:
-            assert im.rd(va, 4).hex() == want, f"{va:#x} is not the stock entry: {im.rd(va, 4).hex()}"
+    FR.check_entries(im, FN_STOCK)
     if not fn6a:
         assert FR.nam_pid_of(im, sym) == NAM_PID
     # no branch anywhere in seg2 into the bytes a site's jump replaces (+2..+7)

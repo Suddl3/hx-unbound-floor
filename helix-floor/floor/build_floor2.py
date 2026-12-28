@@ -112,6 +112,7 @@ load after a delay or on a press), both off until they are switched on at the Fl
 mix without that one, to compare with (the default name ends in _NOMETRO / _NOBROWSE); another build refuses them.
 Every mix also has the Powercab volume (powercab_vol.py: linked Powercab cabs follow an EXP input), off until a cab's
 source is set at the Floor. NAM_PC_VOLUME=0 builds the mix without it (the name ends in _NOPCVOL).
+K adds the Sidechain blocks (stage_sidechain.py, docs/SIDECHAIN.md): 38 blocks that listen to another input.
 Every mix with NAM Full and the new screens (nam_features: F and L) also has the NAM features, NAM_FEATURES: the NAM
 amp list (amp_list.py), "Used by NAM Full" (full_note.py), NAM in violet (Look A's violet parts) and the version knob
 (version_knob.py). Any of them =0 in the shell builds such a mix without it and what needs it (nam_features_off), to
@@ -122,6 +123,7 @@ The web builder runs this same command for a NAM Full mix. Default output build/
 """
 import hashlib
 import os
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -216,7 +218,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--store-env"]:     # (the Full-
 # test_full_mix_env holds them equal), the letters in mixOf's order. The options STORE_MIX also has (the screen mirror, the
 # clock-stop fix, the tuner trails fix, the DSP meter and Focus View, the pictures, the names, the faster DSP code) take their values from it:
 # STORE_MIX is the one definition: the Full-only mix is the page's MNLFI (test_full_mix_is_the_store_mix).
-MIX_LETTERS = "SPMNLCFIV"
+MIX_LETTERS = "SPMNLCFIVK"
 _STORE_ENV = store_env()
 # Every mix has the model tables in SDRAM. C (the NAM capture store, a preview) and F (NAM Full, which needs it) add the
 # captures store in the hole they leave (NAM Full: after the lock, stage_full; C: stage_store, with the feed host in
@@ -230,7 +232,17 @@ MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": 
                 "METRONOME": "1",            # the metronome (stage_metro.py): in every mix, Off until it is switched on
                 "BROWSE": "1",               # browsing settings (stage_browse.py): likewise, each at Default until changed
                 "NAM_PC_VOLUME": "1"}        # the Powercab volume (powercab_vol.py): likewise, Off until a cab's source is set
+# K: the Sidechain blocks (docs/SIDECHAIN.md): Hard Gate with a sidechain, its filters, SC Listen and SC Listen Output, then the
+# other blocks, mono and stereo, on block numbers of their own above stock's (834 to 865, more_ids.py), with saved defaults
+KEY_BASE = ("NAM_SIDECHAIN", "NAM_KEY_FILTERS", "NAM_KEY_LISTEN", "NAM_KEY_LISTEN_OUT", "NAM_KEY_STEREO", "NAM_KEY_TITLE",
+            "NAM_KEY_PAIRS", "NAM_KEY_CUT_OFF",  # (the 14-item Sidechain list; the two filters out of the way at Off)
+            "NAM_KEY_SC_NAMES")                  # ("Sidechain" / "SC" on the screen: key_words.py)
+KEY_MORE = ("NAM_KEY_NOISE", "NAM_KEY_COMP", "NAM_KEY_SWELL", "NAM_KEY_HORIZON", "NAM_KEY_ENVF", "NAM_KEY_ROCHESTER", "NAM_KEY_KINKY",
+            "NAM_KEY_STUDIO", "NAM_KEY_SQUEEZE", "NAM_KEY_3BAND", "NAM_KEY_OPTO", "NAM_KEY_TRANSIENT", "NAM_KEY_DELAY",
+            "NAM_KEY_FLANGER", "NAM_KEY_SWELL_DELAY")
+KEY_IDS = ("NAM_KEY_NEW_IDS", "NAM_KEY_NEW_DEFAULTS", "NAM_KEY_NEW_IDS_ALL")
 MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
+                  "K": {k: "1" for k in KEY_BASE + KEY_MORE + KEY_IDS + ("NAM_DB_PACK",)},     # (the model database packed: no room else)
                   "M": {k: _STORE_ENV[k] for k in ("NAM_DSP_METER", "NAM_FOCUS_VIEW", "NAM_EMMC_ART")},
                   "N": {"NAM_NAMES": _STORE_ENV["NAM_NAMES"]},
                   "I": {"NAM_IR_FILTER": _STORE_ENV["NAM_IR_FILTER"]},   # (F: --full's own environment)
@@ -875,6 +887,26 @@ def main():
         sys.path[:] = path0
 
 
+def key_flags():
+    """The Sidechain blocks' switches, checked: (NAM_SIDECHAIN, NAM_KEY_LISTEN, NAM_KEY_LISTEN_OUT)."""
+    on = {k: os.environ.get("NAM_" + k) == "1" for k in ("SIDECHAIN", "KEY_FILTERS", "KEY_LISTEN", "KEY_LISTEN_OUT",
+                                                         "KEY_STEREO", "KEY_TITLE", "KEY_NOISE", "KEY_COMP", "KEY_PAIRS",
+                                                         "KEY_SWELL", "KEY_HORIZON", "KEY_ENVF", "KEY_ROCHESTER",
+                                                         "KEY_KINKY", "KEY_STUDIO", "KEY_SQUEEZE", "KEY_3BAND", "KEY_CUT_OFF",
+                                                         "KEY_OPTO", "KEY_TRANSIENT", "KEY_DELAY", "KEY_FLANGER", "KEY_SWELL_DELAY",
+                                                         "DB_PACK", "KEY_NEW_IDS", "KEY_NEW_DEFAULTS")}
+    for k, needs in (("KEY_FILTERS", "SIDECHAIN"), ("KEY_STEREO", "SIDECHAIN"), ("KEY_TITLE", "SIDECHAIN"),
+                     ("KEY_NOISE", "SIDECHAIN"), ("KEY_COMP", "SIDECHAIN"), ("KEY_PAIRS", "KEY_LISTEN"),
+                     ("KEY_SWELL", "KEY_PAIRS"), ("KEY_HORIZON", "KEY_PAIRS"), ("KEY_ENVF", "KEY_PAIRS"),
+                     ("KEY_ROCHESTER", "KEY_PAIRS"), ("KEY_KINKY", "KEY_PAIRS"), ("KEY_STUDIO", "KEY_PAIRS"),
+                     ("KEY_SQUEEZE", "KEY_PAIRS"), ("KEY_3BAND", "KEY_PAIRS"), ("KEY_CUT_OFF", "KEY_PAIRS"),
+                     ("KEY_OPTO", "KEY_PAIRS"), ("KEY_TRANSIENT", "KEY_PAIRS"), ("KEY_DELAY", "KEY_PAIRS"),
+                     ("KEY_FLANGER", "KEY_PAIRS"), ("KEY_SWELL_DELAY", "KEY_PAIRS"), ("DB_PACK", "SIDECHAIN"), ("KEY_NEW_IDS", "KEY_STUDIO"), ("KEY_NEW_DEFAULTS", "KEY_NEW_IDS"),
+                     ("KEY_LISTEN", "KEY_FILTERS"), ("KEY_LISTEN_OUT", "KEY_LISTEN")):
+        assert not on[k] or on[needs], f"NAM_{k}=1 needs NAM_{needs}=1"
+    return on["SIDECHAIN"], on["KEY_LISTEN"], on["KEY_LISTEN_OUT"]
+
+
 def _have_capstone():
     """capstone importable (not in the web builder's Pyodide): the capstone self-checks run only then."""
     try:
@@ -1061,6 +1093,7 @@ def _main():
     os.environ["NAM_MAX_STEADY"] = "60000"           # (bit-exact still checked; speed judged on the unit)
     bf.run(os.path.join(HERE, "stage_slots2.py"), s0, s1)
     bf.run(os.path.join(HERE, "stage_model.py"), s1, s2)
+    key, listen, lout = key_flags()
     if mix is not None:                      # (the browser keeps each stage file in memory: s1 is not read again)
         os.remove(s1)
     klog = bf.run(os.path.join(HERE, "stage_kernel.py"), s2, s3)
@@ -1070,6 +1103,12 @@ def _main():
         fn6a_res = _fn6a_images_step(s3, b, sim)   # B3 / B4 on the staged Entry 2 (clean stage), then FN6c I1..I4
         fn6b_res = _fn6c_images_step(s3, b, fn6c_on)   # in place of FN6b's step (clean stage): image F's segment
         fn6a_models = _fn6a_models_step(s2)
+    s3pre = s3 + ".pre" if fn6c and key else None    # (full_classes.py: the image NAM Full's DSP checks compare with)
+    if s3pre:
+        shutil.copyfile(s3, s3pre)
+    if key:                                  # the Sidechain blocks: DSP code, graphs, model blobs, model database
+        bf.run(os.path.join(HERE, "stage_sidechain.py"), s3, s3 + ".sc")
+        os.replace(s3 + ".sc", s3)
     mlog = bf.run(os.path.join(HERE, "stage_main.py"), s3, s4)
     del os.environ["NAM_KERNEL"], os.environ["NAM_MAX_BLOCKS"]
     if fn6c:
@@ -1084,7 +1123,6 @@ def _main():
         fn6b_island.pins()                   # stage: FN6a's kernel for the pins)
         import fullnam_cost
         assert fullnam_cost.LITES_WITH_FULL == 1, "fullnam_cost: LITES_WITH_FULL is not 1 under NAM_FN6B=1"
-        import shutil
         import fn_arm_checks
         import fn2_checks
         import fn6c_checks
@@ -1094,10 +1132,13 @@ def _main():
         assert {k: os.environ.get(k) for k in fn_profile.OWNED} == {k: prof.get(k) for k in fn_profile.OWNED}, \
             "this process's profile variables are not the profile's"
         arm = fn_arm_checks.fn6a_arm_checks(s3, s4, mlog)    # (stage_main's output does not depend on the FN6c switches)
+        if s3pre:                            # the Sidechain blocks' Entries 2 / 5 aside until NAM Full's checks are done
+            import full_classes
+            full_classes.park(s4, s3pre, s4 + ".sc")
         tables = fn_arm_checks.tables_hole(mlog)
         assert arm.get("LITES_WITH_FULL") == 1, arm.get("LITES_WITH_FULL")
         _lwf_pin(1, mlog)
-        fn1j = fn2_checks.fn2_checks(s2, s3, s4, klog, mlog, _ldr_blocks, kernel=FN3_KERNEL, arm=False,
+        fn1j = fn2_checks.fn2_checks(s2, s3pre or s3, s4, klog, mlog, _ldr_blocks, kernel=FN3_KERNEL, arm=False,
                                      blob0_extra=fn6b_res["append_words"])
         s4m, s4l = s4 + ".stage_main", s4 + ".locked"
         shutil.copyfile(s4, s4m)             # stage_main's output (fn6c_checks: Entry 2 / 5 unchanged after the stages)
@@ -1116,9 +1157,9 @@ def _main():
         print(f"FN6c lock: the UNLOCK word at {unlock_check(s4, linfo):#x} is 0 (C6 0b: kept in both profiles)")
         import json
         import stage_model                   # D1's model check on the final image (env-independent)
-        models_chk = stage_model.fn6a_model_checks(s4)
+        models_chk = stage_model.fn6a_model_checks(s3pre or s4)      # (with the Sidechain blocks: before their models)
         print(f"FN6c models (D1 fn6a_model_checks): {models_chk}")
-        g2 = fn6c_checks.fn6c_checks(s4, fn6b_res, linfo, finfo, fn6c_on, s2=s2, s3=s3, s4m=s4m, s4l=s4l, klog=klog,
+        g2 = fn6c_checks.fn6c_checks(s4, fn6b_res, linfo, finfo, fn6c_on, s2=s2, s3=s3pre or s3, s4m=s4m, s4l=s4l, klog=klog,
                                      kline=fn6c_kline, variant=FN6C_BUILDS[FULL_FLAG][0], modules=modules,
                                      pool=prof.get("NAM_LITE_POOL") == "1")   # (Entry 5's Lite images: the profile's)
         release_decode_check(finfo, fn6c_kline)
@@ -1140,6 +1181,10 @@ def _main():
         store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # (the version knob's vk_sb, below)
         for k in list(full_env) + ["NAM_MAX_BLOCKS"]:
             del os.environ[k]
+        if s3pre:                            # their DSP side back, NAM Full's class words to the moved table
+            print(full_classes.unpark(s4, s3pre, s4 + ".sc"))
+            os.remove(s4 + ".sc")
+            os.remove(s3pre)
         checked = hashlib.md5(open(s4, "rb").read()).hexdigest()    # the s4 every check above read
         print(f"build_floor2: FN6c checked s4 md5 {checked}")
     os.environ.pop("NAM_DIAG", None)
@@ -1149,6 +1194,12 @@ def _main():
     if _have_capstone():
         bf.run(os.path.join(HERE, "test_arm_guards.py"))      # (the 13-cap rule set; 16 differs by the constant)
         bf.run(os.path.join(HERE, "test_ir_title.py"))
+        if os.environ.get("NAM_KEY_TITLE") == "1":            # the title / icon hooks in the Thumb interpreter
+            bf.run(os.path.join(HERE, "test_key_title.py"))
+        if listen:                                            # SC Listen's guards (key_listen_arm.TESTS)
+            import key_listen_arm
+            for t in key_listen_arm.TESTS + (key_listen_arm.TESTS_OUT if lout else ()):
+                bf.run(os.path.join(HERE, t))
     else:
         print("build_floor2: test_arm_guards.py / test_ir_title.py skipped (no capstone here: their Thumb interpreter "
               "decodes with it)")
@@ -1221,6 +1272,15 @@ def _main():
     if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
         import stage_browse                  # sites must still not have touched
         print(stage_browse.apply_l6ia(s4, s4))
+    if listen:                               # SC Listen's system graphs (DSP0 85, DSP1's headphone read)
+        bf.run(os.path.join(HERE, "stage_sidechain.py"), "--graphs", s4, s4 + ".graphs")
+        os.replace(s4 + ".graphs", s4)
+        assert "ALL OK" in bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
+    if key:                                  # InputTap and the Sidechain models as built, on the finished image
+        bf.run(os.path.join(HERE, "stage_sidechain.py"), "--check", s4)
+    if s3pre:                                # NAM Full's addresses against the finished image's graph; the loader's place of the
+        print(full_classes.place_table(s4))  # Full table on the memory card, which moves with the blocks' part of Entry 5
+        print(full_classes.check(s4))
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)
