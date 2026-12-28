@@ -7,7 +7,7 @@ Compares Entry 2 (the SHARC loader stream) of each build with stock: the primiti
 0x200000: id, init, .., process, ..) and the on-chip code each row's process word points at, up to the next row's. A
 primitive is in use when a graph of Blob 0 names it or a model blob swaps it in (a tree row's word 1: no graph names
 0x20f, and the ten wahs run it). Prints each used primitive whose row or code is not stock's, with its users; the rows a
-build takes on purpose show too (NAM_DSP_OPT rewrites two dozen; compare with a build that has it to leave them out). Found by it or for it, 2026-12-25: Key Listen in 0x20f (the wahs), and
+build takes on purpose show too (NAM_DSP_OPT rewrites two dozen; compare with a build that has it to leave them out). It has found: Key Listen in 0x20f (the wahs), and
 KeyTap's loader block one word too long, over the first instruction of 0x46f (16 delays)."""
 import os
 import struct

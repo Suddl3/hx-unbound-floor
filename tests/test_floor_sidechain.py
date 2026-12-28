@@ -1926,7 +1926,7 @@ def test_db_pack(stock, built_sd):
     assert r.returncode and "its partition holds" in r.stderr and not (d / "never.l6ia").exists()
 
 
-# ---------------------------------------------------------------- DSP code we take is code nothing uses (2026-12-25)
+# ---------------------------------------------------------------- DSP code we take is code nothing uses
 def _stock_dsp(stock):
     import graph_lib as gl
     import patch_amp as pa
@@ -1936,7 +1936,7 @@ def _stock_dsp(stock):
 
 
 def test_types_we_take_are_unused(stock):
-    """No graph and no model blob uses them. Up to 2026-12-25 only the graphs were asked: 0x20f, the ten wahs' filter
+    """No graph and no model blob uses them. The graphs alone don't tell: 0x20f, the ten wahs' filter
     (their blobs swap it in), went to ListenWrite, and every wah was broken in every build with Key Listen."""
     import graph_lib as gl
     import patch_amp as pa
@@ -1983,9 +1983,8 @@ def _run_primitive(pm, dm, row):
 
 @pytest.mark.parametrize("pairs, out", [(False, False), (False, True), (True, True)])
 def test_only_our_code_changes(stock, pairs, out):
-    """Entry 2 with the taps and Key Listen: the wahs' filter and V Tron's (0x449: Key Listen's code was in its, until
-    2026-12-27) run as in stock, the instruction after KeyTap's 21 (0x46f's
-    first, which 16 delays run: a zero until 2026-12-25) is stock's, and nothing else than our code and rows changed."""
+    """Entry 2 with the taps and Key Listen: the wahs' filter and V Tron's (0x449) run as in stock, the instruction after KeyTap's 21 (0x46f's
+    first, which 16 delays run) is stock's, and nothing else than our code and rows changed."""
     import graph_lib as gl
     import key_listen as kl
     _, e2, pm0, dm0 = _stock_dsp(stock)

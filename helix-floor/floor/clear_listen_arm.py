@@ -43,7 +43,7 @@ SHOW, BG, EDGE, FG, LABEL_C, VALUE_C, LABEL, RING, VALUE = (0x280CDE7C, 0x280CD9
                                                              0x280CDE30)
 GREY, DARK, WHITE = 0x00B1B1B1, 0x004D4D4D, 0x00FFFFFF
 PAGE_OFF = 0x61                                                    # view byte: Action panel page
-SLOT = 2                                                           # page 2, third slot (owner: "slot 3")
+SLOT = 2                                                           # page 2, third slot
 TEXT = b"Clear\nListen"
 # ---- press (J)
 PRESS_SITE, JT, BAD, DONE = 0x280B040A, 0x280B0414, 0x280B069C, 0x280B0568

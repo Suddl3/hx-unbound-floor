@@ -11,9 +11,8 @@ the Guitar reader's state.
   index 0 (Self): returns at once and writes nothing (the block keeps its own signal in the key buffer)
   index 1..17: DSP1 -> the stock link receive of that input's channel; DSP0 -> the stock reader of that input
   anything else: 16 zeros
-Key list (owner, 2026-12-14; stored in presets, so new sources are only ever appended): Self, Guitar, Aux, Mic,
-Return 1..4, USB 1..8, Variax, Variax Mags. (The builds up to HGT1 also had Digital L / R, at 8 and 9; taken out by the
-owner 2026-12-24: a preset saved with one of those builds needs its Key picked again if it was USB, Variax or Digital.) DSP0 identity: DM(0xc7360) (0 on DSP0, 1 on DSP1,
+Key list (stored in presets, so new sources are only ever appended): Self, Guitar, Aux, Mic,
+Return 1..4, USB 1..8, Variax, Variax Mags. DSP0 identity: DM(0xc7360) (0 on DSP0, 1 on DSP1,
 set at boot by 0x609daf from pin register 0x1c31 bit 13; the stock port setup branches on it).
 
 simulate(pm, dm) runs InputTap against the stock code (readers and link receive) of the same image in ssim:

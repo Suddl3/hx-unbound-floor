@@ -70,6 +70,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `powercab_vol.cab1` | 0xE9 | 62 | 14 | 2 | Unbound: Powercab, slot 1 | - |
 | `powercab_vol.cab2` | 0xEA | 62 | 16 | 2 | Unbound: Powercab, slot 2 | - |
 | `powercab_vol.max` | 0xEB | 62 | 18 | 4 | Unbound: Powercab, slot 3 | - |
+| `key_listen.output` | 0xBD | 132 | 25 | 2 | Ins/Outs, page 3 knob 5, with the Sidechain blocks (Digital Output, Digital Out Level and Sample Rate move one knob on) | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 

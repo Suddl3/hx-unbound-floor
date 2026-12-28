@@ -105,7 +105,7 @@
     "data_sector": "0x4004",
     "size_sectors": "0x4001"
    },
-   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:947, 968)"
+   "changed_by": "nothing: stage_main asserts it stays stock (stage_main.py:1055, 1085)"
   },
   {
    "entry": 2,
@@ -2825,7 +2825,7 @@
    "what": "DSP meter + Focus View toggle, 1988 B; e.g. 0x1001f484 in the lite16_14 / Look A SPMNL mix (others 0x1001f82c, 0x1001f2dc, 0x1001f3b0); holds RAM state dm_imgs +1592 (42 B), dm_seq +1634 (8), dm_cfg +1712 (4), dm_track +1716 (272)",
    "when": "NAM_DSP_METER=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:469-472",
+   "source": "helix-floor/floor/stage_main.py:549-552",
    "evidence": "CODE",
    "evidence_note": "m4/floor_dsp_meter.bin size; bases from project notes live.json"
   },
@@ -3047,7 +3047,7 @@
    "what": "screen mirror 1572 B (spy variant 1752 B); seg0 cave, or after seg1 when NAM_PEDAL: e.g. 0x1008c64c in pedal mixes (0x1001f208 in FOCUS15..27); RAM state fm_seq +992 .. fm_hash +1092 (480 B) to the end; spy fm_idx +1104, fm_ring +1108 (64 B)",
    "when": "NAM_SCREEN_MIRROR=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:458-464,481-489",
+   "source": "helix-floor/floor/stage_main.py:538-544,561-569",
    "evidence": "FLOOR",
    "evidence_note": "0x1001f208 FOCUS15_LIVE poke on unit (FIND:929); size CODE"
   },
@@ -3060,7 +3060,7 @@
    "what": "two clock-stop wrappers, 176 B, after seg1 behind focus_emmc when present: e.g. 0x1008c59c in pedal/lite/Look A mixes (0x1008c0ac in FOCUS20); no RAM variables",
    "when": "NAM_CLK_STOP=1 (set in every browser-builder mix)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:473-480",
+   "source": "helix-floor/floor/stage_main.py:553-560",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS20 at 0x1008c0ac (FIND:990)"
   },
@@ -3073,7 +3073,7 @@
    "what": "the tuner trails wrapper, 100 B, position independent, word aligned: the seg0 cave when it has room, else after segment 1 behind every other module there (above Look A's place, in the reserve, when it would run into it); no RAM variables",
    "when": "NAM_TUNER_TRAILS=1 (set in every browser-builder mix and the release)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:597-606",
+   "source": "helix-floor/floor/stage_main.py:679-688",
    "evidence": "CODE",
    "evidence_note": "the first, 92-byte wrapper live-tested in RAM at 0x1001e000 on a Floor 2026-12-19 (FIND tuner trails); the Trails and null checks added after review are emulator-tested"
   },
@@ -3086,7 +3086,7 @@
    "what": "unbound info (cmd 0x4f): code + table, 348 to 416 B without the settings module and 472 to 496 B with it (whose settings table the reply carries). In the store's builds in the tables' hole; without the store after segment 1, below Look A's header at 0x1008cd00 when it fits, else in the reserve at 0x10091000 with the settings module right after it (the meter mixes among the +tables rows). With NAM Full (--full) not here: in its room in the tables' hole below the IR filter's room (fullnam_route.info_place, info_room). With the settings module that room is 508 B at 0x1001ed5c..0x1001ef58 in the release (six blocks; the lite filter's 908 B room above it) and 484 B at 0x1001ed84..0x1001ef68 in the Full-only fallback; without it 428 and 404 B (filter rooms 752 and 728 B)",
    "when": "NAM_UNBOUND_INFO unset or != 0 (default on)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:493-511",
+   "source": "helix-floor/floor/stage_main.py:573-591",
    "evidence": "CODE",
    "evidence_note": "tests/test_floor_emulator.py:150-156"
   },
@@ -3110,7 +3110,7 @@
    "what": "IR / NAM slot filter, the form without NAM_STORE_LITE: 892 B (if_cls class table 128 B at +764; if_on, the value address of the switch's pack word, at +728 and its field, if_fld, at +732; if_full / if_sb, the Full's id and the store's state block, at +742 / +760: 0 unless the FN6c step writes them); seg0 cave if it fits, else after seg1 behind unbound info; with NAM Full (--full) the NAM A2 Lite's id only, in the last 892 B of the tables' cave hole (0x1001ef68..0x1001f2e4 in --full's hole, 0x100119a4..0x1001f2e4, its tables' three models), never after seg1; with the store title too the FN6c step writes if_full / if_sb (stage_full.filter_full_words): the Full's Model knob steps only through the store numbers whose name cache entry holds a capture; the switch (vid 0xCE) Off leaves that knob stock too. With NAM_STORE_LITE (both FN6c profiles; not the Full-only fallback) the lite form (m4/ir_filter_lite.bin, 940 B, the same place; stage_full.lite_filter_build): if_ktab (+776, up to 7 entries of {pid, kind, class mask}: the Full, the A2 Lite, Lite 16 / 14, Pedal; the FN6c step writes it with if_sb at +808, if_on is at +764 and if_cls at +812) replaces if_full / if_pids, and every NAM block the store serves steps only through the numbers of its own kind and layer class, read lock-free from the state byte of the name cache (bits 2..5), so the Full's knob no longer steps onto Lite numbers; the switch does not reach these blocks (2026-12-22): it is the IR blocks' there; a turn with no held number that way stays, a number not read yet counts as not held",
    "when": "NAM_IR_FILTER=1 (the builder's IR/NAM filter option, letter I)",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:515-533",
+   "source": "helix-floor/floor/stage_main.py:595-613",
    "evidence": "CODE",
    "evidence_note": "m4/ir_filter.bin"
   },
@@ -3170,7 +3170,7 @@
    "alt_group": "nam-tables-sdram-home",
    "when": "NAM_TABLES_SDRAM=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:358-374",
+   "source": "helix-floor/floor/stage_main.py:389-410",
    "evidence": "CODE",
    "evidence_note": "layout S6 and tests/test_floor_tables_sdram.py:48-50; the flag itself ran on the unit 2026-12-03 (FLOOR, FINDINGS.md:72) but which mix that build was is not recorded",
    "code_check": {
@@ -3191,7 +3191,7 @@
    "alt_group": "nam-tables-sdram-home",
    "when": "NAM_TABLES_SDRAM=1 NAM_PEDAL=1 NAM_LAYERS=1",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:358-374",
+   "source": "helix-floor/floor/stage_main.py:389-410",
    "evidence": "CODE",
    "evidence_note": "S6 build webSPM_1 (stage_main on s2p); not recorded on a unit",
    "code_check": {
@@ -3231,7 +3231,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:429-433",
+   "source": "helix-floor/floor/stage_main.py:509-513",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 layout (stage_main on s2)"
   },
@@ -3246,7 +3246,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:429-433",
+   "source": "helix-floor/floor/stage_main.py:509-513",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 / webSPM layouts"
   },
@@ -3261,7 +3261,7 @@
    "within": "seg0-cave",
    "when": "",
    "persist": "image",
-   "source": "helix-floor/floor/stage_main.py:251-298",
+   "source": "helix-floor/floor/stage_main.py:269-316",
    "evidence": "CODE",
    "evidence_note": "S6 plain_0 / webSPM layouts"
   },
@@ -4215,6 +4215,62 @@
    "source": "helix-floor/floor/stage_full.py:615-652; helix-floor/floor/metronome.py:40; helix-floor/floor/stage_main.py; helix-floor/floor/stage_metro.py",
    "evidence": "CODE",
    "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
+  },
+  {
+   "id": "emmc-user-defaults",
+   "space": "emmc",
+   "start": "0x1a0d0d",
+   "end": "0x1a134d",
+   "owner": "stock",
+   "what": "The blocks' saved defaults (user defaults): two copies of one file, 833 records of 290 B each, room for 1,412. Opened at 0x28126dd4. NAM_KEY_NEW_DEFAULTS=1 makes the file 869 records long.",
+   "kind": "fixed",
+   "within": "emmc-card",
+   "persist": "store",
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_key_defaults.py runs Line 6's file code on a simulated card; the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "id": "key-listen-guards",
+   "space": "arm",
+   "start": "0x28070000",
+   "end": "0x28074000",
+   "owner": "key-listen",
+   "kind": "fixed",
+   "within": "tables-sdram-zone",
+   "what": "The Sidechain blocks' main-program code: the title / icon code (key_title_arm.py) and Key Listen's guards (key_listen_arm.py and its parts), with NAM_KEY_LISTEN_OUT the settings hooks (listen_store_arm.py). About 0x880 B used; placed by stage_main.key_modules, which checks that the stock copy of Entry 2 is untouched here.",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "persist": "image",
+   "source": "helix-floor/floor/stage_main.py",
+   "evidence": "EMU",
+   "evidence_note": "test_key_title.py, key_listen_arm.TESTS; the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "id": "block-number-tables",
+   "space": "arm",
+   "start": "0x28011000",
+   "end": "0x28013000",
+   "owner": "nam-core",
+   "what": "NAM_KEY_NEW_IDS=1: the two stock tables by block number with 869 words instead of 833: number -> name index at 0x28011000 (stock 0x284c8758), number -> menu item at 0x28012000 (stock 0x284e575c), filled by the stock start-up code.",
+   "kind": "fixed",
+   "within": "tables-sdram-zone",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "persist": "image",
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "code_check": [
+    {
+     "file": "helix-floor/floor/more_ids.py",
+     "regex": "^HOME, HOME_END = (0x[0-9A-Fa-f]+),",
+     "field": "start"
+    },
+    {
+     "file": "helix-floor/floor/more_ids.py",
+     "regex": "^HOME, HOME_END = 0x[0-9A-Fa-f]+, (0x[0-9A-Fa-f]+)",
+     "field": "end"
+    }
+   ]
   }
  ],
  "known_overlaps": [
@@ -6281,7 +6337,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :154",
+   "source": "helix-floor/floor/stage_main.py:60, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6297,7 +6353,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :154",
+   "source": "helix-floor/floor/stage_main.py:60, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6313,7 +6369,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :154",
+   "source": "helix-floor/floor/stage_main.py:60, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6329,7 +6385,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :154",
+   "source": "helix-floor/floor/stage_main.py:60, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6345,7 +6401,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:57, :154",
+   "source": "helix-floor/floor/stage_main.py:60, :154",
    "evidence": "STOCK",
    "evidence_note": "S3: all 5 = 0x2813520c; S7 diff",
    "stock_sha": "35077652260e58c4"
@@ -6361,7 +6417,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:58, :156",
+   "source": "helix-floor/floor/stage_main.py:61, :156",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "57663afb8d8ca761"
@@ -6377,7 +6433,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:59, :155-156",
+   "source": "helix-floor/floor/stage_main.py:62, :155-156",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "a8abde65e4ebfa80"
@@ -6393,7 +6449,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:60, :157-158",
+   "source": "helix-floor/floor/stage_main.py:63, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "f902a21b2e42d80a"
@@ -6409,7 +6465,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:60, :157-158",
+   "source": "helix-floor/floor/stage_main.py:63, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "4f3b33e4db97753d"
@@ -6425,7 +6481,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:60, :157-158",
+   "source": "helix-floor/floor/stage_main.py:63, :157-158",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "4f3b33e4db97753d"
@@ -6441,7 +6497,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:61",
+   "source": "helix-floor/floor/stage_main.py:64",
    "evidence": "STOCK",
    "evidence_note": "S3 (read, no value assert); S7 diff",
    "stock_sha": "d4c7ea3c1bc82572"
@@ -6457,7 +6513,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:61, :183-184",
+   "source": "helix-floor/floor/stage_main.py:64, :183-184",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "2845911c9bc77861"
@@ -6473,7 +6529,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:62, :208",
+   "source": "helix-floor/floor/stage_main.py:65, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff; read only, no assert",
    "stock_sha": "dc452ee23c073a73"
@@ -6489,7 +6545,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:62, :208",
+   "source": "helix-floor/floor/stage_main.py:65, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff; read only, no assert",
    "stock_sha": "0eacba1cc72a2312"
@@ -6505,7 +6561,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:62, :208",
+   "source": "helix-floor/floor/stage_main.py:65, :208",
    "evidence": "STOCK",
    "evidence_note": "S3; S7 diff",
    "stock_sha": "df3f619804a92fdb"
@@ -6521,7 +6577,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:62",
+   "source": "helix-floor/floor/stage_main.py:65",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "3c3351dc1dedcd62"
@@ -6537,7 +6593,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:62",
+   "source": "helix-floor/floor/stage_main.py:65",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "3c3351dc1dedcd62"
@@ -6553,7 +6609,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": false,
-   "source": "helix-floor/floor/stage_main.py:62",
+   "source": "helix-floor/floor/stage_main.py:65",
    "evidence": "CODE",
    "evidence_note": "S7 diff only (no stock value assert)",
    "stock_sha": "df3f619804a92fdb"
@@ -6569,7 +6625,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:63, :250",
+   "source": "helix-floor/floor/stage_main.py:66, :250",
    "evidence": "STOCK",
    "evidence_note": "S3 (cat 12 = 2); S7 diff; asserted < 4",
    "stock_sha": "26b25d457597a7b0"
@@ -6585,7 +6641,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_main.py:63, :253",
+   "source": "helix-floor/floor/stage_main.py:66, :253",
    "evidence": "CODE",
    "evidence_note": "S7 diff; asserted all zero",
    "stock_sha": "659d36ca563ba462"
@@ -6601,7 +6657,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/arm_guards.py:5-8,33; helix-floor/floor/stage_main.py:639",
+   "source": "helix-floor/floor/arm_guards.py:5-8,33; helix-floor/floor/stage_main.py:725",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); behaviour EMU test_arm_guards; only the first 4 B are asserted",
    "stock_sha": "9fbaf819e7cfcc7d"
@@ -6633,7 +6689,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:37,214; helix-floor/floor/stage_main.py:646",
+   "source": "helix-floor/floor/ir_title.py:37,214; helix-floor/floor/stage_main.py:732",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title; all 8 B asserted",
    "stock_sha": "500cbe6c53529c63"
@@ -6649,7 +6705,7 @@
    "when": "",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:644-645",
+   "source": "helix-floor/floor/ir_title.py:33; helix-floor/floor/stage_main.py:730-731",
    "evidence": "EMU",
    "evidence_note": "site STOCK (S3); EMU test_ir_title",
    "stock_sha": "b81e9403414f2d6e"
@@ -9969,6 +10025,960 @@
    "evidence": "CODE",
    "evidence_note": "stock bytes asserted (STOCK) with eight more addresses the module calls or reads; an earlier build with the module in the seg0 cave ran on a Floor (2026-12-02)",
    "stock_sha": "98b886642a10b8bd"
+  },
+  {
+   "id": "sharc-registry-0x100",
+   "space": "sharc",
+   "addr": "0x2000d8",
+   "len": 8,
+   "stock": "primitive registry record of 0x100, which no graph and no model blob uses",
+   "becomes": "InputTap (input_tap.py) in 0x100's and 0x209's code, ISA 0x8d0a5..0x8d0cb and 0x8d3c1..0x8d3d6",
+   "owner": "sidechain",
+   "when": "NAM_SIDECHAIN=1",
+   "installed": "build",
+   "source": "helix-floor/docs/SIDECHAIN.md",
+   "evidence": "CODE",
+   "evidence_note": ""
+  },
+  {
+   "id": "sharc-registry-0x838",
+   "space": "sharc",
+   "addr": "0x2000e8",
+   "len": 8,
+   "stock": "primitive registry record of 0x838, which no graph and no model blob uses (its code is shared: only the id is free)",
+   "becomes": "ListenWrite (key_listen.py) in 0x105's code, ISA 0x8ea2d..0x8ea4e; with NAM_KEY_LISTEN_OUT=1 also ListenOut's control",
+   "owner": "sidechain",
+   "when": "NAM_KEY_LISTEN=1",
+   "installed": "build",
+   "source": "helix-floor/docs/SIDECHAIN.md",
+   "evidence": "CODE",
+   "evidence_note": "0x20f looks free too but is the ten wahs' filter: their model blobs swap it in"
+  },
+  {
+   "id": "sharc-registry-0x105",
+   "space": "sharc",
+   "addr": "0x200598",
+   "len": 8,
+   "stock": "primitive registry record of 0x105, which no graph and no model blob uses",
+   "becomes": "ListenRead / ListenOut (key_listen.py, key_listen_out.py) in an unused square root and sine of the C library, ISA 0x8cd0d..0x8cd3a (scripts/dsp_dead_code.py)",
+   "owner": "sidechain",
+   "when": "NAM_KEY_LISTEN=1",
+   "installed": "build",
+   "source": "helix-floor/docs/SIDECHAIN.md",
+   "evidence": "CODE",
+   "evidence_note": ""
+  },
+  {
+   "id": "key-title",
+   "space": "arm",
+   "addr": "0x280ac1b4",
+   "len": 4,
+   "stock": "the block title: the name lookup before the title row's site (0x280ac1b8)",
+   "becomes": "bl to key_title: a title for each Sidechain block (\"Hard Gate SC\"); with NAM_NAMES the one of the set of names in place (it reads the module's word at 0x2802000c)",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/key_title_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "6ad15f652819d07f"
+  },
+  {
+   "id": "key-icon",
+   "space": "arm",
+   "addr": "0x280ac1f0",
+   "len": 10,
+   "stock": "the block title: the type icon",
+   "becomes": "bl to key_icon: the stereo icon for the stereo blocks",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/key_title_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "d3d8e1d11585aa75"
+  },
+  {
+   "id": "clear-listen-one-page",
+   "space": "arm",
+   "addr": "0x280acbdc",
+   "len": 3,
+   "stock": "movs r0, #1 (one page for an empty position)",
+   "becomes": "two pages on Input / Output pages: Clear Listen on the second",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/clear_listen_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "204d38afb0edd686"
+  },
+  {
+   "id": "clear-listen-draw",
+   "space": "arm",
+   "addr": "0x280accb4",
+   "len": 8,
+   "stock": "the parameter page draw's end",
+   "becomes": "ldr.w pc to Clear Listen's draw",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/clear_listen_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "4c79f10ea61d98de"
+  },
+  {
+   "id": "clear-listen-press",
+   "space": "arm",
+   "addr": "0x280b040a",
+   "len": 10,
+   "stock": "the parameter panel's press: cmp r7, #7; bhi.w",
+   "becomes": "ldr.w pc to Clear Listen's press",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/clear_listen_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "461ea6cb6024ae69"
+  },
+  {
+   "id": "listen-warn-tick",
+   "space": "arm",
+   "addr": "0x280ce554",
+   "len": 4,
+   "stock": "literal 0x280cc74d: the message countdown's handler",
+   "becomes": "the warning's tick, then the stock handler",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/listen_warn_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8f423ebe64bc8303"
+  },
+  {
+   "id": "listen-save-guard",
+   "space": "arm",
+   "addr": "0x280fffee",
+   "len": 10,
+   "stock": "preset pack: the block's values",
+   "becomes": "Key Listen saved Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/save_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "85de0e8e5c878c21"
+  },
+  {
+   "id": "listen-copy-guard",
+   "space": "arm",
+   "addr": "0x28138500",
+   "len": 10,
+   "stock": "block copy (user default, Favorites)",
+   "becomes": "Key Listen saved Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/save_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "b4ff167430d30d03"
+  },
+  {
+   "id": "listen-load-guard",
+   "space": "arm",
+   "addr": "0x28101220",
+   "len": 10,
+   "stock": "block body unpack",
+   "becomes": "Key Listen loaded Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/load_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "c318bf27d3c4ec89"
+  },
+  {
+   "id": "listen-flow-fill",
+   "space": "arm",
+   "addr": "0x28138010",
+   "len": 10,
+   "stock": "whole-flow fill (preset save images)",
+   "becomes": "Key Listen Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/flow_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "75fa2b39093fa554"
+  },
+  {
+   "id": "listen-flow-load",
+   "space": "arm",
+   "addr": "0x28137f68",
+   "len": 10,
+   "stock": "whole-flow load",
+   "becomes": "Key Listen Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/flow_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "ab8b56be14d3e5e0"
+  },
+  {
+   "id": "listen-clip-copy",
+   "space": "arm",
+   "addr": "0x28139514",
+   "len": 10,
+   "stock": "block clipboard: copy",
+   "becomes": "Key Listen Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/clip_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "f53e5c61e8222588"
+  },
+  {
+   "id": "listen-clip-paste",
+   "space": "arm",
+   "addr": "0x281395ae",
+   "len": 10,
+   "stock": "block clipboard: paste",
+   "becomes": "Key Listen Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/clip_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "cceb4eba4d4d42f3"
+  },
+  {
+   "id": "listen-notify",
+   "space": "arm",
+   "addr": "0x2813ba7c",
+   "len": 10,
+   "stock": "change notify NOTIFY(core, block, param*, value*)",
+   "becomes": "one Key Listen at a time (excl_guard_arm.py)",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/notify_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "fee88966820a5649"
+  },
+  {
+   "id": "listen-public-set",
+   "space": "arm",
+   "addr": "0x2813abdc",
+   "len": 10,
+   "stock": "public set call SET(handle, block, param*, value*)",
+   "becomes": "snapshots, controllers and the editor can only turn Key Listen Off",
+   "owner": "key-listen",
+   "when": "NAM_SIDECHAIN with NAM_KEY_LISTEN (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/assign_guard_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "c05c5f765f14de9e"
+  },
+  {
+   "id": "key-listen-out-set",
+   "space": "arm",
+   "addr": "0x2814f448",
+   "len": 10,
+   "stock": "the settings store's setter",
+   "becomes": "setting key_listen.output changed: the value goes to DSP1's ListenOut",
+   "owner": "key-listen",
+   "when": "NAM_KEY_LISTEN_OUT=1 (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/listen_store_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "9076be3fecc3d53b"
+  },
+  {
+   "id": "key-listen-out-init",
+   "space": "arm",
+   "addr": "0x28151320",
+   "len": 8,
+   "stock": "the settings init, called once at boot",
+   "becomes": "the stored value sent to DSP1 at boot",
+   "owner": "key-listen",
+   "when": "NAM_KEY_LISTEN_OUT=1 (builder K)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/listen_store_arm.py",
+   "evidence": "EMU",
+   "evidence_note": "the module's own test runs both sides of the hook in a Thumb interpreter; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "37b35f5c3c13055a"
+  },
+  {
+   "id": "block-number-name-index",
+   "space": "arm",
+   "addr": "0x28134f88",
+   "len": 8,
+   "stock": "(number, out) -> name index: refuses numbers above 832",
+   "becomes": "refuses 833 and numbers above 868 (code in the seg0 cave)",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "bcdac4f9da483e70"
+  },
+  {
+   "id": "block-number-has-model",
+   "space": "arm",
+   "addr": "0x281405ee",
+   "len": 10,
+   "stock": "a block has a model when its number is 832 or less",
+   "becomes": "... 868 or less, but not 833 (code in the seg0 cave)",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "f1485737e7e096a9"
+  },
+  {
+   "id": "block-number-kind",
+   "space": "arm",
+   "addr": "0x2814798c",
+   "len": 8,
+   "stock": "a block's kind: error -301 above 832",
+   "becomes": "error -301 at 833 and above 868 (code in the seg0 cave)",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "d1f45ead19b993e7"
+  },
+  {
+   "id": "block-number-map-size",
+   "space": "arm",
+   "addr": "0x28134d8a",
+   "len": 4,
+   "stock": "movw r2, #0xd04: start-up fills 833 words of number -> name index with -1",
+   "becomes": "869 words",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "d350bbc117e3dfb6"
+  },
+  {
+   "id": "block-number-map-ptr-0",
+   "space": "arm",
+   "addr": "0x28134db4",
+   "len": 4,
+   "stock": "literal 0x284c8758",
+   "becomes": "0x28011000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "9df46c8e604120f0"
+  },
+  {
+   "id": "block-number-map-ptr-1",
+   "space": "arm",
+   "addr": "0x28134fac",
+   "len": 4,
+   "stock": "literal 0x284c8758",
+   "becomes": "0x28011000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "9df46c8e604120f0"
+  },
+  {
+   "id": "block-number-items-ptr-0",
+   "space": "arm",
+   "addr": "0x2813e4f8",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-1",
+   "space": "arm",
+   "addr": "0x2813e7a8",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-2",
+   "space": "arm",
+   "addr": "0x2813e7c0",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-3",
+   "space": "arm",
+   "addr": "0x2813e7fc",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-4",
+   "space": "arm",
+   "addr": "0x2813f740",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-5",
+   "space": "arm",
+   "addr": "0x28143fa4",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-6",
+   "space": "arm",
+   "addr": "0x2814547c",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-7",
+   "space": "arm",
+   "addr": "0x28145838",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-items-ptr-8",
+   "space": "arm",
+   "addr": "0x28145b08",
+   "len": 4,
+   "stock": "literal 0x284e575c",
+   "becomes": "0x28012000",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "024fdb0ff3a4f447"
+  },
+  {
+   "id": "block-number-limit-0",
+   "space": "arm",
+   "addr": "0x2813e432",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-1",
+   "space": "arm",
+   "addr": "0x2813e488",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-2",
+   "space": "arm",
+   "addr": "0x2813e758",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-3",
+   "space": "arm",
+   "addr": "0x2813e7c4",
+   "len": 4,
+   "stock": "cmp.w r0, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r0, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "6ff3b55b28c261d5"
+  },
+  {
+   "id": "block-number-limit-4",
+   "space": "arm",
+   "addr": "0x2813f5a4",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-5",
+   "space": "arm",
+   "addr": "0x2813f682",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-6",
+   "space": "arm",
+   "addr": "0x28143c5a",
+   "len": 4,
+   "stock": "cmp.w r2, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r2, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8919516a4e88999e"
+  },
+  {
+   "id": "block-number-limit-7",
+   "space": "arm",
+   "addr": "0x28143c84",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-8",
+   "space": "arm",
+   "addr": "0x28143ce2",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-9",
+   "space": "arm",
+   "addr": "0x28143d42",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-10",
+   "space": "arm",
+   "addr": "0x28143de6",
+   "len": 4,
+   "stock": "cmp.w r1, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r1, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "10391853778c66a3"
+  },
+  {
+   "id": "block-number-limit-11",
+   "space": "arm",
+   "addr": "0x28143e04",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-12",
+   "space": "arm",
+   "addr": "0x28143e3e",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-13",
+   "space": "arm",
+   "addr": "0x28143e90",
+   "len": 4,
+   "stock": "cmp.w r1, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r1, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "10391853778c66a3"
+  },
+  {
+   "id": "block-number-limit-14",
+   "space": "arm",
+   "addr": "0x28143f2c",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-15",
+   "space": "arm",
+   "addr": "0x28145290",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-16",
+   "space": "arm",
+   "addr": "0x281453bc",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-17",
+   "space": "arm",
+   "addr": "0x281456ce",
+   "len": 4,
+   "stock": "cmp.w r2, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r2, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8919516a4e88999e"
+  },
+  {
+   "id": "block-number-limit-18",
+   "space": "arm",
+   "addr": "0x281457ee",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-19",
+   "space": "arm",
+   "addr": "0x28145962",
+   "len": 4,
+   "stock": "cmp.w r2, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r2, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8919516a4e88999e"
+  },
+  {
+   "id": "block-number-limit-20",
+   "space": "arm",
+   "addr": "0x28145988",
+   "len": 4,
+   "stock": "cmp.w r3, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r3, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8ab5f29574cd99d4"
+  },
+  {
+   "id": "block-number-limit-21",
+   "space": "arm",
+   "addr": "0x28145ae4",
+   "len": 4,
+   "stock": "cmp.w r2, #832, in front of a look-up by block number",
+   "becomes": "cmp.w r2, #868",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_IDS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_more_ids.py runs the stock code around it for every number (unicorn); the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "8919516a4e88999e"
+  },
+  {
+   "id": "new-defaults-write-seek",
+   "space": "arm",
+   "addr": "0x28126fa6",
+   "len": 10,
+   "stock": "the save of a block's default: seek to its record, file open for writing",
+   "becomes": "first makes the file 869 records long if it is shorter, with blank records from its real end on (an older firmware's file ends before 833); 833 and numbers above 868 go to the close (code in the seg0 cave)",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_DEFAULTS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_key_defaults.py runs Line 6's file code on a simulated card; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "a98ab30a25a4087a"
+  },
+  {
+   "id": "new-defaults-clear-seek",
+   "space": "arm",
+   "addr": "0x281271b6",
+   "len": 10,
+   "stock": "the clearing of a block's default: seek to its record, file open for writing",
+   "becomes": "first makes the file 869 records long if it is shorter, with blank records from its real end on (an older firmware's file ends before 833); 833 and numbers above 868 go to the close (code in the seg0 cave)",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_DEFAULTS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_key_defaults.py runs Line 6's file code on a simulated card; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "446b0de3e43a8ffb"
+  },
+  {
+   "id": "new-defaults-fill",
+   "space": "arm",
+   "addr": "0x28126b44",
+   "len": 4,
+   "stock": "movw r4, #833: blank records of a new or reset file",
+   "becomes": "movw r4, #869",
+   "owner": "nam-core",
+   "when": "NAM_KEY_NEW_DEFAULTS=1",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "FLOOR",
+   "evidence_note": "tests/test_floor_key_defaults.py runs Line 6's file code on a simulated card; the same code passed on a Floor, 2026-12-27, in a build with more options than K",
+   "stock_sha": "903ee6b9d4af8af1"
   }
  ],
  "stock_symbols": [
@@ -12910,7 +13920,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:198",
+   "source": "helix-floor/floor/stage_main.py:210",
    "evidence": "STOCK",
    "also_called": [
     "table1_models"
@@ -12924,7 +13934,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:228",
+   "source": "helix-floor/floor/stage_main.py:246",
    "evidence": "STOCK",
    "also_called": [
     "table2_models"
@@ -12982,7 +13992,7 @@
    "used_by": [
     "nam-core"
    ],
-   "source": "helix-floor/floor/stage_main.py:272-273,293-295",
+   "source": "helix-floor/floor/stage_main.py:290-291,311-313",
    "evidence": "STOCK"
   },
   {
@@ -14252,6 +15262,109 @@
    ],
    "source": "helix-floor/floor/tuner_trails.py:39",
    "evidence": "STOCK"
+  },
+  {
+   "addr": "0x10010a08",
+   "name": "model_db_open",
+   "kind": "function",
+   "what": "(stream): reads the model database's 40-byte header and keeps each table's offset and count apart: names (+0x18, length +0x14), model table (+8, count +0xc), group table (+0x1c, count +0x20) of the block at 0x28172990. The readers after it (model record 0x10010abc, group record 0x10010ca2, a record's lists 0x10010c10, 0x10010d1c, 0x10010dac, 0x10010e3c) seek to offset + number x size and read one record; no table's place is derived from another's",
+   "used_by": [
+    "helix-floor/floor/db_pack.py"
+   ],
+   "source": "helix-floor/docs/SDK_TEST1.md",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x28116780",
+   "name": "model_db_entry_get",
+   "kind": "function",
+   "what": "(db, record, key, out): an entry of a model or knob of the model database by the string number of its key (0x20 displayName, 0x1e displayType, 0x3d valueMinString, 0x42 valueMaxString, 0x84 sync, 0xe1 units); 1 = a string, its number at out + 4",
+   "used_by": [],
+   "source": "helix-floor/docs/ODT_TEST1.md",
+   "evidence": "STOCK"
+  },
+  {
+   "addr": "0x284e575c",
+   "name": "ITEM_BY_NUMBER",
+   "kind": "data",
+   "what": "Block number -> its menu item (0 = none), 833 x 4 B, .bss, filled from the menus at start-up",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU",
+   "runtime": true
+  },
+  {
+   "addr": "0x2813e6f4",
+   "name": "item_by_number_init",
+   "kind": "function",
+   "what": "Start-up: fills 0x284e575c from the browser lists",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU"
+  },
+  {
+   "addr": "0x28126f0c",
+   "name": "default_read",
+   "kind": "function",
+   "signature": "(number, out)",
+   "what": "A block's saved default: record `number` (290 B) of the file at 0x283c8500; no check of the number",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU"
+  },
+  {
+   "addr": "0x28126f88",
+   "name": "default_write",
+   "kind": "function",
+   "signature": "(number, record)",
+   "what": "Saves a block's default; no check of the number",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU"
+  },
+  {
+   "addr": "0x28127180",
+   "name": "default_clear",
+   "kind": "function",
+   "signature": "(number)",
+   "what": "Clears a block's saved default; no check of the number",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU"
+  },
+  {
+   "addr": "0x283c8500",
+   "name": "DEFAULTS_FILE",
+   "kind": "data",
+   "what": "The file object of the blocks' saved defaults: records of 290 B, record = block number, 833 of them. Two copies in sectors 0x1a0d0d..0x1a134d (0x640), each with room for 409,564 B = 1,412 records; two 12-byte headers {length, generation, CRC} at the start",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU",
+   "runtime": true
+  },
+  {
+   "addr": "0x283c6ae8",
+   "name": "AMP_DEFAULT_INDEX",
+   "kind": "data",
+   "what": "Amps, preamps, cabs: block number -> its record in their own file of saved defaults (0x282c69b8), 833 x 8 B",
+   "used_by": [
+    "nam-core"
+   ],
+   "source": "helix-floor/floor/more_ids.py",
+   "evidence": "EMU",
+   "runtime": true
   }
  ],
  "display": {
@@ -19119,7 +20232,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:80",
+   "read_at": "helix-floor/floor/stage_main.py:92",
    "offline_evidence": "tests/test_floor_tables_sdram.py",
    "floor_evidence": "3250 installed 2026-11-12 (FINDINGS.md:881); 0x4f [380,3250] on the test Floor 2026-11-28"
   },
@@ -19188,7 +20301,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1153",
+   "read_at": "helix-floor/floor/build_floor2.py:1212",
    "offline_evidence": "test_dsp_opt.py; tests/test_dsp_opt.py (jump_faults)",
    "floor_evidence": "24 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a); the Non-Linear pair (nonlin_taps_a/_b) froze a Floor and was dropped 2026-12-08"
   },
@@ -19210,7 +20323,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1164",
+   "read_at": "helix-floor/floor/build_floor2.py:1223",
    "offline_evidence": "test_stage_splash.py",
    "floor_evidence": "boot screen on the test Floor 2026-11-27 (git 09c84fe)"
   },
@@ -19229,7 +20342,7 @@
    "group": "everyday",
    "read_at": "helix-floor/floor/nam_pedal.py:9",
    "offline_evidence": "test_nam_pedal.py",
-   "floor_evidence": "FOCUS28_NAMPEDAL 2026-11-17 on savedadodo's Floor (helix-floor/README.md:284)"
+   "floor_evidence": "FOCUS28_NAMPEDAL 2026-11-17 on savedadodo's Floor (helix-floor/README.md:285)"
   },
   {
    "name": "NAM_PEDAL_COST",
@@ -19240,9 +20353,9 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:107",
+   "read_at": "helix-floor/floor/stage_main.py:119",
    "offline_evidence": "",
-   "floor_evidence": "measured 2026-11-18 (stage_main.py:104-105)"
+   "floor_evidence": "measured 2026-11-18 (stage_main.py:116-117)"
   },
   {
    "name": "NAM_LAYERS",
@@ -19256,7 +20369,7 @@
     "NAM_555"
    ],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:118",
+   "read_at": "helix-floor/floor/stage_main.py:130",
    "offline_evidence": "test_nam_layers.py",
    "floor_evidence": "39bac283 2026-11-28, 594067fd 2026-11-29 on the test Floor"
   },
@@ -19269,7 +20382,7 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:119",
+   "read_at": "helix-floor/floor/stage_main.py:131",
    "offline_evidence": "",
    "floor_evidence": "measured with meter image 88762000; c4cdd52b flashed 2026-11-29"
   },
@@ -19282,7 +20395,7 @@
    ],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:120",
+   "read_at": "helix-floor/floor/stage_main.py:132",
    "offline_evidence": "",
    "floor_evidence": "as NAM_LITE16_COST"
   },
@@ -19330,7 +20443,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:950",
+   "read_at": "helix-floor/floor/stage_main.py:1058",
    "offline_evidence": "test_draft_names.py; tests/test_floor_tables_sdram.py",
    "floor_evidence": "PAIR_NAMES 2026-11-11 (FINDINGS.md:857); c4cdd52b on the test Floor 2026-11-29"
   },
@@ -19354,7 +20467,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/stage_main.py:73",
+   "read_at": "helix-floor/floor/stage_main.py:85",
    "offline_evidence": "tests/test_floor_tables_sdram.py",
    "floor_evidence": "checked on the unit 2026-12-03, without Look A (git c204993)"
   },
@@ -19365,7 +20478,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1148",
+   "read_at": "helix-floor/floor/build_floor2.py:1201",
    "offline_evidence": "",
    "floor_evidence": "FOCUS6-14 (FINDINGS.md:924-931), FOCUS17 map 44 px (FINDINGS.md:979), FOCUS26/27"
   },
@@ -19378,7 +20491,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1155",
+   "read_at": "helix-floor/floor/build_floor2.py:1214",
    "offline_evidence": "",
    "floor_evidence": "44 in FOCUS26/27"
   },
@@ -19526,7 +20639,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:415",
+   "read_at": "helix-floor/floor/stage_main.py:495",
    "offline_evidence": "",
    "floor_evidence": "catalog titles broken, removed 2026-11-11 (FINDINGS.md:857)"
   },
@@ -19555,9 +20668,9 @@
     "NAM_IR_FILTER"
    ],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:125",
+   "read_at": "helix-floor/floor/stage_main.py:137",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:127-128); amp/fx no record"
+   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:139-140); amp/fx no record"
   },
   {
    "name": "NAM_555_VARIANT",
@@ -19568,9 +20681,9 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:131",
+   "read_at": "helix-floor/floor/stage_main.py:143",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed (stage_main.py:127-128)"
+   "floor_evidence": "hybrid failed (stage_main.py:139-140)"
   },
   {
    "name": "NAM_MIRROR_SPY",
@@ -19594,10 +20707,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1155-1157",
+   "read_at": "helix-floor/floor/build_floor2.py:1214-1216",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1155-1157"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1214-1216"
   },
   {
    "name": "NAM_DSP_OPT_WITHOUT",
@@ -19608,10 +20721,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1155-1157",
+   "read_at": "helix-floor/floor/build_floor2.py:1214-1216",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1155-1157"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1214-1216"
   },
   {
    "name": "NAM_MAX_STEADY",
@@ -19689,7 +20802,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1042",
+   "read_at": "helix-floor/floor/build_floor2.py:1082",
    "offline_evidence": "",
    "floor_evidence": "meter images 2026-11-06/07 (FINDINGS.md:632,705); 88762000 on the test Floor 2026-11-29",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19701,7 +20814,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:957",
+   "read_at": "helix-floor/floor/build_floor2.py:997",
    "offline_evidence": "fn_meter_proof.py (simulator: same work, exact frames, window = release + 4)",
    "floor_evidence": "",
    "set_by": "build_floor2.py --meter with F sets it for the images stages (images_stage_env); read in fn6_relink.py and fn6b_f0l.py"
@@ -19713,7 +20826,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1041",
+   "read_at": "helix-floor/floor/build_floor2.py:1081",
    "offline_evidence": "",
    "floor_evidence": "diag v1-v4 2026-11-02/03 (FINDINGS.md:571-586)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19725,7 +20838,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1043",
+   "read_at": "helix-floor/floor/build_floor2.py:1083",
    "offline_evidence": "",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19737,7 +20850,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1044",
+   "read_at": "helix-floor/floor/build_floor2.py:1084",
    "offline_evidence": "",
    "floor_evidence": "PROFILE PAIR 2026-11-11 (FINDINGS.md:826)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19749,7 +20862,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1045",
+   "read_at": "helix-floor/floor/build_floor2.py:1085",
    "offline_evidence": "",
    "floor_evidence": "PROFILE 2 2026-11-08 c1fb07a6 (FINDINGS.md:757)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19761,7 +20874,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1046",
+   "read_at": "helix-floor/floor/build_floor2.py:1086",
    "offline_evidence": "",
    "floor_evidence": "2026-11-10 (FINDINGS.md:801)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19773,7 +20886,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1047",
+   "read_at": "helix-floor/floor/build_floor2.py:1087",
    "offline_evidence": "",
    "floor_evidence": "CH1_METER hangs the Floor 2026-11-06 (FINDINGS.md:687)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19785,9 +20898,9 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1027",
+   "read_at": "helix-floor/floor/build_floor2.py:1067",
    "offline_evidence": "",
-   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:127-128)",
+   "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:139-140)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
   },
   {
@@ -19799,7 +20912,7 @@
    ],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1160",
+   "read_at": "helix-floor/floor/build_floor2.py:1219",
    "offline_evidence": "test_fn_release.py (test_store_dsp_opt)",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20221,7 +21334,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:84",
+   "read_at": "helix-floor/floor/stage_main.py:96",
    "offline_evidence": "test_fn6c_main.py, test_fn_release.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor"
   },
@@ -20371,7 +21484,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_main.py:144 (without NAM Full); helix-floor/floor/stage_full.py:474",
+   "read_at": "helix-floor/floor/stage_main.py:156 (without NAM Full); helix-floor/floor/stage_full.py:474",
    "offline_evidence": "test_store_cmd.py, test_store_tick.py, tests/test_floor_store_builds.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
    "set_by": "read as env.get(k) over stage_full.FN6C_SWITCHES at stage_full.py:474 (NAM Full) and nam_store.switches"
@@ -20587,7 +21700,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1036",
+   "read_at": "helix-floor/floor/build_floor2.py:1076",
    "offline_evidence": "test_fn_release.py",
    "floor_evidence": ""
   },
@@ -20598,7 +21711,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:941",
+   "read_at": "helix-floor/floor/build_floor2.py:981",
    "offline_evidence": "test_stage_metro.py, test_metro_core.py, test_metro_boot.py",
    "floor_evidence": "ran on one Helix Floor (2026-12-18, MNLFI and the mix with no options: the click, the mode, the buttons, again after a restart; on MNLFI also every sound, setting and Click To, a power cut, HX Edit backup and restore, and Restore Global Settings)",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); METRONOME=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"METRONOME\") in build_floor2.py, stage_full.py, stage_main.py and metro_settings.py"
@@ -20638,7 +21751,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:914",
+   "read_at": "helix-floor/floor/build_floor2.py:954",
    "offline_evidence": "test_stage_browse.py, test_browse_boot.py, test_browse_core.py, test_browse_presets.py, test_browse_draw.py, tests/test_floor_settings_browse.py",
    "floor_evidence": "none",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); BROWSE=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"BROWSE\") in build_floor2.py, browse_settings.py (wanted, which the stages ask)"
@@ -20708,7 +21821,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1174",
+   "read_at": "helix-floor/floor/build_floor2.py:1233",
    "offline_evidence": "test_amp_list.py, test_amp_list_live.py, test_nam_rail.py",
    "floor_evidence": "the kinds, tab filter and same-type pick on a Floor with NAM_VIOLET (2026-12-17/18, image c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20731,7 +21844,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1191",
+   "read_at": "helix-floor/floor/build_floor2.py:1250",
    "offline_evidence": "test_full_note.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20743,7 +21856,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1201-1202",
+   "read_at": "helix-floor/floor/build_floor2.py:1260-1261",
    "offline_evidence": "test_path_note.py",
    "floor_evidence": "none yet",
    "set_by": "read from the shell by build_floor2.py --mix (MIX_KEEP)"
@@ -20755,7 +21868,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1173",
+   "read_at": "helix-floor/floor/build_floor2.py:1232",
    "offline_evidence": "test_nam_violet.py, test_nam_rail.py",
    "floor_evidence": "on a Floor 2026-12-17 (image eb75e2d1) and with the tab filter 2026-12-18 (c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20767,10 +21880,455 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1199",
+   "read_at": "helix-floor/floor/build_floor2.py:1250",
    "offline_evidence": "test_version_knob.py, test_version_knob_knob3.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
+  },
+  {
+   "name": "NAM_SIDECHAIN",
+   "default": "off (builder K)",
+   "what": "The Sidechain blocks (docs/SIDECHAIN.md): Dynamics > Sidechain with a copy of Hard Gate whose detector can listen to another input; the other flags of builder K build on it",
+   "needs": [],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_FILTERS",
+   "default": "off (builder K)",
+   "what": "SC Low Cut and SC High Cut: two stock biquads on the sidechain signal",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_LISTEN",
+   "default": "off (builder K)",
+   "what": "SC Listen: the sidechain signal in the headphones; ListenWrite / ListenRead (bus 11), and the guards on the ARM (never saved, one block at a time, Clear Listen, the message)",
+   "needs": [
+    "NAM_KEY_FILTERS"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/key_listen.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_LISTEN_OUT",
+   "default": "off (builder K)",
+   "what": "SC Listen Output: Global Settings > Ins/Outs, page 3 knob 5 (key_listen.output, pack word 132 bits 25..26, vid 0xBD)",
+   "needs": [
+    "NAM_KEY_LISTEN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/key_listen_out.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_STEREO",
+   "default": "off (builder K)",
+   "what": "The stereo blocks",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_TITLE",
+   "default": "off (builder K)",
+   "what": "The open block's title (\"Hard Gate SC\") and the stereo icon",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "helix-floor/floor/test_key_title.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_PAIRS",
+   "default": "off (builder K)",
+   "what": "KeyTap (key_tap.py) instead of InputTap: a tap per side, the list of 14 sources with pairs",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_LISTEN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_CUT_OFF",
+   "default": "off (builder K)",
+   "what": "The two cuts leave the graph at Off, as in Line 6's Low and High Cut block",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_SC_NAMES",
+   "default": "off (builder K)",
+   "what": "\"SC\" / \"Sidechain\" on the screen for what the code calls Key; names stored in presets stay",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/key_words.py",
+   "offline_evidence": "tests/test_floor_key_names.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_NOISE",
+   "default": "off (builder K)",
+   "what": "Noise Gate, mono and stereo: 381, 605",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_COMP",
+   "default": "off (builder K)",
+   "what": "Deluxe Comp, mono and stereo: 836, 837",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_ENVF",
+   "default": "off (builder K)",
+   "what": "Mutant Filter, Mystery Filter and Autofilter, in Filter > Sidechain, mono and stereo: 838..843",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_SWELL",
+   "default": "off (builder K)",
+   "what": "Autoswell, mono and stereo: 844, 845",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_HORIZON",
+   "default": "off (builder K)",
+   "what": "Horizon Gate, mono and stereo: 846, 847",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_ROCHESTER",
+   "default": "off (builder K)",
+   "what": "Rochester Comp, mono and stereo: 848, 849",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_KINKY",
+   "default": "off (builder K)",
+   "what": "Kinky Comp, mono and stereo: 850, 851",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_STUDIO",
+   "default": "off (builder K)",
+   "what": "LA Studio Comp, mono and stereo: 834, 835",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_SQUEEZE",
+   "default": "off (builder K)",
+   "what": "Red Squeeze, mono and stereo: 852, 853",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_3BAND",
+   "default": "off (builder K)",
+   "what": "3-Band Comp, mono and stereo: 854, 855; the sidechain signal goes through its own copy of the crossover filters",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_OPTO",
+   "default": "off (builder K)",
+   "what": "Ampeg Opto Comp, mono and stereo: 856, 857",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_TRANSIENT",
+   "default": "off (builder K)",
+   "what": "Transient Shaper, a stock block that no list shows, on its own numbers, mono and stereo: 586, 587",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_DELAY",
+   "default": "off (builder K)",
+   "what": "Ducked Delay, in Delay > Sidechain, mono and stereo: 858, 859",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_FLANGER",
+   "default": "off (builder K)",
+   "what": "Dynamix Flanger, in Modulation > Sidechain, mono and stereo: 860, 861",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_SWELL_DELAY",
+   "default": "off (builder K)",
+   "what": "Adriatic Swell and Vintage Swell, in Delay > Sidechain, mono and stereo: 862..865",
+   "needs": [
+    "NAM_SIDECHAIN",
+    "NAM_KEY_PAIRS",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_NEW_IDS",
+   "default": "off (builder K)",
+   "what": "Block numbers above stock's 832 (more_ids.py): the two tables by number move to 0x28011000 with 869 words; 833 stays \"no block\"",
+   "needs": [
+    "NAM_KEY_STUDIO",
+    "NAM_TABLES_SDRAM"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/more_ids.py",
+   "offline_evidence": "tests/test_floor_more_ids.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_NEW_DEFAULTS",
+   "default": "off (builder K)",
+   "what": "Saved user defaults for the numbers above 832 too",
+   "needs": [
+    "NAM_KEY_NEW_IDS"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/more_ids.py",
+   "offline_evidence": "tests/test_floor_key_defaults.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_KEY_NEW_IDS_ALL",
+   "default": "off (builder K)",
+   "what": "All blocks but the first four on numbers above 832; without it 30 of them would take numbers of stock Legacy effects",
+   "needs": [
+    "NAM_KEY_NEW_IDS"
+   ],
+   "excludes": [
+    "NAM_555"
+   ],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/more_ids.py",
+   "offline_evidence": "tests/test_floor_more_ids.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
+  },
+  {
+   "name": "NAM_DB_PACK",
+   "default": "off (builder K)",
+   "what": "The model database (Entry 4) without the hole that adding models leaves in it (db_pack.py)",
+   "needs": [
+    "NAM_SIDECHAIN"
+   ],
+   "excludes": [],
+   "group": "experimental",
+   "read_at": "helix-floor/floor/stage_sidechain.py",
+   "offline_evidence": "tests/test_floor_sidechain.py",
+   "floor_evidence": "the same code passed on a Floor, 2026-12-27, in a build with more options than K"
   },
   {
    "name": "HX_FLOOR_NOTE",
@@ -20819,7 +22377,7 @@
    "order": 1,
    "script": "build_floor2.py flag gates",
    "entry_changed": [],
-   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:947-952)",
+   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:987-992)",
    "self_checks": "sys.exit",
    "in_builder": false
   },
@@ -20867,16 +22425,29 @@
   },
   {
    "order": 6,
+   "script": "helix-floor/floor/stage_sidechain.py (builder K)",
+   "entry_changed": [
+    0,
+    2,
+    4,
+    5
+   ],
+   "what": "The Sidechain blocks: KeyTap and the Listen code in code nothing uses (Entry 2), a graph and a model blob per block (Entry 5), the model records (Entry 4). stage_main writes the Entry 0 rows, folders and numbers (e0_rows). `--graphs`, after the browsing settings: the two system graphs and SC Listen Output's knob. `--check`: the finished image",
+   "self_checks": "stock code CRCs and registry rows; ids unused in Blob 0, in every model blob's swapped types and in Entries 6/7; nothing else in Entry 2 changed; ssim against the stock readers / link receive; Blob 0 SHARC check; model blob stock rules; model DB read-back; --check on the finished image; Listen: stock 0x20f and 0x104 CRC, ssim of ListenWrite / ListenRead against the stock link receive, bus 11 users, the 10 guard tests (capstone); Listen Output: ssim of ListenOut / its control (each output, every value, the phones' hand-over), the output reads and mono bus 11 users, blob 2 evaluated, Entry 4 read back, hooks W / B / L / F read back, l6ia_verify after --graphs, the 2 hook tests (capstone)",
+   "in_builder": true
+  },
+  {
+   "order": 7,
    "script": "helix-floor/floor/stage_main.py",
    "entry_changed": [
     0
    ],
    "what": "Seg0 cave: guards, Tables 1/2, browser lists, optional modules (mirror, meter, clk stop, info, IR filter, settings, Powercab volume, Focus View, names, TABLES_SDRAM); writes live.json",
-   "self_checks": "verify() read-back (stage_main.py:784-904); stock bytes at hooked sites; Entry 1 stock (stage_main.py:968)",
+   "self_checks": "verify() read-back (stage_main.py:872-1012); stock bytes at hooked sites; Entry 1 stock (stage_main.py:1085)",
    "in_builder": true
   },
   {
-   "order": 7,
+   "order": 8,
    "script": "tools/l6ia_verify.py",
    "entry_changed": [],
    "what": "All checksums",
@@ -20884,7 +22455,7 @@
    "in_builder": true
   },
   {
-   "order": 8,
+   "order": 9,
    "script": "build_floor.py slots()",
    "entry_changed": [],
    "what": "Entries 0-5 against PART_SECTORS",
@@ -20892,7 +22463,7 @@
    "in_builder": false
   },
   {
-   "order": 9,
+   "order": 10,
    "script": "test_arm_guards.py, test_ir_title.py",
    "entry_changed": [],
    "what": "Guard rule and IR-title tests",
@@ -20900,7 +22471,7 @@
    "in_builder": false
   },
   {
-   "order": 10,
+   "order": 11,
    "script": "helix-floor/floor/stage_art.py (NAM_ART)",
    "entry_changed": [
     8,
@@ -20911,7 +22482,7 @@
    "in_builder": false
   },
   {
-   "order": 11,
+   "order": 12,
    "script": "helix-floor/floor/stage_dsp_opt.py (NAM_DSP_OPT=1; builder: every mix)",
    "entry_changed": [
     2
@@ -20921,7 +22492,7 @@
    "in_builder": true
   },
   {
-   "order": 12,
+   "order": 13,
    "script": "helix-floor/floor/stage_splash.py (NAM_SPLASH; builder S)",
    "entry_changed": [
     9
@@ -20931,7 +22502,7 @@
    "in_builder": true
   },
   {
-   "order": 13,
+   "order": 14,
    "script": "helix-floor/floor/stage_look.py (builder L; build_floor2.py --mix ...L)",
    "entry_changed": [
     0
@@ -20941,7 +22512,7 @@
    "in_builder": true
   },
   {
-   "order": 14,
+   "order": 15,
    "script": "helix-floor/floor/stage_metro.py (METRONOME=1: every --mix and web build)",
    "entry_changed": [
     0
@@ -20951,7 +22522,7 @@
    "in_builder": true
   },
   {
-   "order": 15,
+   "order": 16,
    "script": "helix-floor/floor/stage_browse.py (BROWSE=1: every --mix and web build)",
    "entry_changed": [
     0
@@ -20961,7 +22532,7 @@
    "in_builder": true
   },
   {
-   "order": 16,
+   "order": 17,
    "script": "build_floor2.py bf.report",
    "entry_changed": [],
    "what": "CHANGES_NAM2.txt",
@@ -20969,7 +22540,7 @@
    "in_builder": false
   },
   {
-   "order": 17,
+   "order": 18,
    "script": "helix-floor/floor/floor_hxf.py pack",
    "entry_changed": [],
    "what": "Pack the one-dinf .hxf with the stock file as donor",
@@ -20977,7 +22548,7 @@
    "in_builder": true
   },
   {
-   "order": 18,
+   "order": 19,
    "script": "build_floor2.py live.json",
    "entry_changed": [],
    "what": "<out>.hxf.live.json (builder hands it out as the developer file)",
@@ -21065,7 +22636,7 @@
    "date": "2026-11-17",
    "whose_floor": "savedadodo's",
    "outcome": "NAM unchanged, pedal plays, refusals both ways, 30 s steady",
-   "source": "helix-floor/README.md:284"
+   "source": "helix-floor/README.md:285"
   },
   {
    "name": "savedadodo's 2026-11-20 image",
