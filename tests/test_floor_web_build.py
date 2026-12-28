@@ -260,10 +260,12 @@ def test_look_a_nam_parts():
 
 PAGE = (ROOT / "floor-web/index.html").read_text(encoding="utf-8")
 PAGE_BUILDS = {False: "SMNLFIV", True: "SPMNLV"}       # "Keep my captures in User IR slots" ticked? -> the mix
+KEY_BUILDS = {k: m + "K" for k, m in PAGE_BUILDS.items()}      # ... with "Add the Sidechain blocks" ticked too
 
 
 def page_mixes():
-    """Every mix the worker can build, in its order (REFERENCE's short list keeps it). The page asks for two (PAGE_BUILDS)."""
+    """Every mix the worker can build, in its order (REFERENCE's short list keeps it). The page asks for
+    four (PAGE_BUILDS, KEY_BUILDS); the Sidechain blocks (K) go with the page's builds only."""
     s3 = ["", "S", "P", "M", "SP", "SM", "PM", "SPM"]
     mixes = s3 + [m + "N" for m in s3]
     mixes += [m + "L" for m in mixes if "M" in m]           # Look A needs the meter
@@ -271,7 +273,7 @@ def page_mixes():
         [m + "F" for m in mixes if "P" not in m]            # the store; NAM Full (it has the store, and NAM Pedal and Lite blocks)
     mixes += [m + "I" for m in mixes]                       # the filter: with every mix
     mixes += [m + "V" for m in mixes if "M" in m]           # live look needs the meter too
-    return [m for m in mixes if not needs_store(m)]
+    return [m for m in mixes if not needs_store(m)] + [KEY_BUILDS[True], KEY_BUILDS[False]]
 
 
 def needs_store(mix):
@@ -280,7 +282,7 @@ def needs_store(mix):
 
 
 def reference(name="REFERENCE"):
-    return re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', WORKER.split(f"var {name} = {{")[1].split("};")[0])
+    return re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', WORKER.split(f"var {name} = {{")[1].split("};")[0])
 
 
 def short_list():
@@ -290,11 +292,12 @@ def short_list():
 
 
 def test_page_mixes():
-    """194 mixes: 74 without the store, 80 with it (C), 40 with NAM Full (F, which has the store)."""
+    """196 mixes: 75 without the store, 80 with it (C), 41 with NAM Full (F, which has the store); K in one of the first and
+    one of the last."""
     mixes = page_mixes()
-    assert len(mixes) == 194
+    assert len(mixes) == 196 and [m for m in mixes if "K" in m] == ["SPMNLVK", "SMNLFIVK"]
     assert (sum(not set("CF") & set(m) for m in mixes), sum("C" in m for m in mixes), sum("F" in m for m in mixes)) == \
-        (74, 80, 40)
+        (75, 80, 41)
     assert all(m.replace("C", "") in mixes or needs_store(m.replace("C", "")) for m in mixes if "C" in m)
 
 
@@ -303,17 +306,17 @@ def test_every_short_list_mix_has_a_reference():
     order: builder_references.py writes it."""
     short = short_list()
     assert [m for m, _ in reference()] == [m for m in page_mixes() if m in short] and len(short) == len(set(short))
-    assert set(short) <= set(page_mixes()) and 10 <= len(short) <= 12
+    assert set(short) <= set(page_mixes()) and 10 <= len(short) <= 14
 
 
 def test_short_list_covers_the_options():
     """The short list holds the all-in-one (SMNLFIV), the fullest build without a store (SPMNLV): the page's
-    two builds; the mix with no options, SPMC, SPMN and MNLFI; between them every option letter is on in one mix and off
+    two builds, each with the Sidechain blocks too; the mix with no options, SPMC, SPMN and MNLFI; between them every option letter is on in one mix and off
     in another, all three store states are built (none, C, F), and NAM Pedal both with and without the store."""
     short = short_list()
-    for mix in (*PAGE_BUILDS.values(), "", "SPMC", "SPMN", "MNLFI"):
+    for mix in (*PAGE_BUILDS.values(), *KEY_BUILDS.values(), "", "SPMC", "SPMN", "MNLFI"):
         assert mix in short, mix
-    for c in "SPMNLCFIV":
+    for c in "SPMNLCFIVK":
         assert any(c in m for m in short) and any(c not in m for m in short), c
     assert any(not set("CF") & set(m) for m in short) and any("C" in m for m in short) and any("F" in m for m in short)
     assert any("P" in m and "C" in m for m in short) and any("P" in m and "C" not in m for m in short)
@@ -349,7 +352,7 @@ def test_fingerprint_covers_what_the_worker_fetches():
 
 def test_worker_options():
     """The worker's options, and what live look and NAM Pedal bring."""
-    assert [o for o, _ in js_letters()] == ["splash", "pedal", "meter", "names", "look", "store", "full", "filter", "live"]
+    assert [o for o, _ in js_letters()] == ["splash", "pedal", "meter", "names", "look", "store", "full", "filter", "live", "key"]
     # live look: the bridge port (with its reply lock) and per-block looks together, behind one option that needs the meter
     assert 'live: { NAM_BRIDGE_PORT: "1", NAM_BLOCK_LOOK: "1" }' in WORKER
     assert 'if (options.live && !options.meter) throw new Error(' in WORKER
@@ -359,9 +362,11 @@ def test_worker_options():
     assert "NAM_LAYERS" not in WORKER.split("var BASE_ENV")[1].split("};")[0]
 
 
-def test_page_has_one_box():
-    """One choice, "Keep my captures in User IR slots", off by default; the only other checkbox is the recovery tick."""
-    assert re.findall(r'<input type="checkbox"([^>]*)>', PAGE) == [' id="keepIr"', ' id="agree"']
+def test_page_boxes():
+    """Two choices, "Add the Sidechain blocks" and "Keep my captures in User IR slots", both off by default; the only other
+    checkbox is the recovery tick."""
+    assert re.findall(r'<input type="checkbox"([^>]*)>', PAGE) == [' id="sidechain"', ' id="keepIr"', ' id="agree"']
+    assert '<input type="checkbox" id="sidechain"><div><b>Add the Sidechain blocks</b>' in PAGE
     assert '<input type="checkbox" id="keepIr"><div><b>Keep my captures in User IR slots</b>' in PAGE
     assert '<label class="noprint"><input type="checkbox" id="agree"> I know the recovery (footswitches <b>6 + 12</b> at ' \
         'power-on) and accept the risk.</label>' in PAGE
@@ -398,10 +403,12 @@ new Function("document", "Worker", script)(document, Worker);
   els.agree.checked = true; await fire("agree", "change"); look();                                                // both
   els.stock.files = []; await fire("stock", "change"); look();                                                    // the tick only
   els.stock.files = [{ arrayBuffer: async () => new ArrayBuffer(4) }]; await fire("stock", "change");
-  for (const keep of [els.keepIr.checked, true, false]) {
-    els.keepIr.checked = keep; await fire("keepIr", "change"); look();
+  for (const [keep, key] of [[els.keepIr.checked, els.sidechain.checked], [true, false], [false, true], [true, true], [false, false]]) {
+    els.keepIr.checked = keep; await fire("keepIr", "change");
+    els.sidechain.checked = key; await fire("sidechain", "change"); look();
+    if (els.keyNote.hidden === key) throw new Error("the note on presets goes with the Sidechain box");
     await fire("buildBtn", "click"); look();                    // building: off, and the box is locked
-    if (!els.keepIr.disabled) throw new Error("the box can be changed during a build");
+    if (!els.keepIr.disabled || !els.sidechain.disabled) throw new Error("a box can be changed during a build");
     Worker.last.onmessage({ data: { type: "error", text: "x" } });
   }
   console.log(JSON.stringify({ sent, can, workers, ended }));
@@ -420,10 +427,10 @@ def page_run():
     return json.loads(r.stdout)
 
 
-def test_page_choices_are_the_two_mixes(page_run):
-    """What the page sends: as it opens and unticked SMNLFIV's options, ticked SPMNLV's, exactly; and the worker builds those mixes
-    from them, each with a reference MD5 to be checked against."""
-    assert page_run["sent"] == [options(PAGE_BUILDS[k]) for k in (False, True, False)]
+def test_page_choices_are_the_four_mixes(page_run):
+    """What the page sends: as it opens and unticked SMNLFIV's options, ticked SPMNLV's, exactly, each with K when the Sidechain
+    blocks are ticked; and the worker builds those mixes from them, each with a reference MD5 to be checked against."""
+    assert page_run["sent"] == [options(m) for m in (PAGE_BUILDS[False], PAGE_BUILDS[True], KEY_BUILDS[False], KEY_BUILDS[True], PAGE_BUILDS[False])]
     for sent, b in zip(page_run["sent"], fake_options(page_run["sent"])):
         mix = "".join(c for o, c in js_letters() if sent[o])
         env = {k: v for k, v in b["env"].items() if k != "NAM_STAGE_DIR"}            # (NAM Full's stage files)
@@ -432,7 +439,7 @@ def test_page_choices_are_the_two_mixes(page_run):
 
 def test_page_build_button(page_run):
     """Build needs the stock file and the recovery tick, and is off during a build."""
-    assert page_run["can"] == [False, False, True, False] + [True, False] * 3
+    assert page_run["can"] == [False, False, True, False] + [True, False] * 5
 
 
 def test_developer_file_is_handed_out():
@@ -589,9 +596,9 @@ def test_nam_features_rule():
         for env in (b.mix_env(mix), worker_env(mix)):
             got = {k: env.get(k) for k in b.NAM_FEATURES}
             assert got == dict.fromkeys(b.NAM_FEATURES, "1" if on else None), (mix, got)
-    assert sum(b.nam_features(m) for m in mixes) == 16
+    assert sum(b.nam_features(m) for m in mixes) == 17
     on_list = [m for m in short_list() if b.nam_features(m)]
-    assert on_list == ["SMNLF", "MNLFI", "SMNLFIV"], on_list
+    assert on_list == ["SMNLF", "MNLFI", "SMNLFIV", "SMNLFIVK"], on_list
 
 
 def test_nam_features_off_takes_what_needs_it():
@@ -722,6 +729,26 @@ def test_full_refuses_pedal():
     assert b.NEEDS_STORE in WORKER
 
 
+def test_sidechain_goes_with_the_page_builds():
+    """The Sidechain blocks (K) are built, checked and compared with the page's two builds only: with any other mix both
+    build_floor2.py --mix and the worker refuse them, with the same text."""
+    b = build_floor2()
+    assert set(b.KEY_MIXES) == set(PAGE_BUILDS.values()) == set(re.findall(r'"(\w+)"', re.search(r"var KEY_MIXES = \[(.*?)\];", WORKER)[1]))
+    for mix in KEY_BUILDS.values():
+        assert b.mix_check("K" + mix[:-1]) == mix
+    for mix in ("K", "SPMNK", "PMNLCIVK", "SMNLFK"):
+        with pytest.raises(SystemExit, match="^" + re.escape(b.KEY_ONLY) + "$"):
+            b.mix_check(mix)
+    assert b.KEY_ONLY == "The Sidechain blocks go with the page's two builds only: --mix SPMNLVK or SMNLFIVK."
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_worker_refuses_sidechain_elsewhere():
+    r = fake(["SPMNK", "SPMNLVK"])
+    assert r[0]["result"] == {"error": "The Sidechain blocks go with the page's two builds only: SPMNLVK or SMNLFIVK."} and r[0]["runs"] == []
+    assert r[1]["result"].get("mix") == "SPMNLVK", r[1]["result"]
+
+
 def test_page_says_full_rules():
     """NAM Full's rules are on the page: a beta; path 1, path 2 empty, Preset Spillover off; beside it on path 1 one NAM A2
     Lite, NAM Lite 16 or NAM Lite 14 block can sit and a NAM Pedal block can't be added (PRE's rules:
@@ -779,9 +806,9 @@ def test_page_lists_the_settings_on_the_floor():
 def test_worker_refuses_what_needs_the_store_once():
     """Look A, NAM Pedal and Lite blocks, real-gear names (or live look) and the IR/NAM filter build together with the
     store (test_pmnli_fits); without it they do not fit and the worker refuses them. It refuses only that, P with F, and
-    L or V without M; neither of the page's builds is one of them (test_page_choices_are_the_two_mixes)."""
+    L or V without M; neither of the page's builds is one of them (test_page_choices_are_the_four_mixes)."""
     assert "too many" not in WORKER and WORKER.count("throw new Error(\"The new screens, NAM Pedal") == 1
-    assert not any(needs_store(m) for m in PAGE_BUILDS.values())
+    assert not any(needs_store(m) for m in (*PAGE_BUILDS.values(), *KEY_BUILDS.values()))
 
 
 def test_full_mix_has_no_c():
@@ -1013,13 +1040,15 @@ def test_worker_runs_each_mix():
             assert len(steps) == 2
         else:
             names = [Path(a[0]).name for a in b["runs"]]
-            assert names == ["hxf.py", "stage_slots2.py", "stage_model.py", "stage_kernel.py", "stage_main.py",
-                             "l6ia_verify.py", "stage_dsp_opt.py"] + ["stage_splash.py"] * ("S" in mix) + \
-                ["stage_look.py"] * ("L" in mix) + ["stage_metro.py", "stage_browse.py", "floor_hxf.py"], (mix, names)
-            assert len(steps) == 10 + ("S" in mix) + ("L" in mix)
+            assert names == ["hxf.py", "stage_slots2.py", "stage_model.py", "stage_kernel.py"] + ["stage_sidechain.py"] * ("K" in mix) + \
+                ["stage_main.py", "l6ia_verify.py", "stage_dsp_opt.py"] + ["stage_splash.py"] * ("S" in mix) + \
+                ["stage_look.py"] * ("L" in mix) + ["stage_metro.py", "stage_browse.py"] + ["stage_sidechain.py"] * 2 * ("K" in mix) + \
+                ["floor_hxf.py"], (mix, names)
+            assert [a[1] for a in b["runs"] if a[0].endswith("stage_sidechain.py")][1:] == ["--graphs", "--check"] * ("K" in mix), mix
+            assert len(steps) == 10 + ("S" in mix) + ("L" in mix) + 2 * ("K" in mix)
         assert env == worker_env(mix), mix
         assert set(b["left"]) <= {"/work/names.csv"}, (mix, b["left"])
-    assert sum(m not in short for m in mixes) == 194 - len(short)
+    assert sum(m not in short for m in mixes) == 196 - len(short)
     bad = fake(["SPMNF", "LF"])
     assert "NAM Pedal" in bad[0]["result"]["error"] and bad[0]["runs"] == [] and bad[0]["fetched"] == []
     assert "meter" in bad[1]["result"]["error"] and bad[1]["runs"] == []
@@ -1046,7 +1075,7 @@ for item in plan:                                    # floor-worker.js build(), 
     else:
         cur, k = os.path.join(w, "s0.l6ia"), 0
         g["run"](["tools/hxf.py", "unpack", stock, cur])
-        steps = [[s] for s in ("stage_slots2.py", "stage_model.py", "stage_kernel.py", "stage_main.py")] + ["verify",
+        steps = [[s] for s in ("stage_slots2.py", "stage_model.py", "stage_kernel.py") + ("stage_sidechain.py",) * ("K" in mix) + ("stage_main.py",)] + ["verify",
                  ["stage_dsp_opt.py", F + "dsp_opt_floor.json"]] + [["stage_splash.py", F + "splash/unbound_boot.png"]] * ("S" in mix)
         for step in steps:
             if step == "verify":
@@ -1070,6 +1099,11 @@ for item in plan:                                    # floor-worker.js build(), 
             nxt = os.path.join(w, f"s{k + 2}.l6ia")
             g["run"]([F + "stage_browse.py", cur, nxt])
             cur = nxt
+        if "K" in mix:
+            nxt = os.path.join(w, f"s{k + 3}.l6ia")
+            g["run"]([F + "stage_sidechain.py", "--graphs", cur, nxt])
+            cur = nxt
+            g["run"]([F + "stage_sidechain.py", "--check", cur])
         g["run"]([F + "floor_hxf.py", "pack", cur, out, "--donor", stock])
     res[mix] = hashlib.md5(open(out, "rb").read()).hexdigest()
 print("MD5S " + json.dumps(res))
@@ -1107,9 +1141,9 @@ def browser_builds(tmp_path, mixes, full, metronome="1", browse="1", extra=None)
 
 @pytest.mark.slow
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", ["F", "SMNLF", "MNLFI", "SMNLFIV"])
+@pytest.mark.parametrize("mix", ["F", "SMNLF", "MNLFI", "SMNLFIV", "SMNLFIVK"])
 def test_full_reference_mixes(tmp_path, mix):
-    """The short list's NAM Full mixes (alone, with Look A, with the filter, the all-in-one) as the worker builds them
+    """The short list's NAM Full mixes (alone, with Look A, with the filter, the all-in-one, that with the Sidechain blocks) as the worker builds them
     from the files it fetches == their REFERENCE MD5s. One test per mix (each build in its own folder): pytest -n runs
     them side by side."""
     ref = dict(reference())
@@ -1139,10 +1173,10 @@ def test_page_store_mix_is_the_lite_release(tmp_path):
 def test_reference_without_full_sources(tmp_path):
     """The short list's mixes without NAM Full build their REFERENCE file from SOURCES alone (no FULL_SOURCES in the
     tree): the lite store alone and with NAM Pedal, the fullest store layout (PMNLCIV), the meter alone,
-    SPMN, the filter without a store and the fullest build without one (SPMNLV)."""
+    SPMN, the filter without a store and the fullest build without one (SPMNLV), that with the Sidechain blocks too."""
     ref = dict(reference())
     got = browser_builds(tmp_path, [m for m in short_list() if "F" not in m], full=False)
-    assert got == {m: ref[m] for m in got} and len(got) == 8, got
+    assert got == {m: ref[m] for m in got} and len(got) == 9, got
 
 
 def test_page_says_where_captures_play_from():

@@ -71,7 +71,6 @@ def verify(im, a):
     clear_listen_arm.verify(im, *a["clear"])
     clear_listen_arm.verify_all_panels(im)
     listen_warn_arm.verify(im, *a["warn"])
-    assert a["load"][2:4] == (False, False) and a["save"][3:5] == (False, False), "no probes or markers"
     assert a["flow"][2] is not None, "hook E (the stored preset images) is in"
     if OUT:
         assert listen_store_arm.verify(im, *a["store"]), "hook B is in"

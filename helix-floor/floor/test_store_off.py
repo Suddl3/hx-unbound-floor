@@ -134,7 +134,7 @@ def entry2_pm():
 # ------------------------------------------------------------------ the tests
 def test_reference():
     src = open(WORKER, encoding="utf-8").read()
-    ref = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', src.split("var REFERENCE = {")[1].split("};")[0]))
+    ref = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', src.split("var REFERENCE = {")[1].split("};")[0]))
     if set(ref[MIX]) == {"0"}:
         raise Skip(f"REFERENCE[{MIX!r}] is not built yet (helix-floor/scripts/builder_references.py)")
     path = image()[0]

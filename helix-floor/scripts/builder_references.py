@@ -91,12 +91,12 @@ def nam_features_of(text=None):
 
 def recorded(text=None):
     text = text or worker_text()
-    ref = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
+    ref = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
     m = re.search(r'var INPUTS_SHA256 = "([0-9a-f]{64})"', text)
     return ref, m and m.group(1)
 
 
-# The short list: the mixes REFERENCE holds (in the worker's order, mixes()): the page's two builds and the rest for developers
+# The short list: the mixes REFERENCE holds (in the worker's order, mixes()): the page's four builds and the rest for developers
 # and tests. The worker builds every mix but checks only these against a PC build, so a change to the firmware
 # sources costs a 5-minute rebuild instead of 31. Chosen so that, between them, every option letter is on in one mix and
 # off in another, all three store states (none, C, F) are built, and NAM Pedal (P) is built with and without the store:
@@ -113,6 +113,7 @@ def recorded(text=None):
 #              the page's with "Keep my captures in User IR slots" ticked
 #   PMNLCIV    everything with the store (C) but the boot screen: the fullest non-Full layout
 #   SMNLFIV    the all-in-one: every option NAM Full allows; the page's build
+#   SPMNLVK, SMNLFIVK   the page's two builds with the Sidechain blocks
 # TESTED (a mix run on a Floor) may only name short-list mixes (tests/test_floor_web_build.py).
 REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV", "SPMNLVK", "SMNLFIVK")
 
@@ -169,7 +170,7 @@ def write_map(ref):
     FIRMWARE_MAP.md made from it (firmware_map.py doc)."""
     sys.path.insert(0, HERE)
     import firmware_map as fm
-    tested = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(worker_text(), "TESTED")))
+    tested = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', block(worker_text(), "TESTED")))
     m = fm.load()
     m["builder_mixes"] = [dict(mix=x, reference_md5=ref[x], tested_mark=tested.get(x) == ref[x]) for x in mixes()]
     fm.save(m)

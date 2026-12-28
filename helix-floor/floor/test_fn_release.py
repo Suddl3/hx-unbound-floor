@@ -3513,10 +3513,10 @@ def test_non_full_mix_unchanged():
         print("SKIP test_non_full_mix_unchanged: HX_FLOOR_HXF (the stock .hxf) is not set")
         return
     src = open(os.path.join(WORKTREE, "floor-web", "floor-worker.js"), encoding="utf-8").read()
-    ref = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', src.split("var REFERENCE = {")[1].split("};")[0]))
+    ref = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', src.split("var REFERENCE = {")[1].split("};")[0]))
     r = non_full_run()
     assert r.returncode == 0, f"{r.stdout[-2000:]}\n{r.stderr[-2000:]}"
-    got = dict(re.findall(r'^  "([SPMNLCFIV]*)": "([0-9a-f]{32})"', r.stdout, re.M))
+    got = dict(re.findall(r'^  "([SPMNLCFIVK]*)": "([0-9a-f]{32})"', r.stdout, re.M))
     assert set(got) == set(NON_FULL_MIXES) and all(got[m] == ref[m] for m in NON_FULL_MIXES), (got, ref)
     print(f"    {', '.join(f'{m} {got[m]}' for m in NON_FULL_MIXES)}: the worker's REFERENCE")
 
