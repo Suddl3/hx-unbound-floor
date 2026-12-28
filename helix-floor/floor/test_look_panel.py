@@ -775,10 +775,14 @@ def thumbnails(segs):
     mu.mem_write(icons + 5120 + 2 * 6 * 512, struct.pack("<1296H", *art))
     mu.mem_write(widget + 0x1D, b"\x01")
     mu.mem_write(widget + 0x20, struct.pack("<I", surf))
-    block = {"pid": 12}
+    block = {"pid": 12, "at": 0}                                # (at: its position, + 0x100: the position's second half)
     marked = []
 
     def stock(m, address, size, _):
+        if address == 0x281043E8:
+            m.mem_write(m.reg_read(UC_ARM_REG_R0), bytes([block["at"] >> 8]))
+            m.reg_write(UC_ARM_REG_R0, block["at"] & 0xFF)
+            return
         if address == 0x28148CCC:
             d = m.reg_read(UC_ARM_REG_R2)
             m.mem_write(d, struct.pack("<I", block["pid"] << 8) + b"\x00")
@@ -911,6 +915,26 @@ def thumbnails(segs):
     run()
     assert not any(v for row in run() for v in row), "NAM title picture over another picture"
     mu.mem_write(title_row.HOME, struct.pack("<I", 0))
+    # an input's or an output's: the stock's own icon says which; never the store's one picture, and nothing of the block's before
+    mu.mem_write(icons, struct.pack("<I", 0x49505848))
+    for pid, at in ((147, 0), (148, 20), (181, 9), (256, 0x10A), (256, 0x11E), (151, 0x113), (151, 0x127)):
+        # (the last four: row B's own, where the description is the split's or the merge's, which keep their picture)
+        mu.mem_write(icons + 144 + 2 * pid, struct.pack("<H", 2))
+        if at >> 8:
+            block.update(pid=pid, at=at & 0xFF)
+            mu.mem_write(FB0, bytes(768000))
+            assert [v for row in run() for v in row] == art, ("the split's or merge's own picture", at)
+        block.update(pid=12, at=0)
+        mu.mem_write(FB0, bytes(768000))
+        assert [v for row in run() for v in row] == art
+        for k in range(28):                                     # the stock's: 14 wide, three sample points of ours black in it
+            mu.mem_write(FB0 + 2 * ((303 + k) * 800 + 19), struct.pack("<14H", *[0x4210 if k == 5 else 0] * 14))
+        block.update(pid=pid, at=at)
+        marked.clear()
+        got = [v for row in run() for v in row]
+        assert got.count(0x4210) == 14 and sum(v != 0 for v in got) == 14 and marked == [surf], ("an end's title icon", pid, at)
+        got = [v for row in run() for v in row]
+        assert got.count(0x4210) == 14 and sum(v != 0 for v in got) == 14 and marked == [surf], ("... at the next paint", pid, at)
     print("thumbnail: the block's picture beside its name, only on the home screen; a NAM block's its capture's")
 
 

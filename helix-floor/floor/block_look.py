@@ -41,9 +41,9 @@ EMPTY_KEY = 0xFFFFFFFF
 NO_SCENE, MODEL_SCENE, NO_PICTURE = 0xFF, 0xFE, 0xFFFF
 NAM_WHO = 0x8000                    # who = NAM_WHO | capture slot (1..128)
 # The two instructions of the Focus module (m4/focus_emmc.bin, offsets) the build points here, with their bytes
-FE_STORED = 0x782                   # fe_stored
+FE_STORED = 0x78E                   # fe_stored
 FE_NAM_SLOT = (0x4C4, bytes.fromhex("70b588b0"))       # nam_slot: push {r4-r6, lr}; sub sp, #0x20 (this module calls it)
-FE_STORED_CALL = (0x6EA, bytes.fromhex("00f04af8"))    # fe_bg: bl fe_stored (after `ldrb r6, [r1, r0]`)
+FE_STORED_CALL = (0x6F6, bytes.fromhex("00f04af8"))    # fe_bg: bl fe_stored (after `ldrb r6, [r1, r0]`)
 FE_PICK_SITE = (0x62C, bytes.fromhex("4ff6ff71"))      # fe_img, fe_nonam: movw r1, #0xffff (after `it ne; movne r9, r1`)
 
 

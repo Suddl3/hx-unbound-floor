@@ -100,6 +100,9 @@ TILE_PICTURES, AMP_ROW = 0x280D837C, 12           # the stock home view's block-
                                                     # selected, other row; then the same bypassed); the Amp row
 FAV_ICONS, FAV_FIRST = 0x281893EC, 0x28188F01     # the Favorites list's eight icons, 0x24 apart; its first row's favorite
 FAV_STORE, FAV_COUNT, FAV_DESC = 0x280B2DD8, 0x280B20F0, 0x280B21D0   # the favorites; (them) how many; (them, i, out 13 words)
+OUTPUT_PID = 181                                  # every output's preset id
+OUTPUT_OF = 0x28139BB0                            # (ctx, block id, out byte) -> < 0 on error: which output, by the stock's picker
+OUTPUT_ICONS, NOUTPUTS, ICON_NONE = 0x28082DCC, 13, 0x1D6    # the stock's title icons of them (words); the cross
 COLOUR1 = 0x280CD290                              # title 1's colour (0xRRGGBB)
 NAM_COLOUR = 0x7B63FF                             # NAM's colour (123, 99, 255: Look A's violet), every build
 SEL_BLOCK, PRESET_OBJ, PARAM_FN = 0x281043E8, 0x28114A1C, 0x2813AAB8   # the selected block's id; the knob reader
@@ -141,6 +144,7 @@ def preamble():
               FAV_ICONS=FAV_ICONS, FAV_FIRST=FAV_FIRST, FAV_STORE=FAV_STORE,
               FAV_COUNT=FAV_COUNT, FAV_DESC=FAV_DESC,
               ICONS=ICONS, ICONS_MAGIC=ICONS_MAGIC,
+              OUTPUT_PID=OUTPUT_PID, OUTPUT_OF=OUTPUT_OF, OUTPUT_ICONS=OUTPUT_ICONS, NOUTPUTS=NOUTPUTS, ICON_NONE=ICON_NONE,
               CAT_AMP=CAT_AMP, GAP=GAP, RIGHT=RIGHT, BACK=BACK, PLACE1=PLACE1, PLACE_HALF=PLACE_HALF, SET1=SET1,
               SET2=SET2, POS=POS, SIZE=SIZE, MOVE=MOVE, TITLE1=TITLE1, TITLE2=TITLE2, MSG_FLAG=MSG_FLAG,
               MSG_WORD=MSG_WORD, NAMP=len(AMP_IDS), NWORDS=len(WORDS), NPLAYS=len(plays()),

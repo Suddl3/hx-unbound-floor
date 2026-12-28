@@ -3,6 +3,7 @@ calls its tr_shows) and the capture store's state as the firmware keeps it: the 
 the version tables."""
 import struct
 
+import io_art
 import nam_afb
 import nam_store as NS
 import title_row as TR
@@ -35,5 +36,7 @@ def store(uc, holds, versions=(), named=True, unscanned=()):
 
 
 def module(uc):
-    """The title row's module (0x28030000 is mapped by the caller); without store() the build has no capture store."""
+    """The title row's module and the inputs' and outputs' pictures (io_art.py: the selected block's description comes from
+    there), at 0x28030000.. (mapped by the caller); without store() the build has no capture store."""
     uc.mem_write(TR.HOME, TR.blob())
+    uc.mem_write(io_art.HOME, io_art.load()[:io_art.ART - io_art.HOME])

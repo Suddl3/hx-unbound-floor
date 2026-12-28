@@ -4058,13 +4058,17 @@ FAR static u32 picture_of_selected(int *side)
     }
     if (R32(ICONS) != 0x49505848u)
         return 0;
-    u32 spare, d[13];
+    u32 half = 0, d[13];
     for (int k = 0; k < 13; k++)
         ((volatile u32 *)d)[k] = 0;
-    u32 id = SEL_BLOCK(&spare);
+    u32 id = SEL_BLOCK(&half);
     if (BLOCK_DESC(PRESET_OBJ(), id, d) < 0)
         return 0;
-    return stored_picture(d[0] >> 8 | (u32)((u8 *)d)[4] << 24, side);
+    u32 pid = d[0] >> 8 | (u32)((u8 *)d)[4] << 24;
+    if (pid - 147 < 2 || pid == 181 ||  /* an input or an output: the stock's icon says which, the store has one for all */
+        (half && (id % 20 == 10 || id % 20 == 19)))    /* (row B's own: on its split's or merge's id) */
+        return 0;
+    return stored_picture(pid, side);
 }
 
 /* another screen or none: black what is still our picture (what the stock drew over it stays), and on the home view's

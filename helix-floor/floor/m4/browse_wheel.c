@@ -15,6 +15,8 @@
 #define PANEL 0x28185254u                               /* the knob panel (block inspector): +0 shown, +0x60 its mode, 0 knobs */
 #define PANEL_PAINT F(0x280adca8u, int (*)(u32, int))   /* all of it, the title too; asks for a frame */
 
+#define HOME_PAINT F(0x2808a060u, void (*)(int, int))   /* (1, 0): the home view (Focus View's scene) at the next frame */
+
 #define BW_STORE_AT F(0x280b234cu, u32 (*)(u32, u32))   /* a favorite's record */
 #define BW_FAV_NAME F(0x280b20fcu, void (*)(u32, u32, char *, u32))
 #define BW_PLACE F(0x28147dc8u, int (*)(u32, u32, u32)) /* a favorite's block, and a looper's */
@@ -269,13 +271,29 @@ static int bw_load(u32 item)
     return bw_loaded() == item;
 }
 
-static void bw_home(void) { if (bw_shown()) PANEL_PAINT(PANEL, 0); }
+/* An input or an output has its own picture in Focus View, which the home view paints: it is asked for too. */
+static void bw_home(void)
+{
+    if (!bw_shown()) return;
+    PANEL_PAINT(PANEL, 0);
+    if (bw_at.kind >= BW_INPUT) HOME_PAINT(1, 0);
+}
 
 static const struct br_source bw_source = { BR_BLOCKS, 1, bw_loaded, bw_context, bw_shown, bw_pause_ok, bw_load, bw_home };
 
 /* ---- the wheel and the press ---- */
 
 #define BW_STEP F(0x28091f38u, void (*)(int))
+
+/* Is what the step came to the block's own kind? Past an input's last the step goes on to the split types, the favorites and the
+ * models, and below None to 255: calls the core refuses, or takes for the split. */
+static int bw_fits(void)
+{
+    u8 half;
+    u32 block = BP_SELECTED(&half), kind = bw_kind(block, half);
+    if (kind == BW_MODEL) return bw_to.kind - BW_NONE <= BW_FAVORITE - BW_NONE;
+    return kind != BW_NOTHING && bw_to.kind == kind && (kind == BW_SPLIT || bw_to.n <= (kind == BW_INPUT ? 16 : 12));
+}
 
 /* in place of the panel's call of the step, when the joystick's wheel is turned (it changes the selected block, so the chain's
  * highlight goes back there first) */
@@ -292,7 +310,7 @@ void br_wheel(int turned)
     bw_takes = 1;
     BW_STEP(turned);
     bw_takes = bw_stands = 0;
-    if (bw_to.kind == BW_NOTHING) return;               /* past the last one: what waits goes on waiting */
+    if (!bw_fits()) return;                             /* past the last one: what waits goes on waiting */
     bw_copy(&bw_at, &bw_to, sizeof bw_at);
     if (bw_at.kind == BW_FAVORITE) bw_favorite_mark = bp_favorite_sum(bw_at.n);
     br_move(&bw_source, bw_item(&bw_at));
@@ -369,6 +387,8 @@ static const char *bw_split_name(u32 type)
 #define TITLE_ROW_STATE 0x28030000u                     /* the title row's (title_row.py, every build): whose title it is */
 #define TITLE_ROW_WAITS 4u                              /* a NAM model that waits */
 #define TITLE_ROW_PEDAL 2u
+#define TITLE_ROW_INPUT 8u                              /* an input or an output that waits, its number in bits 8..12: */
+#define TITLE_ROW_OUTPUT 16u                            /* Focus View's picture is its (focus_emmc.s fe_io) */
 #define TITLE_ICON R32(0x281b899cu)                     /* the title's picture widget: its picture's id */
 
 static int bw_nam_pedal(const u8 *id) { return (id[0] | id[1] << 8) == 768; }
@@ -416,6 +436,7 @@ static void bw_title(const struct bw_thing *t)
         int in = t->kind == BW_INPUT;
         name = (const char *)((in ? INPUT_NAMES : OUTPUT_NAMES) + 0x40u * t->n);
         TITLE_PICTURE(R32((in ? INPUT_PICTURES : OUTPUT_PICTURES) + 4u * t->n));
+        *(volatile u32 *)TITLE_ROW_STATE = (TITLE_ICON & 0xffffu) << 16 | t->n << 8 | (in ? TITLE_ROW_INPUT : TITLE_ROW_OUTPUT);
     }
     TITLE_NAME(name);
     TITLE_PLACE();

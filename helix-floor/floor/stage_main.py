@@ -33,6 +33,7 @@ import patch_amp as pa  # noqa: E402
 import arm_guards  # noqa: E402
 import ir_title  # noqa: E402
 import title_row  # noqa: E402
+import io_art  # noqa: E402
 import screen_mirror  # noqa: E402
 import dsp_meter  # noqa: E402
 import focus_emmc  # noqa: E402
@@ -743,6 +744,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=(), 
     log.append(title_row.install(im, store=LITE))                  # (in seg2's DSP-program copy, clear of the tables)
     ktitle, kla, wide = key_modules(im, sc_folder, log, key_real,     # (after the title row, whose site is behind the Key title's)
                                     TABLES_HOME + hole[3] if hole else None)
+    if fe:                                             # Focus View's pictures of the inputs and outputs (io_art.py), there too
+        log.append(io_art.install(im))
     if hole:                                           # the copy as built now holds the title row (and Key Listen) too
         hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if ck:
@@ -952,6 +955,7 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=(), sc_ni=None):
         ss.verify(im, addrs.st)                        # the store's modules and its boot hook
     if fe:
         assert im.rd(focus_emmc.VA, len(fe[0])) == fe[0], "Focus View eMMC reader"
+        assert im.rd(io_art.HOME, io_art.END - io_art.HOME) == io_art.blob(), "Focus View's input and output pictures"
         assert all(im.rd(va, len(b)) == b for va, b in fe[1]), "Focus View eMMC reader's patches in the DSP meter"
     if blk:
         assert fe, "the block-look module without the Focus View reader"

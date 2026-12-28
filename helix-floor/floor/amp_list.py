@@ -361,7 +361,7 @@ def wheel_desc(env=os.environ):
 
 # Browsing's prebuilt module (browse_prebuilt.py, at browse.BASE) -> picker_return_in's answer for it, for a build without
 # capstone (the web builder's Pyodide). tests/test_floor_web_build.py test_amp_list_picker_pin holds it equal to the scan.
-PICK_RET_PINNED = {"53cb9fb285effa185ef16940c904334b": 0x28050EDB}
+PICK_RET_PINNED = {"6d26c273d44f566ccc4a1cc4232ce165": 0x28050EDB}
 
 
 def veneers(base, syms):

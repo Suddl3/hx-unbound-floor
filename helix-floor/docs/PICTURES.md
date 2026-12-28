@@ -2,7 +2,7 @@
 
 The firmware draws gear pictures in four places:
 
-- **Focus View:** a large picture of the selected block on its category's background scene.
+- **Focus View:** a large picture of the selected block on its category's background scene. An input or an output shows the one chosen (Guitar, USB 3/4, XLR ...), also while the joystick only previews it: line drawings that are part of the firmware, so they need no picture store.
 - **Look A's block tiles:** the small pictures in the signal chain.
 - **Look A's model list grid.**
 - **A NAM block's title** (with Look A): its capture's picture, the one its tile shows, beside the block's name on the knob panel.

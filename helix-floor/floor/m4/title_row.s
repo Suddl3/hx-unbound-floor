@@ -20,7 +20,8 @@
 @ id icon A then held (the Amp icon, which the window sets).
 @ The title picture (Look A's thumbnail) is the capture's only while both still hold: any other title (a stock
 @ block, a menu) clears it or changes icon A. Browsing's waiting title sets it itself: 0, or for a NAM model bit 2 in
-@ place of bit 0 (the icon is drawn alike, a capture's picture never), bit 1 and the picture id as here.
+@ place of bit 0 (the icon is drawn alike, a capture's picture never), bit 1 and the picture id as here; for an input bit 3,
+@ for an output bit 4, with its number in bits 8..12 and the picture id (focus_emmc.s fe_io: Focus View's picture of it).
 tr_state:
     .word 0
 tr_picture_v:
@@ -48,10 +49,12 @@ tr_entry:
     adr.w r5, tr_state
     movs r3, #0
     str r3, [r5]                        @ not a NAM title (yet)
+    ldr r0, [r6, #1]
+    cmp r0, #OUTPUT_PID
+    beq tr_output
     ldrb r3, [r6, #12]
     cmp r3, #CAT_AMP
     bne tr_out
-    ldr r0, [r6, #1]
     adr r1, tr_ids
     movs r4, #0
 1:  ldrh r2, [r1, r4, lsl #1]
@@ -161,6 +164,30 @@ tr_out:
     add sp, #16
     pop {r4-r8, lr}
     ldr.w pc, tr_back
+
+@ tr_output: an output's title icon by which output it is (its own block's id in the builder's r5): the stock has it on row B only,
+@ and Multi's on the paths' own. None: the cross, as an input's.
+tr_output:
+    ldr r5, [sp, #20]                   @ (r5 as it came: tr_entry's push)
+    ldr r3, =PRESET_OBJ + 1
+    blx r3
+    mov r1, r5
+    mov r2, sp
+    ldr r3, =OUTPUT_OF + 1
+    blx r3
+    cmp r0, #0
+    blt tr_out
+    ldrb.w r1, [sp]
+    cmp r1, #NOUTPUTS
+    bhs tr_out
+    ldr r2, =OUTPUT_ICONS
+    ldr.w r0, [r2, r1, lsl #2]
+    cmp r1, #0
+    it eq
+    moveq.w r0, #ICON_NONE
+    ldr r3, =ICON_SET + 1
+    blx r3
+    b tr_out
 
 @ tr_param: in place of a call in the home view's handler, a parameter notice (r4: +5 its kind, 0x14 a block's parameter, +8 the
 @ block's place, +16 the parameter; r0 the view, r1 1): the stock's EDITED(view, 1), and the handler asks for a paint of the

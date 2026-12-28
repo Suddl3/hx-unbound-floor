@@ -30,6 +30,8 @@
 .equ FNAM_TAB, 1792
 .equ SETB_MAP, 3072                 @ set B (theme pack): u16 map[preset id] here, u8 slot[preset id] at SETB_SLOT (ids <= 1000)
 .equ SETB_SLOT, 5072
+.equ IO_DRAW, 0x28035001            @ io_art.py HOME: (r0 the frame, r1 the centre's row) draws the input or output chosen
+.equ IO_DESC, 0x28035005            @ ... HOME + 4: BLOCK_DESC with row B's own input and output told from the split and the merge
 .equ BG_HDR, 2048                   @ in the header read at HDR: "HXBG", u16 count, u16 sectors a background, u32 first sector,
 .equ MAGICBG, 0x47425848            @ u16 y0, u16 rows, then u8 slot[preset id] (0xff none); the PC side is bg_store.py
 .equ STORED_SEC, 0x45fffe           @ the per-preset scene table, 2 sectors just before the backgrounds: "HXSB", +4 u16 N (at most
@@ -606,7 +608,7 @@ fe_img:                             @ r4 the frame
     ldr r0, [r12]
     cmp r0, #1
     beq fe_ready
-    bhi fe_out                      @ 2: no store
+    bhi fe_io                      @ 2: no store
     ldr r0, =HDR                    @ 0: the first call reads the store's header
     ldr r1, =STORE
     movs r2, #HDR_SECS
@@ -624,7 +626,7 @@ fe_img:                             @ r4 the frame
     adr r12, fe_state
     str r0, [r12]
     cmp r0, #1
-    bne fe_out
+    bne fe_io
 fe_ready:
     add r0, sp, #0x38
     ldr r3, =SEL_BLOCK
@@ -640,10 +642,10 @@ fe_ready:
     blx r3
     mov r1, r5
     mov r2, sp
-    ldr r3, =BLOCK_DESC
+    ldr r3, =IO_DESC                @ (row B's own input and output are not the split and the merge there)
     blx r3
     cmp r0, #0
-    blt fe_out
+    blt fe_io
     ldr r0, [sp]
     lsrs r0, r0, #8
     ldrb r1, [sp, #4]
@@ -651,7 +653,7 @@ fe_ready:
     ldr r5, =HDR + 16
     ldrh r1, [r5, #2]
     cmp r0, r1
-    bhs fe_out
+    bhs fe_io
     mov r8, r0
     bl fe_bg                        @ the model's background first (r0 its preset id, r4 the frame); the picture goes over it
     mov r0, r8
@@ -662,7 +664,7 @@ fe_ready:
     bne fe_seta
     ldr r2, =HDR + SETB_MAP
 fe_seta:
-    ldrh r9, [r2, r0, lsl #1]       @ r9 its picture
+    bl fe_pic                       @ r9 its picture
     ldrh.w r2, [r5, #FNAM_PID - 16] @ the store's NAM marker (0: no capture table)
     mov r1, r11
     bl nam_shown                    @ a NAM block: its Model's capture picture
@@ -695,10 +697,10 @@ fo_tab:
 fe_nonam:
     movw r1, #0xffff
     cmp r9, r1
-    beq fe_out
+    beq fe_io
     ldrh r6, [r5]                   @ r6 S
     cmp r6, #256
-    bhi fe_out
+    bhi fe_io
     mul r10, r6, r6
     lsl r10, r10, #1
     add r10, r10, #511
@@ -716,13 +718,14 @@ fe_nonam:
     ldr r3, =READ
     blx r3
     cmp r0, #0
-    blt fe_out
+    blt fe_io
     adr r12, fe_cached
     str r9, [r12]
 fe_have:
     ldr r7, =CACHE
     movw r1, #CENTRE_X
     sub r1, r1, r6, lsr #1          @ left x
+fe_centre:
     movs r2, #CENTRE_Y
     sub r2, r2, r6, lsr #1          @ top y
     movw r3, #800
@@ -744,6 +747,12 @@ fe_px:
     add r8, r12
     subs r2, #1
     bne fe_row
+    b fe_out
+fe_io:                              @ no stored picture for the block: the firmware's own drawing, if it is an input or output
+    mov r0, r4
+    ldrb.w r1, fe_centre            @ (the centre row as Look A's boot code leaves it)
+    ldr r3, =IO_DRAW
+    blx r3
 fe_out:
     add sp, #0x44
     pop {r4-r11, pc}
@@ -1081,4 +1090,15 @@ fe_gone:                            @ r7 the slot, r8 its widget: no picture. On
     ldr r3, =REQUEST
     blx r3
     b.w fh_next
+fe_pic:                             @ r0 a preset id, r2 the picture map -> r9 its picture. An input's (147, 148) or output's (181) is
+    ldrh.w r9, [r2, r0, lsl #1]     @ not the map's one, the same for every choice, but the drawing of its choice (fe_io). r1 used
+    sub.w r1, r0, #147
+    cmp r1, #1
+    bls fp_own
+    cmp r1, #181 - 147
+    bne fp_map
+fp_own:
+    movw r9, #0xffff
+fp_map:
+    bx lr
 .ltorg
