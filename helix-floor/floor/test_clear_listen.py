@@ -1,4 +1,4 @@
-"""Test build 27: Clear Listen (clear_listen_arm.py, hooks I and J) in test_save_guard's Thumb interpreter, from the
+"""Clear Listen (clear_listen_arm.py, hooks I and J) in test_save_guard's Thumb interpreter, from the
 patched stock sites through the cave, the Listen-model table (listen_table_arm FIND) and stubs of every stock call.
 
 I (draw, from 0x280accb4): page 1 (the second page) draws slot 2 as text with Snapshot Bypass's calls, in order,
@@ -6,7 +6,7 @@ label "Clear\\nListen", then the stock 0x280cda90(0, 0) and on at 0x280accbc; an
 J (press, from 0x280b040a): items 0..7 reach the stock tbh's targets, items 9.. the stock error path, both with every
 register but r0..r3 / ip unchanged. Item 8: for each block 0..39 that is a block (type 6) with a row in the table,
 the getter is asked for its own Listen index (A = -2, as the stock panel; -3 = a second model,
-which failed on the unit in GK27; flag 0); each path's positions 10 and 19 (path ends) are never read; only an On value is set, to Off of the same type,
+which failed on a Floor; flag 0); each path's positions 10 and 19 (path ends) are never read; only an On value is set, to Off of the same type,
 through the public set. Then the message, once, and on at 0x280b0568 with r4..r11 and sp as they came."""
 import os
 import struct
@@ -38,10 +38,10 @@ def cstr(c, a):
     return bytes(s)
 
 
-def setup(models, diag=False):
+def setup(models):
     tcode, of, _, _ = lt.build(models)
     find = LT_VA + of
-    code, oi, oj = cl.build(find, diag)
+    code, oi, oj = cl.build(find)
     c = t.Cpu()
     c.load(LT_VA, tcode)
     c.load(t.CAVE, code)
@@ -78,10 +78,9 @@ def run_draw(page):
     return calls
 
 
-def run_press(item, models=None, blocks=None, live=None, get_fail=(), diag=False, set_ret=0, set_keeps=False):
-    """blocks: n -> item bytes (COPY); live: (n, B) -> 5-byte value (GET). diag: the NAM_CL_DIAG build (HGS1D);
-    set_ret: SET's result; set_keeps: SET leaves the value as it was (a refused set)."""
-    c, regs = setup(lt.MODELS if models is None else models, diag)
+def run_press(item, models=None, blocks=None, live=None, get_fail=()):
+    """blocks: n -> item bytes (COPY); live: (n, B) -> 5-byte value (GET)."""
+    c, regs = setup(lt.MODELS if models is None else models)
     regs[7] = item; c.r[7] = item
     blocks, live = blocks or {}, dict(live or {})
     log = {"copy": [], "get": [], "set": [], "msg": [], "handle": 0}
@@ -121,9 +120,8 @@ def run_press(item, models=None, blocks=None, live=None, get_fail=(), diag=False
         a, b, flag = struct.unpack("<IIB", p)
         assert a == A_NORMAL and flag == 0
         log["set"].append((n, b, v))
-        if not set_keeps:
-            live[(n, b)] = v
-        ret(cpu, set_ret)
+        live[(n, b)] = v
+        ret(cpu, 0)
 
     def msg(cpu):
         assert cpu.r[13] % 8 == 0
@@ -212,33 +210,7 @@ def main():
     assert hit == DONE and log["get"] == [(0, 8), (1, 8)], log["get"]
     assert log["set"] == [(0, 8, off), (1, 8, b"\x03" + bytes(4))], log["set"]
     ok += 1
-    # ---- NAM_CL_DIAG (HGS1D): the same scan and sets; each set block read back; the message shows the results
-    def diag(blocks, live, **kw):
-        hit, log, after = run_press(8, models=sc2, blocks=blocks, live=live, diag=True, **kw)
-        assert hit == DONE and len(log["msg"]) == 1 and log["msg"][0][1] == cl.DIAG_MS
-        return log, after, log["msg"][0][0]
-    one = {3: model_item(382, 9)}
-    log, after, m = diag(one, {(3, 8): on_i})
-    assert m == b"CL f1 s0 g0 v0" and log["get"] == [(3, 8), (3, 8)] and log["set"] == [(3, 8, off)], (m, log)
-    assert after[(3, 8)] == off
-    log, after, m = diag(one, {(3, 8): on_i}, set_ret=0xFFFFFFD4, set_keeps=True)   # refused (-44): still On
-    assert m == b"CL f1 s-2c g0 v1" and after[(3, 8)] == on_i, m
-    log, after, m = diag(one, {(3, 8): on_f}, set_ret=0xFFFFFECD, set_keeps=True)   # -307, a float On
-    assert m == b"CL f1 s-133 g0 vbf", m
-    log, after, m = diag(one, {(3, 8): on_i}, set_ret=0x12345678)
-    assert m == b"CL f1 s12345678 g0 v0", m
-    log, after, m = diag(one, {(3, 8): on_i}, set_ret=0x80000000, set_keeps=True)
-    assert m == b"CL f1 s-80000000 g0 v1", m
-    log, after, m = diag({}, {})                                                  # nothing found
-    assert m == b"CL f0 s0 g0 v0" and log["set"] == [], m
-    log, after, m = diag({0: model_item(382, 9), 1: model_item(518, 9), 25: model_item(518, 9), 26: model_item(382, 9)},
-                         {(0, 8): on_i, (1, 8): off, (25, 8): on_f, (26, 8): on_i})
-    assert m == b"CL f3 s0 g0 v0" and [x[0] for x in log["set"]] == [0, 25, 26] and len(log["get"]) == 7, (m, log)
-    blocks17 = {n: model_item(382, 9) for n in range(40) if n not in PATH_ENDS}
-    log, after, m = diag(blocks17, {(n, 8): on_i for n in blocks17}, set_ret=0xFFFFFFD4, set_keeps=True)
-    assert m == b"CL f24 s-2c g0 v1" and len(log["set"]) == 36, m                 # 36 blocks: 0x24
-    ok += 8
-    # ---- build 29: every panel 2 pages (pinned here; apply_all_panels checks the stock bytes in the image)
+    # ---- every panel 2 pages (pinned here; apply_all_panels checks the stock bytes in the image)
     assert (cl.ONE_PAGE, cl.ONE_PAGE_STOCK, cl.ONE_PAGE_NEW) == (0x280ACBDC, bytes.fromhex("012000210246"),
                                                                 bytes.fromhex("022001210246"))
     ok += 1

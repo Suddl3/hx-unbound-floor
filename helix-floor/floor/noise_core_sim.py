@@ -1,7 +1,7 @@
-"""Which input a gate core listens to, in the DSP simulator (NAM_KEY_NOISE, docs/NGK_TEST1.md).
+"""Which input a gate core listens to, in the DSP simulator (NAM_KEY_NOISE, docs/SIDECHAIN.md).
 
 A Sidechain/Key block needs the stock core to take [audio, key] and to leave the key buffer alone: ListenWrite reads it
-later, and the stereo model copies it for the second core. Hard Gate's core (0x23f0) has passed on the unit; Noise
+later, and the stereo model copies it for the second core. Hard Gate's core (0x23f0) does; Noise
 Gate's (0x2720) has the same place in its composite, and this runs its stock code to see the same.
 
 A core's inputs are neighbouring 16-sample buffers from I1 (audio, then key), its output I2, its words I0 (DM) and

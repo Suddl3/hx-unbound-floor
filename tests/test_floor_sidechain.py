@@ -3,10 +3,10 @@ Sidechain/Key with Hard Gate Key, whose key comes from any input through InputTa
 
 The first tests need no firmware. The rest run the stages on the stock Floor 3.80.0 file (not in the repo: point
 HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf): stage_slots2, stage_model, stage_sidechain, then stage_main with
-the flag on, and the --check on the result; and the simulator must catch broken InputTap code. NAM_KEY_FILTERS=1
-(step 2): the same with the key Low Cut / High Cut. NAM_KEY_LISTEN=1 (step 3, key_listen.py, key_listen_arm.py):
-Key Listen, its system graphs (--graphs) and nam-lite GK30's ARM guards (their capstone tests). NAM_KEY_LISTEN_OUT=1
-(step 4, key_listen_out.py, key_listen_settings.py, listen_store_arm.py): Key Listen Output, nam-lite GK33's routing.
+the flag on, and the --check on the result; and the simulator must catch broken InputTap code. NAM_KEY_FILTERS=1:
+the same with the key Low Cut / High Cut. NAM_KEY_LISTEN=1 (key_listen.py, key_listen_arm.py): Key Listen, its system
+graphs (--graphs) and its ARM guards (their capstone tests). NAM_KEY_LISTEN_OUT=1 (key_listen_out.py,
+key_listen_settings.py, listen_store_arm.py): Key Listen Output. The other blocks follow, one switch each.
 """
 import os
 import struct
@@ -25,8 +25,7 @@ import stage_sidechain as sc  # noqa: E402
 
 
 def test_key_list_is_fixed():
-    """Presets store the Key's index: the list only ever grows at its end (owner, 2026-12-14; Digital L / R, once 8 and
-    9, taken out 2026-12-24 before the first release)."""
+    """Presets store the Key's index: the list only ever grows at its end."""
     assert it.KEYS[:18] == ["Self", "Guitar", "Aux", "Mic", "Return 1", "Return 2", "Return 3", "Return 4",
                             "USB 1", "USB 2", "USB 3", "USB 4", "USB 5", "USB 6", "USB 7",
                             "USB 8", "Variax", "Variax Mags"]
@@ -47,7 +46,7 @@ def test_ids_and_names():
 
 
 def test_key_filter_layout():
-    """GK11's member order (passed on the unit): InputTap, high-pass, low-pass, core, Level, output."""
+    """The member order: InputTap, high-pass, low-pass, core, Level, output."""
     a, b = sc.Layout(False), sc.Layout(True)
     assert a.types == [0, 0, it.TAP_ID, sc.CORE, sc.LEVEL, 0] and a.n_par == 6 and a.cost == 140
     assert b.types == [0, 0, it.TAP_ID, sc.BIQUAD, sc.BIQUAD, sc.CORE, sc.LEVEL, 0] and b.n_par == 8 and b.cost == 195
@@ -57,7 +56,7 @@ def test_key_filter_layout():
 
 
 def test_key_listen_layout():
-    """ListenWrite between Level and the output (GK30's order); Key Listen on slot 9, root port 0."""
+    """ListenWrite between Level and the output ; Key Listen on slot 9, root port 0."""
     import key_listen as kl
     c = sc.Layout(True, True)
     assert c.types == [0, 0, it.TAP_ID, sc.BIQUAD, sc.BIQUAD, sc.CORE, sc.LEVEL, kl.LW_ID, 0]
@@ -197,7 +196,7 @@ def test_key_filters_only_its_entries_change(built_kf):
     db = pa.parse_entry3_full(pa.get_entry_swapped(b, 4))
     k = pa.find_model(db, sc.NAME)
     assert [p['name'] for p in k['params']][5:] == ["Key", "KeyLowCut", "KeyHighCut"]
-    assert [p['displayName'] for p in k['params']][6:] == ["Low Cut", "High Cut"]      # the EQ's labels (SCL1)
+    assert [p['displayName'] for p in k['params']][6:] == ["Low Cut", "High Cut"]      # the EQ's labels
     assert [p['displayNameShort'] for p in k['params']][6:] == ["", "Hi Cut"]
 
 
@@ -294,7 +293,7 @@ def test_key_listen_simulator_catches(stock, monkeypatch, old, new):
 
 @pytest.mark.parametrize("script", __import__("key_listen_arm").TESTS)
 def test_key_listen_guards(stock, script):
-    """nam-lite GK30's guard tests (capstone's Thumb interpreter on the stock ARM code)."""
+    """The guard tests (capstone's Thumb interpreter on the stock ARM code)."""
     pytest.importorskip("capstone")
     run(FLOOR / script)
 
@@ -416,12 +415,12 @@ def test_key_listen_out_simulator_catches(stock, monkeypatch, old, new):
 
 @pytest.mark.parametrize("script", __import__("key_listen_arm").TESTS_OUT)
 def test_key_listen_out_arm(stock, script):
-    """nam-lite GK33's hooks W / B (store write, boot), on the stock ARM code."""
+    """Hooks W / B (store write, boot), on the stock ARM code."""
     pytest.importorskip("capstone")
     run(FLOOR / script)
 
 
-# ---- NAM_KEY_STEREO=1: Hard Gate Key Stereo (docs/HGK_STEREO_PLAN.md, HGS1) ----
+# ---- NAM_KEY_STEREO=1: Hard Gate Key Stereo ----
 
 def test_stereo_layout():
     """Hard Gate Stereo's 10 members with InputTap after the L + R sum (member 1 -> buffer 2), the two filters, and
@@ -685,7 +684,7 @@ def test_noise_core_keeps_the_key(stock):
     assert len(r) == 3 and all(r.values()), r
 
 
-# ---- NAM_KEY_COMP=1: Deluxe Comp Key and Stereo (docs/DCK_TEST1.md) ----
+# ---- NAM_KEY_COMP=1: Deluxe Comp Key and Stereo ----
 CK_ENV = {**NK_ENV, "NAM_KEY_COMP": "1"}
 
 
@@ -875,7 +874,7 @@ def test_rectifier_in_place(stock):
     assert ns.member(pm, dm, sc.ABS, x) == pytest.approx([abs(v) for v in x], abs=1e-6)
 
 
-# ---- NAM_KEY_PAIRS=1: the two-sided key and its 14-item list (key_tap.py, stage_sidechain.Pairs; docs/SKP_TEST1.md)
+# ---- NAM_KEY_PAIRS=1: the two-sided key and its 14-item list (key_tap.py, stage_sidechain.Pairs)
 KP_ENV = {**CK_ENV, "NAM_KEY_PAIRS": "1"}
 KP_MODELS = [sc.MONO, sc.STEREO, sc.NOISE, sc.NOISE_ST, sc.COMP, sc.COMP_ST]
 
@@ -890,7 +889,7 @@ def built_kp(built_ck):
 
 
 def test_pair_list_is_fixed():
-    """The owner's list (2026-12-25). Presets store the number: it only ever grows at its end."""
+    """The Key list. Presets store the number: it only ever grows at its end."""
     import key_tap as kt
     assert kt.KEYS[:14] == ["Self", "Guitar", "Aux", "Mic", "Return 1", "Return 2", "Return 3", "Return 4",
                             "Return 1-2", "Return 3-4", "USB 1-2", "USB 3-4", "USB 5-6", "USB 7-8"]
@@ -1032,7 +1031,7 @@ def test_stock_mix_over_its_first_input(stock):
     assert got == pytest.approx([(x + y) / 2 for x, y in zip(a, b)] + b, abs=1e-6)
 
 
-# ---- NAM_KEY_ENVF=1: Mutant Filter, Mystery Filter and Autofilter Key (docs/EFK_TEST1.md)
+# ---- NAM_KEY_ENVF=1: Mutant Filter, Mystery Filter and Autofilter Key
 EF_ENV = {**KP_ENV, "NAM_KEY_ENVF": "1", "NAM_TABLES_SDRAM": "1"}
 
 
@@ -1183,7 +1182,7 @@ def test_filter_knobs(built_ef):
         assert names[m.n_src:] == ["Key", "KeyLowCut", "KeyHighCut", "KeyListen"] and len(set(names)) == len(names)
 
 
-# ---- NAM_KEY_SWELL=1 and NAM_KEY_HORIZON=1: Autoswell and Horizon Gate Key (docs/AHK_TEST1.md)
+# ---- NAM_KEY_SWELL=1 and NAM_KEY_HORIZON=1: Autoswell and Horizon Gate Key
 AH_ENV = {**EF_ENV, "NAM_KEY_SWELL": "1", "NAM_KEY_HORIZON": "1"}
 AH_MODELS = [sc.SWELL, sc.SWELL_ST, sc.HORIZON, sc.HORIZON_ST]
 
@@ -1296,8 +1295,8 @@ def test_swell_horizon_knobs(built_ah):
         assert names[m.n_src:] == ["Key", "KeyLowCut", "KeyHighCut", "KeyListen"] and len(set(names)) == len(names)
 
 
-# ---------------------------------------------------------------- NAM_KEY_ROCHESTER, NAM_KEY_KINKY (docs/RKK_TEST1.md),
-# NAM_KEY_STUDIO, NAM_KEY_SQUEEZE (docs/LRS_TEST1.md): the compressors with tone filters before the detector
+# ---------------------------------------------------------------- NAM_KEY_ROCHESTER, NAM_KEY_KINKY,
+# NAM_KEY_STUDIO, NAM_KEY_SQUEEZE: the compressors with tone filters before the detector
 RK_ENV = {**AH_ENV, "NAM_KEY_ROCHESTER": "1", "NAM_KEY_KINKY": "1", "NAM_KEY_STUDIO": "1", "NAM_KEY_SQUEEZE": "1"}
 RK_MODELS = [sc.ROCHESTER, sc.ROCHESTER_ST, sc.KINKY, sc.KINKY_ST, sc.STUDIO, sc.STUDIO_ST, sc.SQUEEZE, sc.SQUEEZE_ST]
 
@@ -1413,19 +1412,18 @@ def test_rk_filter_knobs(built_rk):
         assert names[m.n_src:] == ["Key", "KeyLowCut", "KeyHighCut", "KeyListen"] and len(set(names)) == len(names)
 
 
-# ---------------------------------------------------------------- NAM_KEY_3BAND, NAM_3BAND_FIX (docs/TBC_TEST1.md)
-B3_ENV = {**RK_ENV, "NAM_KEY_CUT_OFF": "1", "NAM_KEY_3BAND": "1", "NAM_3BAND_FIX": "1"}
+# ---------------------------------------------------------------- NAM_KEY_3BAND
+B3_ENV = {**RK_ENV, "NAM_KEY_CUT_OFF": "1", "NAM_KEY_3BAND": "1"}
 B3_MODELS = [sc.BAND3, sc.BAND3_ST]
 
 
 @pytest.fixture(scope="module")
 def built_b3(built_kp):
     d = built_kp[0]
-    log_fix = run(FLOOR / "stage_3band_fix.py", d / "s2.l6ia", d / "b2.l6ia", env=B3_ENV)
-    run(FLOOR / "stage_sidechain.py", d / "b2.l6ia", d / "b3.l6ia", env=B3_ENV)
+    run(FLOOR / "stage_sidechain.py", d / "s2.l6ia", d / "b3.l6ia", env=B3_ENV)
     log_main = run(FLOOR / "stage_main.py", d / "b3.l6ia", d / "b4.l6ia", env=B3_ENV)
     run(FLOOR / "stage_sidechain.py", "--graphs", d / "b4.l6ia", d / "b5.l6ia", env=B3_ENV)
-    return d, log_fix, log_main
+    return d, log_main
 
 
 def test_3band_filter_models():
@@ -1439,24 +1437,17 @@ def test_3band_filter_models():
 
 
 def test_3band_filter_build(built_b3):
-    """All twenty-six blocks are in their folders. The fix is one word of the stock stereo model's blob; every other stock blob is
-    stock's; and the checks of the finished image pass."""
+    """All twenty-six blocks are in their folders; every stock effect's blob is stock's; and the checks of the finished image pass."""
     import graph_lib as gl
-    import patch_amp as pa
-    import stage_3band_fix as fx
-    d, log_fix, log = built_b3
-    assert "writer 34 goes to path 28" in log_fix
+    d, log = built_b3
     assert "preset id 426, DSP cost 765" in log and "preset id 427, DSP cost 1440" in log
     assert "subcategory 3 of category 3, 20 items" in log and "subcategory 3 of category 9, 6 items" in log
     assert "preset id 427" in run(FLOOR / "stage_sidechain.py", "--check", d / "b5.l6ia", env=B3_ENV)
-    assert "all eight" in run(FLOOR / "stage_3band_fix.py", "--check", d / "b5.l6ia", env=B3_ENV)
     _, wa, _, _ = ef_parts(d / "s2.l6ia")
     _, wb, _, db = ef_parts(d / "b5.l6ia")
-    k = pa.find_model(db, fx.MODEL)["blob_index"]
     differ = [j for j in range(1, 862) if gl.blob(wa, j) != gl.blob(wb, j)]
-    assert k in differ and sum(a != b for a, b in zip(gl.blob(wa, k), gl.blob(wb, k))) == 1
-    # (Key Listen Output's knob is on HD2_AppDSP1's blob; the 3-band blob is the only effect's that differs)
-    assert [n["name"] for n in db["models"] if n["blob_index"] in differ and "App" not in n["name"]] == [fx.MODEL]
+    # (Key Listen Output's knob is on HD2_AppDSP1's blob)
+    assert [n["name"] for n in db["models"] if n["blob_index"] in differ and "App" not in n["name"]] == []
 
 
 def test_3band_filter_paths(stock):
@@ -1488,20 +1479,14 @@ def test_3band_filter_paths(stock):
 
 
 def test_3band_filter_knobs(stock):
-    """The key's own crossover filters have the settings and the knobs of the stock filters they copy, with Line 6's fault as
-    with the fix; the stock knobs and the three meters stay on their members."""
+    """The key's own crossover filters have the settings and the knobs of the stock filters they copy, Line 6's
+    fault in the stereo block with them (its left low band's first filter has no knob); the stock knobs and the three meters stay on their members."""
     import graph_lib as gl
     import model_blob as mb
     import patch_amp as pa
-    import stage_3band_fix as fx
     _, w, b0, db = ef_parts(stock)
-    fixed = fx.fix(gl.blob(w, pa.find_model(db, fx.MODEL)["blob_index"]))[0]
-    with pytest.raises(AssertionError):
-        fx.check_blob(gl.blob(w, pa.find_model(db, fx.MODEL)["blob_index"]))
-    with pytest.raises(AssertionError):
-        fx.fix(fixed)                                  # (only once, and only stock's)
-    for m, words in ((sc.BAND3, None), (sc.BAND3_ST, None), (sc.BAND3_ST, fixed)):
-        old = words or gl.blob(w, pa.find_model(db, m.src)["blob_index"])
+    for m in B3_MODELS:
+        old = gl.blob(w, pa.find_model(db, m.src)["blob_index"])
         lay = sc.Layout(True, True, True, m, True, True)
         nb, (comp,) = sc.add_composites(b0, [lay])
         kb = sc.key_blob(old, comp, lay)
@@ -1516,69 +1501,12 @@ def test_3band_filter_knobs(stock):
         every = [sl for p, k in lay.twins for _, _, sl in of(y, p)]
         assert (every.count((4,)), every.count((5,))) == ((4, 4) if not m.folder else (8, 8))      # Lo X Freq, Hi X Freq
         alone = [k for p, k in lay.twins if not of(y, p)]
-        assert alone == ([27] if m.folder and not words else [])                # Line 6's fault, and with the fix none
+        assert alone == ([27] if m.folder else [])                # Line 6's fault
         rd = [y.value(y.pm[nd[0] + 1])[0] for nd in gl.map_tables(y.pm)[0] if nd[3] == sc.READ_OP]
         assert rd == [lay.slot_move.get(p, p) for p in m.meters] and len(rd) == 3
 
 
-# ---------------------------------------------------------------- NAM_HDRIVE_FIX (docs/HDF_TEST1.md)
-def test_hdrive_fix(stock, tmp_path):
-    """The stock stereo Horizon Drive with one link more in its knob map: Gate Range on the left side's gate too, as on the right one and as
-    in the mono block. Every other blob and Entry is stock's, and the stage takes stock's block only."""
-    import graph_lib as gl
-    import model_blob as mb
-    import patch_amp as pa
-    import stage_hdrive_fix as hf
-    data, _ = pa.load_l6ia_from_any(str(stock))
-    db, w = hf.parts(data)
-    k = pa.find_model(db, hf.MODEL)["blob_index"]
-    old = gl.blob(w, k)
-    with pytest.raises(AssertionError, match="path 60"):
-        hf.check_blob(old)
-    new, node = hf.fix(old)
-    with pytest.raises(AssertionError):
-        hf.fix(new)                                    # (only once)
-    a, b = knobs_of(mb.Blob.load(old)), knobs_of(mb.Blob.load(new))
-    left, right = [next(q for q in a if q[:2] == (p, hf.GAIN)) for p in (60, 30)]
-    assert (a[left][0], a[right][0]) == ([], [hf.SLOT]) and b[left] == b[right] == a[right] and len(new) == len(old) + 4
-    assert {q: v for q, v in a.items() if q != left} == {q: v for q, v in b.items() if q != left}
-    # (the same curves on both sides, and the same settings but for the shelf's Q, which this type of filter has no use for)
-    x = mb.Blob.load(new)
-    pin = lambda p: {r[1]: tuple(x.value(r[2])) for r in x.pins if x.value(r[0]) == [p] and r[1] != 4}
-    assert pin(30) == pin(60) == {1: (6,), 2: (sc.F(35.0),), 3: (sc.F(-30.0),)}
-    a, b = tmp_path / "a.l6ia", tmp_path / "b.l6ia"
-    a.write_bytes(data)
-    assert "node 74 too" in run(FLOOR / "stage_hdrive_fix.py", a, b)
-    assert "both sides" in run(FLOOR / "stage_hdrive_fix.py", "--check", b)
-    img, _ = pa.load_l6ia_from_any(str(b))
-    wb = gl.e2_words(pa.get_entry_swapped(img, 5))
-    assert [j for j in range(len(gl.directory(w))) if gl.blob(w, j) != gl.blob(wb, j)] == [k] and gl.blob(wb, k) == new
-    assert all(pa.get_entry_swapped(img, j) == pa.get_entry_swapped(data, j) for j in range(8) if j != 5)
-
-
-def test_hdrive_fix_keeps_blob0_for_nam_full(tmp_path):
-    """NAM Full's engine reads its table in Blob 0 from a fixed place on the eMMC: with NAM_FULL=1 the longer blob is paid for with four words
-    of the dead stock directory, so the rebuilt directory, Blob 0 and all after them stay, and every blob reads the same."""
-    import graph_lib as gl
-    import stage_hdrive_fix as hf
-    blobs = [[9] * 5, [1] * 30, [2] * 20, [3] * 10]     # (Blob 0, then the others in front of it)
-    head, dead, off, at = 6, 2 * len(blobs), {}, 6 + 2 * len(blobs)
-    for k in (1, 2, 3):
-        off[k] = at
-        at += len(blobs[k])
-    off[0] = at + 2 * len(blobs)
-    w = [0x28267E5E, 4, len(blobs), at, off[0], off[0] + 5] + [7] * dead + sum(blobs[1:], []) + \
-        [x for k in range(4) for x in (len(blobs[k]), off[k])] + blobs[0]
-    assert head + dead == off[1] and [gl.blob(w, k) for k in range(4)] == blobs
-    new = gl.replace_blob(w, 2, [5] * 24)
-    out = hf.keep_blob0(w, new)
-    assert out[3:6] == w[3:6] and len(out) == len(w) and gl.directory(out)[0] == gl.directory(w)[0]
-    assert [gl.blob(out, k) for k in range(4)] == [blobs[0], blobs[1], [5] * 24, blobs[3]]
-    with pytest.raises(AssertionError, match="no room"):
-        hf.keep_blob0(w, gl.replace_blob(w, 2, [5] * 40))
-
-
-# ---------------------------------------------------------------- NAM_KEY_OPTO, _TRANSIENT, _DELAY (docs/ODT_TEST1.md)
+# ---------------------------------------------------------------- NAM_KEY_OPTO, _TRANSIENT, _DELAY
 OD_ENV = {**B3_ENV, "NAM_KEY_OPTO": "1", "NAM_KEY_TRANSIENT": "1", "NAM_KEY_DELAY": "1"}
 OD_MODELS = [sc.OPTO, sc.OPTO_ST, sc.TRANSIENT, sc.TRANSIENT_ST, sc.DUCKED, sc.DUCKED_ST]
 
@@ -1747,7 +1675,7 @@ def test_od_filter_knobs(stock):
             assert ps["Time"]["meta"]["sync"] == "1"
 
 
-# ---------------------------------------------------------------- NAM_KEY_FLANGER (docs/DFK_TEST1.md)
+# ---------------------------------------------------------------- NAM_KEY_FLANGER
 DF_ENV = {**OD_ENV, "NAM_KEY_FLANGER": "1"}
 DF_MODELS = [sc.FLANGER, sc.FLANGER_ST]
 
@@ -1857,7 +1785,7 @@ def test_flanger_knobs(stock):
             assert [q[k] for k in ("type", "min", "max", "default")] == [p[k] for k in ("type", "min", "max", "default")]
 
 
-# ---------------------------------------------------------------- NAM_KEY_SWELL_DELAY, NAM_DB_PACK (docs/SDK_TEST1.md)
+# ---------------------------------------------------------------- NAM_KEY_SWELL_DELAY, NAM_DB_PACK
 SD_ENV = {**DF_ENV, "NAM_KEY_SWELL_DELAY": "1", "NAM_DB_PACK": "1"}
 SD_MODELS = [sc.ADRIATIC, sc.ADRIATIC_ST, sc.VINTAGE, sc.VINTAGE_ST]
 
@@ -2106,7 +2034,7 @@ def test_a_word_outside_is_refused(stock):
                 sc.check_only_ours(e2, new, code, {})
 
 
-# ---------------------------------------------------------------- NAM_KEY_CUT_OFF (docs/KCO_TEST1.md)
+# ---------------------------------------------------------------- NAM_KEY_CUT_OFF
 CO_MODELS = [sc.MONO, sc.STEREO, sc.NOISE, sc.NOISE_ST, sc.COMP, sc.COMP_ST] + sc.ENVF + AH_MODELS + RK_MODELS + B3_MODELS + OD_MODELS + DF_MODELS + SD_MODELS
 
 
@@ -2178,44 +2106,42 @@ def test_cut_ports_hang_on_their_knobs(stock):
 def test_stereo_blocks_have_the_mono_links(stock, monkeypatch):
     """A knob that sets a kind of part in a mono block sets one or two such parts in the stereo one (one per side, or one for both), and no
     part of the stereo block has a knob set the mono one lacks. Two stock blocks break this, which comparing with stock can't show: 3-Band
-    Comp (stage_3band_fix.py) and Transient Shaper, Attack and Sustain on the left side only (found on the unit, 2026-12-25)."""
+    Comp (a crossover filter without its knob: copied as it is) and Transient Shaper, Attack and Sustain on the left side only (put right)."""
     from collections import Counter
     import graph_lib as gl
     import model_blob as mb
     import patch_amp as pa
-    import stage_3band_fix as fx
     _, w, b0, db = ef_parts(stock)
 
-    def sets_of(m, fix=True):
+    def sets_of(m):
         lay = sc.Layout(True, True, True, m, True, True)
         old = gl.blob(w, pa.find_model(db, m.src)["blob_index"])
-        x = mb.Blob.load(sc.key_blob(fx.fix(old)[0] if m is sc.BAND3_ST and fix else old, m.comp, lay))
+        x = mb.Blob.load(sc.key_blob(old, m.comp, lay))
         name = dict(zip(sc.slots_of(lay), [p["name"] for p in pa.find_model(db, m.src)["params"]][:lay.n_top] + ["Key", "Low", "High", "Listen"] +
                         [p["name"] for p in pa.find_model(db, m.src)["params"]][lay.n_top:]))
         return Counter((lay.types[p - 1], pid, tuple(name[k] for k in sl)) for (p, pid, _), (sl, _) in knobs_of(x).items() if p)
 
-    def odd(mono, stereo, fix=True):
-        a, b = sets_of(mono), sets_of(stereo, fix)
+    def odd(mono, stereo):
+        a, b = sets_of(mono), sets_of(stereo)
         return sorted(k for k in a | b if b[k] not in (a[k], 2 * a[k]) or not a[k])
     pairs = list(zip(CO_MODELS[::2], CO_MODELS[1::2]))
     assert len(pairs) == 19 and all(a.title == b.title and (a.folder, b.folder) == (0, 1) for a, b in pairs)
     for a, b in pairs:                                 # (Scale, Spread: knobs only the stereo delays have, on the right side's time)
         left = [k for k in odd(a, b) if not (b.delays == 2 and b.cat == 6 and "Scale" in k[2])]
-        assert left == [], (b.name, left)
-    assert odd(sc.BAND3, sc.BAND3_ST, False) == [(sc.BIQUAD, 2, ("Lo X Freq",))]                # (and both faults do show here)
+        assert left == ([(sc.BIQUAD, 2, ("Lo X Freq",))] if b is sc.BAND3_ST else []), (b.name, left)
     monkeypatch.setattr(sc.TRANSIENT_ST, "links", ())
     assert odd(sc.TRANSIENT, sc.TRANSIENT_ST)[:1] == [(sc.LEVEL, 1, ())]
 
 
 def test_folder_names_have_no_key():
-    """The folder "Sidechain" lists the stock names, plus Stereo (the owner's, HGT1): the block's title says Key."""
+    """The folder "Sidechain" lists the stock names, plus Stereo: the block's title says Key."""
     for m in CO_MODELS:
         assert m.title.endswith(" Key") and m.picker == m.title[:-len(" Key")] + " Stereo" * m.folder, m.name
 
 
 def test_list_names_fit(stock, monkeypatch):
-    """A list shows 16 characters of a name (stock has none longer); a longer one runs into the category's name (seen on the unit,
-    2026-12-25). Every Sidechain block's list name fits, with Line 6's names, with the real-gear ones and with a long one of the user's own."""
+    """A list shows 16 characters of a name (stock has none longer); a longer one runs into the category's name (seen on
+    a Floor). Every Sidechain block's list name fits, with Line 6's names, with the real-gear ones and with a long one of the user's own."""
     import csv
     import patch_amp as pa
     import stage_main as sm

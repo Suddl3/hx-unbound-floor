@@ -1,10 +1,7 @@
-"""The Listen-model table: one shared lookup for every Key Listen guard (docs/KEY_LISTEN_CLEAR.md "All dynamics
-blocks", test build 25 `--listen-table`).
+"""The Listen-model table: one shared lookup for every Key Listen guard (key_listen_arm.py).
 
-Key / sidechain is planned for every dynamics block, mono and stereo (not the Legacy blocks). Each model keeps its
-own stock parameters and gets Key, Key Low Cut, Key High Cut and Key Listen after them, so Listen's value index
-differs per model. Builds up to 24 hard-coded one model (save_guard_arm: preset id 122, index 8). With the table,
-every hook asks one routine in the cave, and a new model is one more row in MODELS.
+Each Sidechain/Key model keeps its stock model's parameters and gets Key, Key Low Cut, Key High Cut and Key Listen after them, so Listen's value index
+differs per model. Every hook asks one routine in the cave, and a new model is one more row in MODELS.
 
 Row (4 bytes): preset id low byte, preset id high byte, Listen's value index, Listen's value bytes from the body
 start (0x0d + 5 * index + 1). A body matches a row when its preset id (u32 at body + 1) equals the row's (ids are
@@ -24,11 +21,10 @@ import more_ids
 import save_guard_arm as sg
 
 # (model, preset id, Key Listen's value index). The index is the model's stock value count + 3 (Key, Key Low Cut,
-# Key High Cut before Listen). hx-unbound-floor (NAM_KEY_LISTEN, docs/SIDECHAIN.md): the Sidechain/Key models,
-# not the stock Hard Gate (nam-lite's GK25..GK30 table was [("HD2_GateHardGateMono", 122, 8)]). Hard Gate Key:
+# Key High Cut before Listen). Hard Gate Key:
 # 5 stock values + Key, Key Low Cut, Key High Cut -> Listen = value 8 (slot 9); stage_sidechain.py adds the slot,
-# tests/test_floor_key_listen.py checks the two agree.
-# NAM_KEY_STEREO=1 (docs/HGK_STEREO_PLAN.md): Hard Gate Key Stereo, the same 5 stock values -> Listen = value 8.
+# test_listen_table.py checks the two agree.
+# NAM_KEY_STEREO=1: Hard Gate Key Stereo, the same 5 stock values -> Listen = value 8.
 MODELS = [("HD2_GateHardGateKeyMono", 382, 8)] + \
     ([("HD2_GateHardGateKeyStereo", 518, 8)] if os.environ.get("NAM_KEY_STEREO") == "1" else [])
 # NAM_KEY_NOISE=1: Noise Gate Key (and Stereo), 3 stock values -> Listen = value 6.

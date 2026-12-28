@@ -2,7 +2,7 @@
 // Pyodide runs the repository's own Python on the user's stock Helix Floor 3.80.0 file, without the SHARC simulator check
 // (minutes here), then compares the result's MD5 with the same mix built on a PC.
 //
-// In:  { stock: ArrayBuffer, options: { splash, pedal, meter, names, look, store, full, filter, live } }
+// In:  { stock: ArrayBuffer, options: { splash, pedal, meter, names, look, store, full, filter, live, key } }
 // Out: { type: "progress", step, of, text } | { type: "log", text }
 //      { type: "done", file, bytes: ArrayBuffer, md5, mix, reference, tested, live } | { type: "error", text }
 //      live: the developer file (<file>.live.json, as build_floor2.py writes it) for helix-floor/floor/auto's live tools, or null
@@ -19,10 +19,11 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // N real-gear names, L the new screens (Look A, helix-floor/floor/stage_look.py; needs M), C the NAM capture store
 // (helix-floor/floor/stage_store.py; without it the NAM blocks play captures from User IR slots), F NAM Full (not
 // with P; it includes the store, so a NAM Full mix has no C), I the IR/NAM filter (helix-floor/floor/ir_filter.py), V live look, a preview (the bridge port 0x03F1 with its reply
-// lock, bridge_port.py, and per-block looks, block_look.py; needs M).
+// lock, bridge_port.py, and per-block looks, block_look.py; needs M), K the Sidechain blocks (helix-floor/floor/stage_sidechain.py; with the page's
+// two builds only, KEY_MIXES).
 // (P builds the extra NAM blocks together: the layer code is laid out for the pedal kernel.)
 // REFERENCE holds a short list of mixes (helix-floor/scripts/builder_references.py REFERENCE_MIXES says why these):
-// the page asks for two of them (index.html's optionsFor); a mix not on it reports reference "none" (not checked against a PC build).
+// the page asks for four of them (index.html's optionsFor); a mix not on it reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
   "": "5547db702f49535d9916fc097945e914",
   "M": "f7ccb89b9f5e738a30ccaf26bd3e3ffe",
@@ -75,7 +76,14 @@ var TOGGLE_ENV = {
   full: {},                                          // NAM Full (build_floor2.py --mix: its --full image)
   filter: { NAM_IR_FILTER: "1" },                    // IR/NAM filter: knob 1 of IR and NAM blocks keeps to slots of their kind
   live: { NAM_BRIDGE_PORT: "1", NAM_BLOCK_LOOK: "1" },  // live look: HX Edit Unbound's tools beside HX Edit, per-block looks
+  key: { NAM_SIDECHAIN: "1", NAM_KEY_FILTERS: "1", NAM_KEY_LISTEN: "1", NAM_KEY_LISTEN_OUT: "1", NAM_KEY_STEREO: "1",  // the Sidechain blocks
+         NAM_KEY_TITLE: "1", NAM_KEY_PAIRS: "1", NAM_KEY_CUT_OFF: "1", NAM_KEY_SC_NAMES: "1",       // (docs/SIDECHAIN.md)
+         NAM_KEY_NOISE: "1", NAM_KEY_COMP: "1", NAM_KEY_SWELL: "1", NAM_KEY_HORIZON: "1", NAM_KEY_ENVF: "1", NAM_KEY_ROCHESTER: "1",
+         NAM_KEY_KINKY: "1", NAM_KEY_STUDIO: "1", NAM_KEY_SQUEEZE: "1", NAM_KEY_3BAND: "1", NAM_KEY_OPTO: "1", NAM_KEY_TRANSIENT: "1",
+         NAM_KEY_DELAY: "1", NAM_KEY_FLANGER: "1", NAM_KEY_SWELL_DELAY: "1",
+         NAM_KEY_NEW_IDS: "1", NAM_KEY_NEW_DEFAULTS: "1", NAM_KEY_NEW_IDS_ALL: "1", NAM_DB_PACK: "1" },
 };
+var KEY_MIXES = ["SPMNLV", "SMNLFIV"];               // the mixes K goes with, the page's two (build_floor2.py KEY_MIXES)
 var FULL_DROPS = ["NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_DSP_COST",            // (build_floor2.py MIX_FULL_DROPS)
                   "NAM_STORE_LITE", "NAM_STORE_TITLE", "NAM_LITE_POOL", "NAM_RELEASE"];  // (its store_mix_env: not with F)
 // The NAM features, on in every mix that can carry them (build_floor2.py NAM_FEATURES, nam_features): the NAM amp list,
@@ -141,6 +149,30 @@ var SOURCES = [
   "helix-floor/floor/stage_model.py",
   "helix-floor/floor/stage_kernel.py",
   "helix-floor/floor/stage_main.py",
+  "helix-floor/floor/stage_sidechain.py",                   // the Sidechain blocks (K; stage_main imports it in every build)
+  "helix-floor/floor/db_pack.py",
+  "helix-floor/floor/graph_lib.py",
+  "helix-floor/floor/model_blob.py",
+  "helix-floor/floor/input_tap.py",
+  "helix-floor/floor/key_tap.py",
+  "helix-floor/floor/key_words.py",
+  "helix-floor/floor/more_ids.py",
+  "helix-floor/floor/key_listen.py",
+  "helix-floor/floor/key_listen_out.py",
+  "helix-floor/floor/key_listen_settings.py",
+  "helix-floor/floor/key_listen_arm.py",
+  "helix-floor/floor/listen_table_arm.py",
+  "helix-floor/floor/save_guard_arm.py",
+  "helix-floor/floor/load_guard_arm.py",
+  "helix-floor/floor/flow_guard_arm.py",
+  "helix-floor/floor/clip_guard_arm.py",
+  "helix-floor/floor/excl_guard_arm.py",
+  "helix-floor/floor/notify_guard_arm.py",
+  "helix-floor/floor/assign_guard_arm.py",
+  "helix-floor/floor/clear_listen_arm.py",
+  "helix-floor/floor/listen_warn_arm.py",
+  "helix-floor/floor/listen_store_arm.py",
+  "helix-floor/floor/key_title_arm.py",
   "helix-floor/floor/stage_dsp_opt.py",
   "helix-floor/floor/dsp_opt_port.py",
   "helix-floor/floor/dsp_opt_floor.json",
@@ -266,6 +298,7 @@ var FULL_SOURCES = [
   "helix-floor/floor/stage_full.py",                 // (stage_main loads it with NAM_FULL=1)
   "helix-floor/floor/a2_ref.py",
   "helix-floor/floor/build_floor2.py",
+  "helix-floor/floor/full_classes.py",                // (with the Sidechain blocks)
   "helix-floor/floor/fn2_checks.py",
   "helix-floor/floor/fn2_ep.py",
   "helix-floor/floor/fn2_layout.py",
@@ -375,7 +408,7 @@ async function boot() {
 
 function mixOf(o) {
   return (o.splash ? "S" : "") + (o.pedal ? "P" : "") + (o.meter ? "M" : "") + (o.names ? "N" : "") + (o.look ? "L" : "") +
-    (o.store ? "C" : "") + (o.full ? "F" : "") + (o.filter ? "I" : "") + (o.live ? "V" : "");
+    (o.store ? "C" : "") + (o.full ? "F" : "") + (o.filter ? "I" : "") + (o.live ? "V" : "") + (o.key ? "K" : "");
 }
 
 // The build's environment (build_floor2.py --mix sets the same: MIX_BASE_ENV, MIX_STORE, MIX_TOGGLE_ENV, MIX_FULL_DROPS)
@@ -399,7 +432,8 @@ async function build(stock, options) {
     throw new Error("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do not fit in the firmware's free room together without the NAM store: with the store their modules move into the larger space the store build makes, so switch the NAM store on (or one of them off).");
   if (options.full) options = Object.assign({}, options, { store: false });   // NAM Full already includes the NAM store (no C)
   var mix = mixOf(options), n = 0;
-  var total = options.full ? 2 : 10 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
+  if (options.key && KEY_MIXES.indexOf(mix.slice(0, -1)) < 0) throw new Error("The Sidechain blocks go with the page's two builds only: " + KEY_MIXES.join("K or ") + "K.");
+  var total = options.full ? 2 : 10 + (options.splash ? 1 : 0) + (options.look ? 1 : 0) + (options.key ? 2 : 0);
   function step(text) { post({ type: "progress", step: ++n, of: total, text: text }); }
   step("Loading Python and the build tools (first time: about a minute)");
   if (!py) await boot();
@@ -449,6 +483,7 @@ async function build(stock, options) {
     stage("Making room in the DSP memory", function (a, b) { return [F + "stage_slots2.py", a, b]; });
     stage("Adding the NAM model", function (a, b) { return [F + "stage_model.py", a, b]; });
     stage("Assembling the NAM kernel", function (a, b) { return [F + "stage_kernel.py", a, b]; });
+    if (options.key) stage("Adding the Sidechain blocks", function (a, b) { return [F + "stage_sidechain.py", a, b]; });
     stage("Patching the main program", function (a, b) { return [F + "stage_main.py", a, b]; });
     try {
       var liveText = py.FS.readFile(cur + ".live.json", { encoding: "utf8" });
@@ -466,6 +501,10 @@ async function build(stock, options) {
     if (!live) throw new Error("The build left no addresses for the metronome (no .live.json).");
     stage("Adding the metronome", function (a, b) { return [F + "stage_metro.py", a, b, "--live", "/work/live.json"]; });
     stage("Adding browsing settings", function (a, b) { return [F + "stage_browse.py", a, b]; });
+    if (options.key) {
+      stage("Adding SC Listen", function (a, b) { return [F + "stage_sidechain.py", "--graphs", a, b]; });
+      post({ type: "log", text: run(py.toPy([F + "stage_sidechain.py", "--check", cur])) });
+    }
     step("Packing the firmware file (checks every partition's size)");
     post({ type: "log", text: run(py.toPy([F + "floor_hxf.py", "pack", cur, "/work/out.hxf", "--donor", "/work/stock.hxf"])) });
   }

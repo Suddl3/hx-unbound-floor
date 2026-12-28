@@ -1,15 +1,13 @@
-"""Key Listen assignments guard, hook S (docs/KEY_LISTEN_ASSIGN.md, docs/KEY_LISTEN_TEST26.md, test build 26).
+"""Key Listen assignments guard, hook S (key_listen_arm.py).
 
-Only the block edit screen may turn Key Listen On. GK25 on the unit (2026-11-28): "Snapshots can change key listen":
-a snapshot recall turns Listen On, because snapshot values and controller ranges are stored apart from the block
-body (KEY_LISTEN_SAVE_GUARD.md), which hooks A..F zero.
+Only the block edit screen may turn Key Listen On. Without this a snapshot recall turns it On, because snapshot values and controller ranges are stored apart from the block
+body (save_guard_arm.py), which hooks A..F zero.
 
 Snapshot recall (snapshotModel.c 0x280db1ec, both of its sets), the Command Center (0x280a7950), the USB editor
 (0x280f4b64) and pedal edit (0x280b92a8) set values through the public set call SET = 0x2813abdc(handle, block 0..39,
-param*, value*). The block edit screen's knob does not (0x2814b134, GK23), so a clamp in SET leaves the knob alone.
+param*, value*). The block edit screen's knob does not (0x2814b134), so a clamp in SET leaves the knob alone.
 
-S. SET's first 10 bytes (`push.w {r4-r9, lr}; mov r7, r0; sub sp, #0x14; mov r0, r1`: the site and trampoline of
-   GK23's hook G) become `movw ip; movt ip; bx ip` -> CAVE_S (lr still the caller's). TRAMP runs those 10 bytes and
+S. SET's first 10 bytes (`push.w {r4-r9, lr}; mov r7, r0; sub sp, #0x14; mov r0, r1`) become `movw ip; movt ip; bx ip` -> CAVE_S (lr still the caller's). TRAMP runs those 10 bytes and
    continues at 0x2813abe6: the stock call.
    CAVE_S, before the stock call: if B's bytes 1..3 are zero, B <= the table's largest Listen index, the value's 4
    bytes are not all zero, the block copy COPY = 0x281384b0(handle, block, buf, 0x122) works, the item is a block
@@ -17,7 +15,7 @@ S. SET's first 10 bytes (`push.w {r4-r9, lr}; mov r7, r0; sub sp, #0x14; mov r0,
    index: the call goes on with a local value Off (the caller's type byte, 4 zero bytes). Otherwise it goes on with
    the caller's value. A is not tested (hook H doesn't either; COPY rejects path input / output numbers).
    The caller's param and value bytes are never written. It can only ever turn Listen Off.
-   HelixCore's lock is free here (SET and COPY each take it themselves; hook G called COPY at the same point).
+   HelixCore's lock is free here (SET and COPY each take it themselves).
 
 Stack: S uses 0x140 bytes (8-byte aligned); r4..r7 restored; r1..r3, ip scratch as for any call.
 """

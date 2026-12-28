@@ -1,11 +1,8 @@
-"""Key Listen Output routing, the main-program part (NAM_KEY_LISTEN_OUT=1, docs/SIDECHAIN.md step 4). Ported from
-helix-floor-nam-lite listen_store_arm.py (GK32K + GK32L hook B; GK33 passed on the unit 2026-12-06) with two changes:
-the setting is a field of a settings pack word (key_listen_settings.py: every change writes the WORD through the store
-write; its value 0..3 reads on its VID and goes to the DSP as 1..4), and the constants and the label helper of nam-lite's
-hook R (listen_route_arm.py, never installed here) are in this file.
+"""Key Listen Output routing, the main-program part (NAM_KEY_LISTEN_OUT=1, docs/SIDECHAIN.md).
+The setting is a field of a settings pack word (key_listen_settings.py: every change writes the WORD through the store
+write; its value 0..3 reads on its VID and goes to the DSP as 1..4).
 
-nam-lite GK32I's hook R walked HD2_AppDSP1's parameters from the UI tick every ~0.5 s and froze the first-boot preset
-rebuild (GK32J, the same build without it, passed 2026-12-04). Stock touches the models only from the settings store
+A hook on the UI tick that walks HD2_AppDSP1's parameters froze the preset rebuild of a first boot. Stock touches the models only from the settings store
 write and the I/O sync, never from the tick. So hook W rides on the store write itself.
 
 W. The settings store write WRITE = 0x2814f448(ctx, id, value, flag) (14 direct callers, no pointer to it; boot's
@@ -15,10 +12,10 @@ W. The settings store write WRITE = 0x2814f448(ctx, id, value, flag) (14 direct 
    its r0 is what CAVE_W returns. Then only if id == WORD and the write returned >= 0: v = the setting through the
    get on VID, + 1 (outside 1..4 -> 1); under the settings lock (the stock write has released it by then): HD2_AppDSP1, its parameter named keyListenOutput, its value, and the
    send {2, v} when it differs or can't be read. A model or parameter not there: nothing.
-   So the value is sent when the owner changes Key Listen Output, and when boot's settings load writes it (if
+   So the value is sent when the user changes Key Listen Output, and when boot's settings load writes it (if
    DSP1's model exists by then; otherwise the DSP keeps the map's init 1 = Phones: the safe direction).
 
-B. (GK32L, boot=True; always built here) GK32K reset to Phones after a power-cycle: the boot settings load fills the
+B. (boot=True; always built) Without it the output is Phones again after a power cycle: the boot settings load fills the
    setting without the store write, and the DSP word starts at the map's init 1. INIT = 0x28151320 (the settings init, called once from the boot
    sequence at 0x28093292; it loads every stored setting and writes the I/O ones to the models through the store
    write, so the models exist when it returns). Its first 8 bytes (`push.w {r4-r8,sb,lr}; sub sp,#0xc; movs r4,#0`)
@@ -39,10 +36,10 @@ import save_guard_arm as sg
 
 WRITE, RESUME = 0x2814F448, 0x2814F452
 STOCK = {WRITE: bytes.fromhex("2de9f04f" "0d46" "8db0" "8046")}   # push.w {r4-fp,lr}; mov r5,r1; sub sp,#0x34; mov r8,r0
-# GK32L, hook B: the boot settings init (one caller, bl at 0x28093292; no pointer to it, no branch into its first 8 bytes)
+# hook B: the boot settings init (one caller, bl at 0x28093292; no pointer to it, no branch into its first 8 bytes)
 INIT, INIT_RESUME = 0x28151320, 0x28151328
 STOCK_B = {INIT: bytes.fromhex("2de9f043" "83b0" "0024")}          # push.w {r4-r8,sb,lr}; sub sp,#0xc; movs r4,#0
-# (nam-lite listen_route_arm.py's constants: the stock calls hook W makes, each checked stock by apply)
+# (the stock calls hook W makes, each checked stock by apply)
 GET, LOCK, UNLOCK, MUTEX = 0x28150828, 0x281567E0, 0x281569F8, 0x284E8098
 MODEL, COUNT, ENUM, PGET, PSET = 0x28116710, 0x2811672C, 0x28116734, 0x281167D0, 0x281167BC
 VID, WORD = kls.VID, kls.WORD   # Key Listen Output: read on its virtual ID (settings.py's fs_gv), written as its pack word
@@ -65,7 +62,7 @@ EQ, NE, LO, LT, GE, LS = 0x0, 0x1, 0x3, 0xB, 0xA, 0x9
 
 
 def _labels(a):
-    """{label or literal name: offset} of an Asm program (nam-lite listen_route_arm._labels)."""
+    """{label or literal name: offset} of an Asm program."""
     labels, pc = {}, 0
     for it in a.items:
         if it[0] == "label": labels[it[1]] = pc
@@ -75,7 +72,7 @@ def _labels(a):
 
 
 def _steps(a, p, compare):
-    """nam-lite hook R's steps 1..3 (labels prefixed p): ID -> HD2_AppDSP1 keyListenOutput under the settings lock. Ends
+    """The steps both hooks share (labels prefixed p): ID -> HD2_AppDSP1 keyListenOutput under the settings lock. Ends
     at p+"out" (the caller's epilogue follows). compare: read the parameter and send only when it differs (hook W);
     else send whenever the parameter is there (hook B, boot)."""
     # 1. the setting, as stored
@@ -131,7 +128,7 @@ def _program(strid, boot=False):
     a.raw(STOCK[WRITE])
     a.ldr_lit(15, "resume")                              # ldr.w pc, =0x2814f453
     if boot:
-        # ---- CAVE_B (GK32L): entered by ldr.w pc from INIT's start (the boot settings init, one caller); the
+        # ---- CAVE_B: entered by ldr.w pc from INIT's start (the boot settings init, one caller); the
         # stock init first, then the setting is sent once, whatever the parameter holds
         a.label("B")
         a.raw(eg.push_r4_r7_lr()); a.raw(eg.sub_sp(FRAME))

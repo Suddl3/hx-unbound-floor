@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Key Listen Output routing, DSP and model-database part (NAM_KEY_LISTEN_OUT=1, step 4 of docs/SIDECHAIN.md; needs
-NAM_KEY_LISTEN). Ported from helix-floor-nam-lite stage_listen_route.py (GK32I..GK33; GK33 passed on the unit
-2026-12-06), with ListenOut taking DSP0's feed straight from DSP1's link frame (nam-lite GATE_KEY_PORT_PLAN.md, step 0
-point 2: four instructions more, checked there against GK33's code fed by the stock receive).
+"""Key Listen Output routing, DSP and model-database part (NAM_KEY_LISTEN_OUT=1, docs/SIDECHAIN.md; needs
+NAM_KEY_LISTEN). ListenOut takes DSP0's feed straight from DSP1's link frame.
 
 The Global Setting "Key Listen Output" (key_listen_settings.py; the DSP's values: 1 Phones, 2 Phones + 1/4",
 3 Phones + XLR, 4 Phones + Digital) also puts Listen on that output. The phones always play it, as with Key Listen
@@ -16,12 +14,12 @@ Entry 2 (stage_sidechain's first pass, in key_listen's range 0x8ea06..0x8ea4e; 0
         on top first).
       bus 2 (1/4"), 3 (XLR), 4 / 5 (Digital): the same replacement, only when Key Listen Output (the word LOUT_A) is
         2, 3, 4 respectively (bus 5 counts as 4); bus 11 only read. Otherwise the stock read alone.
-    Every modifier register it uses is set first (other primitives leave M1 / M2 / M12 / M6 / M14 changed: GK32H).
+    Every modifier register it uses is set first (other primitives leave M1 / M2 / M12 / M6 / M14 changed).
   ListenOut control (pid R4, value at R8, state R12): pid 2 -> LOUT_A (a float value is made int); then on to the stock
     control (0x610f4f: it sets pid 1 only and ignores pid 2).
   LOUT_A = word 0 of mono bus 11 (0xe70c2): no graph uses mono bus 11 (checked), nothing refers to it.
-  Registry row 0x200598 (0x105): the stock read's init, our control, ListenOut, 1 DM word (2 did not boot: GK32G).
-stage_sidechain.py --graphs (last, after Headphones Monitor), besides key_listen's DSP0 85 and the headphone read:
+  Registry row 0x200598 (0x105): the stock read's init, our control, ListenOut, 1 DM word (with 2 the Floor did not boot).
+stage_sidechain.py --graphs (last), besides key_listen's DSP0 85 and the headphone read:
   Blob 0, DSP1: the stock stereo reads of buses 2, 3, 4, 5 (members 123, 145, 167, 182, with or without Headphones
     Monitor; found by their bus) -> ListenOut, the type only (DSP1's memory unchanged).
   Blob 2 (HD2_AppDSP1): slot 55 `keyListenOutput`, an int input writing pid 2 of those four members; default 1
@@ -116,7 +114,7 @@ ldone:  RTS (LR);
 OUT_BUSES = (2, 3, 4, 5)
 SLOT, NAME, STATE = 55, "keyListenOutput", "keyListenOutputState"
 MIN, MAX, DEFAULT = 1, 4, 1
-N_APP = 57                                                     # HD2_AppDSP1's parameters, stock (and with Headphones Monitor)
+N_APP = 57                                                     # HD2_AppDSP1's parameters, stock
 TYPE_INT = 2
 TMPL_IN_SLOT = 44                                              # phonesSelect's int input (node template)
 INT_INPUT_OP, WRITE_OP = 11, 1
@@ -135,7 +133,7 @@ def assemble():
 def rows(syms):
     row_lw = kl.rows(kl.assemble()[1])[kl.LW_REC]
     return {kl.LW_REC: row_lw,
-            LO_REC: [LO_ID, STOCK_INIT, 0, 0, syms["LC"], syms["LO"], 1, 0]}   # stock init, 1 DM word (GK32G)
+            LO_REC: [LO_ID, STOCK_INIT, 0, 0, syms["LC"], syms["LO"], 1, 0]}   # stock init, 1 DM word
 
 
 def e2_blocks(pm, dm, pack_l48, pack_l32):
@@ -171,7 +169,7 @@ def _sim(pm, mem):
     s.pm.update(pm)
     s.dm.update(mem)
     for k in range(16):
-        s.set(0x20 + k, 7)                                       # dirty M0..M15 (other primitives change them, GK32H)
+        s.set(0x20 + k, 7)                                       # dirty M0..M15 (other primitives change them)
     for k in (1, 2, 3, 12):
         s.set(0x30 + k, 7)                                       # dirty L1, L2, L3, L12
     s.set(0x16, 0x9000)
@@ -180,7 +178,7 @@ def _sim(pm, mem):
 
 
 def simulate(pm, dm, syms):
-    """nam-lite GK33's ListenOut cases on the built Entry 2, with DSP0's feed in the link frame: each output read with
+    """ListenOut's cases on the built Entry 2, with DSP0's feed in the link frame: each output read with
     every Listen Output value, flags on all / part / none / at the 0.5 edge; the phones' read and its hand-over of the
     feed; two blocks in a row with ListenWrite; the control up to its jump to the stock one. M0..M15, L1..L12 dirty and
     I1 garbage on entry. Also: the stock link receive of channels 2 / 3 reads the same frame words.
@@ -380,9 +378,8 @@ def check_mono_bus(b0):
 # ---------------------------------------------------------------- blob 2 (HD2_AppDSP1)
 def apply_blob2(words, sw):
     """Slot SLOT: an int input (phonesSelect's node as the template) writing pid 2 of each output read; the node, C,
-    D and E tables and the member table rewritten at the map's end (Headphones Monitor's appended node / edge tables
-    are dropped first, so the map grows by what it gains; in a stock blob the old tables stay as unused words, as
-    Headphones Monitor leaves its old ones). -> (words, input node, {member: writer node})."""
+    D and E tables and the member table rewritten at the map's end (where they are the map's last already, they are dropped
+    first; in a stock blob the old tables stay as unused words). -> (words, input node, {member: writer node})."""
     x = mb.Blob.load(words)
     assert mb.semantic(mb.Blob.load(x.dump())) == mb.semantic(x), "blob 2 does not survive a re-layout"
     pm = x.pm
@@ -404,7 +401,7 @@ def apply_blob2(words, sw):
     old_mt = pm[pm[10]: pm[10] + 8 * pm[23]]
     for k in x.map_refs:
         assert not (pm[10] <= k < pm[10] + 8 * pm[23]), "a ref inside the member table"
-    if pm[0] + 10 * nA == pm[4] and pm[4] + 4 * nC == len(pm):   # Headphones Monitor's layout: its tables at the end
+    if pm[0] + 10 * nA == pm[4] and pm[4] + 4 * nC == len(pm):   # the tables are the map's last already
         assert all(k < pm[0] for k in x.map_refs) and all(nd[0] < pm[0] for nd in nodes), "data after the tables"
         assert all(t < pm[0] for t in (pm[2], pm[6], pm[8], pm[10])), "another table after the nodes"
         del pm[pm[0]:]

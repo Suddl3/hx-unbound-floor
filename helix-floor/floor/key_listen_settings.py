@@ -1,6 +1,5 @@
 """Key Listen Output's on-unit setting (NAM_KEY_LISTEN_OUT=1; the routing is key_listen_out.py and listen_store_arm.py):
-Global Settings > Ins/Outs, page 3 knob 5, between Headphones Monitor and Digital Output (the owner's layout,
-2026-12-01), as in the builds KLO1..HGT1, which kept it on main-store ID 120 (a pack word now). The key always plays on
+Global Settings > Ins/Outs, page 3 knob 5, between Headphones Monitor and Digital Output. The key always plays on
 the phones; the setting adds an output: Phones (default), Phones+1/4", Phones+XLR, Phones+Digital. Stored in pack word
 132, bits 25..26 (REGISTRY "key_listen.output"): from the far end of the pack words, clear of upstream's next lines.
 

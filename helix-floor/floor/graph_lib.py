@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Shared readers for the DSP graph library (Entry 5), parameter maps and the SHARC loader stream (Entry 2).
 
-Neutral helpers: no stage depends on another stage for them (the Sidechain stage must not need the Headphones
-Monitor's). Ported from helix-floor-nam-lite (stage_phones_ret34b / stage_phones_menu / stage_gate_key2 /
-stage_bus_peek), behaviour unchanged.
+Neutral helpers: no stage depends on another stage for them.
 
 Entry 5: header words [.., .., blob count, directory offset, Blob 0 offset, total words]; directory = (length,
 offset) pairs. Blob 0: word 0xf = composite count, word 0x10 = the composite table (7 words each:
@@ -101,8 +99,8 @@ def map_tables(pm):
 def member_table(pm, n):
     """Map word 23 = n and a fresh member table (word 10, n x 8 zero words) at the map's end, right after the E
     table as in every stock blob. The DSP's map setup (VISA 0x17a95b) walks word 23 entries of 8 words from word
-    10 and sets up any entry whose first word is not 0 as a nested map (nam-lite builds 7..10F ran it into map
-    data and the unit ignored every knob of the block; build 11 fixed it this way)."""
+    10 and sets up any entry whose first word is not 0 as a nested map (left pointing
+    into map data, the unit ignores every knob of the block)."""
     old, k = pm[10], pm[23]
     assert all(v == 0 for v in pm[old: old + 8 * k]), "the old member table is not empty"
     pm[23] = n

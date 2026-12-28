@@ -1,5 +1,5 @@
-"""Exclusive Key Listen on HelixCore's change notify (docs/KEY_LISTEN_EXCLUSIVE.md, docs/KEY_LISTEN_TEST24.md,
-test build 24; replaces hook G of build 23, which sat on a call the block edit screen never uses).
+"""Exclusive Key Listen on HelixCore's change notify (key_listen_arm.py): turning it On in one block
+turns it Off in every other. (Not on the public set call: the block edit screen never uses that.)
 
 Every parameter change that really changed a value, from any path (the block edit screen 0x2814b134 / 0x2814aca8 /
 0x2814a3dc, the public set call 0x2813abdc -> 0x28137944, the queued / controller loop 0x2813f74c), ends with
@@ -38,7 +38,7 @@ OFF, OLD, RESV, RES, CNT, NT, BUF = 0x00, 0x08, 0x10, 0x18, 0x1C, 0x20, 0x24   #
 assert BUF + ITEM <= FRAME and (FRAME + 20) % 8 == 0
 LT, EQ, NE, LO = 0xB, 0x0, sg.Asm.NE, sg.Asm.LO
 G8 = 8                                                             # gate()'s push: frame slots are 8 further up
-# build 25 (`find` = listen_table_arm's FIND): a local param reference per block (B = that model's Listen index)
+# `find` = listen_table_arm's FIND: a local param reference per block (B = that model's Listen index)
 FRAME_T, PRM = 0x154, 0x148                                        # + 20 pushed = 0x168
 assert BUF + ITEM <= PRM and PRM + 9 <= FRAME_T and (FRAME_T + 20) % 8 == 0
 HI = 0x8
@@ -205,7 +205,7 @@ def _subs1(rd): return sg._t16(0x3800 | rd << 8 | 1)                # subs rd, #
 
 def build(find=None, maxidx=LISTEN_B):
     """-> (code, offset of CAVE_H) for a word-aligned base (the code is position independent). `find`:
-    listen_table_arm's FIND (build 25) and the table's largest Listen index; else Hard Gate Mono only."""
+    listen_table_arm's FIND and the table's largest Listen index; else Hard Gate Mono only."""
     return _program(find, maxidx).assemble(0), 0
 
 

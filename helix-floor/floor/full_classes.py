@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
-"""NAM Full beside the Sidechain blocks and Headphones Monitor (build_floor2.py, mixes with F and K or H).
+"""NAM Full beside the Sidechain blocks (build_floor2.py, mixes with F and K).
 
 NAM Full's kernel checks that the block records it borrows are empty: it compares their class words with two addresses in the graph
 library's class table (fn1_layout.CLASS_TABLE + 7 x class), written into the code as numbers. stage_sidechain appends composites to Blob 0,
 and the class table moves to Blob 0's end with them. Left alone, the check would never pass and Full would stay silent.
 
-Headphones Monitor adds members to DSP 1's graph (0x600001), which moves the block records' render entries: fn1_layout.H4_MOVED places NAM
-Full's buffers for that, and records() compares fn1_layout with the finished image's graph.
-
 NAM Full's own checks (fn2_checks, fn6c_checks, stage_model.fn6a_model_checks) compare the DSP program and the graphs with the kernel's build,
-so they run without the two features' DSP side:
+so they run without the Sidechain blocks' DSP side:
     park(s4, pre, kept)   s4 with Entries 2 and 5 from `pre` (the image right before stage_sidechain); s4 as it was goes to `kept`
     unpark(s4, pre, kept) Entries 2 and 5 back from `kept`, and the two numbers set to the class table's new place
 
 The third number is the ARM's: NAM Full's loader (nam_afb) reads the built-in Full table from the memory card by sector and byte, where Entry 5
-holds it (nam_afb.TPL_SECTOR). The two features make the parts of Entry 5 before Blob 0 longer, and the table moves with Blob 0. Left alone, the
-loader finds no table, switches itself off (reason 4) and Full stays silent (NFU3, 2026-12-27). On the finished image:
+holds it (nam_afb.TPL_SECTOR). The blocks make the parts of Entry 5 before Blob 0 longer, and the table moves with Blob 0. Left alone, the
+loader finds no table, switches itself off (reason 4) and Full stays silent. On the finished image:
     place_table(s4)       the loader's sector, byte and sector count set to the table's place
-A stored capture brings the sum of the whole table with it, addresses included, as the released builds have them. The addresses Headphones
-Monitor moves would change that sum, and the loader refuses the capture (reason 0x202: NFU4, 2026-12-27). nam_full_floor.model_table keeps the
-sum with an unused word of the table; check_table compares it in the finished image.
+check(s4) compares fn1_layout with the finished image's graph (records) and the table with the released builds' (check_table: a stored capture
+brings the sum of the whole table with it).
 Both check what they do: nothing but Entries 2 and 5 is swapped, nobody changed them in between, stage_sidechain moved none of NAM Full's
 words, and only the two numbers' bytes change, each found once per copy of the kernel (Entry 2, and image F in Blob 0)."""
 import os
@@ -94,8 +90,8 @@ def park(s4, pre, kept):
 
 
 def class_table_moved(e5_pre, e5):
-    """The two features changed Blob 0 only behind NAM Full's words, in the header and in the class table: every word of NAM Full's part
-    (behind the stock graph) is where it was, and of the classes only DSP 1's graph has another row (Headphones Monitor's members).
+    """The Sidechain blocks changed Blob 0 only behind NAM Full's words, in the header and in the class table: every word of NAM Full's part
+    (behind the stock graph) is where it was, and so is every class's row.
     -> the class table's (old, new) offset."""
     w0, w1 = gl.e2_words(e5_pre), gl.e2_words(e5)
     a, b = gl.blob(w0, 0), gl.blob(w1, 0)
@@ -105,7 +101,7 @@ def class_table_moved(e5_pre, e5):
     assert STOCK_LEN == old and b[old + n: len(a)] == a[old + n:], "NAM Full's words in Blob 0 moved"
     assert new >= len(a) or new == old, f"the new class table at {new:#x} lies inside the old Blob 0"
     rows = [0x600000 + k for k in range(a[0xF]) if b[new + 7 * k: new + 7 * k + 7] != a[old + 7 * k: old + 7 * k + 7]]
-    assert set(rows) <= {DSP1}, f"the rows of classes {[hex(c) for c in rows]} changed"
+    assert not rows, f"the rows of classes {[hex(c) for c in rows]} changed"
     assert new + 7 * b[0xF] <= len(b)
     return old, new
 

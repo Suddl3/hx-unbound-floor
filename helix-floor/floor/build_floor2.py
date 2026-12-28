@@ -292,6 +292,10 @@ def needs_store(mix):
     return set("PLI") <= set(mix) and bool(set("NV") & set(mix)) and not set("CF") & set(mix)
 
 
+# K, the Sidechain blocks, goes with the page's two builds (floor-web/index.html optionsFor): built, checked and compared with those
+KEY_MIXES = ("SPMNLV", "SMNLFIV")
+
+
 def page_mixes():
     """Every mix the web builder can build, in its REFERENCE table's order."""
     s3 = ["", "S", "P", "M", "SP", "SM", "PM", "SPM"]
@@ -299,7 +303,7 @@ def page_mixes():
     mixes += [m + "L" for m in mixes if "M" in m]
     mixes += [m + "C" for m in mixes] + [m + "F" for m in mixes if "P" not in m]
     mixes += [m + "I" for m in mixes]
-    return [m for m in mixes + [m + "V" for m in mixes if "M" in m] if not needs_store(m)]
+    return [m for m in mixes + [m + "V" for m in mixes if "M" in m] if not needs_store(m)] + [m + "K" for m in KEY_MIXES]
 
 
 def mix_check(mix):
@@ -317,12 +321,16 @@ def mix_check(mix):
         sys.exit("Live look needs the DSP meter and Focus View: switch it on too.")
     if needs_store(mix):
         sys.exit(NEEDS_STORE)
+    if "K" in mix and mix[:-1] not in KEY_MIXES:
+        sys.exit(KEY_ONLY)
     return mix
 
 
 NEEDS_STORE = ("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do "
                "not fit in the firmware's free room together without the NAM store: with the store their modules move into "
                "the larger space the store build makes, so switch the NAM store on (or one of them off).")
+
+KEY_ONLY = "The Sidechain blocks go with the page's two builds only: --mix " + " or ".join(m + "K" for m in KEY_MIXES) + "."
 
 
 MIX_STORE_TITLE = "NAM_STORE_TITLE"

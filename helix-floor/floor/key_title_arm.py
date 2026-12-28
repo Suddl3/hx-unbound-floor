@@ -1,5 +1,4 @@
-"""HGT1 (NAM_KEY_TITLE=1, docs/HGT_TEST1.md): the Sidechain/Key models' names as the owner asked on 2026-12-16
-(HGS_TEST1.md): the picker (block menu) reads "Hard Gate" / "Hard Gate Stereo", as the stock picker plus Stereo;
+"""NAM_KEY_TITLE=1 (docs/SIDECHAIN.md): the Sidechain/Key models' names: the picker (block menu) reads "Hard Gate" / "Hard Gate Stereo", as the stock picker plus Stereo;
 the block title in the parameter section reads "Hard Gate Key" for both; the stereo model gets the stock stereo
 icon right of the title. Entry 4's names, Table 2's short names and the preset ids stay as they are.
 
@@ -70,7 +69,7 @@ def second(titles):
 def ldr(rt, rn, off): assert off % 4 == 0 and off < 128; return sg._t16(0x6800 | off << 4 | rn << 3 | rt)      # ldr rt, [rn, #off]
 
 
-# Up to 26 blocks (TBA1): a compare per preset id, as passed on the unit. More: their texts and branches are out of reach
+# Up to 26 blocks: a compare per preset id. More: their texts and branches are out of reach
 # (1020 and 256 bytes), so the id is searched in a table of rows (preset id, the way from the row to its title).
 # With both sets of names it is always the table, its rows with a second way, to the title of the second set.
 MAX_COMPARES, ROW = 26, 8

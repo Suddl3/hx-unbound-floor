@@ -1,5 +1,5 @@
-"""NAM_KEY_NEW_IDS=1 (docs/NUM_TEST1.md), NAM_KEY_NEW_DEFAULTS=1 (docs/NUM_TEST2.md): block numbers (preset ids) above stock's 832, so that a Sidechain block needs no Legacy
-effect's number. Stock blocks, their presets and their DSP costs stay as they are.
+"""NAM_KEY_NEW_IDS=1, NAM_KEY_NEW_DEFAULTS=1 (docs/SIDECHAIN.md): block numbers (preset ids) above stock's 832, so that a Sidechain block
+needs no Legacy effect's number. Stock blocks, their presets and their DSP costs stay as they are.
 
 Stock 3.80.0 knows the numbers 0..832; 833 (0x341) means "no block" (a cab slot left empty, for one). Two tables are indexed by them:
   MAP    0x284c8758  number -> the model's name index: filled with -1, then from Table 1 at start-up (0x28134d84)
@@ -16,10 +16,10 @@ The uses of a number that check it, `cmp.w rN, #832; bhi` (32 of them):
   SMALL    0x2814058c sees only numbers up to 255
   AMP_FILE 6 guard the file of the saved defaults of amps, preamps and cabs: stock
 The other blocks' saved defaults are in a file of 833 records of 290 bytes, record = number, and its three functions check nothing.
-Without NAM_KEY_NEW_DEFAULTS=1 (NUM1):
+Without NAM_KEY_NEW_DEFAULTS=1:
            D 0x28126f0c (number, out) read; W 0x28126f88 (number, record) write; K 0x28127180 (number) clear
            A number above 832: D answers "none saved" (the record a new file is full of) and W, K do nothing. The file never changes
-With it (NUM2, docs/NUM_TEST2.md) the file gets the records up to MAX: _defaults(). It has the room: Line 6 keeps 800 KB for its two copies,
+With it the file gets the records up to MAX: _defaults(). It has the room: Line 6 keeps 800 KB for its two copies,
 and the file code checks that limit itself. (Unprotected, a save above 832 stays in there as well. What goes wrong then: the records
 skipped over read as junk until they are saved.)
 No other table or file goes by the number (searched: every address the code names with room for 833 records, every file seek).
@@ -37,9 +37,9 @@ DEFAULTS = os.environ.get("NAM_KEY_NEW_DEFAULTS") == "1"                        
 ALL = os.environ.get("NAM_KEY_NEW_IDS_ALL") == "1"                                    # the other 30 blocks too (needs ENABLED)
 STOCK_MAX, NONE, MAX = 832, 833, 868                  # (MAX: a Thumb-2 immediate; 834..865 for all 32 blocks on Legacy numbers)
 COUNT = MAX + 1
-# saved presets name them: fixed. 834, 835: the owner, 2026-12-26
+# saved presets name them: fixed
 IDS = {"HD2_CompressorLAStudioCompKeyMono": 834, "HD2_CompressorLAStudioCompKeyStereo": 835}
-# NAM_KEY_NEW_IDS_ALL=1 (docs/NUM_TEST3.md): the other blocks that took a Legacy effect's number, mono and stereo, 836..865
+# NAM_KEY_NEW_IDS_ALL=1: the other blocks that took a Legacy effect's number, mono and stereo, 836..865
 REST = ("CompressorDeluxeComp", "FilterMutantFilter", "FilterMysterFilter", "FilterAutoFilter", "CompressorAutoSwell", "GateHorizonGate",
         "CompressorRochesterComp", "CompressorKinkyComp", "CompressorRedSqueeze", "Compressor3BandComp", "CompressorOptoComp",
         "DelayDuckedDelay", "FlangerDynamixFlanger", "DelaySwellAdriatic", "DelaySwellVintageDigital")
@@ -144,7 +144,7 @@ def code():
 
 def _defaults(a):
     """The file with a record for each number up to MAX. Line 6's file area has room for 1,412 (two copies of 409,564 bytes). A file from
-    before has 833, or fewer if an older firmware made it (812 on the owner's Floor). So the first save or clear of any number first writes
+    before has 833, or fewer if an older firmware made it (812 on one Floor). So the first save or clear of any number first writes
     blank records ("none saved") from the file's end up to MAX, in the same open file: the file changes as a whole or not at all, as with any
     save. NUM2 began at 833 whatever the length: 812..832 became zeros, and a record that begins with 0 is "one is saved" (stock leaves such
     a gap too when a number far behind the end is saved). It begins at 833 at the latest: stock lets a file grow by a record of junk when its

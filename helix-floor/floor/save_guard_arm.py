@@ -1,6 +1,7 @@
-"""Key Listen save guard, main-program part (docs/KEY_LISTEN_SAVE_GUARD.md, test build 15).
+"""Key Listen save guard, main-program part (key_listen_arm.py).
 
-Nothing the unit stores may hold Hard Gate Mono's Key Listen On. Two hooks, one check each:
+Nothing the unit stores may hold a block's Key Listen On. The text below says it for one block, Hard Gate Mono (preset id 122, Listen = value 8),
+as the code without a table does; the build passes `zero`, listen_table_arm's ZERO, which knows every Sidechain block. Two hooks, one check each:
 
 A. Preset save. Every preset written (front panel, HX Edit, storage) packs HelixCore's copy of each block
    through the block-body packer 0x280fff68, which packs the knob values with `bl 0x280ff414`
@@ -116,86 +117,27 @@ def _check(a, reg, off, done):
         a.raw(strbw(2, reg, off + VAL + k))
 
 
-# ---------------------------------------------------------------- Key marker (test builds 17 and 19)
-# Diagnostic only. Key (slot 6 = value index 5, int: 0 Self, 1 DI, shown "Guitar") set to DI in a Hard Gate Mono
-# body with at least 6 values. Build 17 (load_guard_arm, hook C, docs/KEY_LISTEN_TEST17.md); build 19 (hook A,
-# `mark=True`, docs/KEY_LISTEN_TEST19.md): Key = Guitar after a save and reload proves the stored gate went
-# through hook A.
-KEY_IDX, KEY_NMIN, KEY_DI, INT_T = 5, 6, 1, 2   # Key: value index 5, int list (0 Self, 1 DI); value type 2 = int
-KEY_T = 0x0D + 5 * KEY_IDX                       # the type byte (0x26); the 4 value bytes follow
-
-
-def mark_key(a, reg, off, done):
-    """Set Key to DI (int 1) in a Hard Gate Mono body at `reg` + `off` with >= KEY_NMIN values, else branch to
-    `done`. Uses r2, r3 only."""
-    a.raw(ldrb(2, reg, off + 0x0B)); a.raw(cmpi(2, KEY_NMIN)); a.bcc(Asm.LO, done)
-    a.raw(ldrb(2, reg, off + 1)); a.raw(cmpi(2, PID)); a.bcc(Asm.NE, done)
-    a.raw(ldrb(2, reg, off + 2)); a.raw(ldrb(3, reg, off + 3)); a.raw(orrs(2, 3))
-    a.raw(ldrb(3, reg, off + 4)); a.raw(orrs(2, 3)); a.bcc(Asm.NE, done)
-    a.raw(movs(2, INT_T)); a.raw(strbw(2, reg, off + KEY_T))
-    a.raw(movs(2, KEY_DI)); a.raw(strbw(2, reg, off + KEY_T + 1))
-    a.raw(movs(2, 0))
-    for k in (2, 3, 4):
-        a.raw(strbw(2, reg, off + KEY_T + k))
-
-
-# ---------------------------------------------------------------- probes (test build 18, docs/KEY_LISTEN_TEST18.md)
-# Diagnostic only. The Global Settings line is the format string "TAG Firmware %01d..." at 0x280c422c
-# (stage_build_tag.py); with --tag "GK18....." its five dots (0x280c4230..34) become hit letters:
-#   +0 hook A: '.' never ran, 'a' ran on some block, 'A' ran on a Hard Gate Mono; +1 that gate's value count ('0' + n)
-#   +2 hook C: '.', 'c', 'C';                                                  +3 that gate's value count
-#   +4 hook B: '.', 'b', 'B' (type 6 Hard Gate Mono)
-PROBE_VA = 0x280C4230
-PROBE_TAG = "GK18....."
-P_A, P_C, P_B = 0, 2, 4
-
-
-def _probe(a, reg, off, k, lo, hi, with_n, done, typecheck=False):
-    """r3 = PROBE_VA (loaded by the caller). Mark position k: lo if still '.', hi (and the value count at k + 1)
-    when the body at reg + off is Hard Gate Mono (and, with typecheck, the byte at reg is item type 6).
-    Uses r2 only (r3 holds the address)."""
-    skip = done + "_any"
-    a.raw(ldrb(2, 3, k)); a.raw(cmpi(2, ord("."))); a.bcc(Asm.NE, skip)
-    a.raw(movs(2, ord(lo))); a.raw(strbw(2, 3, k))
-    a.label(skip)
-    if typecheck:
-        a.raw(ldrb(2, reg, 0)); a.raw(cmpi(2, BLOCK_TYPE)); a.bcc(Asm.NE, done)
-    a.raw(ldrb(2, reg, off + 1)); a.raw(cmpi(2, PID)); a.bcc(Asm.NE, done)
-    for j in (2, 3, 4):
-        a.raw(ldrb(2, reg, off + j)); a.raw(cmpi(2, 0)); a.bcc(Asm.NE, done)
-    a.raw(movs(2, ord(hi))); a.raw(strbw(2, 3, k))
-    if with_n:
-        a.raw(ldrb(2, reg, off + 0x0B)); a.raw(addsi(2, 0x30)); a.raw(strbw(2, 3, k + 1))
-    a.label(done)
-
-
 def ldr_lr_sp(imm): return _t32(0xF8DD, 0xE000 | imm)    # ldr.w lr, [sp, #imm]
 def push_r2_lr(): return _t16(0xB504)
 def add_sp8(): return _t16(0xB002)                         # add sp, #8
 
 
 def zero_call(a, body_reg, off, lit="lzero"):
-    """Build 25 (`zero` = listen_table_arm's ZERO): r2 = body (reg + off); blx ZERO. Clobbers r2, r3, lr."""
+    """`zero` = listen_table_arm's ZERO: r2 = body (reg + off); blx ZERO. Clobbers r2, r3, lr."""
     a.raw(addw_imm(2, body_reg, off) if off else mov(2, body_reg))
     a.ldr_lit(3, lit)
     a.raw(blx(3))
 
 
-def _program(probe=False, mark=False, zero=None):
+def _program(zero=None):
     a = Asm()
     # CAVE_A: entered by blx from SITE_A, lr = RET_A | 1; r4 = writer, r5 = body
     a.label("A")
     a.raw(addw_imm(1, 5, 0x0B))                    # (the site's add.w r1, r5, #0xb)
     a.raw(mov(0, 4))                               # (the site's mov r0, r4)
-    if probe:
-        a.ldr_lit(3, "probeA")
-        _probe(a, 5, 0, P_A, "a", "A", True, "pA")
-    if mark:                                       # test build 19 only
-        mark_key(a, 5, 0, "markA")
-        a.label("markA")
     if zero is None:
         _check(a, 5, 0, "goA")
-    else:                                          # build 25: the model table (r0, r1 kept; lr saved around the call)
+    else:                                          # the model table (r0, r1 kept; lr saved around the call)
         a.raw(push_r2_lr())
         zero_call(a, 5, 0)
         a.raw(ldr_lr_sp(4)); a.raw(add_sp8())
@@ -204,8 +146,6 @@ def _program(probe=False, mark=False, zero=None):
     a.word("packv", PACK_VALUES | 1)
     if zero is not None:
         a.word("lzero", zero | 1)
-    if probe:
-        a.word("probeA", PROBE_VA)
     # CAVE_B: entered by blx from SITE_B, lr = RET_B | 1; r5 = buffer, r7 = context
     a.label("B")
     a.raw(mov(2, 5)); a.raw(mov(1, 13)); a.raw(mov(0, 7))   # (the site's three moves; sp before our push)
@@ -213,28 +153,23 @@ def _program(probe=False, mark=False, zero=None):
     a.raw(mov(4, 2))
     a.ldr_lit(3, "copyb")
     a.raw(blx(3))                                  # r0 = 0x2814019c's result, kept to the end
-    if probe:
-        a.ldr_lit(3, "probeB")
-        _probe(a, 4, 5, P_B, "b", "B", False, "pB", typecheck=True)
     a.raw(ldrb(2, 4, 0)); a.raw(cmpi(2, BLOCK_TYPE)); a.bcc(Asm.NE, "doneB")
     if zero is None:
         _check(a, 4, 5, "doneB")                   # body at buffer + 5
     else:
-        zero_call(a, 4, 5, "lzeroB")               # build 25: the model table (r0 kept)
+        zero_call(a, 4, 5, "lzeroB")               # the model table (r0 kept)
     a.label("doneB")
     a.raw(pop_r4_pc())
     a.word("copyb", COPY_BLOCK | 1)
     if zero is not None:
         a.word("lzeroB", zero | 1)
-    if probe:
-        a.word("probeB", PROBE_VA)
     return a
 
 
-def build(probe=False, mark=False, zero=None):
-    """-> (code, offset of CAVE_A, offset of CAVE_B) for a word-aligned base. `zero`: listen_table_arm's ZERO
-    (build 25), else the Hard Gate Mono check inline (builds 15..24)."""
-    a = _program(probe, mark, zero)
+def build(zero=None):
+    """-> (code, offset of CAVE_A, offset of CAVE_B) for a word-aligned base. `zero`: listen_table_arm's ZERO,
+    else the Hard Gate Mono check inline."""
+    a = _program(zero)
     code = a.assemble(0)
     labels, pc = {}, 0
     for it in a.items:
@@ -251,27 +186,25 @@ def site_patches(cave_a, cave_b):
     return {SITE_A: far(1, cave_a), SITE_B: far(3, cave_b)}
 
 
-def apply(im, put, log, probe=False, mark=False, zero=None):
+def apply(im, put, log, zero=None):
     """stage_main's hook: `im` is its Image, `put` its cave allocator (returns the word-aligned address)."""
     for va, want in STOCK.items():
         assert im.rd(va, len(want)) == want, f"save guard site {va:#x} is not stock: {im.rd(va, len(want)).hex()}"
-    code, oa, ob = build(probe, mark, zero)
+    code, oa, ob = build(zero)
     va = put(code)
     assert va % 4 == 0
-    assert _program(probe, mark, zero).assemble(va) == code
+    assert _program(zero).assemble(va) == code
     for site, b in site_patches(va + oa, va + ob).items():
         assert len(b) == len(STOCK[site])
         im.wr(site, b)
     log.append(f"Key Listen save guard: {len(code)} B at {va:#x} (A {va + oa:#x}, B {va + ob:#x}); "
                f"sites {SITE_A:#x} (preset pack), {SITE_B:#x} (block copy: user default, Favorites)"
-               + (f"; PROBES -> {PROBE_VA:#x}" if probe else "")
-               + ("; KEY MARKER on hook A (Key = DI)" if mark else "")
                + (f"; model table ZERO {zero:#x}" if zero is not None else ""))
-    return va, oa, ob, probe, mark, zero
+    return va, oa, ob, zero
 
 
-def verify(im, va, oa, ob, probe=False, mark=False, zero=None):
-    code = build(probe, mark, zero)[0]
+def verify(im, va, oa, ob, zero=None):
+    code = build(zero)[0]
     assert im.rd(va, len(code)) == code
     for site, b in site_patches(va + oa, va + ob).items():
         assert im.rd(site, len(b)) == b

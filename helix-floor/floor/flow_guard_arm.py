@@ -1,7 +1,7 @@
-"""Key Listen flow guard, main-program part (docs/KEY_LISTEN_TEST20.md, test build 20).
+"""Key Listen flow guard, main-program part (key_listen_arm.py).
 
-GK15..GK19 showed presets are not stored through the block packer (hook A) nor loaded through the body unpacker
-(hook C). The trace (docs/KEY_LISTEN_TEST19.md): a front-panel save runs 0x28106af4 (msgpack) and then 0x28106c54,
+Presets are not stored through the block packer (hook A) nor loaded through the body unpacker
+(hook C). A front-panel save runs 0x28106af4 (msgpack) and then 0x28106c54,
 whose presetSerializer (0x280fc398 / 0x280fc29c) writes HelixCore's flow buffers into the file as raw images
 (0x16a9 bytes = 1 + 20 grid items of 0x122: type byte, u32 id, body at +5). Every flow buffer is filled by
 HelixCore's 0x28137fd8, which calls the whole-flow writer 0x281401d8 from exactly one place.
@@ -13,7 +13,7 @@ D. The 10 bytes at SITE_D (`mov r2, r7; mov r1, r8; mov r0, r6; bl 0x281401d8`; 
    9 values gets value 8 (Key Listen) = 0. Returns to 0x2813801a with r0 = 0x281401d8's result; r4 restored;
    r1..r3, ip are scratch (the caller reads none of them before writing).
 
-E. (test build 21, `load=True`, docs/KEY_LISTEN_TEST21.md) Preset load. Every stored flow image reaches HelixCore
+E. (`load=True`) Preset load. Every stored flow image reaches HelixCore
    through 0x28137f30 (callers: 0x280fde28, the stored raw image `da 16 a9` or the older msgpack form unpacked into
    0x281dd46c; 0x280fe4e0 twice, a built image at 0x281dbdc0; all pass 0x16a9 bytes in RAM), which hands it to the
    whole-flow reader 0x28146c14 (then 0x2813b43c reads the same buffer). The 10 bytes at SITE_E (`mov r2, r7;
@@ -59,7 +59,7 @@ def _walk(a, sfx="", zero=None):
     if zero is None:
         sg._check(a, 4, 5, "next" + sfx)           # body at item + 5; uses r2, r3 only
     else:
-        sg.zero_call(a, 4, 5, "lzero" + sfx)       # build 25: the model table (r0, r1, r4 kept)
+        sg.zero_call(a, 4, 5, "lzero" + sfx)       # the model table (r0, r1, r4 kept)
     a.label("next" + sfx)
     a.raw(addw(4, 4, ITEM))
     a.raw(cmp_reg(4, 1)); a.bcc(sg.Asm.NE, "loop" + sfx)

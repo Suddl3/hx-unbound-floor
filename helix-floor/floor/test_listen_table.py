@@ -48,10 +48,10 @@ def body(pid, n, seed=0):
     return t.body(pid, vals, [rnd.choice([1, 2, 3]) for _ in range(n)])
 
 
-# The guard tests copied from nam-lite (test_save_guard ... test_notify_guard) check Hard Gate Mono (preset id 122,
+# The guards' own tests (test_save_guard ... test_notify_guard) check Hard Gate Mono (preset id 122,
 # Listen = value 8) bodies: run in table mode, the hooks get that one-row table. The as-built table (lt.MODELS, the
 # Sidechain/Key models) is checked by consistent() and the assignments / Clear Listen / warning tests.
-GK30_MODELS = [("HD2_GateHardGateMono", 122, 8)]
+ONE_ROW = [("HD2_GateHardGateMono", 122, 8)]
 
 
 def unit():
@@ -90,7 +90,7 @@ def guards_in_table_mode():
     """Every earlier guard test with each hook calling the table (MODELS)."""
     import clip_guard_arm, flow_guard_arm, load_guard_arm, notify_guard_arm, save_guard_arm
     import test_clip_guard, test_flow_guard, test_load_guard, test_notify_guard
-    code, of, oz, _ = lt.build(GK30_MODELS)        # the earlier tests' gate: Hard Gate Mono (pid 122, Listen 8)
+    code, of, oz, _ = lt.build(ONE_ROW)        # the earlier tests' gate: Hard Gate Mono (pid 122, Listen 8)
     find, zero = LT_VA + of, LT_VA + oz
     saved = {m: m.build for m in (save_guard_arm, load_guard_arm, flow_guard_arm, clip_guard_arm, notify_guard_arm)}
     t.Cpu.preload = [(LT_VA, code)]
@@ -202,7 +202,7 @@ def sidechain_models():
 
 def consistent():
     import save_guard_arm as sg
-    assert GK30_MODELS == [("HD2_GateHardGateMono", sg.PID, sg.IDX)] and sg.NMIN == sg.IDX + 1
+    assert ONE_ROW == [("HD2_GateHardGateMono", sg.PID, sg.IDX)] and sg.NMIN == sg.IDX + 1
     assert lt.body_off(sg.IDX) == sg.VAL
     import key_listen as kl                                                    # Listen = slot 9 = value index 8
     import stage_sidechain as sc

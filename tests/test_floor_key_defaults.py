@@ -1,4 +1,4 @@
-"""NAM_KEY_NEW_DEFAULTS=1 (helix-floor/floor/more_ids.py, docs/NUM_TEST2.md): saved defaults ("save as user default") for the block
+"""NAM_KEY_NEW_DEFAULTS=1 (helix-floor/floor/more_ids.py): saved defaults ("save as user default") for the block
 numbers above 832.
 
 Needs the stock Floor 3.80.0 file (HX_FLOOR_HXF) and unicorn. Line 6's own file code runs from the finished main program, down to the two
@@ -113,7 +113,7 @@ def record(n, salt=0):
 
 @pytest.fixture(scope="module")
 def e0s(tmp_path_factory):
-    """(Entry 0 of stock, with the numbers only (NUM1), with their saved defaults too (NUM2))."""
+    """(Entry 0 of stock, with the numbers only, with their saved defaults too)."""
     pytest.importorskip("unicorn")
     import patch_amp as pa
     stock = os.environ.get("HX_FLOOR_HXF")
@@ -193,7 +193,7 @@ def test_clearing_first(e0s, card):
 
 
 def short_card(e0s, count):
-    """A card with the file of an older firmware, which knew fewer blocks (812 on the owner's Floor), some defaults saved."""
+    """A card with the file of an older firmware, which knew fewer blocks (812 on one Floor), some defaults saved."""
     im = t.sm.Image(e0s[0])
     im.wr(mi.FILL, mi.sg.movw(4, count))               # (how many blank records a new file gets)
     card = {}
@@ -209,7 +209,7 @@ def short_card(e0s, count):
 @pytest.mark.firmware
 @pytest.mark.parametrize("count", [700, 812, 832])
 def test_a_file_from_older_firmware(e0s, count):
-    """NUM2's fault on the Floor: the first save must not leave a gap between the file's end and 833, whatever is saved or cleared first."""
+    """The first save must not leave a gap between the file's end and 833, whatever is saved or cleared first."""
     card, saved = short_card(e0s, count)
     want = {n: saved.get(n, BLANK) for n in range(COUNT)}
     for first in (834, 868, count - 1, count, count + 1, 0) if count == 812 else (834, count - 1):
@@ -299,7 +299,7 @@ def test_back_to_stock_and_forth(e0s, card):
     ours = Floor(e0s[2], mi.ITEMS, dict(card[0]))
     ours.save(834, record(834)); ours.save(868, record(868))
     old = ours.all()
-    for k, items in ((0, mi.OLD_ITEMS), (1, mi.ITEMS)):                         # stock, and NUM1
+    for k, items in ((0, mi.OLD_ITEMS), (1, mi.ITEMS)):                         # stock, and the numbers only
         other = Floor(e0s[k], items, dict(ours.card))
         assert other.all() == old
         other.save(300, record(300)); other.clear(1); other.save(832, record(832))
@@ -322,7 +322,7 @@ def test_reset_clears_them_too(e0s, card):
 
 @pytest.mark.firmware
 def test_without_the_flag(e0s, card):
-    """NUM1: the new numbers never get to the file."""
+    """The new numbers never get to the file."""
     floor = Floor(e0s[1], mi.ITEMS, dict(card[0]))
     old = floor.all()
     floor.save(834, record(834)); floor.clear(835)

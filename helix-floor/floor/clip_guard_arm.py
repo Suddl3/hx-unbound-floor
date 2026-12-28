@@ -1,6 +1,6 @@
-"""Key Listen clipboard guard, main-program part (docs/KEY_LISTEN_TEST22.md, test build 22).
+"""Key Listen clipboard guard, main-program part (key_listen_arm.py).
 
-GK21 on the unit: a block copied with Listen On is pasted with Listen On. Trace (stock 3.80.0): HelixCore keeps one
+Without it a block copied with Listen On is pasted with Listen On. Stock 3.80.0's HelixCore keeps one
 block clipboard, a 0x122-byte grid item (type byte, u32 id, body at +5) at core + 0x50ec. Only two API calls fill
 it, both with the item writer 0x2813f9ec (the one the flow buffers and hook B's copy use): 0x281394ac and
 0x28139548 (front-panel handler 0x280afffc; 0x28139548 also from the remote handler 0x280f32fc, command 0x53). Every
@@ -40,7 +40,7 @@ def _program(zero=None):
     if zero is None:
         sg._check(a, 1, 5, "done")                 # body at item + 5; uses r2, r3 only
     else:
-        sg.zero_call(a, 1, 5)                      # build 25: the model table
+        sg.zero_call(a, 1, 5)                      # the model table
     a.label("done")
     a.raw(sg.mov(0, 4))                            # (stock: mov r0, r4; bl 0x2813e654)
     a.ldr_lit(IP, "unlock")

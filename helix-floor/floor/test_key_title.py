@@ -1,4 +1,4 @@
-"""HGT1 (NAM_KEY_TITLE=1, key_title_arm.py, docs/HGT_TEST1.md): the title and stereo-icon hooks in test_save_guard's
+"""NAM_KEY_TITLE=1 (key_title_arm.py): the title and stereo-icon hooks in test_save_guard's
 Thumb interpreter, from the patched stock sites through the caves, with stubs of the two stock title calls.
 
 T (from 0x280ac1b2): Hard Gate Key (382) and Hard Gate Key Stereo (518) set the title "Hard Gate Key" (64 bytes

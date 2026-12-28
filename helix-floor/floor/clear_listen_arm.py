@@ -1,11 +1,9 @@
-"""Clear Listen: an Action menu item that turns Key Listen Off in every block (docs/KEY_LISTEN_CLEAR.md,
-docs/KEY_LISTEN_TEST27.md, test build 27).
+"""Clear Listen: an Action menu item that turns Key Listen Off in every block (key_listen_arm.py).
 
 The block Action panel (ACTION on a selected block) has 2 pages of 6 slots for a normal processing block; items are
-`page * 6 + slot`, stock items 0..7, page 2 slots 2..5 empty. The owner placed Clear Listen on page 2, slot 3
+`page * 6 + slot`, stock items 0..7, page 2 slots 2..5 empty. Clear Listen is on page 2, slot 3
 (item 8, slot index 2). It is drawn as text ("Clear / Listen"), the way stock draws Snapshot Bypass in slot 4:
-the image store's index partition has no room for a new picture (KEY_LISTEN_CLEAR.md); a picture can replace the
-text later (Listen graphics).
+the image store's index partition has no room for a new picture for it.
 
 I. Draw, 0x280acb44 (view in r7, page at view + 0x61): every page ends at DRAW_SITE = 0x280accb4 (`movs r1, #0;
    mov r0, r1; bl 0x280cda90`, 8 bytes; nothing branches into them) -> `ldr.w pc, [pc]; .word CAVE_I`.
@@ -30,16 +28,7 @@ J. Press, 0x280afffc (item in r7, view in r5): PRESS_SITE = 0x280b040a (`cmp r7,
    panel's own getter do the same here).
 
 Stack: J uses 0x150 bytes (8-byte aligned); r4..r7 restored (r7 = the position counter). I uses no stack.
-
-NAM_CL_DIAG=1 (test build HGS1D, docs/HGS_TEST1D.md): Clear Listen works on SCL1 and not on HGS1 with the same code,
-4 B later, so the public set call doesn't take in HGS1. With the flag, J does what it does without it, and for every
-block it sets Off (subroutine DFOUND) also keeps SET's result and reads Listen back with GET right after. Instead of
-"Key Listen Off" the message is "CL f<blocks set> s<SET's result, last block> g<the read-back's result> v<the
-read-back value's 4 bytes OR-ed: 0 = Off>", numbers in hex ("-2c" = -44), shown DIAG_MS. The text is built in a
-buffer in the cave (local SRAM, written at run time as hook K's counter is). Stack: J then uses 0x160 bytes; DFOUND
-another 8 (its slots are 8 further up). It can still only turn Listen Off.
 """
-import os
 import struct
 
 import excl_guard_arm as eg
@@ -64,7 +53,7 @@ HANDLE, COPY, GET, SET, MSG = 0x28114A1C, 0x281384B0, 0x2813AAB8, 0x2813ABDC, 0x
 MSG_TEXT, MSG_MS = f"{key_words.WORD} Listen Off".encode(), 1000
 # param A = -2, as the panel's own getter (0x280ad9f4) for a normal block. Not -3: the getter (0x2813ee40) and the
 # setter (0x2813f3f4) take A = -3 on a block as "its second model" (r2 = 1), which a one-model block such as a Hard
-# Gate doesn't have, so the read fails (GK27 on the unit: message shown, Listen stayed On).
+# Gate doesn't have, so the read fails (on a Floor: message shown, Listen stayed On).
 A_BLOCK = 0xFFFFFFFE
 BLOCKS, ITEM, BLOCK_TYPE = 40, 0x122, sg.BLOCK_TYPE
 PER_PATH, SKIP_POS = 20, (10, 19)                                  # path ends: stock (0x280b051a, 0x2813aad2) special-cases them
@@ -75,19 +64,6 @@ FRAME = 0x13C                                                      # + 20 pushed
 PRM, OLD, BUF = 0x00, 0x0C, 0x14                                   # frame: param (9), value (5), item copy
 assert BUF + ITEM <= FRAME and (FRAME + 20) % 8 == 0
 EQ, NE, LT, HI = 0x0, 0x1, 0xB, 0x8
-# ---- NAM_CL_DIAG (test build HGS1D)
-DIAG = os.environ.get("NAM_CL_DIAG") == "1"
-DIAG_MS = 4000
-FRAME_D = 0x14C                                                    # + 20 pushed = 0x160
-CNT, SETR, GETR, VAL = 0x138, 0x13C, 0x140, 0x144                 # frame (diag): blocks set, results, read-back value
-assert BUF + ITEM <= CNT and VAL + 4 <= FRAME_D and (FRAME_D + 20) % 8 == 0
-MSG_BUF = 48                                                       # "CL f.. s-........ g-........ v.." + NUL fits
-GE, HS, LO = 0xA, 0x2, 0x3
-
-
-def negs(rd, rm): return eg._t16(0x4240 | rm << 3 | rd)                # negs rd, rm (rsbs rd, rm, #0)
-def lsrs_reg(rdn, rm): return eg._t16(0x40C0 | rm << 3 | rdn)          # lsrs rdn, rm
-def ands(rdn, rm): return eg._t16(0x4000 | rm << 3 | rdn)              # ands rdn, rm
 
 
 def _call(a, lit):
@@ -180,72 +156,7 @@ def _set_off(a):
     _call(a, "set")                                      # result ignored
 
 
-def _emit(a, text):
-    """r1 = the write pointer: `text`'s bytes, r1 advanced; r2 lost."""
-    for ch in text:
-        a.raw(sg.movs(2, ord(ch))); a.raw(eg.strb(2, 1, 0)); a.raw(sg.addsi(1, 1))
-
-
-def _diag_found(a):
-    """DFOUND (bl, from the scan; r1 = &value (On), r4 = handle, r5 = n): Off through SET as _set_off, then its result,
-    the count, a read-back through GET and its value's bytes OR-ed into the frame. r0..r3, ip lost."""
-    P = 8                                                # push {r3, lr}: the frame's slots 8 further up
-    a.label("dfound")
-    a.raw(eg.push_r3_lr())
-    a.raw(sg.movs(2, 0))
-    for k in range(1, 5):
-        a.raw(eg.strb(2, 1, k))                          # Off: its own type byte, 4 zeros
-    a.raw(sg.mov(0, 4)); a.raw(sg.mov(1, 5)); a.raw(eg.add_rd_sp(2, PRM + P)); a.raw(eg.add_rd_sp(3, OLD + P))
-    _call(a, "set")
-    a.raw(eg.str_sp(0, SETR + P))
-    a.raw(eg.ldr_sp(0, CNT + P)); a.raw(sg.addsi(0, 1)); a.raw(eg.str_sp(0, CNT + P))
-    a.raw(eg.add_rd_sp(3, OLD + P)); a.raw(sg.movs(2, 0))
-    for k in range(5):
-        a.raw(eg.strb(2, 3, k))                          # out = 0
-    a.raw(sg.mov(0, 4)); a.raw(sg.mov(1, 5)); a.raw(eg.add_rd_sp(2, PRM + P))
-    _call(a, "get")
-    a.raw(eg.str_sp(0, GETR + P))
-    a.raw(eg.add_rd_sp(1, OLD + P))
-    a.raw(sg.ldrb(2, 1, 1)); a.raw(sg.ldrb(3, 1, 2)); a.raw(sg.orrs(2, 3))
-    a.raw(sg.ldrb(3, 1, 3)); a.raw(sg.orrs(2, 3)); a.raw(sg.ldrb(3, 1, 4)); a.raw(sg.orrs(2, 3))
-    a.raw(eg.str_sp(2, VAL + P))
-    a.raw(eg.pop_r3_pc())
-
-
-def _diag_hex(a):
-    """HEX (bl; r0 = a signed value, r1 = the write pointer): '-' if negative, then hex digits without leading zeros
-    (at least one); r1 advanced. r0, r2, r3, r6 lost (r4..r7 are free here: J restores them)."""
-    a.label("hex")
-    a.raw(sg.cmpi(0, 0)); a.bcc(GE, "hpos")
-    a.raw(sg.movs(2, 0x2D)); a.raw(eg.strb(2, 1, 0)); a.raw(sg.addsi(1, 1)); a.raw(negs(0, 0))
-    a.label("hpos")
-    a.raw(sg.movs(3, 28))
-    a.label("hlead")
-    a.raw(sg.cmpi(3, 0)); a.bcc(EQ, "hdig")
-    a.raw(sg.mov(2, 0)); a.raw(lsrs_reg(2, 3)); a.raw(sg.cmpi(2, 0)); a.bcc(NE, "hdig")
-    a.raw(lt.subsi(3, 4)); a.bcc(HS, "hlead")           # r3 was 4..28: no borrow, always taken
-    a.label("hdig")
-    a.raw(sg.mov(2, 0)); a.raw(lsrs_reg(2, 3)); a.raw(sg.movs(6, 15)); a.raw(ands(2, 6))
-    a.raw(sg.cmpi(2, 10)); a.bcc(LO, "hnum")
-    a.raw(sg.addsi(2, ord("a") - 10 - ord("0")))
-    a.label("hnum")
-    a.raw(sg.addsi(2, ord("0"))); a.raw(eg.strb(2, 1, 0)); a.raw(sg.addsi(1, 1))
-    a.raw(sg.cmpi(3, 0)); a.bcc(EQ, "hend")
-    a.raw(lt.subsi(3, 4)); a.bcc(HS, "hdig")            # r3 was 4..28: always taken
-    a.label("hend")
-    a.raw(eg.bx(14))
-
-
-def _diag_message(a):
-    a.adr(1, "msgbuf")
-    for text, slot in (("CL f", CNT), (" s", SETR), (" g", GETR), (" v", VAL)):
-        _emit(a, text); a.raw(eg.ldr_sp(0, slot)); a.bl("hex")
-    a.raw(sg.movs(2, 0)); a.raw(eg.strb(2, 1, 0))
-    a.adr(0, "msgbuf"); a.raw(sg.movw(1, DIAG_MS)); _call(a, "msg_fn")
-
-
-def _program_j(find, diag=None):
-    diag = DIAG if diag is None else diag
+def _program_j(find):
     a = lt.Asm()
     a.label("J")
     a.raw(sg.cmpi(7, ITEM_CLEAR)); a.bcc(EQ, "clear"); a.bcc(HI, "bad")
@@ -258,38 +169,24 @@ def _program_j(find, diag=None):
     a.ldr_lit(15, "bad_w")
     a.label("clear")
     a.ldr_lit(14, "done")                                # pop {..., pc} below continues at 0x280b0568
-    if diag:
-        a.raw(eg.push_r4_r7_lr()); a.raw(eg.sub_sp(FRAME_D))
-        a.raw(sg.movs(0, 0))
-        for slot in (CNT, SETR, GETR, VAL):
-            a.raw(eg.str_sp(0, slot))
-        scan(a, lambda a: a.bl("dfound"))
-        _diag_message(a)
-        a.raw(eg.add_sp(FRAME_D)); a.raw(eg.pop_r4_r7_pc())
-        _diag_found(a)
-        _diag_hex(a)
-    else:
-        a.raw(eg.push_r4_r7_lr()); a.raw(eg.sub_sp(FRAME))
-        scan(a, lambda a: _set_off(a))
-        a.adr(0, "msg"); a.raw(sg.movw(1, MSG_MS)); _call(a, "msg_fn")
-        a.raw(eg.add_sp(FRAME)); a.raw(eg.pop_r4_r7_pc())    # -> 0x280b0568: page = 0, redraw, the panel closes
+    a.raw(eg.push_r4_r7_lr()); a.raw(eg.sub_sp(FRAME))
+    scan(a, _set_off)
+    a.adr(0, "msg"); a.raw(sg.movw(1, MSG_MS)); _call(a, "msg_fn")
+    a.raw(eg.add_sp(FRAME)); a.raw(eg.pop_r4_r7_pc())    # -> 0x280b0568: page = 0, redraw, the panel closes
     for k, t in enumerate(ITEMS):
         a.word("jt" if k == 0 else f"jt{k}", t | 1)
     for name, va in (("bad_w", BAD), ("done", DONE), ("handle", HANDLE), ("copy", COPY), ("find", find),
                      ("get", GET), ("set", SET), ("msg_fn", MSG)):
         a.word(name, va | 1)
-    if diag:
-        _words(a, "msgbuf", bytes(MSG_BUF - 1))
-    else:
-        _words(a, "msg", MSG_TEXT)
+    _words(a, "msg", MSG_TEXT)
     return a
 
 
-def build(find, diag=None):
+def build(find):
     """-> (code, offset of CAVE_I, offset of CAVE_J) for a word-aligned base (position independent)."""
     ci = _program_i().assemble(0)
     ci += bytes((-len(ci)) % 4)
-    return ci + _program_j(find, diag).assemble(0), 0, len(ci)
+    return ci + _program_j(find).assemble(0), 0, len(ci)
 
 
 def site_patches(cave_i, cave_j):
@@ -318,8 +215,7 @@ def apply(im, put, log, find):
         im.wr(site, b)
     log.append(f"Clear Listen (hooks I + J): {len(code)} B at {va:#x}; draw {DRAW_SITE:#x} -> {va + oi:#x} "
                f"(page 2 slot {SLOT + 1}: text), press {PRESS_SITE:#x} -> {va + oj:#x} (item {ITEM_CLEAR}); "
-               f"table FIND {find:#x}" + ("; NAM_CL_DIAG: message 'CL f.. s.. g.. v..' (SET's result, read-back), "
-                                          f"{DIAG_MS} ms" if DIAG else ""))
+               f"table FIND {find:#x}")
     return va, oi, oj, find
 
 
@@ -330,7 +226,7 @@ def verify(im, va, oi, oj, find):
         assert im.rd(site, len(b)) == b
 
 
-# ---- build 29: Clear Listen on every Action panel (docs/KEY_LISTEN_TEST29.md)
+# ---- Clear Listen on every Action panel
 # The draw gives an empty position, path Input / Output and split / merge 1 page (0x280acbdc: `movs r0, #1;
 # movs r1, #0; mov r2, r0` = page count 1, clamp the page to 0) and a processing block 2 (0x280ace9c: `movs r0, #2;
 # movs r1, #1; mov r2, r0; b 0x280acbe2`). Both continue at 0x280acbe2. Patched, the 1-page entry is the 2-page one,

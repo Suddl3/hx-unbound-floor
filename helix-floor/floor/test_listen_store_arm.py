@@ -1,5 +1,4 @@
-"""Key Listen Output routing from the settings store write (listen_store_arm.py, hooks W and B; nam-lite test builds
-32K / 32L, here with the setting in a pack word), in test_save_guard's Thumb interpreter with stubs of every stock call.
+"""Key Listen Output routing from the settings store write (listen_store_arm.py, hooks W and B), in test_save_guard's Thumb interpreter with stubs of every stock call.
 
 W(ctx, id, value, flag): the stock write first, once, through the trampoline: its 10 stock bytes run in the
 interpreter (r5 = id, r8 = ctx, sp 0x34 lower; the stub checks them and the caller's r2 / r3) and it resumes at

@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""Key Listen, DSP part (NAM_KEY_LISTEN=1, step 3 of docs/SIDECHAIN.md): hear a Sidechain/Key block's key on the
-headphones. Ported from helix-floor-nam-lite GK14..GK30 (stage_key_listen.py; passed on the unit 2026-12-01 with
-every guard), with one change: ListenRead takes DSP0's feed straight from DSP1's link frame (channels 2 / 3) instead
-of two DSP1 receive members, so Key Listen needs no DSP1 members and does not depend on Headphones Monitor
-(nam-lite docs/GATE_KEY_PORT_PLAN.md, step 0 point 2).
+"""Key Listen, DSP part (NAM_KEY_LISTEN=1, docs/SIDECHAIN.md): hear a Sidechain/Key block's key on the
+headphones. ListenRead takes DSP0's feed straight from DSP1's link frame (channels 2 / 3), so no DSP1 members are added.
 
 The listen feed is stereo bus 11 (no stock graph uses it): left = the key (summed over listening blocks), right =
 the "listening" flag (1.0 per listening block).
 
 Entry 2 (DSP code), two primitives under two ids no graph and no model blob uses (0x838, 0x105), in the code of 0x105
 (ISA 0x8ea2d..0x8ea4e) and in 0x8cd0d..0x8cd3a, a square root and a fast sine of the C library that nothing calls
-(scripts/dsp_dead_code.py; the same place on the Floor, LT and Rack). Up to 2026-12-27 the second was 0x449's code, which the
-Legacy filters V Tron and Voice Box run, so they left the unit. 0x104's code from 0x8ea4e stays stock: Entry 6 uses
-0x104, and GK32 overwrote it and did not boot. Up to 2026-12-25 ListenWrite was 0x20f, which no graph names, but the ten
-wahs' model blobs swap it in as their filter (a tree row's word 1): every build with Key Listen had broken wahs.
+(scripts/dsp_dead_code.py). 0x104's code from 0x8ea4e stays stock: Entry 6 uses 0x104, and a Floor without it
+does not boot. An id may be free in every graph and still be in use: 0x20f is what the ten wahs' model blobs swap in as their filter (a
+tree row's word 1), 0x449 what the Legacy filters V Tron and Voice Box run (scripts/primitive_audit.py lists them all).
   ListenWrite 0x838  adds the key buffer into bus 11 left and 1.0 into bus 11 right
   ListenRead  0x105  the stock stereo read of its bus (the headphone bus 10), then: key = bus 11 + DSP0's feed (link
                      channels 2 / 3 in this DSP's frame, DM(0xc74d3) + 32 / + 48), flag the same; where the flag
@@ -21,12 +17,12 @@ wahs' model blobs swap it in as their filter (a tree row's word 1): every build 
   registry rows 0x2000e8 / 0x200598 take the stock stereo write / read rows' functions (state = bus number);
 Entry 5, Blob 0 (stage_sidechain.py):
   Hard Gate Key  ListenWrite of buffer 1 (the key after the key filters) before the output member, enabled by
-                 root port 0 (the composite's first root port, header word 0 = 1, as nam-lite GK3's Peek)
+                 root port 0 (the composite's first root port, header word 0 = 1)
   DSP0           member 85 (stereo read of bus 1 -> link channels 2 / 3, which DSP1 never receives): bus 11
-  DSP1           the headphone bus 10 read (197, or 238 with Headphones Monitor): stock stereo read -> ListenRead
-                 (the --graphs pass, after Headphones Monitor's stage, which checks the stock headphone group)
+  DSP1           the headphone bus 10 read (member 197): stock stereo read -> ListenRead
+                 (the --graphs pass)
 The model blob: an int input on slot 9 (Key Listen) writing root port 0. Entry 4: KeyListen (slot 9, Off / On,
-"Key Listen" / "Listen"). Entry 0: DSP cost + 10 (GK30: 170 -> 180).
+"Key Listen" / "Listen"). Entry 0: DSP cost + 10.
 """
 import os
 import random
@@ -134,7 +130,7 @@ PORT = 0                                    # Hard Gate Key's root port that ena
 SLOT, NAME = 9, "KeyListen"
 LABELS = ("Off", "On")
 DISPLAY, SHORT = f"{key_words.WORD} Listen", "Listen"
-COST_ADD = 10                               # GK30: 170 -> 180
+COST_ADD = 10
 
 
 def pm_crc(pm, a, n):
@@ -219,7 +215,7 @@ def check_e2(pm, dm):
 def simulate(pm, dm, syms):
     """Both primitives on the built Entry 2: blocks writing, then the headphone read with the flag off, on, on for
     part of the samples, with and without DSP0's feed in the frame (I1 garbage: ListenRead must not use it);
-    L and M registers dirty on entry (the executor and other primitives leave them changed, GK32H). Also: the stock
+    L and M registers dirty on entry (the executor and other primitives leave them changed). Also: the stock
     link receive of channels 2 / 3 on the same memory gives exactly the words ListenRead reads from the frame.
     Returns the most instructions a call."""
     lw, lr = syms["LW"], syms["LR"]

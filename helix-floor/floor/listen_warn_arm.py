@@ -1,6 +1,5 @@
 """Key Listen warning: while any block's Key Listen is On, the stock message "Key Listen On" shows for a second,
-every few seconds (docs/KEY_LISTEN_TEST30.md, test build 30; owner 2026-11-29: instead of graphics, a recurring
-text warning in the same place and style as "Key Listen Off").
+every few seconds, in the place and style of "Key Listen Off" (key_listen_arm.py).
 
 The UI's input-poll loop (0x2808b8c0, the task that also dispatches switch presses, so the Action panel's hook J
 runs here too) sends a class-3 event every pass and then sleeps 10 ms (0x28156af0(10000)). The message box's

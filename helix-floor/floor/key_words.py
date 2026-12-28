@@ -1,4 +1,4 @@
-"""NAM_KEY_SC_NAMES=1 (docs/NUM_TEST3.md): the screen says "Sidechain" / "SC" where it said "Key" (the owner, 2026-12-26; Line 6's own word on
+"""NAM_KEY_SC_NAMES=1 (docs/SIDECHAIN.md): the screen says "Sidechain" / "SC" for what the code calls "Key" (Line 6's own word on
 the Helix Stadium). Block names, block titles, the Key knob, Key Listen, its messages and its Global Setting. Only what is shown changes:
 the names saved presets go by (HD2_..KeyMono, Key, KeyLowCut, KeyHighCut, KeyListen) stay, and so do the blocks' numbers.
 """

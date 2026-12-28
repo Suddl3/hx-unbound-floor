@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NAM_SIDECHAIN=1, step 1 (docs/SIDECHAIN.md): the "Sidechain/Key" folder in Dynamics with Hard Gate Key, a
+"""NAM_SIDECHAIN=1 (docs/SIDECHAIN.md): the "Sidechain/Key" folder in Dynamics with Hard Gate Key, a
 copy of Hard Gate Mono whose key can come from any input. The stock Hard Gate stays stock.
 
 Runs after stage_kernel, before stage_main (which adds the Entry 0 rows and the folder through e0_rows()).
@@ -18,22 +18,21 @@ Entry 4   The model HD2_GateHardGateKeyMono, "Hard Gate Key": Hard Gate Mono's r
 Entry 0   (e0_rows, called by stage_main) Table 1 row (preset id 382, DSP cost 140), Table 2 row (6 parameters),
           folder 3 of category 3 "Sidechain/Key" with the one item.
 
-NAM_KEY_FILTERS=1 (needs NAM_SIDECHAIN=1; step 2, docs/SIDECHAIN.md): key Low Cut / High Cut, nam-lite GK11's
-filters (passed on the unit 2026-11-24) on Hard Gate Key. Two stock biquads (primitive 0x102, copies of the EQ
+NAM_KEY_FILTERS=1 (needs NAM_SIDECHAIN=1): key Low Cut / High Cut. Two stock biquads (primitive 0x102, copies of the EQ
 "Low and High Cut" block's member 2) filter the key buffer 1 -> 1 after InputTap: members 3 high-pass, 4 low-pass;
 core, Level and output become members 5, 6, 7. The model blob sets their pids (type 4 / 3, 19.9 / 20100 Hz, gain 0,
 Q 0.707) and two float inputs on slots 7, 8 write their pid 2; map word 23 = 5. Entry 4 gets KeyLowCut /
-KeyHighCut with the EQ block's ranges and labels ("Low Cut" / "High Cut", short "Hi Cut"; owner 2026-12-15, SCL1;
-KF1..HPD1 showed "Key Low Cut" / "Key High Cut"); DSP cost 140 -> 195 (GK11: + 55).
+KeyHighCut with the EQ block's ranges and labels ("Low Cut" / "High Cut", short "Hi Cut"); DSP cost 140 -> 195.
+The other blocks follow Hard Gate Key: a Model each (below), its stock block's composite and blob with the taps put in.
 
-NAM_KEY_LISTEN=1 (needs NAM_KEY_FILTERS=1; step 3, key_listen.py): Key Listen. ListenWrite / ListenRead code and rows
+NAM_KEY_LISTEN=1 (needs NAM_KEY_FILTERS=1; key_listen.py): Key Listen. ListenWrite / ListenRead code and rows
 (Entry 2); ListenWrite as member 7 of Hard Gate Key (output -> 8), enabled by root port 0; an int input on slot 9
 writing root port 0; Entry 4 KeyListen (Off / On); DSP cost + 10. The system graphs (DSP0 member 85 -> bus 11, DSP1's
-headphone read -> ListenRead) change in a separate pass, `--graphs`, after Headphones Monitor's stage. The guards
+headphone read -> ListenRead) change in a separate pass, `--graphs`. The guards
 (main program: save / load / paste / exclusive / Clear Listen / warning) are stage_main's (key_listen_arm.py).
 
 usage: stage_sidechain.py <in.l6ia> <out.l6ia>
-       stage_sidechain.py --graphs <in.l6ia> <out.l6ia>   (NAM_KEY_LISTEN: the system graphs, after Headphones Monitor)
+       stage_sidechain.py --graphs <in.l6ia> <out.l6ia>   (NAM_KEY_LISTEN: the system graphs)
        stage_sidechain.py --check <image>      (the finished image: InputTap and the model still as built)
 """
 import os
@@ -61,35 +60,35 @@ E_MAIN, E_COPY, E_DSP, E_DB, E_GL = 0, 1, 2, 4, 5
 ENABLED = os.environ.get("NAM_SIDECHAIN") == "1"
 KEY_FILTERS = os.environ.get("NAM_KEY_FILTERS") == "1"
 KEY_LISTEN = kl.ENABLED
-KEY_LISTEN_OUT = klo.ENABLED                   # step 4: Listen Output routing (key_listen_out.py)
-KEY_STEREO = os.environ.get("NAM_KEY_STEREO") == "1"   # Hard Gate Key Stereo (docs/HGK_STEREO_PLAN.md, HGS1)
-KEY_NOISE = os.environ.get("NAM_KEY_NOISE") == "1"     # Noise Gate Key (+ Stereo with NAM_KEY_STEREO; docs/NGK_TEST1.md)
-KEY_COMP = os.environ.get("NAM_KEY_COMP") == "1"       # Deluxe Comp Key (+ Stereo with NAM_KEY_STEREO; docs/DCK_TEST1.md)
+KEY_LISTEN_OUT = klo.ENABLED                   # Listen Output routing (key_listen_out.py)
+KEY_STEREO = os.environ.get("NAM_KEY_STEREO") == "1"   # the stereo models
+KEY_NOISE = os.environ.get("NAM_KEY_NOISE") == "1"     # Noise Gate Key (+ Stereo with NAM_KEY_STEREO)
+KEY_COMP = os.environ.get("NAM_KEY_COMP") == "1"       # Deluxe Comp Key (+ Stereo with NAM_KEY_STEREO)
 KEY_PAIRS = os.environ.get("NAM_KEY_PAIRS") == "1"     # a stereo key from two taps, the 14-item list (key_tap.py, class Pairs)
-KEY_ENVF = os.environ.get("NAM_KEY_ENVF") == "1"       # + the envelope filters: Mutant, Mystery, Autofilter (docs/EFK_TEST1.md)
-KEY_SWELL = os.environ.get("NAM_KEY_SWELL") == "1"     # + Autoswell (docs/AHK_TEST1.md)
-KEY_HORIZON = os.environ.get("NAM_KEY_HORIZON") == "1" # + Horizon Gate (docs/AHK_TEST1.md)
-KEY_ROCHESTER = os.environ.get("NAM_KEY_ROCHESTER") == "1"     # + Rochester Comp (docs/RKK_TEST1.md)
-KEY_KINKY = os.environ.get("NAM_KEY_KINKY") == "1"     # + Kinky Comp (docs/RKK_TEST1.md)
-KEY_STUDIO = os.environ.get("NAM_KEY_STUDIO") == "1"     # + LA Studio Comp (docs/LRS_TEST1.md)
-KEY_SQUEEZE = os.environ.get("NAM_KEY_SQUEEZE") == "1"     # + Red Squeeze (docs/LRS_TEST1.md)
-KEY_3BAND = os.environ.get("NAM_KEY_3BAND") == "1"     # + 3-Band Comp (docs/TBC_TEST1.md)
-KEY_OPTO = os.environ.get("NAM_KEY_OPTO") == "1"       # + Ampeg Opto Comp (docs/ODT_TEST1.md)
-KEY_DELAY = os.environ.get("NAM_KEY_DELAY") == "1"     # + Ducked Delay, in Delay -> Sidechain (docs/ODT_TEST1.md)
-KEY_TRANSIENT = os.environ.get("NAM_KEY_TRANSIENT") == "1"     # + Transient Shaper, a hidden stock model (docs/ODT_TEST1.md)
-KEY_FLANGER = os.environ.get("NAM_KEY_FLANGER") == "1"     # + Dynamix Flanger, in Modulation -> Sidechain (docs/DFK_TEST1.md)
-KEY_SWELL_DELAY = os.environ.get("NAM_KEY_SWELL_DELAY") == "1"     # + Adriatic Swell, Vintage Swell, in Delay -> Sidechain (docs/SDK_TEST1.md)
+KEY_ENVF = os.environ.get("NAM_KEY_ENVF") == "1"       # + the envelope filters: Mutant, Mystery, Autofilter
+KEY_SWELL = os.environ.get("NAM_KEY_SWELL") == "1"     # + Autoswell
+KEY_HORIZON = os.environ.get("NAM_KEY_HORIZON") == "1" # + Horizon Gate
+KEY_ROCHESTER = os.environ.get("NAM_KEY_ROCHESTER") == "1"     # + Rochester Comp
+KEY_KINKY = os.environ.get("NAM_KEY_KINKY") == "1"     # + Kinky Comp
+KEY_STUDIO = os.environ.get("NAM_KEY_STUDIO") == "1"     # + LA Studio Comp
+KEY_SQUEEZE = os.environ.get("NAM_KEY_SQUEEZE") == "1"     # + Red Squeeze
+KEY_3BAND = os.environ.get("NAM_KEY_3BAND") == "1"     # + 3-Band Comp
+KEY_OPTO = os.environ.get("NAM_KEY_OPTO") == "1"       # + Ampeg Opto Comp
+KEY_DELAY = os.environ.get("NAM_KEY_DELAY") == "1"     # + Ducked Delay, in Delay -> Sidechain
+KEY_TRANSIENT = os.environ.get("NAM_KEY_TRANSIENT") == "1"     # + Transient Shaper, a hidden stock model
+KEY_FLANGER = os.environ.get("NAM_KEY_FLANGER") == "1"     # + Dynamix Flanger, in Modulation -> Sidechain
+KEY_SWELL_DELAY = os.environ.get("NAM_KEY_SWELL_DELAY") == "1"     # + Adriatic Swell, Vintage Swell, in Delay -> Sidechain
 DB_PACK = os.environ.get("NAM_DB_PACK") == "1"         # the model database without its hole (db_pack.py)
-KEY_CUT_OFF = os.environ.get("NAM_KEY_CUT_OFF") == "1"     # the key's cuts leave the graph at Off (docs/KCO_TEST1.md)
-KEY_TITLE = os.environ.get("NAM_KEY_TITLE") == "1"     # picker names Model.picker; title / icon: key_title_arm.py (HGT1)
+KEY_CUT_OFF = os.environ.get("NAM_KEY_CUT_OFF") == "1"     # the key's cuts leave the graph at Off
+KEY_TITLE = os.environ.get("NAM_KEY_TITLE") == "1"     # picker names Model.picker; title / icon: key_title_arm.py
 FOLDER = (3, "Sidechain" if KEY_TITLE else "Sidechain/Key")   # category 3 = Dynamics (Mono, Stereo, Legacy): its 4th
-#                                              folder (NAM_KEY_TITLE, HGT1: "Sidechain", owner 2026-12-16)
+#                                              folder
 # Preset id: fixed (saved presets name it). Ids must be <= 832 (a reverse map of 833 entries, FINDINGS.md); stock
 # leaves 380..383, 516..518, 572, 605, 768 free; NAM takes 380 (A2 Lite), 383 / 517 (A2 Full), 516, 572 (Lite 16 / 14), 768 (Pedal).
-# With those gone, a model takes the id of a stock Legacy model (RECLAIM; the owner 2026-12-25: legacy effects may go,
-# the delays last): the stock model's Table 1 row goes, so its name has no preset id, and its item leaves the browser
+# With those gone, a model takes the id of a stock Legacy model (RECLAIM; not with
+# NAM_KEY_NEW_IDS_ALL=1, which has numbers of our own for them): the stock model's Table 1 row goes, so its name has no preset id, and its item leaves the browser
 # list; its database entry, blob and Table 2 row stay. An id may be here only if the code never tests it (the test
-# test_reclaimed_ids_are_safe; docs/SIDECHAIN.md has the others that qualify).
+# test_reclaimed_ids_are_safe).
 RECLAIM = {435: "HD2_DM4VettaComp", 436: "HD2_DM4VettaJuice",
            442: "HD2_FM4QFilter", 443: "HD2_FM4Seeker", 449: "HD2_FM4TronDown", 450: "HD2_FM4TronUp",
            451: "HD2_FM4VoiceBox", 452: "HD2_FM4VTron",
@@ -104,8 +103,8 @@ RECLAIM = {435: "HD2_DM4VettaComp", 436: "HD2_DM4VettaJuice",
 HIDDEN = {586: "HD2_CompressorTransientShaperMono", 587: "HD2_CompressorTransientShaperStereo"}
 COST_PRE = 10                                 # Front's added copy or sum (one 16-sample loop)
 COST_TAP, COST_FILT = 25, 55                  # InputTap at most 315 instructions a call (~0.2% of a DSP, ~19 units
-#                                                of 9,000), rounded up with a margin; the two biquads + 55 (GK11:
-#                                                Hard Gate 115 -> 170). Key Listen: kl.COST_ADD.
+#                                                of 9,000), rounded up with a margin; the two biquads + 55.
+#                                                Key Listen: kl.COST_ADD.
 CORE, LEVEL, SUM = 0x23f0, 0x80, 0x89
 COMP_CORE, ABS, MAX = 0x271a, 0x239d, 0x239e    # Deluxe Comp's core: [audio, detector]; |x|; the larger of two (sample)
 NOISE_CORE = 0x2720                            # Noise Gate's core: inputs [audio, key] as Hard Gate's
@@ -190,7 +189,7 @@ class Model:
     L + R sum -> [2]). io = the stock composite's members (type, kind, in buffers, out buffers), checked first;
     tree = the stock model blob's tree / sub-list paths; meter = the path its op 2 node (gain reduction) reads;
     folder = the stock model's Dynamics folder (0 Mono, 1 Stereo), whose browser item is copied.
-    picker = the folder item's name with NAM_KEY_TITLE=1 (HGT1; the title then shows TITLE, key_title_arm.py);
+    picker = the folder item's name with NAM_KEY_TITLE=1 (the title then shows TITLE, key_title_arm.py);
     n_src = the stock model's number of parameters; core, level = its core's and Level's member types;
     title = the block's title with NAM_KEY_TITLE=1 (one for the mono and the stereo model);
     front = a Front, when member 1's output is not a raw key; ports = the stock composite's root ports (Key Listen
@@ -225,7 +224,7 @@ class Model:
         assert self.kinds.count(8) == 1 and (io[-1][1] == 8 or not front and pairs)    # (Horizon Gate: detectors after it)
 
 
-# Preset ids: fixed (saved presets name them). Hard Gate Key Stereo: 518 (383 in HGS1 / HGT1; that is NAM A2 Full's now).
+# Preset ids: fixed (saved presets name them). Hard Gate Key Stereo: 518.
 MONO = Model("HD2_GateHardGateMono", "HD2_GateHardGateKeyMono", "Hard Gate Key", "Hard Gate Key", 382, 115,
              0x6000e0, 2, [(0, 4, [], [0]), (0, 1, [0], [1]), (CORE, 0, [0, 1], [0]), (LEVEL, 0, [0], [0]),
                            (0, 8, [0], [])], [3, 4], 3, 0, "Hard Gate",
@@ -428,8 +427,7 @@ SQUEEZE_ST = Model("HD2_CompressorRedSqueezeStereo", "HD2_CompressorRedSqueezeKe
 # Low Cut and High Cut (and Key Listen) it goes through twins of the crossover filters, on the same knobs, and each band of it feeds that
 # band's detector. Stereo: a key per side; the stock Detector knob links the sides as before. Line 6's stereo blob leaves the left low
 # band's first filter (member 27) without a knob, at 1000 Hz, and writes the right one's (30) twice. The twins take whatever writers the
-# stock blob in the image has: with NAM_3BAND_FIX=1 (stage_3band_fix.py, run before) both blocks are right, without it both are as
-# Line 6's, and Key = Self is the stock block either way. Preset ids: RECLAIM (L6 Distortion, L6 Drive).
+# stock blob in the image has, so Key = Self is the stock block, and a fix of the stock blob made before this stage fixes both. Preset ids: RECLAIM (L6 Distortion, L6 Drive).
 MIX4, MUTE = 0x236, 0x225
 _3B_BAND = lambda i, b, n: [(_BQ, 0, [i], [b])] + [(_BQ, 0, [b], [b])] * (n - 1)
 _3B_MONO = [(0, 4, [], [0]), (LEVEL, 0, [0], [0])] + \
@@ -519,7 +517,7 @@ DUCKED_ST = Model("HD2_DelayDuckedDelayStereo", "HD2_DelayDuckedDelayKeyStereo",
 # NAM_KEY_TRANSIENT=1: Transient Shaper, a finished stock model that no menu shows (DSP cost 2150 / 3950, as Line 6 set it). Per side, four
 # envelopes on the block's input in pairs (a fast one less a slow one), each pair into a level reading; the knob map turns those into the gains of
 # the sound. The key feeds the envelopes. The stereo block's left ones come after the output member. Ids: its own (HIDDEN).
-# A fault of Line 6's in the stereo one, found on the unit 2026-12-25: Attack and Sustain reach the left side's gains only (members 24, 25),
+# A fault of Line 6's in the stereo one, found on a Floor: Attack and Sustain reach the left side's gains only (members 24, 25),
 # so its right side did nothing. links adds the two for the right side (17, 16), as the mono block has them; all else there is complete.
 READING = 0x92
 _TS_DET = lambda i, a, b, c: [(ENV, 0, [i], [a]), (MUTE, 0, [a], [a]), (ENV, 0, [i], [b])] + ([(_CP, 1, [a], [c])] if c is not None else []) + [
@@ -636,7 +634,7 @@ FILTERS = ((4, 4, 19.9, 7, "KeyLowCut", "LowCut"),
            (5, 3, 20100.0, 8, "KeyHighCut", "HighCut"))
 # NAM_KEY_CUT_OFF=1: a cut's biquads run only while the knob isn't Off, each cut on its own root port, as in the donor.
 # Without it they always run, at 19.9 Hz and 20.1 kHz: Key = Self then differs from stock below 100 Hz, and an envelope
-# filter moves with that (measured on the unit, 2026-12-25). The donor's comparisons, node for node (verify_donor_off):
+# filter moves with that (measured on a Floor). The donor's comparisons, node for node (verify_donor_off):
 # per cut, [(op, its number, None = none)] fed by the knob, and the op that takes them and feeds the port's writer.
 CUT_ON = (([(68, 20.0), (64, 20.0)], 88), ([(64, 20000.0)], 78))
 CMP_NODE, JOIN_NODE = [1, 3, 1, 1, 0, 0], [1, 1, 0, 0, 0, 0]       # (a node's words after its op)
@@ -663,7 +661,7 @@ def verify_donor_off(words):
 
 
 class Layout:
-    """Member layout of a Sidechain/Key model (Hard Gate Key unless `model` says otherwise): step 1 (SC), with the
+    """Member layout of a Sidechain/Key model (Hard Gate Key unless `model` says otherwise): plain, with the
     key filters (KF), with Key Listen too (KL). `out` (KLO, Listen Output) changes no member: only the Listen code
     in Entry 2 (lx) and the system graphs. Members: the stock 0, 1, InputTap, the filters, the stock 2 .. last - 1,
     ListenWrite, the stock output. With a Front: the stock 0, the front's member 1, InputTap, the filters,
@@ -773,7 +771,7 @@ def check_stock_e2(pm, dm):
 def pack48(addr, words):
     """A loader block of 48-bit instructions: the count is the true one and only the data is padded to an even number, as
     stock's two odd blocks. (patch_amp.pack_init_l48 counts the padding: KeyTap's 21 instructions became 22, and the zero
-    fell on the first instruction of the next stock primitive, 0x46f, which 16 delays run. Fixed 2026-12-25.)"""
+    fell on the first instruction of the next stock primitive, 0x46f, which 16 delays run.)"""
     words = [int(x) for x in words]
     raw = b"".join(x.to_bytes(6, 'little') for x in words + [0] * (len(words) & 1))
     return [5, len(words), addr, *struct.unpack('<%dI' % (len(raw) // 4), raw)]
@@ -888,7 +886,7 @@ def check_stock_gate(b0, m=MONO):
 
 
 def stereo_write_template(b0):
-    """A stock stereo bus write of DSP1 (bus 2: member 23), 1 DM word; GK30 took DSP1's 201 (the same record)."""
+    """A stock stereo bus write of DSP1 (bus 2: member 23), 1 DM word."""
     r = list(gl.table(b0, kl.DSP1)[23])
     assert r[6] == kl.ST_WRITE and r[4] == 0 and r[13:16] == [1, 0, 0] and r[11] == 1 and gl.init_list(b0, r) == [1, 2]
     return r
@@ -967,8 +965,8 @@ def add_block(b0, nb, lay):
         pre[2] = pre[12] = ref(init)
         rewired = {k: (ref(i), ref(o)) for k, (i, o) in fr.rewire.items()}
     lw = []
-    if nl:                                             # ListenWrite (GK30's member): key buffer 1 -> bus 11, one DM
-        tmpl = stereo_write_template(b0)               # word, enabled by root port 0 ({2 * port, 0}, as GK3's Peek)
+    if nl:                                             # ListenWrite: key buffer 1 -> bus 11, one DM
+        tmpl = stereo_write_template(b0)               # word, enabled by root port 0 ({2 * port, 0})
         lw_init = ref([1, kl.LBUS])
         en = ref([2, ref([2 * lay.port, 0]), 0])
         r = list(tmpl)
@@ -982,7 +980,7 @@ def add_block(b0, nb, lay):
     tap = [TAP_MEMBER, 0, end, 0, 0, TAP_MEMBER, it.TAP_ID, 0, out_ref, 1, out_ref, 1, tap_init,
            it.DM_WORDS, 0, 0, 0, 0, 0, 0]              # (the link receive's shape: no inputs, one output, pid 1)
     filt = []
-    if nf:                                             # GK11's biquads: buffer 1 -> 1, no enable, an empty init
+    if nf:                                             # the biquads: buffer 1 -> 1, no enable, an empty init
         tmpl = biquad_template(b0)                     # list (the model blob sets the pids)
         for _ in lay.filters:
             r = list(tmpl)
@@ -1371,17 +1369,17 @@ def key_blob(words, comp, lay=LAY):
         ct.extend([k + n, j, 0, n] for n in range(len(tests)))
         nodes.append([at, 0, j + 1] + PORT_NODE)
         ct.append([j, j + 1, 0, 0])
-    knob_to(lay.tap_paths, 1, lay.key_slot, [nodes[0][0], INT_INPUT_OP, 1, 2, 0, 0, 1, 0])   # (nam-lite build 3's Key input)
-    if lay.filters:                                    # GK11's knob map: a float input per filter -> its pid 2
+    knob_to(lay.tap_paths, 1, lay.key_slot, [nodes[0][0], INT_INPUT_OP, 1, 2, 0, 0, 1, 0])
+    if lay.filters:                                    # a float input per filter -> its pid 2
         fin = next(nd for nd in nodes if nd[3] == FLOAT_INPUT_OP)
         for j, (paths, (_, typ, hz, knob, *_)) in enumerate(zip(lay.filter_paths, lay.filters)):
             i = knob_to(paths, 2, knob, [fin[0]] + list(fin[3:]))    # (pid 2: the frequency, as the EQ's)
             if lay.cut_ports:
                 off_to(i, *CUT_ON[j], lay.cut_ports[j])
-    if lay.listen:                                     # GK30's Listen map: an int input on slot 9 -> root port 0
+    if lay.listen:                                     # an int input on slot 9 -> root port 0
         root_ref = x.array([0])
         data = len(pm)
-        pm += [root_ref, lay.port, 0]                  # writer data: {root, port 0, 0} (as GK3's Key writer)
+        pm += [root_ref, lay.port, 0]                  # writer data: {root, port 0, 0}
         x.map_refs.append(data)
         x.reloc_order.append(("m", data))
         i, wi = len(nodes), len(nodes) + 1
@@ -1413,7 +1411,7 @@ def key_blob(words, comp, lay=LAY):
                      [p, 3, x.value_array([0]), 1], [p, 4, x.value_array([F(Q)]), 1]]
     for path, typ, hz, knob, *_ in lay.filters:        # the knobs' root defaults
         pins.append([root, knob, x.value_array([F(hz)]), 1])
-    if lay.listen:                                     # Key Listen = Off, root port 0 = 0 (GK30's defaults)
+    if lay.listen:                                     # Key Listen = Off, root port 0 = 0
         pins += [[root, lay.listen_slot, x.value_array([0]), 1], [root, lay.port, x.value_array([0]), 2]]
     pins += [[root, port, x.value_array([0]), 2] for port in lay.cut_ports]      # (the cuts start at Off)
     pins += twin_pins
@@ -1774,7 +1772,7 @@ def verify_e4(old, new, blob_index, lay=LAY):
 
 # ---------------------------------------------------------------- Entry 0 (from stage_main.tables)
 # A list shows 16 characters of a name. None of stock's 1065 items has more; a longer one runs into the category's name ("Noise Gate Stereo Dynam",
-# seen on the unit 2026-12-25). "Stereo" gets shorter first, then the name.
+# seen on a Floor). "Stereo" gets shorter first, then the name.
 ITEM_MAX = 16
 BRIEF = {"Rochester Comp": "Rochester", "LA Studio Comp": "LA Studio", "Ampeg Opto Comp": "Ampeg Opto", "Transient Shaper": "Trans Shaper",
          "Dynamix Flanger": "Dynamix Flngr", "Mystery Filter": "Mystery Filt", "TC 2290 Ducked": "TC 2290 Duck",
@@ -1792,7 +1790,7 @@ def list_name(name, stereo):
 
 
 def item_name(mod):
-    """The folder item's (picker's) name: Model.picker, shortened, with NAM_KEY_TITLE=1 (HGT1), else its display name."""
+    """The folder item's (picker's) name: Model.picker, shortened, with NAM_KEY_TITLE=1, else its display name."""
     return list_name(mod.picker.removesuffix(" Stereo"), mod.folder) if KEY_TITLE else mod.display
 
 
@@ -2052,8 +2050,7 @@ def members_of_id(b0, ids):
 
 
 def apply_graphs_image(data, lay=LAY):
-    """--graphs (NAM_KEY_LISTEN): DSP0 member 85 reads bus 11, DSP1's headphone read becomes ListenRead. Runs after
-    Headphones Monitor's stage (which checks the stock headphone group); finds the read wherever it is.
+    """--graphs (NAM_KEY_LISTEN): DSP0 member 85 reads bus 11, DSP1's headphone read becomes ListenRead.
     NAM_KEY_LISTEN_OUT also: DSP1's output reads of buses 2..5 -> ListenOut, and HD2_AppDSP1's blob 2 gets slot 55
     writing their pid 2 (key_listen_out.py). -> (Entry 5, {"hp": member, "sw": {bus: member}, "blob2": ...})."""
     w = gl.e2_words(pa.get_entry_swapped(data, E_GL))
@@ -2195,7 +2192,7 @@ def main():
     if "--check" in sys.argv:
         print(check_image(args[0]))
         return
-    if "--graphs" in sys.argv:                         # NAM_KEY_LISTEN: the system graphs, after Headphones Monitor
+    if "--graphs" in sys.argv:                         # NAM_KEY_LISTEN: the system graphs
         assert KEY_LISTEN, "--graphs is NAM_KEY_LISTEN's"
         src, dst = args
         data, _ = pa.load_l6ia_from_any(src)

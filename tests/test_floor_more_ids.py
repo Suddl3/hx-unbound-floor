@@ -1,10 +1,10 @@
-"""NAM_KEY_NEW_IDS=1 (helix-floor/floor/more_ids.py, docs/NUM_TEST1.md): block numbers above stock's 832.
+"""NAM_KEY_NEW_IDS=1 (helix-floor/floor/more_ids.py): block numbers above stock's 832.
 
 Needs the stock Floor 3.80.0 file (HX_FLOOR_HXF) and unicorn. Entry 0 is built without and with the flag, and the firmware's own code
 runs on both (and on stock), for every number: 0..832, 833 ("no block"), the new ones, the unused ones behind them, and far too large ones.
 With NAM_KEY_NEW_DEFAULTS=1 in the environment the build with that flag is checked the same way.
 HX_MORE_IDS_PAIR=without.hxf:with.hxf checks two finished builds instead (every Sidechain block in them, not LA Studio Comp alone).
-With NAM_KEY_NEW_IDS_ALL=1 in the environment all 32 blocks are on numbers of their own (docs/NUM_TEST3.md): the same checks for each.
+With NAM_KEY_NEW_IDS_ALL=1 in the environment all 32 blocks are on numbers of their own: the same checks for each.
 """
 import os
 import struct

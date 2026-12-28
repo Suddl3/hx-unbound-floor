@@ -55,7 +55,7 @@ class Cpu:
     def cond(self, cc):
         return {arm.ARM_CC_EQ: self.z, arm.ARM_CC_NE: not self.z, arm.ARM_CC_LO: not self.c,
                 arm.ARM_CC_HS: self.c, arm.ARM_CC_AL: True, arm.ARM_CC_INVALID: True,
-                arm.ARM_CC_LT: self.n != self.v, arm.ARM_CC_GE: self.n == self.v,   # LT / GE: build 23
+                arm.ARM_CC_LT: self.n != self.v, arm.ARM_CC_GE: self.n == self.v, 
                 arm.ARM_CC_LS: (not self.c) or self.z, arm.ARM_CC_HI: self.c and not self.z}[cc]   # LS / HI: build 25
 
     def go(self, target):
@@ -115,25 +115,16 @@ class Cpu:
             elif m == "orrs":
                 res = self.r[r(ops[0].reg)] | self.r[r(ops[1].reg)]
                 self.r[r(ops[0].reg)] = res; self.n, self.z = bool(res >> 31), res == 0
-            elif m == "adds" and len(ops) == 2:       # adds rd, #imm (the probes, test build 18)
+            elif m == "adds" and len(ops) == 2:       # adds rd, #imm
                 res = (self.r[r(ops[0].reg)] + ops[1].imm) & 0xFFFFFFFF
                 self.r[r(ops[0].reg)] = res; self.n, self.z = bool(res >> 31), res == 0
-            elif m == "subs" and len(ops) == 2 and ops[1].type == arm.ARM_OP_IMM:   # subs rd, #imm (build 25)
+            elif m == "subs" and len(ops) == 2 and ops[1].type == arm.ARM_OP_IMM:   # subs rd, #imm
                 a, b = self.r[r(ops[0].reg)], ops[1].imm
                 res = (a - b) & 0xFFFFFFFF
                 self.r[r(ops[0].reg)] = res
                 self.n, self.z, self.c = bool(res >> 31), res == 0, a >= b
                 self.v = bool(((a ^ b) & (a ^ res)) >> 31)
-            elif m in ("rsbs", "negs") and (len(ops) == 2 or ops[2].imm == 0):   # negs rd, rm (HGS1D's hex)
-                res = (-self.r[r(ops[1].reg)]) & 0xFFFFFFFF
-                self.r[r(ops[0].reg)] = res; self.n, self.z = bool(res >> 31), res == 0
-            elif m == "lsrs" and ops[-1].type == arm.ARM_OP_REG:   # lsrs rdn, rm (HGS1D's hex)
-                res = self.r[r(ops[0].reg)] >> (self.r[r(ops[-1].reg)] & 0xFF) if (self.r[r(ops[-1].reg)] & 0xFF) < 32 else 0
-                self.r[r(ops[0].reg)] = res; self.n, self.z = bool(res >> 31), res == 0
-            elif m == "ands" and ops[-1].type == arm.ARM_OP_REG:   # ands rdn, rm (HGS1D's hex)
-                res = self.r[r(ops[0].reg)] & self.r[r(ops[-1].reg)]
-                self.r[r(ops[0].reg)] = res; self.n, self.z = bool(res >> 31), res == 0
-            elif m == "nop":                          # (HGT1: the title site's nop before its ldr.w pc)
+            elif m == "nop":
                 pass
             elif m == "adr":                          # adr rd, #imm (build 25: the model table)
                 self.r[r(ops[0].reg)] = ((pc + 4) & ~3) + ops[1].imm
@@ -173,8 +164,8 @@ def gate(listen, typ=2):
     return body(HG_PID, [-50, -60, 0.01, 0.01, 0, 1, 20, 20000, listen], [3, 3, 3, 3, 3, 2, 3, 3, typ])
 
 
-def cpu_with_sites(mark=False):
-    code, oa, ob = g.build(mark=mark) if mark else g.build()
+def cpu_with_sites():
+    code, oa, ob = g.build()
     c = Cpu()
     c.load(CAVE, code)
     for site, b in g.site_patches(CAVE + oa, CAVE + ob).items():
@@ -187,9 +178,9 @@ def snapshot(c, base, n):
     return bytes(c.r8(base + k) for k in range(n))
 
 
-def run_a(b, mark=False):
+def run_a(b):
     """Hook A from SITE_A: r4 = writer, r5 = body; the stub at 0x280ff414 checks what it gets."""
-    c = cpu_with_sites(mark)
+    c = cpu_with_sites()
     c.load(BODY_A, b)
     regs = {k: 0x1000 + 0x11 * k for k in range(4, 12)}
     for k, v in regs.items(): c.r[k] = v
@@ -208,9 +199,9 @@ def run_a(b, mark=False):
     return snapshot(c, BODY_A, len(b))
 
 
-def run_b(item, result=0x0, typ=6, mark=False):
+def run_b(item, result=0x0, typ=6):
     """Hook B from SITE_B: r5 = buffer, r7 = context; the stub of 0x2814019c fills the buffer."""
-    c = cpu_with_sites(mark)
+    c = cpu_with_sites()
     regs = {k: 0x2000 + 0x13 * k for k in range(4, 12)}
     regs[5], regs[7] = BUF_B, 0xC7C
     for k, v in regs.items(): c.r[k] = v
@@ -264,31 +255,6 @@ def main():
             else:
                 assert after == before
             ok += 1
-    # marker (test build 19): hook A also sets Key (value 5) = DI in Hard Gate Mono bodies with >= 6 values;
-    # hook B unchanged
-    key_at = 0x26                                  # Key's type byte: pinned here, not taken from the module
-    for b, key, zero in [(gate(1), True, True), (gate(0), True, False), (gate(1, 3), True, True),
-                         (body(HG_PID, [0] * 8 + [1.0]), True, True),
-                         (body(HG_PID, [-50, -60, 0.01, 0.01, 0, 0], [3, 3, 3, 3, 3, 2]), True, False),
-                         (body(HG_PID, [-50, -60, 0.01, 0.01, 0]), False, False),
-                         (body(HG_PID + 1, [0] * 9 + [1]), False, False),
-                         (body(HG_PID | 0x100, [1] * 9, [2] * 9), False, False),
-                         (body(HG_PID << 8, [1] * 9, [2] * 9), False, False)]:
-        after = run_a(b, mark=True)
-        want = bytearray(b)
-        if key:
-            want[key_at:key_at + 5] = bytes([2, 1, 0, 0, 0])
-        if zero:
-            want[v8:v8 + 4] = bytes(4)
-        assert after == bytes(want), (b.hex(), after.hex())
-        ok += 1
-    for item, typ, zero in [(gate(1), 6, True), (gate(0), 6, False), (gate(1), 5, False)]:
-        before, after = run_b(item, 0x122, typ, mark=True)
-        if zero:
-            expect_zeroed(before, after, 5 + v8)
-        else:
-            assert after == before
-        ok += 1
     print(f"save guard: {ok} cases PASS (A: preset pack, B: block copy; sites {g.SITE_A:#x}, {g.SITE_B:#x})")
 
 

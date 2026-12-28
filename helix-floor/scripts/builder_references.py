@@ -4,22 +4,22 @@
 (INPUTS_SHA256), into the worker.
 
   python builder_references.py STOCK.hxf [--out DIR] [--check] [-n N]
-                                                    build the short list (12 mixes, about 5 minutes with 4 at once)
+                                                    build the short list (14 mixes, about 6 minutes with 4 at once)
                                                     from the stock Floor 3.80.0 file, N at once (into DIR, default
                                                     build/references), and write them (and the builder-mixes table of
                                                     docs/firmware_map.json and FIRMWARE_MAP.md); --check only compares
                                                     them with the table and writes nothing
   python builder_references.py STOCK.hxf --all [--out DIR] [-n N]
                                                     a one-off audit: build every mix the worker can build
-                                                    (build_floor2.page_mixes(), 194, about 31 minutes) and print their
+                                                    (build_floor2.page_mixes(), 196, about 32 minutes) and print their
                                                     MD5s; compares the short list's with the table, writes nothing
   python builder_references.py --check              only check that the fingerprint is current
 
-The worker builds every mix; the page asks for two of them (SMNLFIV, SPMNLV), both on the short list. Only the short
+The worker builds every mix; the page asks for four of them (SMNLFIV, SPMNLV, each with or without K), all on the short list. Only the short
 list is checked against a PC build.
 A mix is built as the table says: build_floor2.py <stock> --mix <mix>, the worker's environment (BASE_ENV, the toggles'
 TOGGLE_ENV (C is the "store" toggle; F has it too), FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L;
-V is the "live" toggle), each in a
+V is the "live" toggle, K the "key" one), each in a
 process and stage folder of its own (build_mixes_parallel.py). The fingerprint covers every file the worker fetches
 (SOURCES, FULL_SOURCES, NAMES_CSV, SPLASH, read from the worker itself) and build_floor2.py, with git's line endings,
 and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the short list's; tests/test_floor_web_build.py
@@ -114,7 +114,7 @@ def recorded(text=None):
 #   PMNLCIV    everything with the store (C) but the boot screen: the fullest non-Full layout
 #   SMNLFIV    the all-in-one: every option NAM Full allows; the page's build
 # TESTED (a mix run on a Floor) may only name short-list mixes (tests/test_floor_web_build.py).
-REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV")
+REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV", "SPMNLVK", "SMNLFIVK")
 
 
 def page_mixes():

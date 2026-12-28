@@ -13,8 +13,8 @@ BODY = 0x2819A005            # item + 5 (items are 0x122 B, so bodies are not wo
 UNPACK = 0x28100064         # the block-body unpacker: pinned here, not taken from the module
 
 
-def run_c(filled, result=0, mark=False):
-    code, oc = lg.build(mark)
+def run_c(filled, result=0):
+    code, oc = lg.build()
     c = t.Cpu()
     c.load(t.CAVE, code)
     for site, b in lg.site_patches(t.CAVE + oc).items():
@@ -43,18 +43,6 @@ def run_c(filled, result=0, mark=False):
     return t.snapshot(c, BODY, len(filled))
 
 
-KEY_AT = 0x26                # Key (value index 5): type byte at body + 0x0d + 5 * 5; pinned here
-
-
-def expect_marked(before, after, zero):
-    """Marker build: Key = int 1 (type 2, then 1, 0, 0, 0); Listen zeroed if `zero`; nothing else changes."""
-    want = bytearray(before)
-    want[KEY_AT:KEY_AT + 5] = bytes([2, 1, 0, 0, 0])
-    if zero:
-        want[0x36:0x3A] = bytes(4)
-    assert after == bytes(want), (before.hex(), after.hex())
-
-
 def main():
     ok = 0
     v8 = 0x36
@@ -67,21 +55,6 @@ def main():
             after = run_c(b, res)
             if zero:
                 t.expect_zeroed(b, after, v8)
-            else:
-                assert after == b
-            ok += 1
-    # marker (test build 17): Hard Gate Mono with >= 6 values gets Key = DI; >= 9 values also Listen Off
-    for b, key, zero in [(t.gate(1), True, True), (t.gate(0), True, False), (t.gate(1, 3), True, True),
-                         (t.body(t.HG_PID, [0] * 8 + [1.0]), True, True),
-                         (t.body(t.HG_PID, [-50, -60, 0.01, 0.01, 0, 0], [3, 3, 3, 3, 3, 2]), True, False),
-                         (t.body(t.HG_PID, [-50, -60, 0.01, 0.01, 0]), False, False),
-                         (t.body(t.HG_PID + 1, [0] * 9 + [1]), False, False),
-                         (t.body(t.HG_PID | 0x100, [1] * 9, [2] * 9), False, False),
-                         (t.body(t.HG_PID << 8, [1] * 9, [2] * 9), False, False)]:
-        for res in (0, 1, 0xFFFFFFFF):
-            after = run_c(b, res, mark=True)
-            if key:
-                expect_marked(b, after, zero)
             else:
                 assert after == b
             ok += 1

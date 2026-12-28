@@ -1,4 +1,4 @@
-"""NAM_KEY_SC_NAMES=1 (helix-floor/floor/key_words.py, docs/NUM_TEST3.md): "Sidechain" / "SC" on the screen instead of "Key".
+"""NAM_KEY_SC_NAMES=1 (helix-floor/floor/key_words.py): "Sidechain" / "SC" on the screen instead of "Key".
 
 The first test needs nothing. The others need the stock Floor 3.80.0 file (HX_FLOOR_HXF) and compare the builds without and with the flag:
 a small pair made here, or two finished ones, HX_KEY_NAMES_PAIR=without.hxf:with.hxf (the same flags but this one).

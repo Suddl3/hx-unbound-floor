@@ -6,8 +6,7 @@ source (Guitar, Aux, Mic, a Return) goes to both sides; a pair gives its left ha
 to the right tap. What the block does with the two buffers is its model's business (stage_sidechain.py): a stereo
 detector takes both, a mono one their mix.
 
-The list is the owner's (2026-12-25): it replaces InputTap's before any release. Self .. Return 4 keep their numbers;
-Digital, Variax and the single USB channels are gone. Presets store the number, so from now on it only grows at its end.
+It has its own list (KEYS). Presets store the number, so the list only ever grows at its end.
 
 Same place as InputTap: the dead code of primitives 0x100 (36 of 38 instructions) and 0x209 (21 of 21). The left tap
 takes 0x100's registry row, the right one 0x209's; both rows are InputTap's but for the id and the entry. State word 0 =
