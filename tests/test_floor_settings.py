@@ -59,12 +59,12 @@ def reference(mix):
 # The store's plain mix C and the meter's mix M without the metronome, browsing settings and the Powercab volume (as
 # --mix with METRONOME=0 BROWSE=0 NAM_PC_VOLUME=0): no feature of C's
 # declares a setting then. The framework-adds-nothing check pins the build itself.
-MAIN_PLAIN = "c4c9d939aff54b6b121f4c9a87a54442"
-METER_PLAIN = "e8adce8687ddb17f1679b52e6468f01a"
+MAIN_PLAIN = "35e34229eb5448a69e33c5b30e10aebe"
+METER_PLAIN = "fb517a0b1b669a34f275431fc0221e86"
 # The builder's PM without the tables in SDRAM and the store (NO_STORE): #38's own placement, the settings module in
 # the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store)
 NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": ""}
-PM_NO_STORE = "ef19c8ff30bf3f0675dc4ab561c594bc"
+PM_NO_STORE = "cf4e37521aa08babf5347366cdc55d32"
 
 
 def test_no_settings_no_module(tmp_path):
@@ -322,7 +322,7 @@ def test_settings_in_the_hole(tmp_path):
     data, _ = pa.load_l6ia_from_any(str(out))
     e0 = pa.get_entry_swapped(data, 0)
     d1, n1 = next((d, n) for _, _, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
-    assert d1 + n1 == 0x1008CBA4 < stage_main.LOOK_A, hex(d1 + n1)
+    assert d1 + n1 == 0x1008CBBC < stage_main.LOOK_A, hex(d1 + n1)
     stage_look.with_look(data, live)
 
 

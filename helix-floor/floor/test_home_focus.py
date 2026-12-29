@@ -20,6 +20,7 @@ import block_look
 import browse_emu as be
 import dsp_meter
 import focus_emmc
+import io_art
 import look_header
 import look_panel
 import path_note
@@ -56,6 +57,7 @@ class Home(dc.Screen):
         mu.mem_write(self.meter, bytes(code))
         site = block_look.FE_PICK_SITE[0]
         module = focus_emmc.load()
+        mu.mem_write(io_art.HOME, io_art.blob())       # (it calls this one)
         call = bytes(mu.mem_read(at + site, 4))
         if call != block_look.FE_PICK_SITE[1]:          # per-block looks: its module stays where the build put it
             module = block_look.patched_focus(module, focus_emmc.decode_bl(at + site, call) - block_look.load()[1]["fe_pick"])
@@ -317,6 +319,24 @@ def test_action_in_focus_view_shows_the_chain(home):
     assert not any(on[0]) and not any(any(p) for p in on[2])
 
 
+@pytest.mark.parametrize("block, first, then", [(0, "guitar", "usb"), (20, "none", "mic"), (9, "outs", "xlr"), (29, "path", "digital")])
+def test_an_input_s_or_output_s_drawing_is_whole_at_every_paint(home, monkeypatch, block, first, then):
+    """No picture store here: on black. The drawing is mixed with what is under it, so each paint must start from an empty
+    scene, in both frame buffers: the same picture at every paint, and nothing left of the one before."""
+    from test_io_pictures import frame
+    kinds = io_art.OUTPUTS if block % 10 == 9 else io_art.INPUTS
+    monkeypatch.setattr(home, "ends", {block: 181 if block % 10 == 9 else 147 + block // 20}, raising=False)
+    monkeypatch.setattr(home, "chosen", 1, raising=False)
+    centre = 177 if home.look == "A" else 196
+    want = {k: chain_of(frame(k, 0, centre)) for k in (first, then)}
+    home.grid(LAYOUT, BLOCKS, block)
+    focus(home, 1)
+    home.refresh()
+    for kind in (first, then, first):
+        home.chosen = kinds.index(kind)
+        assert [p == want[kind] for p in paints(home, 4)] == [True] * 4, kind
+
+
 IO_PICTURES, SET_PICTURE = 0x280D794C, 0x2808E604
 ENDS = {0: 0x9E4, 9: 0xB14, 20: 0xA7C, 29: 0xBAC, 30 | 256: 0xAC8, 39 | 256: 0xBF8}     # LAYOUT's inputs and outputs: their pictures
 
@@ -494,11 +514,18 @@ def test_the_dashed_line_goes_when_a_move_to_path_2_is_refused(home):
         home.select(3)
 
 
-@pytest.mark.parametrize("pid", [147, None])
-@pytest.mark.parametrize("chosen", [0, 9, 10, 19, 20, 29, 30 | 256, 39 | 256])
-def test_focus_view_on_an_input_output_split_or_merge(home, chosen, pid):
-    """With a description, as on the unit, its picture: the scene stays. Without one, the whole chain as with Focus View off."""
-    home.ends = {} if pid is None else {chosen & 255: pid}
+# (position, + 256: row B's own, whose description is the split's or the merge's) -> the preset id, the drawing of its choice
+DESCRIBED = {0: (147, "multi"), 20: (148, "multi"), 9: (181, "outs"), 29: (181, "outs"), 10: (257, None), 19: (151, None),
+             10 | 256: (257, "multi"), 30 | 256: (257, "multi"), 19 | 256: (151, "outs"), 39 | 256: (151, "outs")}
+
+
+@pytest.mark.parametrize("described", [True, False])
+@pytest.mark.parametrize("chosen", list(DESCRIBED))
+def test_focus_view_on_an_input_output_split_or_merge(home, chosen, described):
+    """With its description the drawing of an input's or output's choice (Multi here), none of ours for the split and the merge.
+    Without one, the whole chain as with Focus View off."""
+    pid, kind = DESCRIBED[chosen]
+    home.ends = {chosen & 255: pid} if described else {}
 
     def at(on):
         home.grid(LAYOUT, BLOCKS, 2)
@@ -512,10 +539,11 @@ def test_focus_view_on_an_input_output_split_or_merge(home, chosen, pid):
     finally:
         home.ends = {}
     assert any(off)
-    if pid is None:
+    if not described:
         assert on == off, sum(a != b for a, b in zip(on, off))
     else:
-        assert not any(on), "(no picture store here: the scene is black)"
+        from test_io_pictures import frame
+        assert on == chain_of(frame(kind, 0, 177 if home.look == "A" else 196)), "(no picture store here: on black)"
 
 
 @pytest.mark.parametrize("presses", (0, 1, 2))

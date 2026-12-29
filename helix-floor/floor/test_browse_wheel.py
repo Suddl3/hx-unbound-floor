@@ -647,6 +647,64 @@ def test_home_loads_nothing(path, phase, mode, was_on, held, what):
     assert was_on is not None or focus(rig) == 0
 
 
+# ---- an input or an output that waits, for Focus View's picture (m4/focus_emmc.s fe_io) ----
+TITLE_STATE, HOME_PAINT = 0x28030000, 0x2808A060
+BACK = tp.B.BACK_MS[1]                                                 # Goes Back, ms
+
+
+def previewed(rig):
+    """(input 8 / output 16, its number) as the picture module takes it; None: the loaded one."""
+    state = rig.get(TITLE_STATE)
+    waits = state & 24 and state >> 16 == rig.get(PICTURE) & 0xFFFF and rig.byte(WHEEL_FADED)
+    return (state & 24, state >> 8 & 31) if waits else None
+
+
+def home_paints(rig):
+    """The paints of the home view (Focus View's scene) asked for, as a list that grows."""
+    seen = []
+    rig._at(HOME_PAINT, lambda u, *_: seen.append(1) if u.reg_read(UC_ARM_REG_R0) & 0xFF else None)
+    return seen
+
+
+@pytest.mark.parametrize("block, bit", [(0, 8), (20, 8), (9, 16), (29, 16)])
+@pytest.mark.parametrize("ends", ["home", "goes back", "press", "delay", "long message"])
+def test_the_picture_follows_what_waits_and_goes_back(rig, block, bit, ends):
+    """Each step tells the picture module which one waits and asks for the scene's paint; as it ends, the loaded one again."""
+    rig.set(500 if ends == "delay" else "click", BACK if ends == "goes back" else 0).ready(block)
+    paints, get = home_paints(rig), be.INPUT_GET if bit == 8 else be.OUTPUT_GET
+    was, names = rig.value(get, block), 0x28082E00 if bit == 8 else 0x28083240
+    assert previewed(rig) is None
+    for _ in range(2):
+        paints.clear()
+        rig.turn(1)
+        kind, n = previewed(rig)
+        name = rig.read(names + 0x40 * n, 0x40).split(b"\0")[0].decode("latin1")
+        assert kind == bit and n != was and name.startswith(rig.title()[1]) and paints, (n, name)
+        assert rig.value(get, block) == was
+    paints.clear()
+    if ends in ("press", "delay"):
+        rig.tap() if ends == "press" else rig.tick(60)
+        assert rig.value(get, block) == n
+    elif ends == "goes back":
+        rig.tick(BACK // 10 + 10)
+        assert rig.value(get, block) == was
+    else:
+        if ends == "long message":
+            rig.mu.mem_write(0x281B8913, b"\x01")
+        rig.key(HOME_KEY, 1)
+        rig.key(HOME_KEY, 2)
+        assert rig.value(get, block) == was
+    assert rig.waiting() is None and previewed(rig) is None and paints
+
+
+def test_a_waiting_model_asks_for_no_scene(rig):
+    rig.assign(1, *AMP)
+    rig.set("click", 0).ready()
+    paints = home_paints(rig)
+    rig.turn(1)
+    assert rig.waiting() is not None and previewed(rig) is None and not paints
+
+
 @pytest.mark.parametrize("path", METER_IMAGES)
 def test_home_while_the_joystick_is_held(path):
     """The joystick pressed on a waiting model, Home tapped before it is let go: nothing loads, nothing opens."""
@@ -688,6 +746,118 @@ def test_the_wheel_has_no_none_at_the_other_ends(rig, block):
     was = rig.value(get, block)
     rig.set("click", 0).turn(*[-1] * 4)
     assert was == 1 and rig.waiting() is None and rig.made() == [] and rig.value(get, block) == 1
+
+
+# name: (block, half, its values from one end of the list to the one before it, the way past that end)
+SPLITS = (0x101, 0x100, 0x102, 0x233)
+ENDS = {
+    "path 1's input, below Multi": (0, 0, (1, 2), -1),
+    "path 1's input, past USB 7/8": (0, 0, (16, 15), 1),
+    "path 2's input, below None": (20, 0, (0, 1), -1),
+    "path 2's input, past USB 7/8": (20, 0, (16, 15), 1),
+    "row B's input, below Multi": (10, 1, (1, 2), -1),
+    "row B's input, past USB 7/8": (10, 1, (16, 15), 1),
+    "path 2 row B's input, below None": (30, 1, (0, 1), -1),
+    "path 2 row B's input, past USB 7/8": (30, 1, (16, 15), 1),
+    "path 1's output, below Multi": (9, 0, (1, 2), -1),
+    "path 1's output, past USB 5/6": (9, 0, (12, 11), 1),
+    "path 2's output, below Multi": (29, 0, (1, 5), -1),
+    "path 2's output, past USB 5/6": (29, 0, (12, 11), 1),
+    "row B's output, below Multi": (19, 1, (1, 2), -1),
+    "row B's output, past USB 5/6": (19, 1, (12, 11), 1),
+    "path 2 row B's output, below Multi": (39, 1, (1, 5), -1),
+    "path 2 row B's output, past USB 5/6": (39, 1, (12, 11), 1),
+    "split, below Y": (10, 0, SPLITS[:2], -1),
+    "split, past Dynamic": (10, 0, SPLITS[:1:-1], 1),
+}
+
+
+def end_of(rig, name, waits, favorites):
+    """The rig at an end of the block's list: the last one loaded, or (waits) held one step after the one before it."""
+    block, half, (last, before), way = ENDS[name]
+    for f in favorites:
+        rig.favorite(*f)
+    first = 20 * (block // 20)
+    if half or block == 10:                                             # (path 2's too: blocks of its own, one to row B)
+        rig.assign(first + 2, *COMP)
+        rig.assign(first + 3, *AMP)
+        assert not rig.quiet(0x28138CD0, 0, first + 3, first + 13) >> 31
+    if block == 10 and not half:
+        put, at, get, size = 0x28139F94, 0, be.SPLIT_GET, 4
+    else:
+        put, get = (0x28139AC0, be.INPUT_GET) if block % 10 == 0 else (0x28139C4C, be.OUTPUT_GET)
+        at, size = block, 1
+        if half:                                                        # a split type on either side, for the step to find
+            rig.quiet(0x28139F94, 0, block // 20, 0x100)
+    start = before if waits else last
+    assert not rig.quiet(put, 0, at, start) >> 31
+    rig.flush()
+    rig.ready(block, half)
+    value = lambda: rig.value(get, at, size)
+    assert value() == start
+    rig.set("click", 0)
+    if waits:
+        rig.turn(way)
+        assert rig.waiting() & 0xFFFF == last
+    return block, last, way, value
+
+
+@pytest.mark.parametrize("favorites", [(), (COMP, AMP)], ids=["", "favorites"])
+@pytest.mark.parametrize("waits", [False, True], ids=["loaded", "waits"])
+@pytest.mark.parametrize("name", ENDS)
+def test_nothing_is_past_the_end_of_the_list(rig, name, waits, favorites):
+    """The firmware's step goes on into the split types, the favorites and the models past an input's last, and below None to
+    numbers there are none of; the core refuses what an input can't take. What waited goes on waiting, and a press loads that."""
+    block, last, way, value = end_of(rig, name, waits, favorites)
+    look = lambda: (rig.waiting(), rig.title(), previewed(rig), rig.holds(block))
+    was = look()
+    rig.calls.clear()
+    for _ in range(3):
+        rig.turn(way)
+        assert look() == was and rig.made() == []
+    if waits:
+        rest = rig.value(be.SPLIT_GET, block // 20, 4), rig.selected()
+        rig.tap()
+        assert value() == last and rig.view() == 0 and rig.waiting() is None
+        assert block == 10 or (rig.value(be.SPLIT_GET, block // 20, 4), rig.selected()) == rest
+
+
+@pytest.mark.parametrize("name", [n for n in ENDS if "split" not in n])
+@pytest.mark.parametrize("ends", ["home", "goes back"])
+def test_the_picture_is_back_after_a_wait_past_the_end(rig, name, ends):
+    block, last, way, value = end_of(rig, name, True, (COMP, AMP))
+    if ends == "goes back":
+        rig.set("click", BACK)
+    was = value()
+    rig.turn(way)
+    paints = home_paints(rig)
+    if ends == "home":
+        rig.key(HOME_KEY, 1)
+        rig.key(HOME_KEY, 2)
+    else:
+        rig.tick(BACK // 10 + 10)
+    assert value() == was and rig.waiting() is None and previewed(rig) is None and rig.title()[2] == WHITE and paints
+
+
+@pytest.mark.parametrize("block, get", [(10, be.INPUT_GET), (19, be.OUTPUT_GET)])
+def test_nothing_is_below_none_of_row_b(rig, block, get):
+    """Row B before it has an input or an output of its own: its number is 0, and the step asks for the one below."""
+    split(rig)
+    rig.ready(block, 1)
+    was = rig.title(), rig.holds(block)
+    assert rig.value(get, block) == 0
+    rig.set("click", 0)
+    rig.turn(-1, -1, -1)
+    assert rig.waiting() is None and rig.made() == [] and (rig.title(), rig.holds(block)) == was
+
+
+@pytest.mark.parametrize("turn", [1, -1])
+def test_the_merge_takes_no_turn(rig, turn):
+    split(rig)
+    rig.ready(19, 0)
+    was = rig.title(), rig.holds(19)
+    rig.set("click", 0).turn(*[turn] * 3)
+    assert rig.waiting() is None and (rig.title(), rig.holds(19)) == was and rig.made() == []
 
 
 @pytest.mark.parametrize("mode", ["click", 500])

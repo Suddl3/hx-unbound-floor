@@ -159,11 +159,11 @@ class Screen(be.Rig):
             u.mem_write(out, struct.pack("<BI", 0, pid))
             self._back(u)
 
-        def multi(u, *_):
-            u.mem_write(u.reg_read(UC_ARM_REG_R2), b"\1")
+        def chosen(u, *_):                              # Multi, or as a test says
+            u.mem_write(u.reg_read(UC_ARM_REG_R2), bytes([getattr(self, "chosen", 1)]))
             self._back(u)
         for at in (IN_TYPE, OUT_TYPE):
-            self._at(at, multi)
+            self._at(at, chosen)
         for at, hook in ((IMAGE_INFO, info), (IMAGE_LOOKUP, lookup), (BLIT, blit), (BLIT_MASKED, blit), (CARD_READ, card),
                          (BLOCK_DESC, desc)):
             self._at(at, hook)

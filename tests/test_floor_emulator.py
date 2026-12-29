@@ -24,7 +24,7 @@ HOST_SCRIPTS = [
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
 # helix-floor/floor as the working directory, just like the standalone checks above.
-PYTEST_MODULES = ["test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_snapshot_store", "test_title_row",
+PYTEST_MODULES = ["test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_snapshot_store", "test_title_row", "test_io_pictures",
                   "test_dsp_meter_notice"]
 SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 
@@ -142,7 +142,7 @@ def test_floor_scripts_are_classified():
 
 @pytest.mark.parametrize("module", ["dsp_meter.py", "focus_emmc.py", "block_look.py", "unbound_info.py", "ir_filter.py",
                                     "nam_store.py", "nam_afb.py", "settings.py", "nam_title.py", "path_note.py",
-                                    "powercab_vol.py"])
+                                    "powercab_vol.py", "io_art.py"])
 def test_committed_binary_matches_source(module):
     pytest.importorskip("ziglang")
     r = run(module, "--check")

@@ -28,17 +28,21 @@ import title_row as TR  # noqa: E402
 BLK, NAME, STACK = 0x20300000, 0x20301000, 0x20310000
 KEPT = (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10,
         UC_ARM_REG_R11, UC_ARM_REG_SP)
+OUTPUT_OF, OUTPUT_ICONS, NONE_ICON = 0x28139BB0, 0x28082DCC, 0x1D6      # which output a block is; the stock's title icons of them
+OUTPUT_ICON = [0x1D4, 0x1D4] + [0x300 + k for k in range(2, 13)]
 W1, W2 = 8, 12                          # the stubs' widths a character: title 1, title 2
 
 
 class Row:
-    def __init__(self, pid, cat=12, name="TF AC30 G12M 3", before="Amp", message=0, busy=0, sentinel=False, state=None):
+    def __init__(self, pid, cat=12, name="TF AC30 G12M 3", before="Amp", message=0, busy=0, sentinel=False, state=None, block=5, output=0, fails=False):
         code = TR.load()[0]
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.mem_map(TR.HOME, TR.HOME_END - TR.HOME)
         uc.mem_write(TR.HOME, code)
-        for lo in (0x28080000, 0x280a0000, 0x280c0000, 0x281b0000, 0x20300000):
+        for lo in (0x28080000, 0x280a0000, 0x280c0000, 0x28100000, 0x28120000, 0x281b0000, 0x20300000):
             uc.mem_map(lo, 0x20000)
+        uc.mem_write(OUTPUT_ICONS, struct.pack("<13I", *OUTPUT_ICON))
+        self.block, self.output, self.fails = block, output, fails
         uc.mem_write(BLK + 1, struct.pack("<I", pid))
         uc.mem_write(BLK + 12, bytes([cat]))
         uc.mem_write(NAME, name.encode() + b"\0")
@@ -52,7 +56,8 @@ class Row:
         self.t = {TR.TITLE1: dict(text=before, x=50, y=359), TR.TITLE2: dict(text=name, x=0, y=0)}
         self.calls, self.icon, self.colour = [], None, None
         stubs = {TR.ICON_SET: self._icon, TR.COLOUR1: self._colour, TR.PLACE1: self._place1, TR.PLACE_HALF: lambda: None, TR.SET1: self._set1, TR.SET2: self._set2,
-                 TR.POS: self._pos, TR.SIZE: self._size, TR.MOVE: self._move}
+                 TR.POS: self._pos, TR.SIZE: self._size, TR.MOVE: self._move,
+                 TR.PRESET_OBJ: lambda: 0x20304000, OUTPUT_OF: self._output}
         for a, f in stubs.items():
             uc.hook_add(UC_HOOK_CODE, self._stub(a, f), begin=a, end=a)
         uc.reg_write(UC_ARM_REG_R6, BLK)
@@ -60,7 +65,7 @@ class Row:
         uc.reg_write(UC_ARM_REG_SP, STACK - 0x100)
         for i, r in enumerate(KEPT[:-1]):
             if r not in (UC_ARM_REG_R6, UC_ARM_REG_R9):
-                uc.reg_write(r, 0x1111 * (i + 1))
+                uc.reg_write(r, 0x1111 * (i + 1) if r != UC_ARM_REG_R5 else block)
         self.before = [uc.reg_read(r) for r in KEPT]
         self.end = None
         uc.hook_add(UC_HOOK_CODE, self._stop, begin=TR.BACK, end=TR.BACK)
@@ -100,6 +105,14 @@ class Row:
 
     def _flag(self):
         return self.uc.mem_read(TR.MSG_FLAG, 1)[0]
+
+    def _output(self):
+        uc = self.uc
+        assert (uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)) == (0x20304000, self.block)
+        assert uc.reg_read(UC_ARM_REG_SP) % 8 == 0
+        if not self.fails:
+            uc.mem_write(uc.reg_read(UC_ARM_REG_R2), bytes([self.output]))
+        return 0xFFFFFED3 if self.fails else 0
 
     def _icon(self):
         if self._up():
@@ -159,6 +172,22 @@ def test_other_blocks_untouched(pid, cat):
     assert r.title(TR.TITLE1) == "Amp"
     assert r.calls == [TR.PLACE1, TR.PLACE_HALF]
     assert r.end == TR.BACK
+
+
+@pytest.mark.parametrize("block", [9, 19, 29, 39])
+def test_an_output_shows_its_own_icon(block):
+    """The stock has the output's icon on row B only; None: the cross, as an input's."""
+    for k in range(13):
+        r = Row(181, cat=17, block=block, output=k)
+        assert r.icon == (OUTPUT_ICON[k] if k else NONE_ICON), k
+        assert r.title(TR.TITLE1) == "Amp" and r.colour is None and r.after == r.before and r.end == TR.BACK
+        assert struct.unpack("<I", r.uc.mem_read(TR.HOME, 4))[0] == 0
+
+
+def test_an_output_that_cannot_be_read_keeps_the_stock_icon():
+    assert [Row(181, cat=17, block=9, output=k, fails=f).icon for k, f in ((5, True), (13, False), (255, False))] == [None] * 3
+    r = Row(181, cat=17, block=9, output=5, message=1)
+    assert r.icon is None and r.calls == [TR.PLACE1, TR.PLACE_HALF]
 
 
 def test_column_same_for_amp_types():
