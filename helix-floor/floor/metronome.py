@@ -9,6 +9,7 @@ stock at run time, as the 3 bytes ui_categoryImageForType (0x2808ad58) returns f
 import os
 import struct
 
+import settings
 from metro_settings import ENABLED, HOLD_TIMES, ON_CHOICES, SOUND_CHOICES, SWITCH_KS, TAP_CHOICES, TAP_COLOUR_TYPES  # noqa: F401
 from metro_settings import SETTINGS as SETTINGS_ALL  # (not named SETTINGS: one module declares them, metro_settings.py)
 
@@ -16,8 +17,8 @@ COLOUR_FN = 0x2808AD58                                      # ui_categoryImageFo
 
 # ---- the M4 module ----
 #
-# metro_m4 (the tempo follower and the tap hook), metro_mode (the footswitch and the mode) and metro_core (the listener,
-# install and removal, the settings, Click To) laid out in that order, each linked at its own address with the earlier
+# metro_m4 (the tempo follower and the tap hook), metro_mode (the footswitch and the mode), metro_preset (a preset's own
+# beats and accent) and metro_core (the listener, install and removal, the settings, Click To) laid out in that order, each linked at its own address with the earlier
 # parts' symbols as -D. The build places it in the tables' hole (NAM Full's FN6c tail, or without NAM Full the room
 # stage_main reserves) and a boot stub calls mc_init once (NAM Full's, or stage_metro's own). The image's own bytes at the patch sites (`stock`) go into the module: the replayed instructions and
 # the words removal puts back. The module's length does not depend on `at` or on `stock`.
@@ -37,7 +38,17 @@ SITES = (
                                  "(m0_click.STOCK_TX); re-armed while On if stock puts that back"),
 )
 SITE = {name: addr for addr, _, name, _, _ in SITES}
-LIMIT = 12 * 1024
+# The code places of metro_preset.c's hooks, 8 bytes each: (address, stock's bytes, its symbol). The build writes them
+# (stage_metro, by preset_hooks): stock loads the current preset at power-on before the boot stub calls mc_init.
+PRESET_SITES = (
+    (0x280FDC60, "2946fdf7edfe4846", "mp_tail_a"),          # the ends of the two builders of a whole preset
+    (0x280FDD3C, "2946fdf77ffe0020", "mp_tail_b"),
+    (0x280FDA64, "30b583b00222da23", "mp_table"),           # the writer of a preset's table
+    (0x28106A60, "3046f7f727fa041e", "mp_blob"),            # a whole preset from the computer
+    (0x28106DB0, "2448f7f795fb041e", "mp_load_a"),          # a preset's load from its slot, and its second try
+    (0x28106E28, "0648f7f759fb0446", "mp_load_b"),
+)
+LIMIT = 13 * 1024
 STATUS = 0x298FF000                     # the status block: the top 4 KB of the bank's room (metro_bank), unused by it
 STATUS_MAGIC = 0x3153434D               # "MCS1"
 STATUS_WORDS = ("magic", "ticks", "mask", "state", "tap0", "tap1", "fsp0", "fsp1", "send", "post", "tx", "dest_saved",
@@ -46,6 +57,9 @@ STATUS_WORDS = ("magic", "ticks", "mask", "state", "tap0", "tap1", "fsp0", "fsp1
 # mc_data's words (m4/metro_core.c's struct core), for the tests and the status tools
 CORE_DATA = ("magic", "ticks", "app", "restored", "on", "k", "step", "mask", "boot", "refused", "rearm", "foreign",
              "chained", "waits", "dest_skip", "saves", "stalled", "linked", "started", "tx_bad", "edits")
+# mp_data's (m4/metro_preset.c's struct data): the edit buffer's section, its value, and the state
+PRESET_OFF = {"sec": 0, "value": 24, "busy": 28, "loads": 32, "done": 36}
+PRESET_NUMBER = settings.PRESET_METRONOME                   # the editor's number for it (0x18 / 0x19)
 CORE_OFF = {n: 4 * i for i, n in enumerate(CORE_DATA)}
 STEPS = ("block", "tx", "follow", "tap", "fsp", "send", "post")
 _CACHE = {}
@@ -73,7 +87,8 @@ def _settings_defs():
     out = [f"-DPACK_WORD={S.PACK_WORD:#x}u", f"-DPACK_LSB={S.PACK_LSB}u"]
     for name, key in (("ON", "on"), ("SWITCH", "switch"), ("SOUND", "sound"), ("LEVEL", "level"), ("BEATS", "beats"),
                       ("ACCENT", "accent"), ("TAP", "tap_light"), ("TUNER", "tuner"), ("CLICK_TO", "click_to"),
-                      ("HOLD", "hold_time"), ("DEST", "dest_saved")):
+                      ("HOLD", "hold_time"), ("DEST", "dest_saved"), ("START", "start_open"),
+                      ("PER", "per_preset")):
         s = by[key]
         p = S.registry(s.key)
         S.check(s, p)
@@ -87,7 +102,7 @@ def _u32(b, o=0):
 
 
 ALIGN = 16                              # each part starts 16-byte aligned
-MODE_ROOM, CORE_ROOM = 6576, 3808       # metro_mode.c's and metro_core.c's lengths, padded to them: the compiler's own
+MODE_ROOM, PRESET_ROOM, CORE_ROOM = 6576, 1856, 4048   # the C parts' lengths, padded to them: the compiler's own
 #                                         change by a few bytes with the addresses they build, and the module's length
 #                                         must be one for every `at`
 # Stand-ins compiled where the image's words go; build() puts the image's words in their place (one compile per place)
@@ -115,7 +130,13 @@ def _compile(at, target=None):
     code2, s2 = metro_mode.build(a2, ctl, struct.pack("<4H", *_SENT_FSP))
     assert len(code2) <= MODE_ROOM, f"metro_mode.c: {len(code2)} B, room {MODE_ROOM} (metronome.MODE_ROOM)"
     code2 += bytes(MODE_ROOM - len(code2))
-    a3 = a2 + len(code2)
+    ap = a2 + len(code2)
+    codep, sp = lb.compile_(os.path.join(lb.M4, "metro_preset.c"), _flags() + [f"-DNUMBER={PRESET_NUMBER}u", "-Wl,-e,mp_commands"],
+                            ap, ("mp_commands", "mp_set", "mp_get", "mp_put", "mp_load", "mp_data",
+                                 *(n for _, _, n in PRESET_SITES)))
+    assert len(codep) <= PRESET_ROOM, f"metro_preset.c: {len(codep)} B, room {PRESET_ROOM} (metronome.PRESET_ROOM)"
+    codep += bytes(PRESET_ROOM - len(codep))
+    a3 = ap + len(codep)
     assert SOUND_CHOICES.index("Off") == metro_bank.SOUNDS.index("OFF")
     types = [TAP_COLOUR_TYPES[c] for c in TAP_CHOICES[1:]]
     w = _SENT_WORDS
@@ -133,6 +154,9 @@ def _compile(at, target=None):
             f"-DMM_FSP={s2['mm_fsp'] | 1:#x}u", f"-DMM_SEND={s2['mm_send'] | 1:#x}u",
             f"-DMM_TICK={s2['mm_tick']:#x}u", f"-DMM_OFF={s2['mm_off']:#x}u", f"-DMM_ON={s2['mm_on']:#x}u",
             f"-DMM_SLOTS={s2['mm_slots']:#x}u",
+            f"-DMP_COMMANDS={sp['mp_commands']:#x}u", f"-DMP_SET={sp['mp_set']:#x}u",
+            f"-DMP_DATA={sp['mp_data']:#x}u", f"-DMP_VALUE={PRESET_OFF['value']}u", f"-DMP_BUSY={PRESET_OFF['busy']}u",
+            f"-DMP_LOADS={PRESET_OFF['loads']}u",
             f"-DRECORDS={S.RECORDS:#x}u", f"-DRECORD={S.RECORD:#x}u", f"-DVALUE={S.VALUE:#x}u",
             f"-DSOUND_OFF={SOUND_CHOICES.index('Off')}u", "-DTAP_TYPES=" + ",".join(map(str, types)),
             f"-DSTATUS={STATUS:#x}u", f"-DSTATUS_MAGIC={STATUS_MAGIC:#x}u",
@@ -146,10 +170,10 @@ def _compile(at, target=None):
                             ["-Wl,-e,mc_init"], a3, ("mc_init", "mc_tick", "mc_data"))
     assert len(code3) <= CORE_ROOM, f"metro_core.c: {len(code3)} B, room {CORE_ROOM} (metronome.CORE_ROOM)"
     code3 += bytes(CORE_ROOM - len(code3))
-    code = bytes(pre) + code1 + code2 + code3 + bytes(ALIGN - 4 - pre)
+    code = bytes(pre) + code1 + code2 + codep + code3 + bytes(ALIGN - 4 - pre)
     assert len(code) <= LIMIT, f"the metronome module: {len(code)} B, room {LIMIT}"
     assert metro_bank.BANK < STATUS and STATUS + 0x1000 == metro_bank.END
-    syms = {**s1, **s2, **s3}
+    syms = {**s1, **s2, **sp, **s3}
     assert struct.unpack_from("<I", code, syms["mc_data"] - at)[0] == 0x3144434D
     return code, syms
 
@@ -183,6 +207,11 @@ def build(at, stock, target=None):
     for name, sent in _SENT_WORDS.items():
         _put(code, struct.pack("<I", sent), words[name])
     return bytes(code), dict(syms)
+
+
+def preset_hooks(syms):
+    """[(address, stock's 8 bytes, ours: ldr.w pc, [pc]; .word the hook)] for a module with these symbols."""
+    return [(a, bytes.fromhex(want), struct.pack("<2I", 0xF000F8DF, syms[name] | 1)) for a, want, name in PRESET_SITES]
 
 
 def size():

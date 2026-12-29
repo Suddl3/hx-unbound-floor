@@ -1,10 +1,9 @@
 """The interface setting (interface_settings.py): the page "Unbound: Interface (restart to apply)".
 
 Without firmware: the page by mix, and every other page the same with and without it. With the stock Helix Floor 3.80.0
-.hxf (not in the repo: point HX_FLOOR_HXF at it), on built images whose main program runs in the emulator
-(tests/test_floor_settings_packs.Fw): the page only with Look A, the setting through the stock functions, and
-its value kept between builds. What the boot code makes of it: floor/test_look_boot.py."""
-import concurrent.futures as cf
+.hxf (not in the repo: point HX_FLOOR_HXF at it), on the page's two images, whose main program runs in the
+emulator (tests/test_floor_settings_packs.Fw): the setting through the stock functions, and its value kept from one to the
+other. What the boot code makes of it: floor/test_look_boot.py."""
 import json
 import os
 import struct
@@ -15,7 +14,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_floor_settings_packs import FLOOR, Fw, LIMITS_GET, SCRATCH, V  # noqa: E402
+from test_floor_settings_packs import FLOOR, FULL, OFF, Fw, LIMITS_GET, SCRATCH, V, page_image  # noqa: E402
 import interface_settings as I  # noqa: E402  (floor/, by test_floor_settings_packs)
 import settings as S  # noqa: E402
 
@@ -23,6 +22,7 @@ KEY = "interface.look"
 PAGE = ("Unbound: Interface (restart to apply)", [0xE4])
 LOOK_A = ("Unbound: Look A", [0xCF, 0xD0])              # behind it: Look A's own settings (look_settings.py)
 PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])          # (pictures_settings.py)
+NAMES_PAGE = ("Unbound: Model Names", [0xE8])          # (names_settings.py)
 POWERCAB = ("Unbound: Powercab", [0xE9, 0xEA, 0xEB])  # the last (powercab_vol.py)
 PAGES_OF = """
 import json
@@ -52,29 +52,14 @@ def test_the_page_is_only_with_look_a():
     for mix in ("MNLF", "ML", None):
         got, have, _ = pages(mix, **on)
         assert got == without[:-1] + whole(PAGE, LOOK_A, PICTURES), mix
-        assert have == keys[:-2] + [KEY, "interface.asked"] + keys[-2:], mix
+        mine = [KEY, "interface.asked"]
+        assert [k for k in have if k in mine] == mine and [k for k in have if k not in mine] == keys, mix
     assert pages(None) == [[], [], False], "no feature of its own: no module"
 
 
-BUILDS = {"look": "ML", "plain": "M"}
-
-
 @pytest.fixture(scope="module")
-def images(tmp_path_factory):
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not stock:
-        pytest.skip("HX_FLOOR_HXF is not set")
-    tmps = {key: tmp_path_factory.mktemp("look") for key in BUILDS}
-
-    def build(key):
-        env = dict(os.environ, NAM_STAGE_DIR=str(tmps[key] / "stage"), METRO_BANK="small")
-        out = tmps[key] / "out.hxf"
-        r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", BUILDS[key], "-o", str(out)],
-                           env=env, cwd=FLOOR, capture_output=True, text=True, timeout=900)
-        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-        return out
-    with cf.ThreadPoolExecutor(2) as pool:
-        return dict(zip(BUILDS, pool.map(build, BUILDS)))
+def images():
+    return {mix: page_image(mix) for mix in (FULL, OFF)}
 
 
 def table(f):
@@ -82,13 +67,12 @@ def table(f):
 
 
 @pytest.mark.firmware
-def test_built_images(images):
-    f, plain = Fw(images["look"]), Fw(images["plain"])
-    t, other = table(f), table(plain)
-    assert t["pages"][-4:] == [PAGE, LOOK_A, PICTURES, POWERCAB], t["pages"]
-    assert other["pages"][-2:] == [PICTURES, POWERCAB] and t["pages"][:-4] == other["pages"][:-2], "the other pages unmoved"
-    assert other["groups"][-2:] == ["pictures", "powercab_vol"]
-    assert t["groups"] == other["groups"][:-2] + ["interface", "pictures", "powercab_vol"], t["groups"]
+@pytest.mark.parametrize("mix", [FULL, OFF])
+def test_built_images(images, mix):
+    f = Fw(images[mix])
+    t = table(f)
+    assert t["pages"][-5:] == [PAGE, LOOK_A, PICTURES, NAMES_PAGE, POWERCAB], t["pages"]
+    assert t["groups"][-4:] == ["interface", "pictures", "names", "powercab_vol"], t["groups"]
     f.boot()
     v, s = V[KEY], I.SETTINGS[0]
     assert f.rec(62) == S.PACK_WORD and f.get(v) == I.LOOK_A
@@ -107,16 +91,16 @@ def test_built_images(images):
 
 
 @pytest.mark.firmware
-def test_values_kept_over_a_build_without_look_a(images):
-    """Default, chosen in the first-time question, through an install of the build without the page and back."""
+def test_values_kept_through_builds(images):
+    """Default, chosen in the first-time question, through an install of the other image and back."""
     word = S.PACK_WORD | 1 << 8 | 1 << 10
-    f, plain = Fw(images["look"]), Fw(images["plain"])
+    f, other = Fw(images[FULL]), Fw(images[OFF])
     f.boot()
     file = {i: f.rec(i) for i in S.WORD_IDS}
     file[62] = word
-    plain.boot(file, install=True)
-    assert plain.rec(62) == word
-    f.boot({i: plain.rec(i) for i in S.WORD_IDS}, install=True)
+    other.boot(file, install=True)
+    assert other.rec(62) == word and other.get(V[KEY]) == I.DEFAULT
+    f.boot({i: other.rec(i) for i in S.WORD_IDS}, install=True)
     assert f.rec(62) == word and f.get(V[KEY]) == I.DEFAULT and f.get(V["interface.asked"]) == 1
 
 

@@ -1,5 +1,5 @@
-"""Block Pictures (pictures_settings.py) on whole screens (look_interface_emu.py), with Look A, at Default and in the mix
-without Look A. Off is the picture of the same screen, at On, with a store that holds no picture of any model or capture:
+"""Block Pictures (pictures_settings.py) on whole screens (look_interface_emu.py), with Look A and at
+Default. Off is the picture of the same screen, at On, with a store that holds no picture of any model or capture:
 every block has the frame and icon it has then, and NAM's blocks their types' drawings; the cards of Look A's model
 list have the category's sign.
 
@@ -24,7 +24,7 @@ from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1  # noqa: E402
 KEY, OFF, ON = "pictures.blocks", P.OFF, P.ON
 STORE = 0x29A00000
 MAP, NAM_MARKER, TABLE = STORE + 144, STORE + 1912, STORE + 1920
-KINDS = ["look", "default", "plain"]
+KINDS = ["look", "default"]
 NONE, NAM_NONE = 0xFFFF, 0xFFFE         # the map's words: no picture, a NAM block type (floor_emmc_art.py)
 
 

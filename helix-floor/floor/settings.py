@@ -121,8 +121,13 @@ REGISTRY = (
     Place("powercab_vol.cab1", "powercab_vol", 62, 14, 2, 0xE9, 0),
     Place("powercab_vol.cab2", "powercab_vol", 62, 16, 2, 0xEA, 1),
     Place("powercab_vol.max", "powercab_vol", 62, 18, 4, 0xEB, 2),
+    Place("metronome.start_open", "metronome", 62, 22, 1, 0xEC, 10),
+    Place("metronome.per_preset", "metronome", 62, 23, 2, 0xED, 11),
 )
-KEPT_VIDS = (0xDC, 0xE2, 0xE3)      # used before, or promised to a line that is not here yet: next_place passes over them
+PRESET_METRONOME = 0xEE              # not a setting: the editor's number for the current preset's own beats and accent
+#                                      (m4/metro_preset.c answers 0x18 / 0x19 for it); in no table, no 0x55 / 0x56
+KEPT_VIDS = (0xDC, 0xE2, 0xE3, PRESET_METRONOME)   # used before, promised to a line that is not here yet, or not a
+#                                      setting's: next_place passes over them
 
 RECORDS, RECORD, VALUE = 0x284E80AC, 0x28, 0xC      # the main store: 137 records of 0x28 bytes, the value at +0xc
 TITLE_MAX = 63                      # the knob panel's title takes 64 bytes with its NUL

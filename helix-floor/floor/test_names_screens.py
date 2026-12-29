@@ -2,8 +2,7 @@
 the one of an image whose tables hold the real names from the start, with Default the one of an image without the names'
 module; a change while the unit runs shows at once in the block's title.
 
-  python -m pytest -n 6 test_names_screens.py      HX_FLOOR_HXF: the stock file; BROWSE_IMAGE_HXF: the mix with Look A and
-N, BROWSE_METER_HXF: any mix without Look A (look_interface_emu.have asks for it), each with its .json files beside it.
+  python -m pytest -n 6 test_names_screens.py      the environment is in look_interface_emu.py
 NAMES_OLD_REAL_HXF, NAMES_OLD_STOCK_HXF: the mix with and without N as built when N changed the names in the tables."""
 import functools
 import os

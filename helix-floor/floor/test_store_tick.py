@@ -13,9 +13,7 @@ is store_idle(1) and an idle feed: the idle mount on a store, a blank range, an 
 error, a warm reset, the arm's 20 s time limit, the store's ops. The feed itself (the caps, CLEAR, the numbers, the
 off pass, op 0x4C) is test_lite_feed's test_host_*. TESTS are these (test_lite_feed's host mutants run them).
 
-IMAGE_TESTS (test_image_* and the build's own, further down) run the same machine on the web builder's mixes as
-build_floor2.py --mix builds them: the modules stage_store placed, the boot hook, a blank store (the feed idle, the
-titles empty), the debug twin, the meter's place.
+PLACE_TESTS (further down): the meter's place in the page's two images, and what stage_store refuses.
 
     python test_store_tick.py              every test
     python test_store_tick.py NAME ...     the named tests
@@ -366,367 +364,23 @@ TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_") and ca
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The built images: the web builder's Lite-only store mix ("C", NAM A2 Lite only) and its Pedal one ("PC": NAM Pedal, NAM Lite
-# 16 / 14), each built here by build_floor2.py --mix from the stock .hxf (HX_FLOOR_HXF; without it these tests skip)
-# and kept in helix-floor/build/lite_test_image/<key>/ (the key: fn_release_image.source_key, so a changed source
-# builds them again; other keys' folders are removed then). A mix's debug twin (NAM_FN_OVERLAY set: the store's debug
-# ops, the host's twin) is built the same way, with an empty overlay folder. Every address comes from the image
-# itself: the boot site's jump names afb_boot (the feed host), its build word afb_ncinit names nc_init and so the
-# command module, whose nc_core names the store core's jump table; the 0x4f trampoline names the info module, whose
-# ui_more / ui_tabp name nc_register and the table; ir_title's exit word names the title module.
-import json  # noqa: E402
-import shutil  # noqa: E402
-import subprocess  # noqa: E402
-
-from unicorn.arm_const import UC_ARM_REG_R3  # noqa: E402
-
-import nam_title as NT  # noqa: E402
-import ir_title as IT  # noqa: E402
-import unbound_info as U  # noqa: E402
 import fn_release_image as RI  # noqa: E402
 
-CACHE = os.path.normpath(os.path.join(HERE, "..", "build", "lite_test_image"))
-MIXES = {"C": 1, "PC": 4}                   # mix -> the NAM blocks its 0x4f table lists
-PIDS = {"C": [380], "PC": [380, 768, 516, 572]}   # mix -> its NAM blocks' preset ids, in the tables' order
-# the store's switches in a store mix without NAM Full (build_floor2.mix_env: the release profile; the debug twin's)
 STORE_ENV = {"NAM_STORE_CMD": "1", "NAM_STORE_EMMC": "1", "NAM_STORE_LITE": "1", "NAM_STORE_TITLE": "1",
              "NAM_LITE_POOL": "1", "NAM_RELEASE": "1"}
 DEBUG_ENV = dict({k: v for k, v in STORE_ENV.items() if k != "NAM_RELEASE"}, NAM_STORE_DEBUG="1")
-_C = {}
-
-
-def image(mix, debug=False):
-    """The mix's .hxf (debug: its debug twin), built once per source key (build_floor2.py --mix, a clean stage; about
-    20 s). METRONOME=0: the boot site is the feed host's alone (test_metro_boot.py runs the metronome's in front of it).
-    BROWSE=0 too: an image without settings pages, as a build without --mix is (test_build_keeps_store_switches), and
-    with the info module info_module() reads (unbound_info.with_set: the other one's words lie elsewhere)."""
-    ck = (mix, debug)
-    if ck in _C:
-        return _C[ck]
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not (stock and os.path.isfile(stock)):
-        raise Skip("HX_FLOOR_HXF (the stock .hxf the mixes are built from) is not set")
-    key = RI.source_key(stock)
-    name = f"Helix_Floor_v3.80.0_UNBOUND{'_' + mix if mix else ''}{'_DEBUG' if debug else ''}.hxf"
-    out = os.path.join(CACHE, key, (mix or "none") + ("_debug" if debug else ""), name)
-    if not os.path.isfile(out):
-        tmp = os.path.join(CACHE, f"{key}.tmp{os.getpid()}")
-        shutil.rmtree(tmp, ignore_errors=True)
-        os.makedirs(tmp)
-        print(f"    test_store_tick: building mix {mix or 'none'}{' (debug twin)' if debug else ''} ({key})")
-        env = dict(RI.build_env(os.path.join(tmp, "stage")), METRONOME="0", BROWSE="0")
-        if debug:                               # (the folder is only the selector: the Lite kernel has no debug parts)
-            os.makedirs(os.path.join(tmp, "overlay"))
-            env["NAM_FN_OVERLAY"] = os.path.join(tmp, "overlay")
-        r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), stock, "--mix", mix or "none",
-                            "-o", os.path.join(tmp, name)], env=env, cwd=HERE,
-                           capture_output=True, text=True, timeout=1800)
-        assert r.returncode == 0 and os.path.isfile(os.path.join(tmp, name)), \
-            f"the {mix or 'none'} build failed (rc {r.returncode}):\n{r.stdout[-2000:]}\n{r.stderr[-3000:]}"
-        shutil.rmtree(os.path.join(tmp, "stage"), ignore_errors=True)
-        for f in os.listdir(CACHE):
-            if f != key and ".tmp" not in f:
-                shutil.rmtree(os.path.join(CACHE, f), ignore_errors=True)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        os.replace(os.path.join(tmp, name + ".live.json"), out + ".live.json")
-        os.replace(os.path.join(tmp, name), out)
-        shutil.rmtree(tmp, ignore_errors=True)
-    _C[ck] = out
-    return out
-
-
-def segments(mix, debug=False):
-    """Entry 0's segments [(address, bytes)] of the mix's image."""
-    k = ("segs", mix, debug)
-    if k not in _C:
-        sys.path.insert(0, os.path.join(RI.TOP, "tools"))
-        import patch_amp as pa
-        e0 = pa.get_entry_swapped(pa.load_l6ia_from_any(image(mix, debug))[0], 0)
-        out, off = [], 0x34
-        for _ in range(struct.unpack_from("<I", e0, 16)[0]):
-            slen, dst, nxt = struct.unpack_from("<3I", e0, off)
-            out.append((dst, bytes(e0[off + 12:off + 12 + slen])))
-            off = nxt
-        _C[k] = out
-    return _C[k]
-
-
-class LiteFloor(TickFloor):
-    """TickFloor's machine on the mix's own Entry 0: the store's modules, the feed host and the boot hook where the
-    build put them (found from the image), ui_addListenerNamed recorded, the app not started, both DSPs' cache records
-    down."""
-
-    def __init__(self, mix, card=None, debug=False):
-        held, T._SEGS = T._SEGS, segments(mix, debug)
-        try:
-            T.Floor.__init__(self, env=dict(DEBUG_ENV if debug else STORE_ENV), card=card)
-        finally:
-            T._SEGS = held
-        assert self.lite, "the store without NAM Full is the lite store"
-        self.mix, self.debug = mix, debug
-        self.hsym = A.load(host=True, debug=debug)[1]
-        tr = self.rd(A.BOOT_SITE, 8)
-        assert tr[:4] == bytes.fromhex("dff800f0"), f"no boot hook at {A.BOOT_SITE:#x}: {tr.hex()}"
-        self.host_va = (struct.unpack_from("<I", tr, 4)[0] & ~1) - self.hsym["afb_boot"]
-        nc_init = self.word(self.host_va + self.hsym["afb_ncinit"])
-        self.cmd_va = (nc_init & ~1) - self.csym["nc_init"]
-        self.emmc_va = self.word(self.cmd_va + self.csym["nc_core"]) & ~1
-        self.ent = {k: (self.host_va + self.hsym["afb_" + k]) | 1 for k in ("boot", "init", "tick")}
-        assert self.ent.items() <= A.entries_host(self.host_va, debug).items()
-        self.listeners = []
-        self.uc.hook_add(UC_HOOK_CODE, self._stub(self._ui_add), begin=UI_ADD, end=UI_ADD)
-        self.wr(APP_STARTED, b"\x00")
-        for rc in NS.RC_DSP:                             # the records down: no ctx, capacity 0, not valid
-            self.wr(rc, bytes(12))
-            self.wr(rc + 0x500C, bytes(8))
-
-    # the image's own modules
-    def cmd_fn(self, name):
-        return self.cmd_va + self.csym[name]
-
-    def core(self, entry, *args):
-        return self.call(self.emmc_va + 4 * NS.ce_names(True).index(entry), *args)
-
-    def core2(self, entry, *args):
-        return self.call2(self.emmc_va + 4 * NS.ce_names(True).index(entry), *args)
-
-    def w(self, name, *args):
-        return self.call(self.emmc_va + self.esym[name], *args)
-
-    def title_va(self):
-        """The title module's address, from ir_title's caveA exit word (the caves: site A's jump)."""
-        ca = self.word(IT.SITE_A + 4) & ~1
-        return (self.word(IT.exits(ca, [])["w_non_ir"]) & ~1) - NT.load(True)[1]["nt_title"]
-
-    def title(self, site, pid, value, knob=0):
-        """One draw from ir_title's site A (the inspector title) or B (a knob was drawn) for a block of preset id pid
-        whose Model knob reads `value`, as test_nam_title's Rig runs it: the context and parameter calls are stubs,
-        the run stops at the first stock address after the caves / the title module. -> (the stop's name, the title
-        buffer's text, the card reads it made)."""
-        uc = self.uc
-        if not hasattr(self, "_tstop"):
-            self._tstop = [None]
-
-            def stop(uc_, addr, size, _):
-                self._tstop[0] = addr
-                uc_.emu_stop()
-
-            def ctx(uc_, addr, size, _):
-                self._ret(TITLE_CTX)
-
-            def param(uc_, addr, size, _):
-                uc_.mem_write(self.r(UC_ARM_REG_R3), bytes([2]) + struct.pack("<I", self._tvalue & M32))
-                self._ret(0)
-            for a in TITLE_STOPS.values():
-                uc.hook_add(UC_HOOK_CODE, stop, begin=a, end=a)
-            uc.hook_add(UC_HOOK_CODE, ctx, begin=IT.CTX_FN, end=IT.CTX_FN)
-            uc.hook_add(UC_HOOK_CODE, param, begin=IT.PARAM_FN, end=IT.PARAM_FN)
-        self._tvalue, self._tstop[0] = value, None
-        uc.mem_write(TITLE_DESC, bytes(16))
-        uc.mem_write(TITLE_DESC + 1, struct.pack("<I", pid))
-        uc.mem_write(TITLE_DESC + 12, bytes([12, 0]))                       # an Amp block (category 12)
-        uc.mem_write(TITLE_BUF, TITLE_MODEL.ljust(0x40, b"\xEE"))
-        uc.mem_write(TITLE_FRAME - 0x200, bytes([0xCC]) * 0x400)
-        uc.mem_write(TITLE_FRAME + 0xA4, struct.pack("<I", knob))
-        for reg, v in ((UC_ARM_REG_R4, 0x55), (UC_ARM_REG_R5, TITLE_DESC if site == "B" else 0x5107),
-                       (UC_ARM_REG_R6, TITLE_DESC), (UC_ARM_REG_R8, 0x88888888), (UC_ARM_REG_R9, TITLE_BUF),
-                       (UC_ARM_REG_SP, TITLE_FRAME), (UC_ARM_REG_LR, 0xFFFFFFFF)):
-            uc.reg_write(reg, v)
-        reads = self.reads
-        uc.emu_start((IT.SITE_A if site == "A" else IT.SITE_B) | 1, 0xFFFFFFFE, count=200_000)
-        assert self._tstop[0] is not None, f"the title draw reached no stock address: pc {self.r(UC_ARM_REG_PC):#x}"
-        assert self.r(UC_ARM_REG_SP) == TITLE_FRAME, "the title draw's sp"
-        return ({v: k for k, v in TITLE_STOPS.items()}[self._tstop[0]],
-                self.rd(TITLE_BUF, 0x40).split(b"\0")[0], self.reads - reads)
-
-    def info_module(self):
-        """(address, ui_more, ui_tabp, table bytes) of the 0x4f module the trampoline at REGALL enters."""
-        tr = self.rd(U.REGALL, 8)
-        syms = U.load(fn6c=True)[1]
-        va = (struct.unpack_from("<I", tr, 4)[0] & ~1) - syms["ui_regall"]
-        assert tr == U.tramp(va + syms["ui_regall"])
-        impl, ln, more, tabp = struct.unpack("<4I", self.rd(va + syms["ui_impl"], 16))
-        return va, more, tabp, self.rd(tabp, ln)
-
-    def boot(self):
-        """Power-on: the boot site (nc_init, the host's listener), then the editor registrations' ui_more
-        (nc_register: 0x13)."""
-        assert self.boot_site(0) == 0
-        _, more, _, _ = self.info_module()
-        self.call(more & ~1)
-
-
-# the title draws (LiteFloor.title; as test_nam_title's Rig): the frame, the title buffer, the block's descriptor
-TITLE_FRAME, TITLE_BUF, TITLE_DESC, TITLE_CTX = 0x200E0000, 0x200D0000, 0x200C0000, 0x2C7C0001
-TITLE_MODEL = b"NAM A2 Lite\0"          # what the title buffer holds before site A: the block's own title
-TITLE_STOPS = {"NAMED_JOIN": NT.NAMED_JOIN, "NON_IR": IT.NON_IR, "IR_NAME": IT.IR_NAME, "IR_PATH": IT.IR_PATH,
-               "B_REDRAW": IT.B_REDRAW, "B_RET": IT.B_RET, "B_IR": IT.B_IR}
-
-
-def image_started(mix, card=None, debug=False):
-    fl = LiteFloor(mix, card, debug)
-    fl.boot()
-    fl.wr(APP_STARTED, b"\x01")
-    return fl
-
-
-def image_modules(fl, env, nblocks):
-    """The image's store modules are the committed lite ones at the build's places, built for the feed host; the feed
-    host (the twin's in the debug twin) with afb_ncinit = nc_init | 1; the boot site jumps to afb_boot; the title
-    module after the table's slot, ir_title's two exit words at its entries. -> the 0x4f table (unpacked)."""
-    mix = fl.mix
-    ccode, ecode = NS.build(fl.cmd_va, fl.emmc_va, env, host=True)
-    assert fl.rd(fl.cmd_va, len(ccode)) == ccode and fl.rd(fl.emmc_va, len(ecode)) == ecode, mix
-    assert fl.word(fl.cmd_va + fl.csym["nc_feat"]) == NS.features(env, host=True), mix
-    hcode = A.build_host((fl.cmd_va + fl.csym["nc_init"]) | 1, debug=fl.debug)
-    assert fl.rd(fl.host_va, len(hcode)) == hcode, mix
-    assert fl.rd(A.BOOT_SITE, 8) == A.boot_tramp(fl.host_va + fl.hsym["afb_boot"]), mix
-    va, more, tabp, raw = fl.info_module()
-    assert more == (fl.cmd_va + fl.csym["nc_register"]) | 1, mix
-    t, used = U.unpack(bytes([raw[0] - 1]) + raw[1:-len(U.mf_head())])
-    assert used == len(raw) - len(U.mf_head()) and raw.endswith(U.mf_head()), mix
-    assert len(raw) <= U.MAX_TABLE_LITE and [b[0] for b in t["blocks"]] == PIDS[mix], (mix, t)
-    assert len(t["blocks"]) == nblocks and t["ver"] == U.VERSION == 1, (mix, t)
-    assert t["store"] == NS.store_table(True) and t["store"]["kinds"] == [1, 2, 3], (mix, t["store"])
-    assert t["store"]["layout"] == f"{NS.LAYOUT:08x}" and t["store"]["vmap"] == f"{NS.VMAP:08x}", (mix, t["store"])
-    tcode, tsym = NT.load(True)
-    tva = fl.title_va()
-    assert fl.rd(tva, len(tcode)) == tcode and tva == tabp + ((U.MAX_TABLE_LITE + 3) & ~3), (mix, hex(tva))
-    ca, cb = fl.word(IT.SITE_A + 4) & ~1, fl.word(IT.RELAY + 4) & ~1
-    caves, ca2, cb2 = IT.build(ca, [])
-    ex = IT.exits(ca, [])
-    assert (ca2, cb2) == (ca, cb), mix
-    want = bytearray(caves)
-    for k, n in (("w_non_ir", "nt_title"), ("w_b_ret", "nt_knob")):
-        struct.pack_into("<I", want, ex[k] - ca, (tva + tsym[n]) | 1)
-    assert fl.rd(ca, len(caves)) == bytes(want), (mix, "ir_title's caves and their two exit words")
-    assert fl.cmd_va < fl.emmc_va < fl.host_va < tabp < tva < va, "the hole's order"
-    assert fl.emmc_va == fl.cmd_va + ((len(ccode) + 3) & ~3) and fl.host_va == fl.emmc_va + ((len(ecode) + 3) & ~3)
-    assert tabp == fl.host_va + ((len(hcode) + 3) & ~3), "back to back"
-    print(f"    {mix or 'none'}{' (debug twin)' if fl.debug else ''}: cmd {fl.cmd_va:#x}, core {fl.emmc_va:#x}, host "
-          f"{fl.host_va:#x} ({len(hcode)} B), table {tabp:#x} ({len(raw)} B), title {tva:#x}, info {va:#x}")
-    return t
-
-
-def test_image_modules():
-    """The image's own modules are the committed lite ones at the build's places: the command module (nc_core = the
-    core's jump table, nc_feat FEAT_EMMC | FEAT_HOST: no AFB, no debug op), the core, the feed host (afb_ncinit =
-    nc_init | 1), the title module after the table's slot (ir_title's two exit words name it); the boot site jumps to
-    afb_boot; the 0x4f table at ui_tabp lists the mix's NAM blocks, says "store" and "store_emmc" (no "afb", no
-    "store_debug"), carries the store map with the kinds marker [1, 2, 3], the layout and value map ids, and ver 1."""
-    for mix, nblocks in MIXES.items():
-        fl = LiteFloor(mix)
-        t = image_modules(fl, STORE_ENV, nblocks)
-        assert fl.word(fl.cmd_va + fl.csym["nc_feat"]) == NS.FEAT_EMMC | NS.FEAT_HOST, mix
-        assert t["feat"][-2:] == ["store", "store_emmc"] and "afb" not in t["feat"] and "store_debug" not in t["feat"]
-
-
-def test_image_debug_twin():
-    """A mix's debug twin (NAM_FN_OVERLAY set): the store's modules at the same places with nc_feat FEAT_EMMC |
-    FEAT_DEBUG | FEAT_HOST (op 0x4C answers with the host), the host's twin, and "store_debug" last in the 0x4f table's
-    feat list."""
-    for mix, nblocks in MIXES.items():
-        fl = LiteFloor(mix, debug=True)
-        t = image_modules(fl, DEBUG_ENV, nblocks)
-        assert fl.word(fl.cmd_va + fl.csym["nc_feat"]) == NS.FEAT_EMMC | NS.FEAT_DEBUG | NS.FEAT_HOST, mix
-        assert t["feat"][-3:] == ["store", "store_emmc", "store_debug"] and "afb" not in t["feat"], (mix, t["feat"])
-        rel = LiteFloor(mix)
-        assert (rel.cmd_va, rel.emmc_va, rel.host_va) == (fl.cmd_va, fl.emmc_va, fl.host_va), mix
-
-
-def test_image_boot_hook():
-    """On the image: r4 < 0 (a failed boot step): the stock epilogue only (no state block, no listener, no card
-    access). r4 >= 0: nc_init (the state block: MAGIC FN6C, FN_IDLE = the image's store_idle | 1, FN_LITE = its
-    store_read_lite | 1; no card access), then one listener "nam_afb", class 3, handler afb_tick | 1, in the host's own
-    words; the function returns r4 either way. ui_more registers 0x13 with the image's nc_valid / nc_sync."""
-    for mix in MIXES:
-        for debug in BUILDS:
-            fl = LiteFloor(mix, debug=debug)
-            assert fl.boot_site(-5) == -5
-            assert fl.sb("MAGIC") == 0xA5A5A5A5 and not fl.listeners and fl.reads == 0, mix
-            assert fl.boot_site(0) == 0
-            assert fl.sb("MAGIC") == NS.FN6C_MAGIC and fl.sb("FN_IDLE") == fl.cmd_fn("store_idle") | 1, mix
-            assert fl.sb("FN_LITE") == fl.cmd_fn("store_read_lite") | 1, mix
-            assert fl.sb("WGATE") == 0 and fl.sb("MOUNT") == 0 and fl.reads == 0, mix
-            (lsn, name, raw), = fl.listeners
-            assert name == "nam_afb" and lsn == fl.host_va + fl.hsym["afb_data"] + 0x20, (mix, name, hex(lsn))
-            want = bytearray(LSN_SIZE)
-            struct.pack_into("<I", want, LSN_HANDLER, fl.ent["tick"])
-            want[LSN_CLASS] = 3
-            assert raw == bytes(want), raw.hex()
-            _, more, _, _ = fl.info_module()
-            fl.call(more & ~1)
-            assert fl.registered == [(NS.CMD, (fl.cmd_fn("nc_valid") | 1, fl.cmd_fn("nc_sync") | 1, 0))], fl.registered
-
-
-def test_image_idle_mount():
-    """On the image, a power-on with a populated store and no editor: no card access before the app has started; the
-    first tick after it mounts the store read-only; later ticks read the names and then nothing; no write, no reply,
-    no repair; the feed stays idle (both records down)."""
-    for mix in MIXES:
-        fl = LiteFloor(mix, store_card([1, 5, 128]))
-        fl.boot()
-        assert fl.tick(20) == [] and fl.sb("MOUNT") == 0 and fl.sb("LDSP") == 0, mix
-        fl.wr(APP_STARTED, b"\x01")
-        assert fl.tick() == [FILE0] * 3, mix
-        assert fl.sb("MOUNT") == 1 and idle_state(fl) == (NS.IDLE["MOUNTED"], 0) and fl.sb("GEN") == 1, mix
-        fl.tick(NS.NCAP // NS.TITLE_IDLE + 2)
-        assert fl.sb("TREADY") == 1 and fl.tick(50) == [], mix
-        names = {n: fl.rd(NS.TITLE + (n - NS.LO) * NS.TITLE_ENTRY + 4, 16).split(b"\0")[0] for n in (1, 5, 128)}
-        assert names == {n: f"capture {n}".encode() for n in (1, 5, 128)}, names
-        assert fl.writes == [] and fl.repairs == 0 and fl.replies == [], mix
-        assert fl.quiet() and fl.sb("LDSP") == 0x02020000, (mix, hex(fl.sb("LDSP")))
-
-
-def test_image_blank_store():
-    """A unit that never had the store written (a blank card range) on a build that now has it: the boot hook runs, the
-    first tick after the app has started reads file 0's first sector once and finds nothing (BLANK), and from then on no
-    tick touches the card and the feed stays idle (nothing capped, nothing sent). Every NAM block's inspector title, for
-    every Model value, shows the stock empty-slot text or the block's own title (never a name, never the User IR's name
-    or path code), and its Model knob redraws the title; the draws make no card access and no write to the state block
-    or the name cache. The same before the app has started (the name cache not read yet)."""
-    for mix in MIXES:
-        for when in ("before the app started", "blank"):
-            fl = LiteFloor(mix, {})
-            fl.boot()
-            if when == "blank":
-                fl.wr(APP_STARTED, b"\x01")
-                assert fl.tick() == [FILE0] and idle_state(fl) == (NS.IDLE["BLANK"], 0) and fl.sb("MOUNT") == 0, mix
-                assert fl.tick(NS.NCAP // NS.TITLE_IDLE + 40) == [], (mix, "a tick read a blank card again")
-                # the feed is idle: nothing capped, nothing sent, no step, no failure; LDSP says both records down
-                assert fl.quiet() and fl.sb("LDSP") == 0x02020000 and fl.sb("TREADY") == 0, (mix, hex(fl.sb("LDSP")))
-            else:
-                assert fl.tick(5) == [] and fl.sb("LDSP") == 0, mix
-            lit = fl.word(0x280ACB2C)
-            empty = fl.rd(lit, 0x11).split(b"\0")[0]
-            sb0, cache0 = fl.rd(NS.SB, NS.SB_LEN), fl.rd(NS.TITLE, NS.TITLE_LEN)
-            shown = set()
-            for pid in PIDS[mix]:
-                for value in (0, 1, 2, 7, 64, 127, 128, 129, 0x7FFFFFFF, -1):
-                    stop, text, reads = fl.title("A", pid, value)
-                    assert stop == "NON_IR" and reads == 0, (mix, when, pid, value, stop, reads)
-                    assert text in (empty, TITLE_MODEL[:-1]), (mix, when, pid, value, text)
-                    shown.add(text)
-                    stop, _, reads = fl.title("B", pid, value, knob=0)
-                    assert stop in ("B_REDRAW", "B_RET") and reads == 0, (mix, when, pid, value, stop)
-            for pid in (383, 517, 100):                                       # no such block in the build: as stock
-                stop, text, reads = fl.title("A", pid, 1)
-                assert stop == "NON_IR" and text == TITLE_MODEL[:-1] and reads == 0, (mix, when, pid, stop, text)
-            assert fl.rd(NS.SB, NS.SB_LEN) == sb0 and fl.rd(NS.TITLE, NS.TITLE_LEN) == cache0, (mix, when)
-            no_card_write(fl, (mix, when))
-            print(f"    {mix or 'none'}, {when}: titles {sorted(shown)}")
-
 
 def test_meter_places():
-    """The DSP meter stays at Look A's prebuilt place in the store's builds (stage_store.meter_pin): 0x1001f484 with
-    NAM Pedal (after the IR title), 0x1001f82c without it (after the title and the screen mirror); the build's
-    live.json names it, and Look A has a boot code for its dm_cfg. A title that grows past the place stops the build."""
+    """The DSP meter stays at Look A's prebuilt place 0x1001f484 in both of the page's images (their live.json names it), and
+    Look A has a boot code for its dm_cfg. Without NAM Full it is stage_store.meter_pin that keeps it there: a title that
+    grows past the place stops the build."""
     import stage_store as SS
-    for mix, at in (("MC", 0x1001F82C), ("PMC", 0x1001F484), ("MLCI", 0x1001F82C), ("PMNLCI", 0x1001F484),
-                    ("SMC", 0x1001F82C)):
-        live = json.load(open(image(mix) + ".live.json"))
-        assert int(live["meter"], 16) == at == SS.METER_AT["P" in mix], (mix, live["meter"])
-        assert at in SS.meter_places(), mix
+    for mix in RI.PAGE_MIXES:
+        try:
+            live = RI.page_live(mix)
+        except RI.Missing as e:
+            raise Skip(str(e))
+        assert int(live["meter"], 16) == 0x1001F484 == SS.METER_AT[True] and 0x1001F484 in SS.meter_places(), mix
     assert SS.meter_pin(0x1001F480, True, True) == bytes(4) and SS.meter_pin(0x1001F82C, True, False) == b""
     assert SS.meter_pin(0x1001F500, False, True) == b""
     for at, pedal in ((0x1001F488, True), (0x1001F830, False)):
@@ -801,51 +455,12 @@ def test_stage_store_refusals():
         raise AssertionError("a title past the meter's place was not refused")
 
 
-def test_build_keeps_store_switches():
-    """build_floor2 without --mix and without --full: the store's variables from the caller (the builder's environment:
-    build_floor2.mix_env, less the metronome) with NAM_TABLES_SDRAM=1 stay in the build's environment (stage_store places the store: its
-    log lines; nothing removed), and the image is the mix's; without NAM_TABLES_SDRAM they are removed as every FN6c
-    switch is, and the build has no store."""
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not (stock and os.path.isfile(stock)):
-        raise Skip("HX_FLOOR_HXF (the stock .hxf the mixes are built from) is not set")
-    import hashlib
-    import build_floor2 as BF
-    base = {k: v for k, v in BF.mix_env("C").items() if k not in ("METRONOME", "METRO_MIX", "BROWSE")}    # (they need --mix)
-    assert base["NAM_TABLES_SDRAM"] == "1" and all(base[k] == "1" for k in STORE_ENV)
-    tmp = os.path.join(CACHE, f"keep.tmp{os.getpid()}")
-    shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp)
-    try:
-        for tables in (True, False):
-            env = RI.build_env(os.path.join(tmp, "stage"))
-            env.update(base)
-            if not tables:
-                del env["NAM_TABLES_SDRAM"]
-            r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), stock, "-o",
-                                os.path.join(tmp, "k.hxf")], env=env, cwd=HERE, capture_output=True, text=True,
-                               timeout=1800)
-            assert r.returncode == 0 and os.path.isfile(os.path.join(tmp, "k.hxf")), \
-                f"the build failed (rc {r.returncode}, tables {tables}):\n{r.stdout[-1500:]}\n{r.stderr[-2000:]}"
-            for k in STORE_ENV:
-                removed = f"build_floor2: {k}=1 removed from this build's environment" in r.stdout
-                assert removed == (not tables), (k, tables, removed)
-            assert ("store (no NAM Full):" in r.stdout and "store boot hook:" in r.stdout) == tables, tables
-            if tables:
-                md5 = [hashlib.md5(open(f, "rb").read()).hexdigest() for f in (os.path.join(tmp, "k.hxf"), image("C"))]
-                assert md5[0] == md5[1], "the caller's builder environment does not build the mix's image"
-            shutil.rmtree(os.path.join(tmp, "stage"), ignore_errors=True)
-            os.remove(os.path.join(tmp, "k.hxf"))
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-IMAGE_TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v) and v not in TESTS]
+PLACE_TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v) and v not in TESTS]
 
 if __name__ == "__main__":
     want = sys.argv[1:]
     failed = skipped = 0
-    for t in TESTS + IMAGE_TESTS:
+    for t in TESTS + PLACE_TESTS:
         if want and t.__name__ not in want:
             continue
         try:
@@ -858,6 +473,6 @@ if __name__ == "__main__":
             failed += 1
             print(f"FAIL {t.__name__}")
             traceback.print_exc()
-    print(f"{len(TESTS + IMAGE_TESTS) - failed - skipped if not want else len(want) - failed - skipped} passed, {failed} failed, "
+    print(f"{len(TESTS + PLACE_TESTS) - failed - skipped if not want else len(want) - failed - skipped} passed, {failed} failed, "
           f"{skipped} skipped")
     sys.exit(1 if failed else 0)

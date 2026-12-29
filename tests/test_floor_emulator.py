@@ -5,7 +5,9 @@ catches a change to a module (or its test) that the Floor build would only find 
 for the background store); the --check of the committed binaries needs zig (pip install ziglang) and is skipped
 without it.
 """
+import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -33,10 +35,10 @@ SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 FIRMWARE_SCRIPTS = {
     "test_io_meter": ("HX_FLOOR_HXF",),
     "test_ir_title_knob": ("HX_FLOOR_ENTRY0",),
-    "test_look_boot": ("HX_FLOOR_HXF", "HX_FLOOR_BUILT_HXF"),
     "test_look_panel": ("HX_FLOOR_BUILT_HXF",),
     "test_look_panel_live": ("HX_FLOOR_BUILT_HXF",),
 }
+PAGE_IMAGE_SCRIPTS = ["test_look_boot"]          # run on the page's image before and after Look A's stage (below)
 EXTERNAL_INPUTS = {
     "test_look_header": "needs LOOK_FONT pointing to Roboto-Bold.ttf",
 }
@@ -65,7 +67,8 @@ HAND_RUN_SCRIPTS = [
 # (METRO_STAGE_OUT) skip without them, naming what is missing.
 METRONOME_MODULES = [
     "test_click_sounds", "test_m0_click", "test_m0_click_ctl", "test_metro_bank", "test_metro_boot", "test_metro_core",
-    "test_metro_fs", "test_metro_m4", "test_metro_m4_ctl", "test_metro_mode", "test_stage_metro",
+    "test_metro_fs", "test_metro_m4", "test_metro_m4_ctl", "test_metro_mode", "test_metro_preset",
+    "test_stage_metro",
 ]
 
 
@@ -127,10 +130,36 @@ def test_firmware_script(name, variables):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
 
 
+@pytest.mark.firmware
+def test_look_boot(tmp_path):
+    """test_look_boot.py BASE BUILT: the page's SMNLFIV image from before Look A (fn_release_image's checked()) and the same
+    with Look A put in by the build's own stage: its plain parts, which the script knows (no NAM_*, BROWSE=0). On a copy of the
+    sources: the script compiles the parts into m4/, which other workers read."""
+    pytest.importorskip("unicorn")
+    sys.path.insert(0, FLOOR)
+    import fn_release_image as RI
+    try:
+        live = RI.page_live(RI.FULL)
+    except RI.Missing as e:
+        pytest.skip(str(e))
+    base, built = tmp_path / "base.l6ia", tmp_path / "built.l6ia"
+    shutil.copyfile(RI.checked(), base)
+    (tmp_path / "base.l6ia.live.json").write_text(json.dumps(live))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(RI.SHELL) and k != "HX_LIVE_JSON"}
+    env["BROWSE"] = "0"
+    top = os.path.dirname(os.path.dirname(FLOOR))
+    for folder in ("tools", os.path.join("helix-floor", "floor"), os.path.join("helix-floor", "names")):
+        shutil.copytree(os.path.join(top, folder), tmp_path / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    for args in (("stage_look.py", "--l6ia", base, built, "--live", f"{base}.live.json"), ("test_look_boot.py", base, built)):
+        r = subprocess.run([sys.executable, *map(str, args)], cwd=tmp_path / "helix-floor" / "floor", env=env, capture_output=True, text=True, timeout=300)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert r.stdout.rstrip().endswith("PASS")
+
+
 def test_floor_scripts_are_classified():
     classified = set(EMULATOR) | {os.path.splitext(script)[0] for script in [
         "test_bg_store.py", "test_picture_store_doc.py", "test_store_input.py"
-    ]} | set(HOST_SCRIPTS) | set(PYTEST_MODULES) | set(SLOW_PYTEST_MODULES) | set(FIRMWARE_SCRIPTS) | set(EXTERNAL_INPUTS) | \
+    ]} | set(HOST_SCRIPTS) | set(PYTEST_MODULES) | set(SLOW_PYTEST_MODULES) | set(FIRMWARE_SCRIPTS) | set(PAGE_IMAGE_SCRIPTS) | set(EXTERNAL_INPUTS) | \
         set(HAND_RUN_SCRIPTS) | set(METRONOME_MODULES) | set(BROWSE_MODULES)
     present = {
         os.path.splitext(name)[0]
@@ -151,9 +180,9 @@ def test_committed_binary_matches_source(module):
 
 # The storeless pedal + meter + Look A layout (NAM_TABLES_SDRAM=1 without the captures store, measured PMNL+tables and
 # PMNLV+tables) puts the editor info module last after segment 1, right below Look A's header module at 0x1008cd00:
-# 404 bytes leave 4 there, and with live look (V: "blk" in the reply's "feat", 4 bytes) 408 leave 0. The builder's
-# mixes carry the store, which puts the module in the tables' hole; their room is held by the build's own asserts,
-# test_floor_web_build.py's test_live_look_fits_with_the_store and the worker's REFERENCE.
+# 404 bytes leave 4 there, and with live look (V: "blk" in the reply's "feat", 4 bytes) 408 leave 0. The page's builds
+# put the module elsewhere (NAM Full: the tables' hole; without it, live look on: the reserve); their room is held by the
+# build's own asserts, test_floor_web_build.py's test_live_look_fits and the worker's REFERENCE.
 INFO_MODULE_MAX = 404
 INFO_MODULE_MAX_LIVE = 408
 LOOK_A_ENV = {"NAM_PAIR": "1", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1", "NAM_PEDAL": "1", "NAM_LAYERS": "1",

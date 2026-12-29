@@ -7,9 +7,10 @@ the repo: point HX_FLOOR_HXF at it).
   only its field;
 - an install over the file an older build leaves (plain values on every ID of the pool): the metronome at its defaults,
   the settings older builds shipped carried over;
+- a switch saved by a build whose default was FS5 is the same switch here, but for FS5 itself (never told from unset): FS11;
 - a build without the metronome in between keeps its values; both builds have each setting in the same place;
 - the fullest build without the store, whose settings module is elsewhere, works the same;
-- the editor's table: ten settings on two pages, the hidden record not shown."""
+- the editor's table: eleven settings on two pages, the hidden record not shown."""
 import concurrent.futures as cf
 import os
 import struct
@@ -122,6 +123,7 @@ def test_unbound_pages_repaint(images):
     f.boot()
     assert f.repaint(6, 2, 58) == list(range(6)) and f.repaint(6, 2, 59) == []      # after the meter's and the filter's
     assert f.repaint(6, 3, 58) == [0] and f.repaint(6, 3, 59) == [1, 2, 3]
+    assert f.repaint(6, 3, 62) == [4, 5]
 
 
 def old_file():
@@ -131,6 +133,23 @@ def old_file():
     plain = {62: 2, 63: 9, 120: 3, 121: 0, 123: 10, 124: 0, 125: 4, 129: 1, 130: 2, 131: 4, 132: 1 | 3 << 2}
     return {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in ids), 58: 1023, 59: 0, 60: 1023,
             61: 0, 74: 0, 122: 2, 118: 0, 119: 0, **plain}
+
+
+# What a build with FS5 as its default keeps in the switch's field for each choice (read from such a build), and the switch here
+SAVED_SWITCH = {"FS1": (4, "FS1"), "FS2": (5, "FS2"), "FS3": (6, "FS3"), "FS4": (7, "FS4"), "FS5": (0, "Default (FS11)"),
+                "FS7": (1, "FS7"), "FS8": (2, "FS8"), "FS9": (3, "FS9"), "FS10": (12, "FS10"), "FS11": (13, "FS11")}
+
+
+@pytest.mark.parametrize("install", [True, False], ids=["update", "start"])
+def test_a_switch_saved_with_the_old_default(images, install):
+    p, v = S.registry("metronome.switch"), V["metronome.switch"]
+    assert (p.word, p.lsb, p.width) == (58, 8, 4)
+    f = fw(images, "MI+")
+    for old, (bits, now) in SAVED_SWITCH.items():
+        f.boot({57: S.MAGIC << 20, 58: S.PACK_WORD | bits << 8, 59: S.PACK_WORD, 60: WITH}, install=install)
+        got = f.get(v)
+        assert f.text(v, got) == now, old
+        assert f"FS{M.SWITCH_KS[got] + 1}" == ("FS11" if old == "FS5" else old)
 
 
 def test_install_over_an_older_metronome_build(images):

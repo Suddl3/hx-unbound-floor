@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Image L's two slots at 190 and at 192 words a slot. No image build, no device.
+"""Image L's two slots at 190 and at 192 words a slot. No device; one test reads the page's NAM Full image.
 
 A slot is 190 words in the default and the NAM_PAIR kernels and 192 under NAM_PEDAL / NAM_LAYERS (the pedal pair /
 the layer-count pair). The slots always start at 0xB7098, the first word of the H4 tail common to both DSPs (DSP 1's
@@ -19,6 +19,8 @@ carry that span as their H4 run (380 / 384 words); everything else in the plan f
   what the built kernels show (fn6a_images.kernel_flags) is what the build expects of image L
   (build_floor2.kernel_flags_want): the pedal's tag, the layer end and 192-word slots.
 - test_pedal_layers_kernel_check: KernelCheck (bit-exact, the rig bounds) on the insured image L under those flags.
+- test_checked_image_l_is_the_pages: the image L that check ran on is the one in the page's NAM Full build (fn_release_image):
+  its words, as Blob 0's append holds them, are in the image's Entry 5, once. Skipped without HX_FN_IMAGE / HX_FLOOR_HXF.
 - test_pins_and_anchors: the layout pins (fn6_relink.PIN) and the insurance's anchors (fn6a_images.INS_PATCHES) each
   kernel gets: the default's and NAM_PAIR's unchanged; under NAM_PEDAL / NAM_LAYERS LB in R3, OUTBUF and WCH1 in R3B,
   the entry anchored on the pedal's packed entry and the exit on that source's L zeroes and SAVE word; 4 instructions
@@ -39,6 +41,7 @@ row.
     python test_fn_slot192.py"""
 import json
 import os
+import struct
 import subprocess
 import sys
 
@@ -204,6 +207,45 @@ print("OUT " + json.dumps(out))
     d = run_child(code, **PEDAL_LAYERS)
     print("  KernelCheck insured (PEDAL + LAYERS):", d["ok"], d["secs"], "s", d["res"])
     assert d["slot"] == 192 and d["ok"], d
+
+
+_WORDS = r"""
+import struct, sys
+sys.path.insert(0, sys.argv[1])
+""" + _IMPORT + r"""
+import fn6a_island as ISL
+TB = %d
+li = FI.image_l(TB, "insured")
+slots = li["slots"]
+plan = FI.blob0_plan_a(TB, li["tables_end"], slots)
+boot = {a: 0 for x, y in FI.RUNS.values() for a in range(x, y)}
+boot.update({a: 0 for a in range(*slots)})
+img_f, _unc = FI.image_f_a(boot, slots)                  # (image F: made up; only image L's words are read)
+img_l = dict(li["img"])
+img_l[ISL.SENT] = plan["K_L"]
+words = FI.blob0_append_a(plan, li["tables"], img_f, img_l)
+at, n = plan["segments"]["image_L"]
+at -= min(words) if isinstance(words, dict) else plan["full_end"]
+words = [words[a] for a in sorted(words)] if isinstance(words, dict) else list(words)
+print("OUT " + '"' + struct.pack("<%%dI" %% n, *words[at:at + n]).hex() + '"')
+""" % TB
+
+
+def test_checked_image_l_is_the_pages():
+    import fn_release_image as RI
+    try:
+        image = RI.page_data(RI.FULL)
+    except RI.Missing as e:
+        print(f"SKIP test_checked_image_l_is_the_pages: {e}")
+        return
+    want = bytes.fromhex(run_child(_WORDS, **PEDAL_LAYERS))
+    assert len(want) == 4 * 4859 and any(want), len(want)
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+    import l6ia
+    e = l6ia.parse(image)[5]
+    entry5 = image[e["payload_off"]:e["payload_off"] + e["payload_len"]]
+    n = max(entry5.count(want), struct.pack(f">{len(want) // 4}I", *struct.unpack(f"<{len(want) // 4}I", want)) in entry5)
+    assert n == 1, f"image L as checked is {n} times in the page's Entry 5"
 
 
 _PINS = r"""

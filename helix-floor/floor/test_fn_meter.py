@@ -68,22 +68,22 @@ def _build(args):
 
 
 def test_mix_meter_is_named(tmp_path):
-    r = _build(["--mix", "P", "--meter", "-o", str(tmp_path / "x.hxf")])
+    r = _build(["--mix", "SPMNLV", "--meter", "-o", str(tmp_path / "x.hxf")])
     assert r.returncode != 0 and "*_METER.hxf" in r.stdout + r.stderr, r.stdout[-1500:] + r.stderr[-1500:]
 
 
 def test_mix_meter_builds(tmp_path):
-    """--mix P --meter: the mix with the meter kernel, a test image: not the REFERENCE's build of P."""
-    out = tmp_path / "Helix_Floor_v3.80.0_UNBOUND_P_METER.hxf"
+    """--mix SPMNLV --meter: the mix with the meter kernel, a test image: not the REFERENCE's build of it."""
+    out = tmp_path / "Helix_Floor_v3.80.0_UNBOUND_SPMNLV_METER.hxf"
     env = dict(os.environ, TEMP=str(tmp_path), TMP=str(tmp_path), NAM_STAGE_DIR=str(tmp_path / "stage"))
-    r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), _stock(), "--mix", "P", "--meter",
+    r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), _stock(), "--mix", "SPMNLV", "--meter",
                         "-o", str(out)], cwd=HERE, capture_output=True, text=True, env=env)
     assert r.returncode == 0 and out.exists(), r.stdout[-2000:] + r.stderr[-2000:]
     import hashlib
     md5 = hashlib.md5(out.read_bytes()).hexdigest()
     worker = open(os.path.join(HERE, "..", "..", "floor-web", "floor-worker.js"), encoding="utf-8").read()
     assert md5 not in worker, "a meter image is no REFERENCE mix"
-    assert '"P": "' in worker
+    assert '"SPMNLV": "' in worker
 
 
 # ---- the reader

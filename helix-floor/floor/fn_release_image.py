@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""The release FN6c image the FN unit tests run on (test_afb, test_store_emmc, test_store_cmd, test_fn6c_main): this
-tree's build_floor2.py --full from the stock .hxf, without the debug overlay. The tests take its Entry 0 bytes and the
-addresses its companion json records (LOCK, FN6C) from it, never from an earlier image.
+"""The two images the tests run on: the page's builds (PAGE_MIXES: SMNLFIV, the all-in-one with NAM Full and the store, and
+SPMNLV, without the store), this tree's build_floor2.py --mix from the stock .hxf, without the debug overlay. The tests take
+an image's Entry 0 bytes and the addresses its companion json records (LOCK, FN6C) from it, never from an earlier image.
 
-    HX_FN_IMAGE    a release image built with build_floor2.py --full (an .hxf with its <hxf>.fn2.json beside it): used
-                   as it is, nothing is built. Set, it must be one (check_image): a missing file or json, a json of
-                   another file, another variant or an overlay-on (debug) build fails every test that needs the image
-                   (BadImage), never a skip
-    HX_FLOOR_HXF   the stock .hxf: the image is built from it once and kept (below); without it (and without
-                   HX_FN_IMAGE) the tests that need the image skip (Missing)
+    HX_FN_IMAGE        an SMNLFIV image built with build_floor2.py --mix (an .hxf with its <hxf>.fn2.json beside it): used
+                       as it is, nothing is built. Set, it must be one (check_image): a missing file or json, a json of
+                       another file, another variant or an overlay-on (debug) build fails every test that needs the image
+                       (BadImage), never a skip
+    HX_STORE_OFF_IMAGE the same for SPMNLV (an .hxf with its .live.json beside it)
+    HX_FLOOR_HXF       the stock .hxf: each image is built from it once and kept (below); without it (and without the
+                       image's own variable) the tests that need the image skip (Missing)
     HX_FN_IMAGE_FULL_ONLY=1  HX_FN_IMAGE is the Full-only fallback (NAM_FN_FULL_ONLY=1): lite() takes it (and refuses a lite one)
 
-The kept image: helix-floor/build/fn_test_image/<key>/ (gitignored): the .hxf, its .fn2.json and .live.json. The key
-is a hash of the stock .hxf's MD5 and every source file of the build (helix-floor/floor and tools/, the tests and the
-caches aside), so a changed source builds it again (a few minutes, on first use only); other keys' folders are removed
-then. The build runs with this process's environment minus NAM_* and FN6*, so a test's own settings never reach it:
+A kept image: helix-floor/build/fn_test_image/<key>-<mix>/ (gitignored): the .hxf, its json files, build.log, audit.log (the
+files its build opened: AUDIT) and, with NAM Full, checked.l6ia. The key is a hash of the stock .hxf's MD5 and every source file
+of the build (helix-floor/floor, helix-floor/names and tools/, the tests and the caches aside), so a changed source builds it
+again (a few minutes, on first use only); other keys' folders are removed then. The build runs with this process's
+environment minus build_floor2.MIX_SHELL's (NAM_*, LOOK_*, FN6*, METRO*, BROWSE*), so a test's own settings never reach it:
 the image's Full table is the release's blank one whatever this process's NAM_FULL_A2 (a debug build's capture).
 
+    page(mix)    that mix's image (.hxf); page_data / page_entry0 / page_live / page_log: its L6IA bytes, its Entry 0
+                 (swapped), its .live.json, its build's log
+    checked()    SMNLFIV's L6IA file as NAM Full's own checks read it: before the DSP rewrites, the boot screen, Look A, the
+                 NAM features, the metronome and browsing settings go on (build_floor2.py --keep-preopt)
     check_image  the checks on an image: its json beside it, VARIANT FN6c, hxf_md5 == the file's, a release build
                  (FN6C.IMAGES.carve.release: the debug build carves no runs)
-    path()       the image (.hxf)
+    path()       the SMNLFIV image (.hxf): page("SMNLFIV"), check_image'd
     data()       its L6IA bytes
     info()       its companion json (<hxf>.fn2.json)
     entry0()     its Entry 0 (swapped)
@@ -38,11 +44,68 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.normpath(os.path.join(HERE, "..", ".."))
+CHECKED = "checked.l6ia"
 CACHE = os.path.normpath(os.path.join(HERE, "..", "build", "fn_test_image"))
-NAME = "Helix_Floor_v3.80.0_NAM_FN6C.hxf"
-SOURCES = (os.path.join(TOP, "helix-floor", "floor"), os.path.join(TOP, "tools"))
+FULL, OFF = PAGE_MIXES = ("SMNLFIV", "SPMNLV")              # NAM Full and the store; captures in User IR slots
+GIVEN = {FULL: "HX_FN_IMAGE", OFF: "HX_STORE_OFF_IMAGE"}
+SHELL = ("NAM_", "LOOK_", "FN6", "METRO", "BROWSE")
+SOURCES = (os.path.join(TOP, "helix-floor", "floor"), os.path.join(TOP, "helix-floor", "names"), os.path.join(TOP, "tools"))
 SKIP_DIRS = ("__pycache__", "auto", ".pytest_cache")
 _C = {}
+# Every process of a build runs with this sitecustomize on PYTHONPATH: it logs each file opened for reading or writing
+# (but Python sources) with the calling stack's files, each Python source or bytecode file opened (a module loaded,
+# also one a stage drops later), and at exit every loaded module's file.
+AUDIT = r'''
+import atexit, os, sys
+_LOG = os.environ.get("HX_AUDIT_LOG")
+_IN = [False]
+
+
+def _w(kind, a, b=""):
+    fd = os.open(_LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+    try:
+        os.write(fd, (f"{kind}\t{os.getpid()}\t{a}\t{b}\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+
+
+def _hook(ev, args):
+    if ev != "open" or not _LOG or _IN[0]:
+        return
+    _IN[0] = True
+    try:
+        p = args[0]
+        if isinstance(p, int) or not isinstance(p, (str, bytes, os.PathLike)):
+            return
+        p = os.path.abspath(os.fsdecode(p))
+        if p.endswith((".py", ".pyc")):
+            _w("mod", p, "(opened)")
+            return
+        if p.endswith((".pyd", ".dll")) or os.path.normcase(p) == os.path.normcase(_LOG):
+            return
+        fr, f = [], sys._getframe(1)
+        while f is not None:
+            fr.append(f.f_code.co_filename)
+            f = f.f_back
+        _w("open", p, "|".join(fr))
+    except Exception:
+        pass
+    finally:
+        _IN[0] = False
+
+
+def _mods():
+    _IN[0] = True
+    for name, m in list(sys.modules.items()):
+        p = getattr(m, "__file__", None)
+        if p:
+            _w("mod", os.path.abspath(p), name)
+
+
+if _LOG:
+    sys.addaudithook(_hook)
+    atexit.register(_mods)
+'''
 
 
 class Missing(Exception):
@@ -73,7 +136,7 @@ def source_key(stock):
 
 
 def build_env(stage):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "FN6"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(SHELL)}
     env.update(PYTHONUTF8="1", NAM_STAGE_DIR=stage)
     return env
 
@@ -102,7 +165,7 @@ def check_image(hxf, what):
 
 
 def _kept(out):
-    return os.path.isfile(out) and os.path.isfile(out + ".fn2.json")
+    return os.path.isfile(out) and (os.path.isfile(out + ".live.json") or os.path.isfile(out + ".fn2.json"))
 
 
 def _pid_alive(pid):
@@ -183,59 +246,118 @@ def _one_builder(key, out, stale=3900):
         time.sleep(2)
 
 
-def _build(stock, key, out):
-    tmp = os.path.join(CACHE, f"{key}.tmp{os.getpid()}")
+def _build(stock, key, mix, out):
+    """Build `mix` into CACHE/<key>-<mix> (its name in `out`'s folder), under the audit hook."""
+    kept = os.path.dirname(out)
+    tmp = f"{kept}.tmp{os.getpid()}"
     shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp)
-    print(f"    fn_release_image: building the release image {key} (build_floor2.py --full, a few minutes)")
-    r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), stock, "--full", "-o",
-                        os.path.join(tmp, NAME)], env=build_env(os.path.join(tmp, "stage")), cwd=HERE,
-                       capture_output=True, text=True, timeout=3600)
-    if r.returncode != 0 or not os.path.isfile(os.path.join(tmp, NAME + ".fn2.json")):
-        raise AssertionError(f"the release build failed (rc {r.returncode}):\n{r.stdout[-2000:]}\n"
+    os.makedirs(os.path.join(tmp, "audit"))
+    with open(os.path.join(tmp, "audit", "sitecustomize.py"), "w", encoding="utf-8") as f:
+        f.write(AUDIT)
+    stage, img = os.path.join(tmp, "stage"), os.path.join(tmp, os.path.basename(out))
+    env = build_env(stage)
+    env["HX_AUDIT_LOG"] = os.path.join(tmp, "audit.log")
+    env["PYTHONPATH"] = os.pathsep.join(x for x in (os.path.join(tmp, "audit"), env.get("PYTHONPATH")) if x)
+    print(f"    fn_release_image: building {mix} ({key}; build_floor2.py --mix, a few minutes)", file=sys.stderr, flush=True)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "build_floor2.py"), stock, "--mix", mix, "--keep-preopt", "-o", img],
+                       env=env, cwd=HERE, capture_output=True, text=True, timeout=3600)
+    if r.returncode != 0 or not _kept(img):
+        raise AssertionError(f"the {mix} build failed (rc {r.returncode}):\n{r.stdout[-2000:]}\n"
                              f"{r.stderr[-3000:]}")
-    shutil.rmtree(os.path.join(tmp, "stage"), ignore_errors=True)
+    with open(os.path.join(tmp, "build.log"), "w", encoding="utf-8") as f:
+        f.write(r.stdout + r.stderr)
+    if os.path.isfile(os.path.join(stage, "floor2_s4.l6ia.preopt")):
+        os.replace(os.path.join(stage, "floor2_s4.l6ia.preopt"), os.path.join(tmp, CHECKED))
+    shutil.rmtree(stage, ignore_errors=True)
     for f in os.listdir(CACHE):                   # other keys' images (another process's build in progress kept)
-        if f != key and ".tmp" not in f and ".lock" not in f:
+        if not f.startswith(key) and ".tmp" not in f and ".lock" not in f:
             shutil.rmtree(os.path.join(CACHE, f), ignore_errors=True)
-    if os.path.isdir(os.path.join(CACHE, key)):  # (another process kept it meanwhile)
+    if os.path.isdir(kept):                       # (another process kept it meanwhile)
         shutil.rmtree(tmp, ignore_errors=True)
     else:
-        os.replace(tmp, os.path.join(CACHE, key))
+        os.replace(tmp, kept)
 
 
-def path():
-    """The release image's .hxf: HX_FN_IMAGE, else the kept one for this tree (built when absent); check_image'd."""
-    if "path" in _C:
-        return _C["path"]
-    given = os.environ.get("HX_FN_IMAGE")
-    if given:
-        check_image(given, "HX_FN_IMAGE")
-        _C["path"] = given
-        return given
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not (stock and os.path.isfile(stock)):
-        raise Missing("HX_FLOOR_HXF (the stock .hxf the release image is built from) is not set")
-    key = source_key(stock)
-    out = os.path.join(CACHE, key, NAME)
-    if not _kept(out):
-        if _one_builder(key, out):
-            try:
-                if not _kept(out):                    # (another process kept it between the two looks)
-                    _build(stock, key, out)
-            finally:
-                _release(key)
-    check_image(out, "the kept image")
-    _C["path"] = out
+def page(mix):
+    """The page's image of `mix` (PAGE_MIXES), an .hxf: its variable (GIVEN), else the kept one for this tree (built when
+    absent)."""
+    if ("page", mix) in _C:
+        return _C["page", mix]
+    out = os.environ.get("HX_FN_IMAGE") if mix == FULL else os.environ.get("HX_STORE_OFF_IMAGE")
+    if out:
+        if mix == FULL:
+            check_image(out, GIVEN[mix])
+        elif not os.path.isfile(out) or not os.path.isfile(out + ".live.json"):
+            raise BadImage(f"{GIVEN[mix]}={out}: no such file, or no .live.json beside it")
+    else:
+        stock = os.environ.get("HX_FLOOR_HXF")
+        if not (stock and os.path.isfile(stock)):
+            raise Missing("HX_FLOOR_HXF (the stock .hxf the page's images are built from) is not set")
+        src = source_key(stock)
+        key = f"{src}-{mix}"
+        out = os.path.join(CACHE, key, f"Helix_Floor_v3.80.0_UNBOUND_{mix}.hxf")
+        if not _kept(out):
+            if _one_builder(key, out):
+                try:
+                    if not _kept(out):                # (another process kept it between the two looks)
+                        _build(stock, src, mix, out)
+                finally:
+                    _release(key)
+        if mix == FULL:
+            check_image(out, "the kept image")
+    _C["page", mix] = out
     return out
 
 
-def data():
-    if "data" not in _C:
+def prebuild():
+    """Both page images, built at the same time where they are missing -> {mix: path}. (Each is one process.)"""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(len(PAGE_MIXES)) as pool:
+        return dict(zip(PAGE_MIXES, pool.map(page, PAGE_MIXES)))
+
+
+def page_data(mix):
+    if ("data", mix) not in _C:
         sys.path.insert(0, os.path.join(TOP, "tools"))
         import patch_amp as pa
-        _C["data"] = pa.load_l6ia_from_any(path())[0]
-    return _C["data"]
+        _C["data", mix] = pa.load_l6ia_from_any(page(mix))[0]
+    return _C["data", mix]
+
+
+def page_entry0(mix):
+    if ("e0", mix) not in _C:
+        data = page_data(mix)
+        import patch_amp as pa
+        _C["e0", mix] = pa.get_entry_swapped(data, 0)
+    return _C["e0", mix]
+
+
+def page_live(mix):
+    return json.load(open(page(mix) + ".live.json"))
+
+
+def _beside(mix, name):
+    p = os.path.join(os.path.dirname(page(mix)), name)
+    if not os.path.isfile(p):
+        raise BadImage(f"{page(mix)}: no {name} beside it (fn_release_image keeps it with an image it builds)")
+    return p
+
+
+def page_log(mix):
+    return open(_beside(mix, "build.log"), encoding="utf-8").read()
+
+
+def checked():
+    return _beside(FULL, CHECKED)
+
+
+def path():
+    """The SMNLFIV image's .hxf."""
+    return page(FULL)
+
+
+def data():
+    return page_data(FULL)
 
 
 def info():
@@ -246,11 +368,7 @@ def info():
 
 
 def entry0():
-    if "e0" not in _C:
-        sys.path.insert(0, os.path.join(TOP, "tools"))
-        import patch_amp as pa
-        _C["e0"] = pa.get_entry_swapped(data(), 0)
-    return _C["e0"]
+    return page_entry0(FULL)
 
 
 def segments():

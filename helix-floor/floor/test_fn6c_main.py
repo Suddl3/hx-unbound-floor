@@ -3,12 +3,13 @@
 R -> the lock, with NAM_AFB as the switches say -> the FN6c step), then checked as bytes and run in Unicorn
 (Cortex-M4) on the built Entry 0's four segments:
 - every FN6c switch off (and the DSP-only ones on): the FN6c step returns its input, the lock is the plain one (no HOLD)
-  at the release image's lock base (its json's LOCK); against the release image Entry 0 differs only in what the
-  switches add;
+  at the release image's lock base (its json's LOCK); against the build with the release's switches Entry 0 differs only
+  in what they add;
 - all on (the release profile's switches, ALL): the diff against the off build = the info module (at the json's
   FN6C.ARM info_module, in its room in the tables' hole: fullnam_route.info_place), the lock (HOLD) and the FN6c ARM tail
   after it in the hole (seg0, fullnam_route.fn6a_place), the 8-byte boot site; nothing else; no segment changes length;
-  Entry 0 == the release image's;
+  (the release image's own Entry 0, with the page's other features: test_fn_release.py's test_lite_same_mix_fn_zero
+  and test_lite_hole_contents);
 - the boot hook: 0x2811431c from its start (callees stubbed): app_init1, app_init2, then nc_init, then AFB's init, then
   the stock return with r0 = app_init2's result; on the error paths (r4 < 0) neither init runs;
 - the real nc_init and AFB init on the built bytes: the state block's header, the listener (class 3, handler = tick);
@@ -146,8 +147,8 @@ def lock_end():
 
 
 def info_base():
-    """main's info module: the release image's json FN6C.ARM info_module."""
-    return release().arm()["info_module"]
+    """main's info module in the Entry 0 built here with the release's switches."""
+    return built(rel_sw())[3]["info_module"]
 
 
 def stage_main_e0(data):
@@ -218,11 +219,6 @@ def built(sw, lite=None):
         sf.fn6c_verify_e0(new, locked, info)
         _CACHE[key] = (new, locked, linfo, info)
     return _CACHE[key]
-
-
-def release_e0():
-    """The release image's Entry 0 (the build with every FN6c switch the release profile turns on: rel_sw())."""
-    return release().entry0()
 
 
 def rel_lite():
@@ -396,7 +392,7 @@ def boot_floor(e0, info, init1=0, init2=7, real_inits=False):
 def test_off_returns_input():
     """FN6b's settings, every FN6c switch off, and the DSP-only switches on: the FN6c step returns its input (the
     lock stays the plain one at the release image's lock base, no HOLD); the DSP-only switches do not change Entry 0.
-    Against the release image: Entry 0 differs only in what the FN6c switches add."""
+    Against the build with the release's switches: Entry 0 differs only in what the FN6c switches add."""
     for sw in ({}, DSP_ONLY):
         new, locked, linfo, info = built(sw)
         assert info == {} and new is locked and "hold" not in linfo
@@ -404,16 +400,15 @@ def test_off_returns_input():
     assert built({})[0] == built(DSP_ONLY)[0], "the DSP-only switches changed Entry 0"
     # stage_main.main's checks of the FN6c switches do not change its bytes (the FN6c step is after the lock)
     assert sf.fn6c_switches(env_of(ALL))["NAM_STORE_CMD"]
-    _, _, linfo_on, info_on = built(rel_sw())
-    only_fn6c_parts(release_e0(), built({}, lite=rel_lite())[0], info_on, linfo_on)
+    new_on, _, linfo_on, info_on = built(rel_sw())
+    only_fn6c_parts(new_on, built({}, lite=rel_lite())[0], info_on, linfo_on)
 
 
 def test_all_on_diff_list():
     """The release profile's FN6c switches (ALL): Entry 0 differs from the off build's in the info module (0x4f, same
     size, in its room in the tables' hole), the lock (HOLD; same base), the FN6c ARM tail after it in the hole, and the
-    boot site's 8 bytes. Nothing else; segments keep their addresses and lengths. The result is the release image's Entry 0,
-    byte for byte,
-    and the lock and info module are where its json says; the lock and the tail at fullnam_route.fn6a_place's places,
+    boot site's 8 bytes. Nothing else; segments keep their addresses and lengths. The lock is where the
+    release image's json says; the lock and the tail at fullnam_route.fn6a_place's places,
     inside the hole (fullnam_route.image_hole). The release image's switches (rel_sw: the lite release, its
     lite modules, table slot and hole rooms)."""
     lite = rel_lite()
@@ -466,7 +461,6 @@ def test_all_on_diff_list():
     acode = nam_afb.build(lk, template=_CACHE["template"], selm=1, lite=lite)     # (the release: C_SELM 1)
     assert b.rd(pl["afb"], len(acode)) == acode
     assert struct.unpack("<I", b.rd(pl["cmd"] + nam_store.load("cmd", lite)[1]["nc_core"], 4))[0] == pl["emmc"] | 1
-    assert new == release_e0(), "Entry 0 is not the release image's"
     k = release().lock()
     assert all(linfo[n] == k[n] for n in ("base", "end", "hold", "scan0", "follow", "unlock", "last")), \
         "the lock is not where the release image's json says"
@@ -914,8 +908,8 @@ def numbers(v):
 def test_0x4f_follows_the_move():
     """The FN6c ARM tail in the tables' hole: the info module (in its room in the hole) reads it through two words, and
     both name the hole's places. ui_tabp = the FN6c table's place, ui_more = nc_register | 1 of the 0x13 command
-    module, both inside the hole (fullnam_route.image_hole) and the release image's json's (FN6C.ARM place / ui_more).
-    0x4f's reply on the built bytes is the table read through ui_tabp: the bytes at its place == the json's table ==
+    module, both inside the hole (fullnam_route.image_hole):
+    0x4f's reply on the built bytes is the table read through ui_tabp: the bytes at its place == the FN6c step's table ==
     the reply's.
     The reply names no ARM address: no number in it (but the manifest's bytes) lies in local SRAM or in an Entry 0
     segment, so a host reads the move from no field; the 0x13 registration after it names the hole's command module.
@@ -925,16 +919,15 @@ def test_0x4f_follows_the_move():
     h = fullnam_route.image_fn_hole(im, lite=rel_lite())
     lo, hi = h.start, h.top()
     usyms = unbound_info.load(fn6c=True)[1]
-    rel = release().arm()
     tabp, more = im.u32(info["ui_tabp_word"]), im.u32(info["ui_more_word"])
     assert (info["ui_tabp_word"], info["ui_more_word"]) == (info["info_module"] + usyms["ui_tabp"],
                                                             info["info_module"] + usyms["ui_more"])
-    assert tabp == info["place"]["table"] == rel["place"]["table"] and lo <= tabp and tabp + info["table_len"] <= hi, \
+    assert tabp == info["place"]["table"] and lo <= tabp and tabp + info["table_len"] <= hi, \
         (hex(tabp), hex(lo), hex(hi))
-    assert more == info["ui_more"] == info["store"]["nc_register"] == rel["ui_more"] and more & 1 and \
+    assert more == info["ui_more"] == info["store"]["nc_register"] and more & 1 and \
         lo <= info["place"]["cmd"] < more < hi, (hex(more), hex(lo), hex(hi))
     tab = reply(new, info["info_module"] + usyms["ui_cmd"])
-    assert tab == im.rd(tabp, info["table_len"]) == bytes.fromhex(info["table"]) == bytes.fromhex(rel["table"])
+    assert tab == im.rd(tabp, info["table_len"]) == bytes.fromhex(info["table"])
     t = msgpack.unpackb(tab + MF)
     spans = [(0x10000000, 0x10100000)] + [(s[3], s[3] + s[2]) for s in im.segs]
     named = [hex(v) for v in numbers({k: v for k, v in t.items() if k != "mf"}) if any(a <= v < b for a, b in spans)]

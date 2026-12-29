@@ -1,6 +1,6 @@
 """Pack words and virtual IDs (settings.py, m4/settings.s) on built images, from the stock Helix Floor 3.80.0 .hxf (not in
-the repo: point HX_FLOOR_HXF at it). Two builds, as the web builder makes them (tests/test_floor_settings.build): MI
-(DSP meter and IR filter) and I (the filter alone). Their main program runs in unicorn with the stock code around our
+the repo: point HX_FLOOR_HXF at it). The page's two images (floor/fn_release_image.py): SMNLFIV, and SPMNLV, which has no
+IR filter and no NAM Knobs page. Their main program runs in unicorn with the stock code around our
 hooks; only the RTOS, logging, USB and screen calls are stubbed (Fw.STUBS).
 
 - boot: the markers and the pack words get their defaults; every vid reads its default through the stock GET_VALUE;
@@ -9,7 +9,7 @@ hooks; only the RTOS, logging, USB and screen calls are stubbed (Fw.STUBS).
 - a pack word without the magic, or a field out of range, reads as the default; the next write starts it again;
 - a posted pack word repaints every slot showing one of its vids (Unbound and Preferences);
 - an install carries the pack words over (twice, too), copies the values older builds stored as plain IDs, and a build
-  without a feature leaves its bits alone (MI -> I -> MI keeps the meter's values); Restore resets the words;
+  without a feature leaves its bits alone (SMNLFIV -> SPMNLV -> SMNLFIV keeps the filter's); Restore resets the words;
 - HX Edit's set (the stock setter) on a vid changes nothing; on a pack word it is an ordinary write."""
 import struct
 import sys
@@ -20,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import os  # noqa: E402
 import subprocess  # noqa: E402
-from test_floor_settings import FLOOR, WORKER, build  # noqa: E402
+from test_floor_settings import FLOOR, FULL, OFF, WORKER, page_image  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 sys.path.insert(0, str(FLOOR))
@@ -32,12 +32,13 @@ GET_VALUE, LIMITS_GET, CLASS, LABEL, TEXT = 0x28150828, 0x28150BE8, 0x28150BAC, 
 STEP, RESET, SETTER, LIMITS, KEEP, REPAINT = 0x28150CB0, 0x28150930, 0x28150914, 0x2814EA2C, 0x280FA758, 0x280C31F8
 KEEP_REST, READ_FILE, BOOT_LO = 0x280FA760, 0x280FA8E8, 0x28151320
 LOCK, UNLOCK, SLOT_PAINT = 0x2808EE38, 0x2808EE44, 0x280C2DA4
+BSS = 0x28156D20                    # look_boot.BLOB_AT: the end of the stock's segment 2
 PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb the page
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
-PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])           # with M, whose builds have the picture store
-HERE_KEYS = [p.key for p in S.REGISTRY if p.group not in ("metronome", "browse", "version_knob", "interface", "names", "powercab_vol")]   # what `images` (none) can show
-GROUPS = S.MAGIC2 << 19 | sum(1 << S.GROUPS.index(g) for g in ("dsp_meter", "ir_filter", "look_a", "pictures"))
+PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])
+GROUPS = S.MAGIC2 << 19 | (1 << len(S.GROUPS)) - 1        # SMNLFIV has every group
+FILTER_AND_KNOBS = [p.key for p in S.REGISTRY if p.group in ("ir_filter", "version_knob")]    # not in SPMNLV
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
 
@@ -64,6 +65,9 @@ class Fw:
             u.mem_write(dst, bytes(im.b[p:p + length]))
         for base, size in ((0x28150000, 0x500000), (0x29FF0000, 0x20000), (0x2A000000, 0x400000), (END, 0x10000)):
             self._map(base, size)
+        # .bss, which the reset zeroes: the image has Look A's parts at its start (look_boot.BLOB_AT), copied out before that
+        end = max(dst + length for _, _, length, dst, _ in im.segs if dst <= BSS < dst + length + 1)
+        u.mem_write(BSS, bytes(end - BSS))
         u.reg_write(a.UC_ARM_REG_C1_C0_2, u.reg_read(a.UC_ARM_REG_C1_C0_2) | (0xF << 20))
         u.reg_write(a.UC_ARM_REG_FPEXC, 0x40000000)
         self.trace, self.file = [], {}
@@ -174,10 +178,10 @@ class Fw:
 
 
 @pytest.fixture(scope="module")
-def images(tmp_path_factory):
-    _, log_mi, live_mi, mi = build(tmp_path_factory.mktemp("mi"), "M", NAM_IR_FILTER="1")
-    _, log_i, live_i, i = build(tmp_path_factory.mktemp("i"), "", NAM_IR_FILTER="1")
-    return {"MI": (mi, live_mi, log_mi), "I": (i, live_i, log_i)}
+def images():
+    import fn_release_image as RI
+    paths = {mix: page_image(mix) for mix in (FULL, OFF)}
+    return {mix: (p, RI.page_live(mix), RI.page_log(mix)) for mix, p in paths.items()}
 
 
 def fw(images, mix):
@@ -185,20 +189,22 @@ def fw(images, mix):
 
 
 def test_boot_defaults(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot()
     assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, GROUPS]
     decl = S.declared()
-    for key in HERE_KEYS:
+    for key in V:
         assert f.get(V[key]) == decl[key].default, key
+    f = fw(images, OFF)
+    f.boot()
     f.u.mem_write(SCRATCH, bytes(8))
-    assert f.call(GET_VALUE, V["metronome.on"], SCRATCH) < 0, "the vid of a feature not in the build: no setting"
+    assert f.call(GET_VALUE, V["ir_filter.enabled"], SCRATCH) < 0, "the vid of a feature not in the build: no setting"
     f.set(73, 1)
     assert f.get(73) == 1, "a stock ID reads as before"
 
 
 def test_step_press_text_label(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot()
     paths = V["dsp_meter.paths"]
     assert f.step(paths, 4) == 1 and f.get(paths) == 2 and f.posted() == [58]
@@ -220,7 +226,7 @@ def test_step_press_text_label(images):
 
 
 def test_bad_words_read_defaults(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot()
     f.set(58, 0x12345678)                               # no magic (an old backup, a stray write)
     assert f.get(V["dsp_meter.paths"]) == 1 and f.get(V["ir_filter.enabled"]) == 1
@@ -230,7 +236,7 @@ def test_bad_words_read_defaults(images):
 
 
 def test_repaint_maps_the_pack_word(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot()
     assert f.repaint(6, 0, 58) == [0, 1], "the meter's page: its two slots"
     assert f.repaint(6, 1, 58) == [0] and f.repaint(6, 1, 59) == []
@@ -240,7 +246,7 @@ def test_repaint_maps_the_pack_word(images):
 
 
 def test_install_matrix(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot(install=True)                                # first install from stock: defaults
     assert f.file_now()[58] == S.PACK_WORD and f.rec(60) == GROUPS
     f.boot(OLD_MAIN, install=True)                      # from a build that stored them as plain IDs
@@ -262,14 +268,14 @@ def test_install_matrix(images):
 def test_every_pack_word_is_carried(images):
     """Each ID of the storage order up to the shipped ones, with or without a setting in it yet: its own value over an
     install, the defaults when it has no magic (stock's value, a plain one) and after "Restore Global Settings"."""
-    f = fw(images, "I")
+    f = fw(images, OFF)
     f.boot()
     assert [f.rec(w) for w in S.PACK_WORDS] == [S.PACK_WORD] * 13
     file = {w: S.PACK_WORD | 0x2A5A5A5 ^ w * 0x8101 for w in S.PACK_WORDS}
-    f.boot({**file, 60: S.MAGIC2 << 19 | 0b1111}, install=True)
-    assert {w: f.rec(w) for w in S.PACK_WORDS} == file and f.rec(60) == S.MAGIC2 << 19 | 0b1111
+    f.boot({**file, 60: GROUPS}, install=True)
+    assert {w: f.rec(w) for w in S.PACK_WORDS} == file and f.rec(60) == GROUPS
     for bad in S.PACK_WORDS[2:]:
-        f.boot({**file, bad: 1023, 60: S.MAGIC2 << 19 | 0b1111}, install=True)
+        f.boot({**file, bad: 1023, 60: GROUPS}, install=True)
         assert {w: f.rec(w) for w in S.PACK_WORDS} == {**file, bad: S.PACK_WORD}
     f.restore()
     assert [f.rec(w) for w in S.PACK_WORDS] == [S.PACK_WORD] * 13
@@ -284,7 +290,7 @@ def test_a_setting_works_in_every_pack_word(images):
     repaint."""
     vid = V["dsp_meter.paths"]
     for w in S.PACK_WORDS:
-        f = fw(images, "MI")                            # (a power-on: no word carried over from the last round)
+        f = fw(images, FULL)                            # (a power-on: no word carried over from the last round)
         table = struct.unpack("<I", f.u.mem_read(LIMITS + 4, 4))[0] - 13    # the module's descriptor
         table += struct.unpack("<I", f.u.mem_read(table + 4, 4))[0] + 7
         n = f.u.mem_read(table + 1, 1)[0]
@@ -304,37 +310,46 @@ def test_a_setting_works_in_every_pack_word(images):
 
 
 def test_build_switch_keeps_shared_values(images):
-    mi, i = fw(images, "MI"), fw(images, "I")
-    mi.boot(install=True)
-    for key, d in (("dsp_meter.paths", 4), ("dsp_meter.blocks", -4), ("ir_filter.enabled", -4),
-                   ("look_a.model_list_view", -4)):
-        assert mi.step(V[key], d) == 1
-    first = mi.file_now()
-    i.boot(first, install=True)                         # the filter alone: the meter's bits are not its own
-    assert i.rec(58) == first[58] and i.get(V["ir_filter.enabled"]) == 0
-    assert i.step(V["ir_filter.enabled"], 4) == 1
-    mi.boot(i.file_now(), install=True)
-    assert [mi.get(V[k]) for k in ("dsp_meter.paths", "dsp_meter.blocks", "ir_filter.enabled",
-                                   "look_a.model_list_view")] == [2, 0, 1, 0]
-    assert mi.rec(60) == GROUPS
+    """SMNLFIV -> SPMNLV -> SMNLFIV, an install each time: SPMNLV leaves the bits of the two features it lacks, and what
+    both have is the same setting in both."""
+    full, off = fw(images, FULL), fw(images, OFF)
+    full.boot(install=True)
+    shared = {"dsp_meter.paths": 4, "dsp_meter.blocks": -4, "look_a.model_list_view": -4, "names.models": 4}
+    decl = S.declared()
+    own = {k: 4 if decl[k].default == 0 else -4 for k in FILTER_AND_KNOBS}
+    for key, d in {**shared, **own}.items():
+        assert full.step(V[key], d) == 1, key
+    first = full.file_now()
+    values = {k: full.get(V[k]) for k in (*shared, *own)}
+    assert all(values[k] != decl[k].default for k in own), values
+    off.boot(first, install=True)
+    for key in own:
+        off.u.mem_write(SCRATCH, bytes(8))
+        assert off.call(GET_VALUE, V[key], SCRATCH) < 0, key
+    assert {w: off.rec(w) for w in S.PACK_WORDS} == {w: first[w] for w in S.PACK_WORDS}
+    assert {k: off.get(V[k]) for k in shared} == {k: values[k] for k in shared}
+    assert off.step(V["dsp_meter.blocks"], 4) == 1
+    full.boot(off.file_now(), install=True)
+    assert {k: full.get(V[k]) for k in values} == {**values, "dsp_meter.blocks": 1}
+    assert full.rec(60) == GROUPS
 
 
 def test_same_place_in_every_build(images):
     """A setting's vid, word, field, page order and slot come from the registry, not from the build."""
     tabs = {}
-    for mix in ("MI", "I"):
+    for mix in (FULL, OFF):
         f = fw(images, mix)
         tab = int(images[mix][1]["fs_tab"], 16)
         n = f.u.mem_read(tab + 1, 1)[0]
         tabs[mix] = {struct.unpack_from("<H", f.u.mem_read(tab + S.HEAD + 16 * k, 16))[0]:
                      bytes(f.u.mem_read(tab + S.HEAD + 16 * k, 16))[:5] for k in range(n)}
-    shared = set(tabs["MI"]) & set(tabs["I"])
-    assert V["ir_filter.enabled"] in shared and all(tabs["MI"][v] == tabs["I"][v] for v in shared)
-    assert "0xce ir_filter.enabled" in images["I"][2] and "0xce ir_filter.enabled" in images["MI"][2]
+    shared = set(tabs[FULL]) & set(tabs[OFF])
+    assert V["dsp_meter.paths"] in shared and all(tabs[FULL][v] == tabs[OFF][v] for v in shared)
+    assert all("0xcd dsp_meter.paths" in images[mix][2] for mix in (FULL, OFF))
 
 
 def test_hx_edit_set_on_a_vid_changes_nothing(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot()
     before = bytes(f.u.mem_read(RECORDS, 0x28 * 0x89))
     f.u.mem_write(SCRATCH, bytes([2, 0, 0, 0]) + struct.pack("<I", 0))
@@ -346,7 +361,7 @@ def test_hx_edit_set_on_a_vid_changes_nothing(images):
 
 
 def test_restore_global_settings(images):
-    f = fw(images, "MI")
+    f = fw(images, FULL)
     f.boot(install=True)
     assert f.step(V["dsp_meter.paths"], 4) == 1
     f.restore()
@@ -356,20 +371,23 @@ def test_restore_global_settings(images):
 def test_the_editors_table(images):
     """The blob HX Edit Unbound's identify reply carries ("set"), found as the info module finds it, read back."""
     blobs = {}
-    for mix in ("MI", "I"):
+    for mix in (FULL, OFF):
         f = fw(images, mix)
         blobs[mix] = S.read_blob(lambda va, n: bytes(f.u.mem_read(va, n)))
-    b = blobs["MI"]
-    assert b["format"] == S.FORMAT and b["groups"] == ["dsp_meter", "ir_filter", "look_a", "pictures"]
-    assert b["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR/NAM Filter", [0xCE]), PICTURES]
+    b = blobs[FULL]
+    assert b["format"] == S.FORMAT and b["groups"] == list(S.GROUPS)
+    pages = [(t, list(v)) for t, v in b["pages"]]
+    assert pages[:2] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR Filter", [0xCE])] and PICTURES in pages
     e = {x["vid"]: x for x in b["entries"]}
     assert e[0xCD]["label"] == "DSP Meter\nPaths" and e[0xCD]["choices"] == ["Off", "Meters", "Numbers"]
     assert (e[0xCD]["word"], e[0xCD]["lsb"], e[0xCD]["width"], e[0xCD]["default"]) == (58, 1, 2, 1)
-    assert e[0xCF]["label"] == "Model List\nView" and not e[0xCF]["shown"], "Look A is not in this build"
+    assert e[0xCF]["label"] == "Model List\nView" and e[0xCF]["shown"]
     assert e[0xCE]["shown"] and e[0xCE]["group"] == "ir_filter"
-    i = {x["vid"]: x for x in blobs["I"]["entries"]}
-    assert blobs["I"]["pages"] == [("Unbound: IR/NAM Filter", [0xCE])] and blobs["I"]["groups"] == ["ir_filter", "look_a"]
-    assert i[0xCD]["label"] is None and not i[0xCD]["shown"] and i[0xCD]["legacy"] == 122, "the meter's: old value only"
+    i = {x["vid"]: x for x in blobs[OFF]["entries"]}
+    lacks = {V[k] for k in FILTER_AND_KNOBS}
+    assert [(t, list(v)) for t, v in blobs[OFF]["pages"]] == [p for p in pages if not lacks & set(p[1])]
+    assert blobs[OFF]["groups"] == [g for g in S.GROUPS if g not in ("ir_filter", "version_knob")]
+    assert i[0xCE]["label"] is None and not i[0xCE]["shown"] and i[0xCE]["legacy"] == 61, "the filter's: old value only"
 
 
 # An older build: the settings stored as plain IDs (61, 74, 122) under marker 57, from a checkout of the code before the
@@ -406,7 +424,7 @@ def old_image(tmp_path_factory):
 
 
 def new_file(mi):
-    """MI after an install, the meter and filter changed on the knob: its settings file (freed IDs as stock left them)."""
+    """SMNLFIV after an install, the meter and filter changed on the knob: its settings file (freed IDs as stock left them)."""
     mi.boot(install=True)
     for key, d in (("dsp_meter.paths", 4), ("dsp_meter.blocks", -4), ("ir_filter.enabled", -4)):
         assert mi.step(V[key], d) == 1
@@ -415,11 +433,11 @@ def new_file(mi):
 
 def test_downgrade_by_install(images, old_image):
     """New file -> an older build's install: its moved settings start at their defaults (never the pack word's bits)."""
-    new, o = new_file(fw(images, "MI")), Fw(old_image)
+    new, o = new_file(fw(images, FULL)), Fw(old_image)
     o.boot(new, install=True, ids=OLD_IDS)
     assert {i: o.get(i) for i in OLD_DEFAULTS} == OLD_DEFAULTS
     assert o.rec(57) >> 20 == S.MAGIC and o.rec(57) & 0xFFFFF, "the older build's own marker, its IDs listed"
-    mi = fw(images, "MI")                               # and up again: the older build's values are copied
+    mi = fw(images, FULL)                               # and up again: the older build's values are copied
     o.step(122, 4)
     mi.boot(o.file_now(), install=True)
     assert mi.get(V["dsp_meter.paths"]) == 2 and mi.get(V["ir_filter.enabled"]) == 1
@@ -429,7 +447,7 @@ def test_new_backup_on_an_old_build(images, old_image):
     """HX Edit restoring a new build's backup on an older build: the plain IDs get stock values, each in its range (the
     filter Off, as a stock backup gives); the pack words are IDs the older build never reads; its next install carries
     nothing (marker 57 without IDs) and starts at the defaults."""
-    new, o = new_file(fw(images, "MI")), Fw(old_image)
+    new, o = new_file(fw(images, FULL)), Fw(old_image)
     o.boot({}, install=True, ids=OLD_IDS)
     o.step(122, 4)                                      # the older build's own value, which the restore leaves alone
     restore_backup(o, {i: o.rec(i) for i in OLD_IDS}, new)
@@ -441,17 +459,17 @@ def test_new_backup_on_an_old_build(images, old_image):
 def test_old_backup_on_the_new_build(images):
     """An older build's backup restored on the new one: 58..60 come back as the older file had them (the stock defaults:
     1023, 0, 1023): no magic, so every vid reads its default; nothing else is read from the plain IDs until an install."""
-    mi = fw(images, "MI")
+    mi = fw(images, FULL)
     mi.boot(install=True)
     mi.boot({**OLD_MAIN, 58: 1023, 59: 0, 60: 1023})
-    assert [mi.get(V[k]) for k in HERE_KEYS] == [1] * len(HERE_KEYS)        # (every default is 1)
+    assert {k: mi.get(V[k]) for k in V} == {k: S.declared()[k].default for k in V}
 
 
 def test_old_backup_then_knob_then_install(images):
     """An older build's backup restored on the new one (57 with its IDs, 58..60 the stock values, 61 the backup's), then
     the knob changes a setting: the next install keeps the knob's value (the word has the magic again), never the plain
     IDs' values."""
-    mi = fw(images, "MI")
+    mi = fw(images, FULL)
     mi.boot(install=True)
     now = {**mi.file_now(), **STOCK_FREED}
     restore_backup(mi, now, {**OLD_MAIN, 58: 1023, 59: 0, 60: 1023, 61: 1})

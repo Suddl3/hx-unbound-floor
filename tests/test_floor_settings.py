@@ -1,18 +1,10 @@
-"""The Floor build with and without feature settings (settings.py), from the stock Helix Floor 3.80.0 .hxf (not in the
-repo: point HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf). Each build runs build_floor2.py with the web builder's
-environment (floor-web/floor-worker.js BASE_ENV + toggles; the page always runs the DSP rewrites) but without the
-metronome and browsing settings, which only a --mix build can have, and without the Powercab volume (their own tests are
-test_floor_settings_metronome.py, _browse.py and _powercab.py), about 15 s each.
-
-- With no feature that declares a setting, the plain mix is its reference MD5: the framework adds nothing.
-- With the DSP meter, Global Settings gets the Unbound category: the built main program is run in unicorn (the stock
-  grid navigation, slot lookup, knob turn / press and title with our patches in place) and its tables are read back."""
-import hashlib
+"""Global Settings' Unbound category (settings.py) on the page's two images, from the stock Helix Floor 3.80.0 .hxf (not in
+the repo: point HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf). floor/fn_release_image.py builds SMNLFIV and SPMNLV
+once per source tree and keeps them. The built main program is run in unicorn (the stock grid navigation, slot lookup, knob
+turn / press and title with our patches in place) and its tables are read back."""
 import json
 import os
-import re
 import struct
-import subprocess
 import sys
 import types
 from pathlib import Path
@@ -26,61 +18,26 @@ pytestmark = pytest.mark.firmware
 sys.path.insert(0, str(FLOOR))
 
 
-def build(tmp_path, mix="", **extra):
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not stock:
-        pytest.skip("HX_FLOOR_HXF is not set")
-    env = dict(os.environ)
-    env.update(re.findall(r'(\w+): "([^"]*)"', WORKER.split("var BASE_ENV")[1].split("};")[0]))
-    toggles = WORKER.split("var TOGGLE_ENV")[1].split("};\n")[0]
-    for letter, key in (("P", "pedal"), ("M", "meter"), ("C", "store")):
-        if letter in mix:
-            env.update(re.findall(r'(\w+): "([^"]*)"', re.search(key + r": \{([^}]*)\}", toggles).group(1)))
-    env["NAM_DSP_OPT"] = "1"
-    env["METRO_MIX"] = mix                      # (as the worker's envOf: which features' pages the build has)
-    for k in ("NAM_IR_FILTER", "NAM_NAMES", "NAM_SPLASH", "METRONOME", "BROWSE", "NAM_PC_VOLUME"):
-        env.pop(k, None)
-    env.update(extra)
-    # the stage files (floor2_s1..s4.l6ia, 90 MB each) next to the output, not in helix-floor/build, which every build of
-    # this worktree would share (two of them at once, e.g. under pytest -n, overwrite each other's stages)
-    env["NAM_STAGE_DIR"] = extra.get("NAM_STAGE_DIR", str(tmp_path / "stage"))     # (never the shell's: -n workers would share it)
-    out = tmp_path / "out.hxf"
-    r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "-o", str(out)],
-                       env=env, capture_output=True, text=True, timeout=900)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    live = out.with_name(out.name + ".live.json")
-    return hashlib.md5(out.read_bytes()).hexdigest(), r.stdout, json.loads(live.read_text()) if live.exists() else {}, out
+FULL, OFF = "SMNLFIV", "SPMNLV"         # the page's two images: all in one, and without the NAM store
 
 
-def reference(mix):
-    return dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', WORKER.split("var REFERENCE")[1].split("};")[0]))[mix]
+def page_image(mix):
+    """The page's image of a mix (floor/fn_release_image.py): built once per source tree and kept; a skip without the stock .hxf."""
+    import fn_release_image as RI
+    try:
+        return Path(RI.page(mix))
+    except RI.Missing as e:
+        pytest.skip(str(e))
 
 
-# The store's plain mix C and the meter's mix M without the metronome, browsing settings and the Powercab volume (as
-# --mix with METRONOME=0 BROWSE=0 NAM_PC_VOLUME=0): no feature of C's
-# declares a setting then. The framework-adds-nothing check pins the build itself.
-MAIN_PLAIN = "35e34229eb5448a69e33c5b30e10aebe"
-METER_PLAIN = "fb517a0b1b669a34f275431fc0221e86"
-# The builder's PM without the tables in SDRAM and the store (NO_STORE): #38's own placement, the settings module in
-# the reserve above Look A's place (a PC build without NAM_TABLES_SDRAM and the store)
-NO_STORE = {"NAM_TABLES_SDRAM": "", "NAM_STORE_CMD": "", "NAM_STORE_EMMC": ""}
-PM_NO_STORE = "cf4e37521aa08babf5347366cdc55d32"
-
-
-def test_no_settings_no_module(tmp_path):
-    md5, log, live, _ = build(tmp_path, "C")
-    assert md5 == MAIN_PLAIN
-    assert "settings:" not in log and "settings" not in live
-
-
-@pytest.fixture(scope="module")
-def meter_build(tmp_path_factory):
-    md5, log, live, out = build(tmp_path_factory.mktemp("m"), "M")
-    assert md5 == METER_PLAIN
-    import patch_amp as pa  # noqa: E402  (tools/, via upstream)
-    import stage_main  # noqa: E402
-    data, _ = pa.load_l6ia_from_any(str(out))
-    return log, live, stage_main.Image(pa.get_entry_swapped(data, 0)), data
+@pytest.fixture(scope="module", params=[FULL, OFF])
+def page_build(request):
+    """(the build's log, its live.json, Entry 0, the .hxf's L6IA): each of the page's two images."""
+    import fn_release_image as RI
+    import patch_amp as pa
+    import stage_main
+    data, _ = pa.load_l6ia_from_any(str(page_image(request.param)))
+    return RI.page_log(request.param), RI.page_live(request.param), stage_main.Image(pa.get_entry_swapped(data, 0)), data
 
 
 class Menu:
@@ -202,26 +159,26 @@ def every_move(im):
                 assert m.nav(col, row, cat, direction) == (c, r, GRID[r][c]), (col, row, direction)
 
 
-def test_grid_navigation_all_moves(meter_build):
-    every_move(meter_build[2])
+def test_grid_navigation_all_moves(page_build):
+    every_move(page_build[2])
 
 
-def test_category6_arrays_in_bounds(meter_build):
-    _, live, im, _ = meter_build
+def test_category6_arrays_in_bounds(page_build):
+    _, live, im, _ = page_build
     import settings as S
     base, syms = int(live["settings"], 16), S.load()[1]
     for lit, sym in ((0x280C301C, "fs_counts7"), (0x280C3B00, "fs_counts7"), (0x280C31EC, "fs_titles7"),
                      (0x280C302C, "fs_icons7"), (0x280C31F4, "fs_icons7")):
         assert im.u32(lit) == base + syms[sym], hex(lit)
     counts = struct.unpack("<7I", im.rd(base + syms["fs_counts7"], 28))
-    assert counts == (4, 2, 2, 1, 1, 1, 2)
+    assert counts == (4, 2, 2, 1, 1, 1, 11 if "ir_cls" in live else 9)
     titles = struct.unpack("<7I", im.rd(base + syms["fs_titles7"], 28))
     assert im.rd(titles[6], 8) == b"Unbound\0" and titles[:6] == S.STOCK_TITLE_PTRS
     assert struct.unpack("<7I", im.rd(base + syms["fs_icons7"], 28))[6] == 435
 
 
-def test_stock_categories_unchanged(meter_build, tmp_path):
-    _, _, im, _ = meter_build
+def test_stock_categories_unchanged(page_build):
+    _, _, im, _ = page_build
     import patch_amp as pa
     import stage_main
     stock = stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(os.environ["HX_FLOOR_HXF"])[0], 0))
@@ -232,13 +189,16 @@ def test_stock_categories_unchanged(meter_build, tmp_path):
                 assert built.slot(cat, page, slot) == ref.slot(cat, page, slot), (cat, page, slot)
 
 
-def test_unbound_pages(meter_build):
-    log, live, im, data = meter_build
+def test_unbound_pages(page_build):
+    log, live, im, data = page_build
     import settings as S
     m = Menu(im)
     assert [m.slot(6, 0, k) for k in range(6)] == [0xCC, 0xCD] + [S.EMPTY] * 4
-    assert [m.slot(6, 1, k) for k in range(6)] == [0xE6, 0xE7] + [S.EMPTY] * 4
-    assert m.slot(6, 2, 0) == S.EMPTY, "past the last page"
+    pages = S.read_blob(im.rd)["pages"]
+    assert pages[0] == ("Unbound: DSP Meter", [0xCC, 0xCD]) and len(pages) == (11 if "ir_cls" in live else 9)
+    for n, (title, vids) in enumerate(pages):
+        assert [m.slot(6, n, k) for k in range(6)] == list(vids) + [S.EMPTY] * (6 - len(vids)) and m.title(6, n) == title, title
+    assert m.slot(6, len(pages), 0) == S.EMPTY, "past the last page"
     base, syms = int(live["settings"], 16), S.load()[1]
     titles = im.u32(base + syms["fs_ub_titles"])
     assert im.rd(im.u32(titles), 19) == b"Unbound: DSP Meter\0"
@@ -251,9 +211,9 @@ def test_unbound_pages(meter_build):
     assert e9[off:off + ln] == S.padlock(35, 38, lit=True), "the lit padlock in the picture store"
 
 
-def test_knobs_and_titles_on_the_built_image(meter_build):
+def test_knobs_and_titles_on_the_built_image(page_build):
     """Knob turn, knob press and the page title, run from the built main program (the hooks entered by their trampolines)."""
-    _, _, im, _ = meter_build
+    _, _, im, _ = page_build
     m = Menu(im)
     assert m.turn(6, 0, 0, delta=4)[:3] == (0x28150CB0, 0xCC, 4), "the first knob steps DSP Meter / Blocks (vid 0xCC)"
     assert m.turn(6, 0, 1, delta=-4)[:3] == (0x28150CB0, 0xCD, 0xFFFFFFFC), "the second Paths (0xCD)"
@@ -265,79 +225,58 @@ def test_knobs_and_titles_on_the_built_image(meter_build):
     assert m.turn(1, 0, 0)[:2] == (0x28150CB0, 73), "Preferences' first knob is still Snapshot Edits (73)"
 
 
-def test_meter_and_filter_build(tmp_path):
-    """Two features on the Unbound category: the DSP meter's page, then the IR/NAM filter's switch."""
-    md5, log, live, out = build(tmp_path, "M", NAM_IR_FILTER="1")
-    assert "read back" in log                                    # stage_main.verify ran (it asserts the patches)
-    import patch_amp as pa
-    import stage_main
-    m = Menu(stage_main.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(str(out))[0], 0)))
-    assert [m.slot(6, 0, k) for k in range(3)] == [0xCC, 0xCD, 0x17E] and m.slot(6, 1, 0) == 0xCE
-    assert m.title(6, 0) == "Unbound: DSP Meter" and m.title(6, 1) == "Unbound: IR/NAM Filter"
-    assert m.turn(6, 1, 0)[:2] == (0x28150CB0, 0xCE), "the switch's knob steps its vid"
-
-
-def test_look_a_builds_over_the_settings_module(tmp_path):
-    """NAM Pedal + meter without the store (segment 1's tail full): the settings module goes to the reserve above Look A's
-    place, and Look A (stage_look.py) builds on it: its parts in the zeros left for them, the module untouched, the value-text trampoline in the form Look A's boot code checks. (The builder's PM has the store: the module is in the
-    tables' hole, test_settings_in_the_hole.)"""
-    md5, log, live, out = build(tmp_path, "PM", **NO_STORE)
-    assert md5 == PM_NO_STORE
-    import patch_amp as pa  # noqa: E402
-    import stage_look  # noqa: E402
-    import stage_main  # noqa: E402
-    # the reserve: the editor info module first when it too does not fit below Look A's place, the settings module next
-    info = re.search(r"unbound info appended after segment 1 at (0x[0-9a-f]+) \((\d+) B\) in the reserve", log)
-    assert not info or int(info[1], 16) == stage_main.RESERVE, info[0]
-    want = stage_main.RESERVE + (int(info[2]) + 3 & ~3 if info else 0)
-    assert int(live["settings"], 16) == want, (live["settings"], hex(want))
-    assert re.search(r"settings module appended after segment 1 at %#x \(\d+ B\) in the reserve above Look A's place" % want,
-                     log), log[-2000:]
-    data, _ = pa.load_l6ia_from_any(str(out))
-    before, after = pa.get_entry_swapped(data, 0), pa.get_entry_swapped(stage_look.with_look(data, live), 0)
-    seg1 = lambda e0: next(e0[p:p + n] for _, p, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
-    old, new = seg1(before), seg1(after)
-    at = lambda a: a - stage_look.SEG01_BASES[1]
-    assert len(new) == len(old) and new[at(stage_main.RESERVE):] == old[at(stage_main.RESERVE):]
-    assert not any(old[at(stage_main.LOOK_A):at(stage_main.RESERVE)])
-    man = json.loads((FLOOR / "m4" / "look_a.json").read_text(encoding="utf-8"))
-    for part in ("header", "panel"):
-        code = (FLOOR / "m4" / man["parts"][part]["file"]).read_bytes()
-        a = int(man["parts"][part]["at"], 16)
-        assert new[at(a):at(a) + len(code)] == code
-    assert stage_main.Image(after).rd(0x280941C0, 4) == bytes.fromhex("5ff800f0")     # look_boot.c's LDR_PC
-
-
-def test_settings_in_the_hole(tmp_path):
-    """The builder's PMC (the store, stage_store): the settings module in its room in the tables' hole, below the info
-    module's room; segment 1 ends with the screen mirror (no reserve in use); Look A builds on it. (PMC is not on
-    REFERENCE's short list, builder_references.REFERENCE_MIXES: its layout is checked here, not its file's MD5.)"""
-    md5, log, live, out = build(tmp_path, "PMC")
-    import patch_amp as pa  # noqa: E402
-    import stage_look  # noqa: E402
+def test_settings_in_the_hole(page_build):
+    """The settings module in its room in the tables' hole, with nothing of it after segment 1.
+    The reserve above Look A's place is free in SMNLFIV; in SPMNLV the info module stands in it."""
+    log, live, im, _ = page_build
     import stage_main  # noqa: E402
     import stage_store  # noqa: E402
-    sbase = int(live["settings"], 16)
-    assert stage_store.hole_start() < sbase < 0x1001F40C and "settings module appended after segment 1" not in log
-    data, _ = pa.load_l6ia_from_any(str(out))
-    e0 = pa.get_entry_swapped(data, 0)
-    d1, n1 = next((d, n) for _, _, n, d, _ in stage_main.segments(e0) if d == stage_look.SEG01_BASES[1])
-    assert d1 + n1 == 0x1008CBBC < stage_main.LOOK_A, hex(d1 + n1)
-    stage_look.with_look(data, live)
+    assert stage_store.hole_start() < int(live["settings"], 16) < 0x1001F40C
+    assert "settings module appended after segment 1" not in log
+    if "ir_cls" in live:                                            # SMNLFIV
+        assert im.segs[1][3] + im.segs[1][2] <= stage_main.RESERVE
+    else:
+        assert f"unbound info appended after segment 1 at {stage_main.RESERVE:#x} " in log
 
 
-def test_look_a_keeps_the_grid(meter_build):
-    """Look A (stage_look.py) over the meter build, whose Global Settings has the Unbound category: the grid's code, map
+def looked():
+    """SMNLFIV's Entry 0 before Look A (the image as FN's checks read it) and in the .hxf."""
+    import fn_release_image as RI
+    import patch_amp as pa
+    import stage_main
+    page_image(FULL)
+    return stage_main.Image(pa.get_entry_swapped(open(RI.checked(), "rb").read(), 0)), stage_main.Image(RI.entry0())
+
+
+def test_look_a_builds_over_the_settings_module():
+    """Look A (stage_look.py) goes on in the zeros left for it, before the reserve; the settings module is the same before and
+    after, and the value-text trampoline is in the form Look A's boot code copies."""
+    import fn_release_image as RI  # noqa: E402
+    import stage_look  # noqa: E402
+    import stage_main  # noqa: E402
+    before, after = looked()
+    live = RI.page_live(FULL)
+    a, e = int(live["settings"], 16), int(live["pcvol"], 16)
+    assert after.rd(a, e - a) == before.rd(a, e - a) and any(after.rd(a, e - a))
+    end = before.segs[1][3] + before.segs[1][2]
+    assert end <= stage_main.LOOK_A and not any(after.rd(end, stage_main.LOOK_A - end))
+    man = json.loads((FLOOR / "m4" / "look_a.json").read_text(encoding="utf-8"))
+    parts = {name: (int(x["at"], 16), (FLOOR / "m4" / x["file"]).read_bytes()) for name, x in man["parts"].items()}
+    built = stage_look.nam_parts({"built": parts}, "nam_note_violet_browse")["built"]     # (SMNLFIV's)
+    for part in ("header", "panel"):
+        at, code = built[part]
+        assert after.rd(at, len(code)) == code and at + len(code) <= stage_main.RESERVE
+    assert after.rd(0x280941C0, 4) == bytes.fromhex("5ff800f0")     # look_boot.c's LDR_PC
+
+
+def test_look_a_keeps_the_grid():
+    """Look A (stage_look.py) in SMNLFIV, whose Global Settings has the Unbound category: the grid's code, map
     and places stay the settings module's, none of the stock routines Look A hooks is in them, and every joystick move
     is the same. Look A only reads the map's 7th byte (6: the 4 x 2 grid) to draw its cards four a row
     (test_look_panel.py)."""
-    _, live, im, data = meter_build
-    import patch_amp as pa  # noqa: E402
     import settings as S  # noqa: E402
-    import stage_look  # noqa: E402
-    import stage_main  # noqa: E402
     import look_panel as lp  # noqa: E402
-    look = stage_main.Image(pa.get_entry_swapped(stage_look.with_look(data, live), 0))
+    im, look = looked()
     grid = [(va, len(ours)) for va, (_, ours) in S.TAB_CODE.items()] + [(S.GRID_X, 3 * 24)]
     for va, n in grid:
         assert look.rd(va, n) == im.rd(va, n), hex(va)
@@ -347,26 +286,15 @@ def test_look_a_keeps_the_grid(meter_build):
     every_move(look)
 
 
-def test_filter_switch_with_full(tmp_path, monkeypatch):
-    """The NAM store mix: the page's NAM Full build with the meter, the new screens, names and the IR/NAM filter (MNLFI, built
-    by build_floor2.py --mix as the worker builds it): Global Settings > Unbound has the pages "DSP Meter" and
-    "IR Filter", "Model Knob" (the version knob: every mix with NAM Full and Look A has the NAM features,
-    build_floor2.nam_features), the metronome's two, "Browsing", "Interface", "Look A", "Pictures", "Model Names" and "Powercab", the switch's knob steps its vid 0xCE, marker 2 names
-    the ten groups (0x2F4003FF; the Powercab's the last), the filter is the lite variant (every F mix is the Lite-store release: stage_full.lite_filter_build), its if_on literal
-    is pack word 58's value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build (stage_full.filter_ktab: the
-    NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM Lite 14, kind 2; not the
-    engine 517), and the seg0 cave ends below 0x1001ff00."""
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not stock:
-        pytest.skip("HX_FLOOR_HXF is not set")
-    out = tmp_path / "out.hxf"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "LOOK_", "FN6", "METRO", "BROWSE"))}
-    env.update(PYTHONUTF8="1", NAM_STAGE_DIR=str(tmp_path / "stage"))
-    r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), stock, "--mix", "MNLFI", "-o", str(out)], env=env,
-                       capture_output=True, text=True, timeout=1800)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert hashlib.md5(out.read_bytes()).hexdigest() == reference("MNLFI")
-    live = json.loads(out.with_name(out.name + ".live.json").read_text())
+def test_filter_switch_with_full(monkeypatch):
+    """SMNLFIV: Global Settings > Unbound has its eleven pages, the filter's switch's knob steps its vid 0xCE, marker 2 names
+    the ten groups (0x2F4003FF), the filter is the lite variant (stage_full.lite_filter_build), its if_on is pack word 58's
+    value address 0x284E89C8 (its field in if_fld), its kinds table holds every NAM block of the build
+    (stage_full.filter_ktab: the NAM A2 Lite, kind 2, the Full, kind 1, the NAM Pedal, kind 3, and the NAM Lite 16 and NAM
+    Lite 14, kind 2; not the engine 517), and the seg0 cave ends below 0x1001ff00."""
+    import fn_release_image as RI  # noqa: E402
+    out = page_image(FULL)
+    live = RI.page_live(FULL)
     import patch_amp as pa  # noqa: E402
     import stage_main  # noqa: E402
     import settings as S  # noqa: E402
@@ -392,7 +320,7 @@ def test_filter_switch_with_full(tmp_path, monkeypatch):
                                                                ("Unbound: IR Filter", [0xCE]),
                                                                ("Unbound: NAM Knobs", [0xDC, 0xE1]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
-                                                               ("Unbound: Metronome", [*range(0xD7, 0xDB)]),
+                                                               ("Unbound: Metronome", [*range(0xD7, 0xDB), 0xEC, 0xED]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
                                                                ("Unbound: Interface (restart to apply)", [0xE4]),
                                                                ("Unbound: Look A", [0xCF, 0xD0]),
