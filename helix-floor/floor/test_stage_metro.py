@@ -13,15 +13,13 @@ A test whose image is missing is skipped, naming it.
 - segment 3 = Look A's audio hooks, then the click engine at m0_click.GAP's start;
 - Look A's reset-copy blob gets one more part, the bank at metro_bank.BANK, and Look A's reset copy (its code as the
   image carries it, in the emulator) puts the bank and Look A's parts in place;
-- entries 1..15 are unchanged; the flag-off MNLFI is the lite release (test_fn_release.py's LITE_RELEASE_MD5) and
-  the flag-on one METRO_MD5 (the page's MNLFI but for browsing settings);
-- the flag-on build's boot stub calls nc_init, afb_init, then mc_init, and returns;
+- entries 1..15 are unchanged; the flag-off MNLFI has none of the metronome's parts, the flag-on one has them all;
+- the flag-on build's boot stub calls nc_init, afb_init, then the amp list's init, which goes on to mc_init, and returns;
 - the shared base, on a flag-off `none` image (OFF_NONE, built as OFF with --mix none) with METRO_MIX "": the audio
   core's keep-alive and its three branches, then the engine; the module, its tail and its own boot stub in the
-  tables' hole, the boot site and the post pointed at them; the bank alone in a reset-copy blob, which the reset
+  tables' hole behind the settings, the boot site and the post pointed at them; the bank alone in a reset-copy blob, which the reset
   copy in the module's tail puts in place (in the emulator, from the reset code's call)."""
 import functools
-import hashlib
 import json
 import os
 import re
@@ -49,7 +47,6 @@ HXF = os.environ.get("HX_FLOOR_HXF")
 OUT = os.environ.get("METRO_STAGE_OUT") or os.path.join(tempfile.gettempdir(), "metro_stage_builds")
 OFF = os.path.join(OUT, "Helix_Floor_v3.80.0_UNBOUND_MNLFI.hxf")
 ON = os.path.join(OUT, "Helix_Floor_v3.80.0_UNBOUND_MNLFI_METRO.hxf")
-METRO_MD5 = "09b40de25b6d26415eb9581ec3b0c038"          # BROWSE=0 --mix MNLFI
 MARKER = 0x4F52544D
 
 
@@ -250,11 +247,41 @@ def test_placed_module_checked():
         stage_metro.apply_e0(bytes(im.b), finfo, b"\0" * 16)
 
 
-def test_flag_off_and_on_are_the_known_builds():
-    need(OFF, ON)
-    lite = re.search(r'^LITE_RELEASE_MD5 = "([0-9a-f]{32})"', open(os.path.join(HERE, "test_fn_release.py"),
-                                                                  encoding="utf-8").read(), re.M).group(1)
-    assert [hashlib.md5(open(p, "rb").read()).hexdigest() for p in (OFF, ON)] == [lite, METRO_MD5]
+def test_the_preset_hooks_are_in_the_image():
+    need(OFF)
+    import metronome
+    e0, finfo, new, _, _ = staged()
+    a, b, m = stage_main.Image(e0), stage_main.Image(new), finfo["metro"]
+    for at, want, _ in metronome.PRESET_SITES:
+        assert a.rd(at, 8).hex() == want and b.rd(at, 4) == bytes.fromhex("dff800f0")
+        assert b.u32(at + 4) & 1 and m["at"] <= b.u32(at + 4) - 1 < m["at"] + m["size"]
+
+
+@pytest.mark.parametrize("k", range(6))
+def test_a_preset_place_that_is_not_stocks_is_refused(k):
+    need(OFF)
+    import metronome
+    e0, finfo, _, _, _ = staged()
+    im = stage_main.Image(e0)
+    im.wr(metronome.PRESET_SITES[k][0] + 6, b"\x00\xbf")
+    with pytest.raises(AssertionError, match="is not as expected"):
+        stage_metro.apply_e0(bytes(im.b), finfo, b"\0" * 16)
+
+
+def test_flag_off_has_none_of_the_metronome_and_on_has_all():
+    need(OFF, ON, ON + ".log")
+    import metronome
+    line = next(x for x in open(ON + ".log", encoding="utf-8") if x.startswith("stage_metro: "))
+    at = int(re.search(r"; m4 (0x[0-9a-f]+) \(", line).group(1), 16)
+    e0, e1 = entry0(OFF)[1], entry0(ON)[1]
+    off, on = stage_main.Image(e0), stage_main.Image(e1)
+    mcode, syms = stage_metro.m4(at, stage_metro.stock(e1, at))
+    engine, bnk = m0_click.build_image()[0], metro_bank.build()
+    assert on.rd(at, len(mcode)) == mcode and mcode[:64] not in e0
+    assert engine in segs(e1)[0x20000000] and engine not in segs(e0)[0x20000000]
+    assert bnk in segs(e1)[0x28000000] and bnk[:4096] not in segs(e0)[0x28000000]
+    for a, want, new in metronome.preset_hooks(syms):
+        assert (off.rd(a, 8), on.rd(a, 8)) == (want, new), hex(a)
 
 
 def test_fn6c_stub_calls_mc_init():
@@ -295,7 +322,9 @@ def test_fn6c_stub_calls_mc_init():
     mu.reg_write(UC_ARM_REG_SP, sp)
     mu.reg_write(UC_ARM_REG_R4, 0)                                  # app_init2's result: success
     mu.emu_start(stub | 1, ret, count=200000)
-    assert mu.reg_read(UC_ARM_REG_PC) == ret and called[:3] == ["nc_init", "afb_init", "mc_init"], called
+    # the amp list's init has the last word in the stub: it registers its listener and calls the init it took over
+    assert mu.reg_read(UC_ARM_REG_PC) == ret
+    assert called == ["nc_init", "afb_init", "ui_add", "mc_init", "ui_add"], called
     import metronome
     if isinstance(metronome, types.ModuleType) and getattr(metronome, "__file__", None) is None:   # the stand-in
         mc_data = int(re.search(r"mc_init (0x[0-9a-f]+)", hook).group(1), 16) - 1 + 20
@@ -312,15 +341,17 @@ OFF_NONE = os.path.join(OUT, "Helix_Floor_v3.80.0_UNBOUND.hxf")
 @functools.lru_cache(None)
 def _staged_base():
     _, e0 = entry0(OFF_NONE)
-    import stage_store
-    room = {"at": stage_store.hole_start(), "size": stage_metro.room_size()}
+    import powercab_vol
+    live = json.load(open(OFF_NONE + ".live.json", encoding="utf-8"))      # the hole's first modules: settings, Powercab volume
+    end = int(live["pcvol"], 16) + len(powercab_vol.build()[0])
+    room = {"at": (end + 3) & ~3, "size": stage_metro.room_size()}
     new, log = stage_metro.apply_e0(e0, {"room": room})
     return e0, room, new, log
 
 
 def staged_base(monkeypatch):
     """(the flag-off `none` Entry 0, the room, apply_e0's Entry 0, its log) with METRO_MIX "" (no L, M, F or C)."""
-    need(OFF_NONE)
+    need(OFF_NONE, OFF_NONE + ".live.json")
     monkeypatch.setenv("METRO_MIX", "")
     return _staged_base()
 

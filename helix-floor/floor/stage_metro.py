@@ -24,7 +24,8 @@ apply_l6ia runs after stage_look and writes everything except the F builds' modu
 module against the final image, runs the boot loader's checks on the new Entry 0 (tools/hxf_ram.py app_segments) and
 keeps entries 1..15 as they were.
 
-The module's patch sites (metronome.SITES) are written only by the module, at run time. Their stock bytes are read
+The preset hooks (metronome.PRESET_SITES) are written here. The module's patch sites (metronome.SITES) are written only by
+the module, at run time. Their stock bytes are read
 from the image being built and handed to the module (`stock`), which keeps them in its data: a site in the image
 gives its own bytes; the audio core's tx pointer, set at start-up, gives the start-up literal it is set from
 (TX_FROM; the I2S driver's init stores it there); the post literal in a build without M gives the THUNK's address.
@@ -247,10 +248,10 @@ def look_blob(seg2, base):
     return o, parts
 
 
-def _no_branch_into(seg2, base2, site, n=8):
+def _no_branch_into(seg2, base2, *sites, n=8):
     import arm_guards
-    hit = [hex(x) for x in arm_guards.branch_targets(base2, bytes(seg2)) if site < x < site + n]
-    assert not hit, f"a branch lands inside {site:#x}: {hit}"
+    hit = [hex(x) for x in arm_guards.branch_targets(base2, bytes(seg2)) for site in sites if site < x < site + n]
+    assert not hit, f"a branch lands inside {', '.join(hex(s) for s in sites)}: {hit}"
 
 
 def apply_e0(e0, finfo, bnk=None):
@@ -313,6 +314,12 @@ def apply_e0(e0, finfo, bnk=None):
         swap(nam_afb.BOOT_SITE, bsite, nam_afb.boot_tramp(sat))
         boot = (f"boot stub {sat:#x} (" + ", ".join(f"{n} {v:#x}" for n, v in inits) + "; boot site "
                 f"{nam_afb.BOOT_SITE:#x} -> it" + (f", was afb_boot {r['afb_boot']:#x})" if store else ")"))
+    # the preset hooks (m4/metro_preset.c), from the first instruction on: stock loads the current preset at power-on
+    # before the boot stub runs. swap refuses a place that is not stock's any more.
+    import metronome
+    _no_branch_into(seg[k2], bases[k2], *(a for a, *_ in metronome.PRESET_SITES))
+    for a, want, new in metronome.preset_hooks(msyms):
+        swap(a, want, new)
     # the event post: without M, the build's trampoline to the THUNK
     if not meter:
         th = msyms["thunk"]
@@ -346,7 +353,6 @@ def apply_e0(e0, finfo, bnk=None):
     seg[k] += code
     # segment 2: the bank, one more part of Look A's reset copy (without Look A: the blob's only part, and the reset
     # code's call goes by the reset copy in the module's tail)
-    import metronome
     b0, b1 = metro_bank.BANK, metro_bank.BANK + len(bnk)
     assert len(bnk) % 4 == 0 and b1 <= metronome.STATUS, f"the bank: {len(bnk)} B, into the status block"
     if look:

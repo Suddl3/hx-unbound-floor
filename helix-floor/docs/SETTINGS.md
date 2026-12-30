@@ -70,9 +70,12 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `powercab_vol.cab1` | 0xE9 | 62 | 14 | 2 | Unbound: Powercab, slot 1 | - |
 | `powercab_vol.cab2` | 0xEA | 62 | 16 | 2 | Unbound: Powercab, slot 2 | - |
 | `powercab_vol.max` | 0xEB | 62 | 18 | 4 | Unbound: Powercab, slot 3 | - |
+| `metronome.start_open` | 0xEC | 62 | 22 | 1 | Unbound: Metronome, page 2, slot 5 | - |
+| `metronome.per_preset` | 0xED | 62 | 23 | 2 | Unbound: Metronome, page 2, slot 6 | - |
 | `key_listen.output` | 0xBD | 132 | 25 | 2 | Ins/Outs, page 3 knob 5, with the Sidechain blocks (Digital Output, Digital Out Level and Sample Rate move one knob on) | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
+Vid 0xEE is no setting: it is the editor's number for the current preset's own beats and accent (Per Preset, below).
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -94,7 +97,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 22, 2, 0xEC, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 62, 25, 2, 0xEF, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -226,8 +229,8 @@ small by reading right before each write, and reads back after it.
   behind the metronome's, and never after segment 1.
   The Powercab volume module (`powercab_vol.py`, in every `--mix` build) sits right behind the settings module, in the
   same room; in a store-off build without the metronome (`METRONOME=0`) that room is the hole's start when the cave is full.
-- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 22, with vid 0xEC (`next_place` gives the place). Its bits
-  0 and 8..21 are taken, and 1..7 stay free.
+- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 25, with vid 0xEF (`next_place` gives the place). Its bits
+  0 and 8..24 are taken, and 1..7 stay free.
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
@@ -260,13 +263,79 @@ compare builds). Its code is compiled ahead of time: after changing one of its s
 fields they use, run `floor/metro_prebuilt.py --prebuild`
 (needs `ziglang` 0.17.1, the version `m4/metronome.json` records: another one gives other bytes).
 
-`metro_settings.py` declares eleven settings, ten on two "Unbound: Metronome" pages and one hidden. `metronome.py` gives
+`metro_settings.py` declares thirteen settings, twelve on two "Unbound: Metronome" pages and one hidden. `metronome.py` gives
 `m4/metro_core.c` each one's word, lsb, mask, highest value and default from the registry; its 10 ms tick loads the word
 and decodes the field without a lock, and applies a value that changed. While Metronome is Off the tick loads word 58
-once and nothing else. Values changed in metronome mode are written as above. A "Restore Global Settings", or a backup
+and the handlers of the editor's commands 0x18 and 0x19 (Per Preset, below), nothing else. Values changed in metronome mode are written as above. A "Restore Global Settings", or a backup
 whose words have no magic, puts Metronome at its default, Off, at the next tick. A backup made while the click ran holds
 the click's output as USB In 1/2 Destination and the original in `metronome.dest_saved`: the tick puts the original back
 (while Metronome is Off: when it is turned on, or at the next power-on).
+
+**Footswitch's values.** The field's 4 bits hold `value XOR 4` in every build, and a value's switch never moves
+(`metro_settings.SWITCH_KS`):
+
+| Bits | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 12 | 13 | 14 | others |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Value | 4 | 5 | 6 | 7 | 0 | 1 | 2 | 3 | 8 | 9 | 10 | - |
+| Switch | Default (FS11) | FS7 | FS8 | FS9 | FS1 | FS2 | FS3 | FS4 | FS10 | FS11 | FS5 | the default |
+
+FS11 is there twice: bits 0 are a setting nobody has changed, 13 is FS11 picked by hand. In builds whose default was FS5,
+bits 0 were FS5 as well, picked or not. So somebody who picked FS5 there has FS11 now, and picks FS5 again (the last
+choice); every other pick stays. Such an older build reads bits 14 as FS5 too. A settings file that HX Edit Unbound
+saved from one of them holds FS5 as value 4, which is the default (FS11) here.
+
+**Start Click** (When Opened, Off unless set) starts the click as the mode opens, by the tick or by a late release. One
+that runs already goes on without a restart, and leaving the mode does not stop it. It is read at the opening only. With
+Sound = Off the click runs silently and TAP flashes, as after START.
+
+**Per Preset** (Beats/Accent, Off unless set) lets each preset keep its own beats and accent. Sound, Level and the rest
+stay the same for all presets.
+
+- **Changes in metronome mode** go into the preset. It is marked edited, and Save keeps them. Nothing is saved by itself.
+- **Beats and Accent on the settings page** stay the values for every preset without its own. Changing them there never
+  changes a preset.
+- **Another preset while the click runs:** its beats and accent are taken once it has loaded, without a restart. Snapshots
+  do not hold them.
+- **Off** (Per Preset, or the whole metronome): a preset's own values are not used, but they stay in it, through a save too.
+- **Taking them out again:** no key on the unit does it; HX Edit Unbound can (the editor's number, below).
+- **What loses them:** leaving the preset without Save, clearing it or saving another over it, a save by a firmware that
+  does not know them, and files or copies made by an editor that does not.
+
+**Where they are kept** (`m4/metro_preset.c`): in the preset itself, as one more section at its end. Stock reads a preset by
+its table of sections and passes over this one. 26 bytes: the key 13, `0xB8`, then
+
+| Byte | Meaning |
+|---|---|
+| 0..3 | `HXUM` |
+| 4 | version, 1 |
+| 5 | which values are set: bit 0 beats and accent; bits 1 to 3 kept free for sound, level and values per snapshot. 0: none, said on purpose |
+| 6 | beats - 2 (0..10) |
+| 7 | accent, 0 or 1 |
+| 8..22 | free for those other values; kept as they are |
+| 23 | the low byte of the sum of bytes 0..22 |
+
+- **The preset's table** keeps its 12 words. The last two are where section 12 begins, or the preset's end
+  without one: then they move behind the section. The count in front of the sections is one higher.
+- **From a slot:** no valid section means no values of its own. **A whole preset from the computer:** without a section the
+  values in the edit buffer stay, so an editor that does not know them cannot take them away by changing a block; a section
+  with byte 5 = 0 does.
+- **A newer version** has the same length, mark and sum. It is kept and saved unchanged and not used; changes in the mode
+  go to the settings then. Anything else in its place is as no section, and the next save leaves it out.
+- **A preset never passes 20,480 bytes,** the size of stock's buffers: without room for the section it is saved without.
+- **The hooks** are six places of stock's code (`metronome.PRESET_SITES`), written by the build, which refuses a place that
+  does not hold stock's bytes. They work from the first instruction on: stock loads the current preset at power-on before
+  any of our start code runs, and may save it again at once. A preset without values is saved to the byte as stock saves it.
+
+**The editor's number, 238 (0xEE):** command 0x18 reads this preset's values and 0x19 writes them, in the edit buffer only.
+Bits 0..7 are the value: 0 none, else 1 + 2 x (beats - 2) + accent (1..22); 255: a newer version's, read only. Bits 8..15
+are the load count: one more (255 goes to 0) with every preset that comes into the edit buffer, from a slot or from the
+computer. A write must have the count of the read it is based on, so one meant for the preset before cannot change this
+one. A change marks the preset edited. Error -3, and nothing changed: another count or value, or a preset is loading. It is no setting: not in the settings' table, not in the
+commands 0x55 / 0x56 and not in a backup. A build that has it lists `metronome.per_preset` in the settings' table of its
+0x4f answer.
+
+Checked in the emulator with stock's own save, load, receive and send code and every factory preset (stock's packers of
+the single sections replaced by the presets' own bytes). On a Floor with a firmware that does not know the section, presets with it loaded, saved, moved between slots and came through a restart.
 
 ## Worked example: Browsing
 

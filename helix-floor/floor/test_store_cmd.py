@@ -2567,7 +2567,8 @@ def test_names_from_the_idle_path():
     """No host: the idle mount (allow_flush 0) reads no name; each allow_flush 1 call then reads TITLE_IDLE dirty
     numbers (their first sectors and an OK file's header, never a write), returns 1, and after NCAP / TITLE_IDLE calls
     the cache is complete (TREADY 1) and the calls answer 0 with no card access. Either mutex busy: nothing that call.
-    The gate armed: the idle path reads no name (the host's ops do)."""
+    The gate armed: the idle path reads no name (the host's ops do). The lite variant looks for the version region first
+    (blank here: its file 0's first sector, once a call), in the first IDLE_RETRIES calls that read names (VTRY)."""
     for env in (RELEASE_ENV, DEBUG_ENV):
         fl = booted(store_card([1, 9, 128]), env=env)
         assert tick(fl) == (1, [FILE0] * 3) and dirty(fl) == ALL and fl.sb("TREADY") == 0
@@ -2582,6 +2583,9 @@ def test_names_from_the_idle_path():
             r, secs = tick(fl, 1)
             lo = NS.LO + k * NS.TITLE_IDLE
             firsts = [NS.BASE_SEC + (n - NS.LO + 1) * NS.SPF for n in range(lo, lo + NS.TITLE_IDLE)]
+            if fl.env.get("NAM_STORE_LITE") == "1" and k < NS.IDLE_RETRIES:
+                assert secs[:1] == [NS.VBASE_SEC], (k, secs[:4])
+                secs = secs[1:]
             assert r == 1 and sorted(set(secs)) == firsts, (k, secs[:4])
             assert len(secs) == NS.TITLE_IDLE + sum(1 for n in (1, 9, 128) if lo <= n < lo + NS.TITLE_IDLE), (k, secs)
             assert dirty(fl) == set(range(lo + NS.TITLE_IDLE, NS.HI + 1)) and fl.sb("TREADY") == (k == calls - 1)

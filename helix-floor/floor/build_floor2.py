@@ -34,7 +34,7 @@ compares, test_arm_guards.py, test_ir_title.py) are skipped; the bytes do not de
 
 --full's simulator check (image L's KernelCheck in the fn6a images step, about two minutes): skipped with --no-check or
 with NAM_DIAG set in the caller's environment (as the web builder sets it, as for the Lite kernel's KernelCheck in
-stage_kernel); the bytes do not depend on it (test_fn_release.py's test_diag_does_not_change_bytes).
+stage_kernel); a --mix build sets it (MIX_BASE_ENV).
 --meter (a TEST image, never in the builder's REFERENCE; off, every build is unchanged): the cycles meter, each NAM
 block plays meter frames instead of audio (no KernelCheck). Alone it is the meter kernel (nam_floor5m) in the personal
 build; with --mix it is that mix's build with the meter kernel, or, in a mix with F or with --full, the cycles meter

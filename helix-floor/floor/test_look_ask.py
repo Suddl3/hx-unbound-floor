@@ -400,7 +400,7 @@ def test_default_after_the_answer_has_no_pictures_and_no_meters():
     got = v.done()
     v.press(L.HOME_KEY)
     assert v.done() == got, "Home opens nothing"
-    want = L.rig("plain")
+    want = L.rig("default")
     P.store(want, 0)
     want.setting("dsp_meter.blocks", 1)
     want.setting("dsp_meter.paths", 0)

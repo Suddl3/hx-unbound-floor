@@ -31,8 +31,9 @@ LINES = [("dsp_meter.blocks", 58, 0, 1, 0xCC, 0, 74), ("dsp_meter.paths", 58, 1,
          ("pictures.focus_view", 62, 12, 1, 0xE7, 1, 0),
          ("names.models", 62, 13, 1, 0xE8, 0, 0),
          ("powercab_vol.cab1", 62, 14, 2, 0xE9, 0, 0), ("powercab_vol.cab2", 62, 16, 2, 0xEA, 1, 0),
-         ("powercab_vol.max", 62, 18, 4, 0xEB, 2, 0)]
-NEXT = (62, 22, 0xEC)                                       # the next free bit and vid (62 bits 1..7, 0xE2 and 0xE3 are kept)
+         ("powercab_vol.max", 62, 18, 4, 0xEB, 2, 0), ("metronome.start_open", 62, 22, 1, 0xEC, 10, 0),
+         ("metronome.per_preset", 62, 23, 2, 0xED, 11, 0)]
+NEXT = (62, 25, 0xEF)                                       # the next free bit and vid (62 bits 1..7, 0xE2, 0xE3 and 0xEE are kept)
 
 
 class FakeImage:
@@ -131,13 +132,13 @@ def test_registry_lines():
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
-    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), *range(0xE4, 0xEC)]
+    assert [S.vid(k) for k, *_ in LINES] == [*range(0xCC, 0xE2), *range(0xE4, 0xEE)]
     assert [p.key for p in S.REGISTRY if p.word == 59 and p.lsb <= 11 < p.lsb + p.width] == ["version_knob.lock"]
     assert S.next_place(1, S.REGISTRY[:16]) == (59, 11, 0xDD), "and so is vid 0xDC: never given out"
     assert S.next_place(1) == NEXT, "a new setting: the next free bits and vid"
     assert S.next_place(22, S.REGISTRY[:5]) == (59, 0, 0xD1), "the next word when it does not fit"
     assert S.STORAGE_ORDER == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132, 61, 74, 122, 118, 119)
-    assert S.next_place(2) == NEXT, "past word 59: the next ID in the storage order (62 taken up to bit 21)"
+    assert S.next_place(2) == NEXT, "past word 59: the next ID in the storage order (62 taken up to bit 24)"
     full_up = S.REGISTRY + tuple(S.Place(f"x.{w}", "x", w, 0, 27, 0x180 + w, None) for w in S.PACK_WORDS[2:])
     assert raises(lambda: S.next_place(1, full_up)), "every pack word full: the shipped IDs are not taken"
     no129 = tuple(p for p in full_up if p.word not in (129, 130))

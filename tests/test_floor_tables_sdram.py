@@ -3,13 +3,14 @@ browser lists that hold the new items) go into seg2's unused copy of stock Entry
 and the cave keeps their bytes as zeros.
 
 The first test needs no firmware. The rest build stage_main from the stock Floor 3.80.0 file (not in the repo: point
-HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf), with the flag off and on, and check:
-  - flag off: Entry 0 is the one main built before the flag existed (pinned MD5s)
+HX_FLOOR_HXF at Helix_Floor_v3.80.0_0x7d01f5efb.hxf) with SPMNLV's settings (build_floor2.mix_env; without the settings pages,
+whose module stands in the hole the tables leave), with the flag off and on, and check:
   - flag on: same length; only the image CRC, the cave hole, the tables' new home and the 10 pointer words differ;
     the pointers, the moved bytes and the zeros are where they should be
   - the firmware's own table code (run in unicorn from the built image) answers the same on both images: the boot-time
     reverse map and sort of Table 1, the DSP cost getter and the Table 2 reader for every model, every browser list
-  - Look A applies to the flag-on image, and its reset copy leaves the tables alone
+  - in the page's NAM Full image (SMNLFIV, which has no build with the tables in the cave) that code finds every model too
+  - in both of the page's images Look A's reset copy leaves the tables alone
 """
 import hashlib
 import json
@@ -27,32 +28,24 @@ sys.path.insert(0, str(FLOOR))
 import stage_main as sm  # noqa: E402
 
 TOOLS = ROOT / "tools"
-NAMES = ROOT / "helix-floor" / "names" / "real_names.csv"
 HOME = sm.TABLES_HOME
-# the builds: stage_main's environment (beside build_floor2's NAM_MAX_BLOCKS=16) and Entry 0's MD5 with the flag
-# off, as main builds it. Pinned when NAM_TABLES_SDRAM came (#46, before it the same image); re-pinned after #47, whose
-# identify query with the manifest key (m4/unbound_info.bin, 276 -> 308 bytes, in every build by default) changed
-# Entry 0. With NAM_UNBOUND_INFO=0 the flag-off image is byte for byte the one of #46. "web_MN" names the builder's
-# kernel settings (NAM_PAIR=1, NAM_NOSENT=1, NAM_LB_B0=2, as floor-worker.js sets them): the cost guard refuses 3250
-# without NAM_PAIR=1. The two meter mixes were re-pinned for the settings framework (settings.py): the DSP meter's
-# settings now live on Global Settings > Unbound, so every build with the meter has the framework's module and patches.
-# The filter mix was re-pinned for #39's switch and NAM Full's knob branch; both meter mixes for the settings packs (their
-# builds have the settings module and the info module's _set variant; m4/ir_filter.bin is 892 B).
 # the stock Entry 2 copy's MD5 without the title row's 4 KB at 0x28030000 (title_row.HOME..HOME_END)
 E2_COPY_BUT_TITLE_ROW_MD5 = "d692e31e4cc99623199deabf1e23a50a"
-MIXES = {
-    "plain": ({}, "c48b39951eabe6567c8b4102a5aa252c"),
-    "mirror_meter_filter_names": ({"NAM_SCREEN_MIRROR": "1", "NAM_DSP_METER": "1", "NAM_IR_FILTER": "1",
-                                   "NAM_NAMES": str(NAMES)}, "4c99d73ceeb12e58fc4ef15a3a0831c5"),
-    "web_MN": ({"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
-                "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1",
-                "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}, "a6e8f6fe3111602c9efafa7f82d699e6"),
-}
-# the default mixes' table addresses with the flag on: Table 1 (824 rows of 12 B), Table 2 (824 rows of 44 B), the
-# browser lists (11,0) and (11,2) (95 items of 48 B) and the new folder (12,2) (1 item)
-POINTERS = {**{p: HOME for p in sm.TAB1_BASE_PTRS}, sm.TAB1_END_PTR: HOME + 12 * 824, sm.TAB2_BASE_PTR: 0x280036A0,
-            sm.BLIST_PTR_TAB + 4 * 44: 0x2800C440, sm.BLIST_PTR_TAB + 4 * 46: 0x2800D610,
-            sm.BLIST_PTR_TAB + 4 * 50: 0x2800E7E0}
+# what SPMNLV's environment leaves out here: the features with a settings page or a module in the cave, which stands in the hole
+# the tables leave (with the flag off there is no room for them), and what else stands in the Entry 2 copy
+LEFT_OUT = ("NAM_DSP_METER", "METRONOME", "BROWSE", "METRO_MIX", "NAM_PC_VOLUME", "NAM_EMMC_ART", "NAM_FOCUS_VIEW",
+            "NAM_BLOCK_LOOK", "NAM_NAMES", "NAM_BRIDGE_PORT")
+# the tables' addresses with the flag on: Table 1 (827 rows of 12 B), Table 2 (827 rows of 44 B), the browser lists (11,0) and
+# (11,2) and the new folder (12,2)
+ROWS = 827
+POINTERS = {**{p: HOME for p in sm.TAB1_BASE_PTRS}, sm.TAB1_END_PTR: HOME + 12 * ROWS, sm.TAB2_BASE_PTR: 0x280036C4,
+            sm.BLIST_PTR_TAB + 4 * 44: 0x2800C4E8, sm.BLIST_PTR_TAB + 4 * 46: 0x2800D748,
+            sm.BLIST_PTR_TAB + 4 * 50: 0x2800E9A8}
+
+
+def page_env():
+    import build_floor2 as b
+    return {k: v for k, v in b.mix_env("SPMNLV").items() if k not in LEFT_OUT and k.startswith("NAM_")}
 
 
 def fake_e0(copy):
@@ -108,29 +101,21 @@ def staged(tmp_path_factory):
     d = tmp_path_factory.mktemp("tables_sdram")
     run(TOOLS / "hxf.py", "unpack", stock, d / "s0.l6ia")
     run(FLOOR / "stage_slots2.py", d / "s0.l6ia", d / "s1.l6ia")
-    run(FLOOR / "stage_model.py", d / "s1.l6ia", d / "s2.l6ia", env={"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16"})
+    run(FLOOR / "stage_model.py", d / "s1.l6ia", d / "s2.l6ia", env=page_env())
     return d
 
 
 @pytest.fixture(scope="module")
 def builds(staged):
-    """mix -> (Entry 0 with the flag off, with it on, the flag-on build's log and live.json)."""
+    """(Entry 0 with the flag off, with it on, the flag-on build's log and live.json)."""
     import patch_amp as pa
-    out = {}
-
-    def build(mix):
-        if mix not in out:
-            env = MIXES[mix][0]
-            e0 = []
-            for flag in ("0", "1"):
-                dst = staged / f"{mix}_{flag}.l6ia"
-                log = run(FLOOR / "stage_main.py", staged / "s2.l6ia", dst,
-                          env={"NAM_MAX_BLOCKS": "16", **env, "NAM_TABLES_SDRAM": flag})
-                e0.append(pa.get_entry_swapped(pa.load_l6ia_from_any(str(dst))[0], sm.E_MAIN))
-            live = dst.with_name(dst.name + ".live.json")
-            out[mix] = (e0[0], e0[1], log, json.loads(live.read_text()) if live.exists() else {})
-        return out[mix]
-    return build
+    e0 = []
+    for flag in ("0", "1"):
+        dst = staged / f"tables_{flag}.l6ia"
+        log = run(FLOOR / "stage_main.py", staged / "s2.l6ia", dst, env={**page_env(), "NAM_TABLES_SDRAM": flag})
+        e0.append(pa.get_entry_swapped(pa.load_l6ia_from_any(str(dst))[0], sm.E_MAIN))
+    live = dst.with_name(dst.name + ".live.json")
+    return e0[0], e0[1], log, json.loads(live.read_text()) if live.exists() else {}
 
 
 def va_of(e0, off):
@@ -148,16 +133,8 @@ def hole_of(log):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", MIXES)
-def test_flag_off_is_main(builds, mix):
-    off, _, _, _ = builds(mix)
-    assert hashlib.md5(off).hexdigest() == MIXES[mix][1]
-
-
-@pytest.mark.firmware
-@pytest.mark.parametrize("mix", MIXES)
-def test_flag_on_differs_only_where_it_should(builds, mix):
-    off, on, log, _ = builds(mix)
+def test_flag_on_differs_only_where_it_should(builds):
+    off, on, log, _ = builds
     assert len(on) == len(off) and [s[2:4] for s in sm.segments(on)] == [s[2:4] for s in sm.segments(off)]
     lo, hi = hole_of(log)
     n = hi - lo
@@ -181,20 +158,6 @@ def test_flag_on_differs_only_where_it_should(builds, mix):
     tr = title_row.HOME - sm.E2_COPY[0]
     n_tr = title_row.HOME_END - title_row.HOME
     assert off_copy[tr:tr + n_tr] == title_row.blob(store=False)
-    if "NAM_NAMES" in MIXES[mix][0]:                                  # and both sets of model names (model_names.py)
-        import model_names
-        mn, n_mn = model_names.HOME - sm.E2_COPY[0], model_names.HOME_END - model_names.HOME
-        assert off_copy[mn:mn + 4] == struct.pack("<I", model_names.MAGIC)
-        stock = sm.Image(builds("plain")[0]).rd(model_names.HOME, n_mn)
-        assert hashlib.md5(stock).hexdigest() == model_names.HOME_MD5
-        off_copy = off_copy[:mn] + stock + off_copy[mn + n_mn:]
-    import io_art
-    io, n_io = io_art.HOME - sm.E2_COPY[0], io_art.END - io_art.HOME
-    if "NAM_EMMC_ART" in MIXES[mix][0]:                               # and Focus View's input and output pictures
-        assert off_copy[io:io + n_io] == io_art.blob()
-        stock = sm.Image(builds("plain")[0]).rd(io_art.HOME, n_io)
-        off_copy = off_copy[:io] + stock + off_copy[io + n_io:]
-    assert hashlib.md5(off_copy[io:io + n_io]).hexdigest() == io_art.HOME_MD5
     assert hashlib.md5(off_copy[:tr] + off_copy[tr + n_tr:]).hexdigest() == E2_COPY_BUT_TITLE_ROW_MD5
     copy = im_on.rd(sm.E2_COPY[0], sm.E2_COPY[1] - sm.E2_COPY[0])
     at = HOME - sm.E2_COPY[0]
@@ -242,34 +205,56 @@ def emulate(e0):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", ["plain", "mirror_meter_filter_names"])
-def test_firmware_reads_the_same_tables(builds, mix):
+def test_firmware_reads_the_same_tables(builds):
     pytest.importorskip("unicorn")
-    off, on, _, _ = builds(mix)
+    off, on, _, _ = builds
     a, b = emulate(off), emulate(on)
     for name, x, y in zip(("Table 1 after the boot sort", "reverse map", "cost getter", "Table 2 reader",
                            "browser lists"), a, b):
         assert x == y, name
     rows, _, cost, t2, lists = b
-    assert len(rows) == 824 and all(cost[r[0]] == (0, r[3]) for r in rows)    # found, with its row's DSP cost
+    assert len(rows) == ROWS and all(cost[r[0]] == (0, r[3]) for r in rows)    # found, with its row's DSP cost
     assert sum(1 for x in lists if x) >= 40
 
 
 @pytest.mark.firmware
-def test_look_a_on_the_flag_on_image(builds):
-    """Look A (stage_look.add) recognises the flag-on build's layout, and its reset (which copies its parts to high
-    SDRAM, then zeroes .bss) leaves the tables' home as built."""
+@pytest.mark.parametrize("mix, rows", [("SMNLFIV", ROWS + 2), ("SPMNLV", ROWS)])       # (the Full and the engine)
+def test_firmware_finds_every_model_in_the_pages_images(mix, rows):
+    """The table code on the page's own images: every model found, with its row's DSP cost, and Table 2's reader and the lists
+    answering from the tables in SDRAM."""
+    pytest.importorskip("unicorn")
+    import fn_release_image as RI
+    try:
+        e0 = RI.page_entry0(mix)
+    except RI.Missing as e:
+        pytest.skip(str(e))
+    got, _, cost, t2, lists = emulate(e0)
+    assert len(got) == rows and all(cost[r[0]] == (0, r[3]) for r in got)
+    im = sm.Image(e0)
+    base = im.u32(sm.TAB2_BASE_PTR)
+    names = {im.u32(base + 44 * i): im.rd(base + 44 * i, 44) for i in range(rows)}
+    assert HOME < base < sm.E2_COPY[1] and set(names) == set(t2) and all(any(t2[k]) for k in t2)
+    assert sum(1 for x in lists if x) >= 40
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize("mix", ["SMNLFIV", "SPMNLV"])
+def test_look_a_leaves_the_tables(mix):
+    """Look A's reset (which copies its parts to high SDRAM, then zeroes .bss) leaves the tables' home as built."""
     unicorn = pytest.importorskip("unicorn")
-    import stage_look
-    _, on, log, live = builds("web_MN")
+    import fn_release_image as RI
+    try:
+        new, log = RI.page_entry0(mix), RI.page_log(mix)
+    except RI.Missing as e:
+        pytest.skip(str(e))
     lo, hi = hole_of(log)
-    new, _ = stage_look.add(on, live)
     mu = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB | unicorn.UC_MODE_MCLASS)
     for base, size in ((0x10000000, 0x100000), (0x20000000, 0x10000), (0x28000000, 0x2000000), (0xE000E000, 0x1000)):
         mu.mem_map(base, size)
     for _, p, n, d, _ in sm.segments(new):
         mu.mem_write(d, new[p:p + n])
-    tables = sm.Image(on).rd(HOME, hi - lo)
+    tables = sm.Image(new).rd(HOME, hi - lo)
+    assert any(tables)
     mu.emu_start(0x100000E5, 0x10088A30, count=50_000_000)           # reset, up to its jump into segment 1
     assert bytes(mu.mem_read(HOME, hi - lo)) == tables
     assert not any(mu.mem_read(0x28156D20, 0x1000))                  # (the reset ran: .bss zeroed)

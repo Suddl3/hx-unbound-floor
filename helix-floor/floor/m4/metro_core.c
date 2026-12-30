@@ -1,4 +1,4 @@
-/* Metronome core, part 3 of the module (metronome.py): the listener, install and removal at run time, the settings,
+/* Metronome core, part 4 of the module (metronome.py): the listener, install and removal at run time, the settings,
  * Click To and the saving of metronome-mode edits.
  *
  * mc_init (the FN6c boot stub calls it once, before the app's tasks run):
@@ -9,10 +9,12 @@
  *     view, the action dispatcher for MIDI and Command Center actions, the model's notifications) are not shown to
  *     run in the scan task alone, so they are never written while the tasks run. The tap's call at +4 is decoded
  *     here from the image's bytes into metro_data's tap_call.
+ * metro_preset.c's hooks are in the image; its two editor commands follow in the ticks, once the app is up.
  * mc_tick: nothing before APP_STARTED. Then, every tick:
  *   - once: the power-cut Destination restore (dest_saved != 0: USB In 1/2 Destination back to the original if it
  *     still holds what the click wrote; dest_saved := 0), whatever Metronome is;
- *   - Off and not installed: reads the pack word of Metronome and nothing else (the status block is left as it was);
+ *   - Off and not installed: reads the pack word of Metronome and (mp_commands) the two commands' handlers, nothing
+ *     else (the status block is left as it was);
  *   - Off -> On installs, one step a tick: the engine's control block (off, the slots from bank entry Sound); the M0 tx
  *     pointer -> click_tx; the follower on; the tap and fsp trampolines checked (ours since boot); the send veneer's
  *     literal -> mm_send; the event post's literal -> mm_filter, in front of the word it held: the image's own, or
@@ -28,7 +30,8 @@
  *   - while installed: the mode's edits saved in one write of their pack word through stock's setter 0x28150914 (r0 =
  *     0x28125f98(), r3 = 1, the knob; read back and written again if another task's write of the word fell in between),
  *     then every setting read and applied on a change (an out-of-range value acts as its default; the level is a
- *     shift 0..5, never louder than -6 dB; Hold Time -> mm_data's hold_us); start and stop for mm_data's run; the tx
+ *     shift 0..5, never louder than -6 dB; Hold Time -> mm_data's hold_us; Start Click -> its start_open); start and
+ *     stop for mm_data's run; the tx
  *     pointer re-armed if stock put its own callback back, the control block written again first (an audio-core
  *     restart may clear it; a foreign value is never written over, only counted); the follower's and the mode's ticks (the BPM keys' steps applied there);
  *   - while installing or installed: the status block at STATUS (SDRAM, the top 4 KB of the bank's room): see
@@ -39,6 +42,10 @@
  * << 2, then Destination := written; when it stops (or the wish goes), Destination := original if it still holds what
  * was written, then dest_saved := 0. An original outside 1..3 is never switched (counted in dest_skip). A backup made
  * while the click ran brings both back: taken over as our own (dest_changed), so the original is put back.
+ * Per Preset (On): the preset's own beats and accent (metro_preset.c, which keeps them in the preset whatever the
+ * settings are), and those of the settings for a preset without. The mode's edits of the two go into the preset then (the
+ * edit buffer, marked edited); a preset whose values are a newer version's is not changed: its edits go to the settings.
+ * An edit while a preset loads is for neither preset.
  * Every address and value the build knows comes in as -D (metronome.py); the stock words are the image's own. */
 typedef unsigned int u32;
 typedef int s32;
@@ -52,6 +59,7 @@ typedef s32 (*f_get)(u32, void *);
 typedef s32 (*f_set)(u32, u32, void *, u32);
 typedef u32 (*f_v)(void);
 typedef void (*f_k)(u32);
+typedef u32 (*f_put)(u32, u32);
 typedef const u8 *(*f_colour)(u32, u32);
 typedef s32 (*f_add)(void *, const char *);
 
@@ -75,14 +83,21 @@ typedef s32 (*f_add)(void *, const char *);
 #define C_LEVEL (CTL + 12)
 #define C_RESTART (CTL + 16)
 
+#define PRE_VALUE R32(MP_DATA + MP_VALUE)  /* metro_preset.c: 0 none, 1 + 2 * (beats - 2) + accent, or a newer version's */
+#define PRE_BUSY R32(MP_DATA + MP_BUSY)
+#define PRE_LOADS R32(MP_DATA + MP_LOADS)
+#define PRE_CODES 22u                       /* beats 2..12, accent off / on */
+#define LOADING 0x2818a325u                 /* byte: a preset is loading */
+
 #define MD(o) R32(METRO_DATA + (o))
 #define MM(o) R32(MM_DATA + (o))
 #define WORD(id) R32(RECORDS + RECORD * (id) + VALUE)   /* a pack word (settings.py): a plain load, no lock */
 
 /* the settings: each one's field of its pack word (metronome.py gives them from settings.py's registry) */
-enum { ON, SWITCH, SOUND, LEVEL, BEATS, ACCENT, TAP, TUNER, CLICK_TO, HOLD, DEST, SETTINGS };
+enum { ON, SWITCH, SOUND, LEVEL, BEATS, ACCENT, TAP, TUNER, CLICK_TO, HOLD, DEST, START, PER,
+       SETTINGS };
 static const struct field { u8 word, lsb, mask, hi, df; } field[SETTINGS] = {
-    F_ON, F_SWITCH, F_SOUND, F_LEVEL, F_BEATS, F_ACCENT, F_TAP, F_TUNER, F_CLICK_TO, F_HOLD, F_DEST };
+    F_ON, F_SWITCH, F_SOUND, F_LEVEL, F_BEATS, F_ACCENT, F_TAP, F_TUNER, F_CLICK_TO, F_HOLD, F_DEST, F_START, F_PER };
 
 /* install steps (bit n of mask: step n done) */
 enum { S_BLOCK, S_TX, S_FOLLOW, S_TAP, S_FSP, S_SEND, S_POST, STEPS };
@@ -320,13 +335,38 @@ static u32 colour(u32 t)                      /* TAP Light choice t (1..) -> 0x0
     return p ? (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 : 0x00ffffffu;
 }
 
+/* A preset loads: the mode's edit of beats and accent is for neither preset, and what was in force stays. */
+static __attribute__((noinline)) void drop_edit(void)
+{
+    u32 b = C.a[A_BEATS] + 2, a = C.a[A_ACCENT];
+    if (MM(MM_BEATS) == b && MM(MM_ACCENT_ON) == a) return;
+    MM(MM_BEATS) = b;
+    MM(MM_ACCENT_ON) = a;
+    R32(C_ACCENT) = a ? b : 0;
+    MM(MM_NEED) = 1;
+}
+
 /* the mode's edits first (saved as the settings), then every setting applied where it changed. The edits count is the
  * event side's word, read once; this side only compares it with its own copy (no read-then-clear across tasks). */
 static void apply(void)
 {
-    u32 n = MM(MM_EDITS), reroute = 0, v;
+    u32 n = MM(MM_EDITS), reroute = 0, redraw = 0, v;
+    u32 per = setting(PER), pre = 0, loads = PRE_LOADS;     /* (the count before the look at a load) */
+    if (per && (R8(LOADING) || PRE_BUSY) && C.a[A_SOUND] != ~0u) goto drop;
     if (n != C.edits) {
         struct edit e = { 0, 0, 0 };            /* (the four are in one word: metronome.py checks it) */
+        u32 nb = MM(MM_BEATS) - 2, na = MM(MM_ACCENT_ON);
+        if (per && (nb != C.a[A_BEATS] || na != C.a[A_ACCENT])) {
+            u32 r = F(MP_SET, f_put)(1 + 2 * nb + na, loads);
+            if (!r) {                           /* a load began since; the other edits at the next tick */
+drop:           drop_edit();
+                return;
+            }
+            if (r == 1) {                       /* (2: the settings are in force, so the edit is theirs) */
+                C.a[A_BEATS] = nb;
+                C.a[A_ACCENT] = na;
+            }
+        }
         C.edits = n;
         if ((v = MM(MM_BEATS) - 2) != C.a[A_BEATS]) { C.a[A_BEATS] = v; edit(&e, BEATS, v); }
         if ((v = MM(MM_ACCENT_ON)) != C.a[A_ACCENT]) { C.a[A_ACCENT] = v; edit(&e, ACCENT, v); }
@@ -336,7 +376,6 @@ static void apply(void)
     }
     if ((v = setting(DEST)) != C.dest) dest_changed(v);
     else C.held = 0;
-    u32 redraw = 0;
     if ((v = setting(SOUND)) != C.a[A_SOUND]) {
         MM_SLOTS_F(v);
         C.a[A_SOUND] = v;
@@ -350,6 +389,11 @@ static void apply(void)
         redraw = 1;
     }
     u32 b = setting(BEATS), ac = setting(ACCENT);
+    if (per) pre = PRE_VALUE;
+    if (pre - 1 < PRE_CODES) {
+        b = (pre - 1) >> 1;
+        ac = (pre - 1) & 1;
+    }
     if (b != C.a[A_BEATS] || ac != C.a[A_ACCENT] || R32(C_ACCENT) != (ac ? b + 2 : 0)) {
         MM(MM_BEATS) = b + 2;
         MM(MM_ACCENT_ON) = ac;
@@ -381,6 +425,7 @@ static void apply(void)
         MM(MM_HOLD_US) = hold_us[v];
         C.a[A_HOLD] = v;
     }
+    MM(MM_START_OPEN) = setting(START);         /* read as the mode opens */
     if (redraw && MM(MM_MODE)) MM(MM_NEED) = 1;
     if (reroute && C.started) route(wanted());
 }
@@ -548,6 +593,7 @@ __attribute__((used)) s32 mc_tick(u32 event, u32 ctx)
     C.ticks++;
     if (!R8(APP_STARTED)) return 0;
     C.app = 1;
+    F(MP_COMMANDS, f_k)(0);
     if (!C.restored) power_on();
     u32 want = setting(ON), removed = 0;
     if (want || C.on) {

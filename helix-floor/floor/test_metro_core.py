@@ -17,7 +17,8 @@ import settings as S  # noqa: E402
 def test_metronome_settings_collect():
     """The metronome's settings, with METRONOME=1: collect takes them, every label and choice fits, the fields are the
     registry's, two Unbound pages."""
-    want = ["on", "switch", "hold_time", "sound", "level", "beats", "accent", "tap_light", "tuner", "click_to", "dest_saved"]
+    want = ["on", "switch", "hold_time", "sound", "level", "beats", "accent", "tap_light", "tuner", "click_to", "dest_saved",
+            "start_open", "per_preset"]
     m = types.SimpleNamespace(ENABLED=True, SETTINGS=metronome.SETTINGS_ALL, SETTINGS_TITLE="Metronome", __name__="metro_settings")
     got = S.collect([m])
     mine = [e for e in got if e.place.group == "metronome"]
@@ -29,7 +30,7 @@ def test_metronome_settings_collect():
     by = {e.place.key.split(".")[1]: e.setting for e in mine}
     assert by["dest_saved"].hidden and not any(s.hidden for k, s in by.items() if k != "dest_saved")
     sw = by["switch"]
-    assert sw.choices[4] == "FS5" and sw.default == 4 and len(sw.choices) == 10
+    assert sw.choices[4] == "Default (FS11)" and sw.default == 4 and len(sw.choices) == 11
     assert "FS6" not in sw.choices and "TAP" not in sw.choices              # FS6 has a stock hold; TAP its tuner
     assert by["hold_time"].choices[by["hold_time"].default] == "0.6 s" and by["on"].choices == ("Off", "On", "On, No Marker")
     beats = by["beats"]
@@ -38,9 +39,11 @@ def test_metronome_settings_collect():
     tap = by["tap_light"]
     assert tap.choices[0] == "Off" and set(tap.choices[1:]) == set(metronome.TAP_COLOUR_TYPES)
     assert tap.choices[tap.default] == ("White" if "White" in tap.choices else tap.choices[1])
-    # two Unbound pages: the 10 visible settings, 6 then 4
-    v = [S.vid("metronome." + k) for k in want[:10]]
-    assert S.unbound_pages([m], got) == [("Unbound: Metronome", v[:6]), ("Unbound: Metronome", v[6:] + [S.EMPTY] * 2)]
+    assert by["start_open"].choices == ("Off", "On") and by["start_open"].default == 0
+    assert by["per_preset"].choices == ("Off", "On") and by["per_preset"].default == 0
+    # two Unbound pages: the 12 visible settings, 6 each
+    v = [S.vid("metronome." + k) for k in want if k != "dest_saved"]
+    assert S.unbound_pages([m], got) == [("Unbound: Metronome", v[:6]), ("Unbound: Metronome", v[6:])]
 
 
 def test_flag_off_declares_nothing():
@@ -60,7 +63,7 @@ def test_flag_off_declares_nothing():
         importlib.reload(M)
         on = S.collect([M])
         assert M.ENABLED and S.has_module() and S.groups_mask(on) == bit("metronome") | bit("look_a")
-        assert sum(e.place.group == "metronome" for e in on) == 11
+        assert sum(e.place.group == "metronome" for e in on) == 13
     finally:
         os.environ.pop("METRONOME", None)
         if saved is not None:
@@ -212,14 +215,15 @@ def test_off_changes_nothing():
     assert {name: f.site(name) for name in base} == base
     assert f.core()["ticks"] == 1000 and f.core()["step"] == 0 and f.status()["magic"] == 0   # no status while Off
     assert not called, sorted(map(hex, called))[:4]
-    assert set(reads) <= {E.APP_STARTED, E.word_at(58), E.word_at(59)}, sorted(map(hex, set(reads)))
+    # (the last two: metro_preset.c's look at the handlers of the editor's commands 0x18 and 0x19)
+    assert set(reads) <= {E.APP_STARTED, E.word_at(58), E.word_at(59), 0x281C9464, 0x281C9478}, sorted(map(hex, set(reads)))
 
 
 @need_image
 def test_install_order_and_words():
     f = E.Floor()
     f.set("on", 1)
-    f.set("switch", MK)
+    f.set("switch", metronome.SWITCH_KS.index(MK))
     md, mm = f.syms["metro_data"], f.syms["mm_data"]
     order = []
     for step in metronome.STEPS:
@@ -292,7 +296,7 @@ def test_uninstall_restores_every_word():
     assert f.get(CTL) == 0 and f.data()["enabled"] == 0 and f.metro()["follow"] == 0
     c = f.core()
     assert c["step"] == c["mask"] == c["on"] == 0 and c["linked"] == 0
-    twin.set("switch", MK)
+    twin.set("switch", metronome.SWITCH_KS.index(MK))
     twin.tick(len(metronome.STEPS))
     twin.call(SITE["fsp"], E.FSP)
     twin.post(1, 0x20 + MK, 1), twin.post(1, 0x20 + MK, 2), twin.post(1, 0x20 + MK, 3)
@@ -672,7 +676,7 @@ def test_out_of_range_values_are_defaults():
     f.set("on", 1)
     f.tick(len(metronome.STEPS))
     d, by = f.data(), {s.key.split(".")[1]: s for s in metronome.SETTINGS_ALL}
-    assert f.core()["k"] == by["switch"].default == 4
+    assert f.core()["k"] == metronome.SWITCH_KS[by["switch"].default] == 10
     assert f.get(CTL + 12) == by["level"].default == 3                  # never louder than -6 dB (shift >= 0)
     assert d["beats"] == by["beats"].default + 2 and d["accent_on"] == by["accent"].default
     assert f.read(SLOTS, 4) == struct.pack("<I", 0x29831000) and f.metro()["mute"] == 0 and d["marker"] == 1

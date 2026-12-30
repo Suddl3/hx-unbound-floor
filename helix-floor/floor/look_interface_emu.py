@@ -1,13 +1,14 @@
-"""Whole screens of a built image with Look A at both settings of Interface, and of the same mix without Look A
-(test_interface.py). The rig is the browsing tests' (browse_emu.py: the firmware's own views, keys and render task;
+"""Whole screens of the page's NAM Full image (SMNLFIV) at both settings of Interface, with every setting off, and of the stock
+firmware (test_interface.py). The rig is the browsing tests' (browse_emu.py: the firmware's own views, keys and render task;
 test_browse_copy.py: text as boxes, block pictures made up); Look A comes on by its own boot code (m4/look_boot.c).
 
-  v = rig("look" | "default" | "plain" | "before")     the home screen, drawn
+  v = rig("look" | "default" | "off" | "stock" | "before")     the home screen, drawn
+                                               ("off": Default, and the settings of OFF off too)
   SCREENS["presets"](v)                        {step: the finished frame}
   difference(a, b); shot("name", a, b)
 
-HX_FLOOR_HXF: the stock file; BROWSE_IMAGE_HXF, BROWSE_METER_HXF: the mix with Look A and without (NAM Full, browsing), each with its
-.live.json and .fn6c.json beside it. LOOK_BEFORE_HXF: that mix as built before a change, which Look A's screens
+HX_FLOOR_HXF: the stock file; BROWSE_IMAGE_HXF: an image with Look A and NAM Full, its .live.json and .fn6c.json beside it (unset:
+fn_release_image's SMNLFIV). LOOK_BEFORE_HXF: that mix as built before a change, which Look A's screens
 have to match. LOOK_FRESH=1 puts this folder's Look A parts and boot code (compiled: zig) in the first image.
 LOOK_SHOTS=folder: PNGs."""
 import copy
@@ -35,7 +36,11 @@ import test_browse_draw_chain as dc
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R3
 
-IMAGES = {"look": "BROWSE_IMAGE_HXF", "before": "LOOK_BEFORE_HXF", "default": "BROWSE_IMAGE_HXF", "plain": "BROWSE_METER_HXF"}
+IMAGES = {"look": "BROWSE_IMAGE_HXF", "before": "LOOK_BEFORE_HXF", "default": "BROWSE_IMAGE_HXF",
+          "off": "BROWSE_IMAGE_HXF", "stock": "HX_FLOOR_HXF"}
+# what "off" sets beside Interface = Default: every setting that changes a screen, at its off (or Line 6's) value
+OFF = {"dsp_meter.blocks": 1, "dsp_meter.paths": 0, "pictures.blocks": 0, "pictures.focus_view": 0, "names.models": 0,
+       "ir_filter.enabled": 0, "browse.presets": 0, "browse.blocks": 0, "browse.chain": 0, "browse.back": 0}
 SETTING = "interface.look"              # 0 Default, 1 Look A
 FULL, LITE, PEDAL, LITE16 = 383, 380, 768, 516          # NAM blocks' preset ids
 FRESH_SYMBOLS = {}                      # the boot code's, as fresh_parts() compiled it
@@ -52,7 +57,11 @@ PAGE_LEFT, PAGE_RIGHT = 6, 7
 
 
 def have():
-    for name in ("HX_FLOOR_HXF", IMAGES["look"], IMAGES["plain"]):
+    """Skips the module without its files."""
+    if os.environ.get("HX_FLOOR_HXF") and not os.environ.get(IMAGES["look"]):
+        import fn_release_image as RI
+        os.environ[IMAGES["look"]] = RI.path()
+    for name in ("HX_FLOOR_HXF", IMAGES["look"]):
         path = os.environ.get(name)
         if not path or not os.path.exists(path):
             pytest.skip(f"set {name}", allow_module_level=True)
@@ -95,7 +104,7 @@ def fresh():
 
 def image(kind):
     path = path_of(kind)
-    if kind in ("plain", "before") or not fresh():
+    if kind in ("before", "stock") or not fresh():
         return path
     name = path + " with this folder's Look A"
     if name not in me._BASE:
@@ -132,7 +141,7 @@ def boot_default(v, boot):
 
 
 class Screen(copy_.Screen):
-    """kind: "look" (Look A), "default" (the same image, Interface at Default) or "plain" (the mix without Look A)."""
+    """kind: "look" (Look A), "default" (the same image, Interface at Default) "off" (OFF too), "stock" (the stock firmware)."""
 
     def __init__(self, kind, grid=1):
         self.kind, self.look = kind, "grid" if grid else "list"
@@ -140,16 +149,17 @@ class Screen(copy_.Screen):
         self.placed, self.frames, self.still = True, 0, b""
         self.grid_view, self.ids, self.syms, self.set_up = grid, {}, None, False
         self.texts = []
-        if kind != "plain":
+        if kind != "stock":
             look_layout.apply_from(path_of(kind))
         be.Rig.__init__(self, image(kind))
         self.present = False
 
     def _replace(self):
         super()._replace()
-        locked = int(json.load(open(path_of(self.kind) + ".fn6c.json"))["LOCK"]["locked"]) & ~1
         self.full = 0                                   # NAM Full's engine lock is on (path 2 is its)
-        self._at(locked, lambda u, *_: self._back(u, self.full))
+        if self.kind != "stock":
+            locked = int(json.load(open(path_of(self.kind) + ".fn6c.json"))["LOCK"]["locked"]) & ~1
+            self._at(locked, lambda u, *_: self._back(u, self.full))
         self.number = 1                                 # every NAM block's Model
         self._at(be.PARAM_READ, self.model_number)
 
@@ -189,10 +199,16 @@ class Screen(copy_.Screen):
             if switchable() and self.kind == "look":
                 self.setting(SETTING, 1)
             return super()._boot_look_a()
+        if self.kind == "stock":
+            self.look_a, self.after_boot = False, []
+            return
         self.after_boot = boot_default(self, super()._boot_look_a)
+        if self.kind == "off":
+            for key, value in OFF.items():
+                self.setting(key, value)
 
     def render(self, view=None):
-        """copy_'s, with the frame handed over in both images (the one without Look A has the DSP meter there)."""
+        """copy_'s, with the frame handed over in both images (at Default the DSP meter is there)."""
         look, self.look_a = self.look_a, True
         try:
             return super().render(view)
@@ -403,7 +419,7 @@ def captures(v):
                        CAPTURES.get(n, "").encode().ljust(60, b"\0"))
     v.put(NS.SB, NS.FN6C_MAGIC)
     v.put(NS.SB + NS.SB_OFF["TREADY"], 1)
-    if v.kind == "plain":
+    if v.kind == "stock":
         return
     syms = al.load()[1]
     module = v.get(al.AL_VENEER + 4) - syms["al_pic_r4"] - 1
@@ -440,12 +456,16 @@ def panels(v):
     return out
 
 
+STOCK_CATEGORIES = (("Ins/Outs", (RIGHT,)), ("Preferences", (RIGHT,)), ("MIDI/Tempo", (DOWN,)), ("Displays", (LEFT,)),
+                    ("EXP Pedals", (LEFT,)), ("Footswitches", ()))      # (the stock's grid: three a row)
+
+
 def settings_pages(v):
     """Global Settings: every page of every category. -> {(category, page): (its texts, its picture)}; Unbound's pages by title."""
     v.go(SETTINGS_VIEW, SETTINGS_LAYER)
     v.done()
     out = {}
-    for category, steps in CATEGORIES:
+    for category, steps in STOCK_CATEGORIES if v.kind == "stock" else CATEGORIES:
         wide = v.get(PAGE_MARKER)
         for page in range(round(800 / wide) if 40 <= wide <= 400 else 1):
             if page:

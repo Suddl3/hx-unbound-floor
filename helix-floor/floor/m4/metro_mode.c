@@ -15,7 +15,7 @@
  *     opens (mm_tick sees the time; stock's own 5, or a release seen late, count as reached too) and the gesture's
  *     5 and 2 are swallowed with no action: stock never sees that press. MK's touch (0x14+k) stays stock's, but the
  *     press held back ends it for stock, as a press stock sees does; the mode's opening ends every switch's (enter).
- *     The click is started and stopped in the mode only (START/STOP);
+ *     The click is started and stopped in the mode only (START/STOP), or started as it opens (D.start_open);
  *   - mode on: switches 0..10 are ours and act on press (1), except those with a press (3) and a hold (5):
  *     LEVEL (4) louder / quieter, SOUND (9, with a sound bank; else blank) next / previous entry, START/STOP (10)
  *     start-stop / exit. 5 shows the tempo and beats (no action). TAP (0x2b, 0x1f) and the EXP toe (0x2c) stay stock.
@@ -174,6 +174,7 @@ struct data {
     u32 p_hold;                        /* = p_seq when the event side opened the mode for it (stock's 5, a late lift) */
     u32 p_fired;                       /* = p_seq when the tick opened the mode for it */
     u32 replays, holds, replaying;
+    u32 start_open;                    /* 1: opening the mode starts the click: metro_core writes it from the setting */
     u32 tap_rec[3];                    /* TAP's ring record when we took it */
     u32 tap_seen[3];                   /* TAP's ring record after our last write */
     u8 owner[16];                      /* per press code 0x20+k: 0 stock, 1 metronome switch, 2 mode */
@@ -189,7 +190,7 @@ __attribute__((used, section(".data"))) struct data mm_data = {
     0, { 0x0054454d, 0 } /* "MET" */, { 0x54454d3c, 0x3e } /* "<MET>" */,
     0x06000066 /* x 0x66, y 0, left, font 6 */, 6,
     0, 0, 0, 2, 0, 0, 0,
-    1, 0x00ffffff, 0, 0, 0, 0, 0, 0, 3, 0, 1, 1, 0, 0, 600000, 0, 0, { 0, 0 }, 0, 0, 0, 0, 0, 0, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 } };
+    1, 0x00ffffff, 0, 0, 0, 0, 0, 0, 3, 0, 1, 1, 0, 0, 600000, 0, 0, { 0, 0 }, 0, 0, 0, 0, 0, 0, 0, { 0 }, { 0 }, { 0 }, { 0 }, { 0 }, { 0 } };
 _Static_assert(__builtin_offsetof(struct data, send_next) == 60, "mm_send's literal");
 #define D mm_data
 
@@ -543,6 +544,7 @@ static void enter(void)
         R8(FSP_TOUCH + k) = 0;              /* makes it; else its long hold opens Bypass Assign */
     D.mode = 1;
     D.need = 0;
+    if (D.start_open) D.run = 1;            /* (a click that runs is left alone) */
     draw_all();
 }
 

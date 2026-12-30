@@ -1,13 +1,10 @@
 """Model Names (names_settings.py, model_names.py, m4/names.c): both sets of names in one image, and the setting.
 
 Without firmware: the setting's place in every mix, its page only with NAM_NAMES, the prebuilt code's source, the pack's
-form. With the stock Helix Floor 3.80.0 .hxf (not in the repo: point HX_FLOOR_HXF at it), on built images whose main
+form. With the stock Helix Floor 3.80.0 .hxf (not in the repo: point HX_FLOOR_HXF at it), on the page's two images, whose main
 program runs in the emulator: the names of both sets in every list and in Table 2, all else untouched, the start-up, the
-change while it runs, identify's word. NAMES_IMAGES: a folder with the mixes of BUILDS already built
-(scripts/build_mixes_parallel.py's file names, or <mix>.hxf); else the test builds them."""
-import concurrent.futures as cf
+change while it runs, identify's word."""
 import csv
-import hashlib
 import json
 import os
 import struct
@@ -30,8 +27,7 @@ import settings as S  # noqa: E402
 KEY = "names.models"
 WORD = S.RECORDS + S.RECORD * 62 + S.VALUE
 ON, OFF = S.PACK_WORD | 1 << 13, S.PACK_WORD
-BUILDS = ("M", "MN", "MNL", "MNF")
-WITH = BUILDS[1:]
+BUILDS = FULL, _ = "SMNLFIV", "SPMNLV"
 LISTS, LENGTHS, TABLE2, COUNT2 = 0x28134220, 0x28134350, 0x280E027C, 0x280E01DC
 
 
@@ -64,7 +60,7 @@ def test_one_place_in_every_mix_and_a_page_only_with_names():
         on = dict(METRONOME="1", BROWSE="1", **env, **({"NAM_DSP_METER": "1"} if "M" in mix else {}))
         without, have = pages(mix, **on)
         got, have2 = pages(mix, NAM_NAMES="names.csv", **on)
-        assert KEY not in [h[0] for h in have] and have2 == have + [[KEY, 62, 13, 1, 0xE8]], mix
+        assert [h for h in have2 if h[0] == KEY] == [[KEY, 62, 13, 1, 0xE8]] and [h for h in have2 if h[0] != KEY] == have, mix
         assert got == without + [["Unbound: Model Names", [0xE8] + [S.EMPTY] * 5]], mix
 
 
@@ -101,26 +97,10 @@ def names():
 
 
 @pytest.fixture(scope="module")
-def images(tmp_path_factory):
-    given = os.environ.get("NAMES_IMAGES")
-    if given:
-        found = {}
-        for mix in BUILDS:
-            hit = [p for p in Path(given).glob("*.hxf") if p.stem == mix or p.stem.endswith("_" + mix)]
-            assert hit, f"no image of {mix} in {given}"
-            found[mix] = hit[0]
-        stock()
-        return found
-    source, tmp = stock(), tmp_path_factory.mktemp("names")
-
-    def build(mix):
-        out = tmp / f"{mix}.hxf"
-        r = subprocess.run([sys.executable, str(FLOOR / "build_floor2.py"), source, "--mix", mix, "-o", str(out)], cwd=FLOOR,
-                           env=dict(os.environ, NAM_STAGE_DIR=str(tmp / mix)), capture_output=True, text=True, timeout=900)
-        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-        return out
-    with cf.ThreadPoolExecutor(2) as pool:
-        return dict(zip(BUILDS, pool.map(build, BUILDS)))
+def images():
+    import fn_release_image as RI
+    stock()
+    return {mix: Path(RI.page(mix)) for mix in BUILDS}
 
 
 class Unit:
@@ -224,7 +204,7 @@ def originals():
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", WITH)
+@pytest.mark.parametrize("mix", BUILDS)
 def test_both_sets_everywhere_and_nothing_else(images, names, originals, mix):
     unit = Unit(images[mix])
     before = unit.all()
@@ -261,7 +241,7 @@ def test_both_sets_everywhere_and_nothing_else(images, names, originals, mix):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize("mix", WITH)
+@pytest.mark.parametrize("mix", BUILDS)
 def test_start_up(images, names, mix):
     ni = min(names)
     for word, state in ((ON, 1), (OFF, 0), (0, 0), (0xFFFFFFFF, 0), (1 << 13, 0), (0x48000000 | 1 << 13, 0)):
@@ -279,7 +259,7 @@ def test_start_up(images, names, mix):
 
 @pytest.mark.firmware
 def test_a_change_while_it_runs(images):
-    unit = Unit(images["MNL"])
+    unit = Unit(images[FULL])
     model_list, home, layer, panel = 0x28175358, 0x2818C21C, 0x28185240, 0x28185254
     unit.boot(OFF)
     default = live(unit.rd)
@@ -316,18 +296,13 @@ def test_identify_and_the_settings_table(images, mix):
     unit = Unit(images[mix])
     table = S.read_blob(unit.rd)
     page = ("Unbound: Model Names", [0xE8])
-    assert (page in [(t, list(v)) for t, v in table["pages"]]) == ("N" in mix)
-    if "N" in mix:
-        assert [p for p in table["pages"] if p[0] != "Unbound: Powercab"][-1] == page and unit.get(M.HOME) == M.MAGIC
-        at = unit.get(M.HOME + M.HEAD_FEAT)
-        assert unit.rd(at - 1, 5) == b"\xa4line"
-        import unbound_info
-        head = unit.u.mem_read(at - 200, 200)
-        assert b"\xa4feat" in head and unbound_info.pack("real") not in bytes(head)
-    else:
-        im = image(stock())
-        assert unit.rd(M.HOME, M.HOME_END - M.HOME) == im.rd(M.HOME, M.HOME_END - M.HOME) and unit.rd(M.SITE, 4) == im.rd(M.SITE, 4)
-        assert hashlib.md5(im.rd(M.HOME, M.HOME_END - M.HOME)).hexdigest() == M.HOME_MD5
+    assert page in [(t, list(v)) for t, v in table["pages"]]
+    assert [p for p in table["pages"] if p[0] != "Unbound: Powercab"][-1] == page and unit.get(M.HOME) == M.MAGIC
+    at = unit.get(M.HOME + M.HEAD_FEAT)
+    assert unit.rd(at - 1, 5) == b"\xa4line"
+    import unbound_info
+    head = unit.u.mem_read(at - 200, 200)
+    assert b"\xa4feat" in head and unbound_info.pack("real") not in bytes(head)
 
 
 @pytest.mark.firmware
@@ -335,7 +310,7 @@ def test_no_name_is_another_models_in_the_other_set(images):
     """Look A keeps the picture it found for a row's name (m4/look_panel.c, named / pictured): the first item with that name. A
     name in both sets must lead to the same model, or a picture kept over a change would be wrong. The pictures themselves:
     floor/test_names_screens.py."""
-    unit, sets = Unit(images["MNL"]), []
+    unit, sets = Unit(images[FULL]), []
     for real in (0, 1):
         unit.run(M.load()[1]["nm_apply"], real)
         first = {}

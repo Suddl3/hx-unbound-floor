@@ -111,7 +111,7 @@ def module(path):
             import time
             h = hashlib.sha256(str(AT).encode())
             for name in ("metronome.py", "metro_settings.py", "metro_m4.py", "metro_mode.py", "m0_click.py", "settings.py", "metro_bank.py",
-                         "m4/metro_m4.s", "m4/metro_mode.c", "m4/metro_core.c", "m4/m0_click.s"):
+                         "m4/metro_m4.s", "m4/metro_mode.c", "m4/metro_preset.c", "m4/metro_core.c", "m4/m0_click.s"):
                 h.update(open(os.path.join(HERE, name), "rb").read())
             cache = os.path.join(tempfile.gettempdir(), f"metro_module_{h.hexdigest()[:16]}.pkl")
             lock = cache + ".lock"
@@ -174,6 +174,9 @@ class Floor:
         if placed is None:
             assert self.read(AT, len(self.code)) == bytes(len(self.code)), "the tables' hole is not free here"
             mu.mem_write(AT, self.code)
+            for a, want, new in metronome.preset_hooks(self.syms):
+                assert self.read(a, 8) == want, hex(a)
+                mu.mem_write(a, new)
         else:
             assert self.read(placed, len(self.code)) == self.code, "the image's module is not build(at, its bytes)"
         if look_a:                                             # look_boot.c: the old target, then the literal
@@ -208,13 +211,21 @@ class Floor:
         mu.mem_write(HANDLER, b"\x70\x47")                     # bx lr
         mu.hook_add(UC_HOOK_CODE, self._heard, begin=HANDLER, end=HANDLER)
         mu.hook_add(UC_HOOK_CODE, self._tempo, begin=CORE_TEMPO, end=CORE_TEMPO)
-        mu.hook_add(UC_HOOK_MEM_WRITE, self._write)
+        # Unicorn 2.1.4 drops an instruction after a conditional (IT) block when a write hook fires on a store inside the
+        # block: a test that goes wrong for no reason in the code can take the hook out (no_write_hook), and with it
+        # writes, ctl_writes and log.
+        self.write_hook = mu.hook_add(UC_HOOK_MEM_WRITE, self._write)
 
         def ret0(u, a, s, _):
             u.reg_write(UC_ARM_REG_R0, 0)
             u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
         mu.hook_add(UC_HOOK_CODE, ret0, begin=ADC_READ, end=ADC_READ)
-        mu.hook_add(UC_HOOK_CODE, ret0, begin=NOTIFY, end=NOTIFY)
+        self.notified = []                                     # (setting ID, value) the setter told the core
+
+        def notify(u, a, s, _):
+            self.notified.append((u.reg_read(UC_ARM_REG_R1), self.get(u.reg_read(UC_ARM_REG_R2) + 4)))
+            ret0(u, a, s, _)
+        mu.hook_add(UC_HOOK_CODE, notify, begin=NOTIFY, end=NOTIFY)
 
         def dest(u, a, s, _):
             if u.reg_read(UC_ARM_REG_R1) != 159:
@@ -265,6 +276,9 @@ class Floor:
             self.ctl_writes.append((addr - CTL, size))
         if not (SP - 0x8000 <= addr < SP or SCRATCH <= addr < SCRATCH + 0x1000):
             self.writes.append((addr, size, v))
+
+    def no_write_hook(self):
+        self.mu.hook_del(self.write_hook)
 
     @property
     def now(self):

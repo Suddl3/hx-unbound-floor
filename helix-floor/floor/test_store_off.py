@@ -19,8 +19,8 @@ build of mix SPMNLV (no C, so no store): `build_floor2.py --mix SPMNLV`, Look A 
     with a different capture (a decoy) in the Lite pool at the same slot: the kernel reads the IR slots and never the
     pool. (The rig's kernel is built with the rig's instance bounds; the layout is the same.)
 
-The image: HX_STORE_OFF_IMAGE (an SPMNLV .hxf), else `build_floor2.py --mix SPMNLV` builds one from HX_FLOOR_HXF into
-TEMP (several minutes; the stage folder is removed after). usage: python test_store_off.py [-k name]   (run directly)"""
+The image: fn_release_image.page("SPMNLV") (HX_STORE_OFF_IMAGE, else the kept one, built from HX_FLOOR_HXF when this tree has
+none yet). usage: python test_store_off.py [-k name]   (run directly)"""
 import atexit
 import hashlib
 import json
@@ -70,26 +70,17 @@ def temp_dir(prefix):
     return d
 
 
-def build_image():
-    stock = os.environ.get("HX_FLOOR_HXF")
-    if not stock or not os.path.exists(stock):
-        raise Skip("set HX_STORE_OFF_IMAGE (an SPMNLV build) or HX_FLOOR_HXF (to build one)")
-    out_dir = temp_dir("store_off_")
-    out, stage = os.path.join(out_dir, f"{MIX}.hxf"), os.path.join(out_dir, "stage")
-    r = subprocess.run([PY, os.path.join(HERE, "build_floor2.py"), stock, "--mix", MIX, "-o", out], cwd=HERE,
-                       capture_output=True, text=True, env=clean_env(NAM_STAGE_DIR=stage), timeout=1800)
-    assert r.returncode == 0 and os.path.isfile(out), f"--mix {MIX}: {r.stdout[-2000:]}{r.stderr[-2000:]}"
-    shutil.rmtree(stage, ignore_errors=True)             # (the unpacked stock stages)
-    return out
-
-
 _IMAGE = []
 
 
 def image():
     """The image's L6IA entries (payload bytes), its path first."""
     if not _IMAGE:
-        path = os.environ.get("HX_STORE_OFF_IMAGE") or build_image()
+        import fn_release_image as RI
+        try:
+            path = RI.page(MIX)
+        except RI.Missing as e:
+            raise Skip(str(e))
         raw = open(path, "rb").read()
         data = zlib.decompress([b for c, _, _, b in hxf._chunks(raw) if c == b"data"][0])
         _IMAGE.append((path, [data[e["payload_off"]: e["payload_off"] + e["payload_len"]] for e in l6ia.parse(data)]))

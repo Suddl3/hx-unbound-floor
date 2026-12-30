@@ -1,8 +1,8 @@
 """The captures store in builds without NAM Full (helix-floor/floor/stage_store.py, the feed host nam_afb.py): the
 switches it needs and refuses (the lite store, in every family), its order in the tables' hole, the rooms at the hole's
 end, the 0x4f table's kinds marker, the lite filter's blocks, the title's exit words, the boot site it shares with NAM
-Full's boot stub, the meter's pin, and the profile build_floor2.py --mix gives a mix without NAM Full. The built images:
-helix-floor/floor/test_store_tick.py (unicorn, run directly) and tests/test_floor_web_build.py (the builder's mixes)."""
+Full's boot stub, the meter's pin, and the profile build_floor2.py --mix gives a mix without NAM Full. The feed host and its
+tick run in helix-floor/floor/test_store_tick.py (unicorn, run directly)."""
 import os
 import struct
 import subprocess

@@ -390,9 +390,9 @@ FSP = 0x281854A0
 BEGIN_SET = 0x2808A2CC
 
 
-def sender(f):
+def sender(f, sw=MK):
     """The send task (0x28089xxx): each dirty strip record copied (its k at +0), its change bits cleared, the copy sent
-    through the veneer 0x28156a40(2, copy, 0x4a). -> the packets for MK."""
+    through the veneer 0x28156a40(2, copy, 0x4a). -> the packets for switch sw."""
     n = len(f.sent)
     for k in range(13):
         if f.read(0x28174A1C + k, 1) != b"\0":
@@ -405,7 +405,7 @@ def sender(f):
             f.mu.reg_write(UC_ARM_REG_R2, 0x4A)
             f.call(M.SEND_AT, 2, SCRATCH + 0xC00)
     f.mu.mem_write(0x28174A18, b"\0")
-    return [p for d, p in f.sent[n:] if d == 2 and p[0] == MK]
+    return [p for d, p in f.sent[n:] if d == 2 and p[0] == sw]
 
 
 def mark_on(f, text):
@@ -494,6 +494,26 @@ def test_marker_on_mk_outside_the_mode():
     assert len(mk) == 1 and flags(mk[0]) & 0x48 == 0x40
     assert f.get(M.SEND_LIT) == struct.unpack("<I", f.stock[M.SEND_LIT])[0]
 
+
+@need_mnlfi
+def test_marker_on_fs11():
+    """The same marker in the same corner of FS11's strip (the default switch), away while the mode is open."""
+    f = E.Floor(MNLFI)
+    seed_strips(f)
+    f.on(10)
+    f.mu.mem_write(FSP + 0x40, b"\x01\x00")                            # preset view, 8 a bank: draws k10
+    f.put(FSP + 0xAC, 8)
+    f.put(D_(f) + M.OFF["booted"], 0)
+    f.post(3, 0)
+    assert line1(sender(f, 10)[-1]) == (bytes([0x66 + 6, 0, 0, 6]), "MET")
+    f.press(10, hold=True)
+    f.press(10)
+    f.tick()
+    mode = sender(f, 10)
+    assert mode and all(flags(p) & 0x08 == 0 for p in mode) and f.strip(10) == ("STOP", "HOLD: EXIT")
+    f.press(10, hold=True)
+    f.tick()
+    assert line1(sender(f, 10)[-1])[1] == "<MET>"
 
 
 TAP_PERIOD_FN, TAP_RING_ON_FN, TAP_RUNNING, TAP_LAST = 0x280DD6A8, 0x280DD6DC, 0x281B9B40, 0x281B9B3C

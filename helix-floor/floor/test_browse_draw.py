@@ -2,8 +2,9 @@
 stock list code and paints run as they are, pictures are compared by pixel.
 
   python -m pytest test_browse_draw.py      needs HX_FLOOR_HXF (the stock look) and HX_FLOOR_BUILT_HXF (Look A: a BROWSE=0 image
-                                            with it), and zig; BROWSE_IMAGE_HXF (a BROWSE=0 build with Look A and the
-                                            real gear names, without NAM Full): the tests with everything off;
+                                            with it), and zig; BROWSE_IMAGE_HXF (the page's SMNLFIV built with BROWSE=0
+                                            from this source): the tests with everything off, against the page's
+                                            image (fn_release_image.py);
                                             BROWSE_SHOTS=folder writes a PNG of each state
 
 Text is drawn as a box in its colour, the bold style's wider (the glyphs are not loaded here): where and when a row is drawn, its
@@ -1001,24 +1002,25 @@ CATEGORIES = [(1, 0), (2, 0), (3, 1), (4, 1), (5, 0), (6, 1), (7, 2), (8, 0), (9
 WAH, VOLUME = 10, 16    # no move to another model there: the rig's core has no data for those, with the feature or without
 
 
+def page_image():
+    import fn_release_image as RI
+    try:
+        return RI.path()
+    except RI.Missing as e:
+        pytest.skip(str(e))
+
+
 def off_rig(feature, grid):
-    """The whole app on a build with Look A, every setting of ours at its default but the model list's view. feature: False,
-    True (the module, its hooks and the screen module put into the build without them) or the path of another build."""
+    """The whole app on a build with Look A, every setting of ours at its default but the model list's view. feature: False
+    (BROWSE_IMAGE_HXF), True (the page's image) or the path of another build. Two real builds: the screen module and the NAM
+    amp list are linked to each other, so browsing settings' screen module does not run in the build without them."""
     import browse_emu as be
     import metro_emu as me
     import test_browse_draw_chain as dc
-    path = feature if isinstance(feature, str) else needs("BROWSE_IMAGE_HXF")
-    if feature is True:
-        name = path + " with browsing settings"
-        if name not in me._BASE:
-            memory = {b: bytearray(v) for b, v in me.base(path).items()}
-            code, far = panel()
-            for at, stock, new in browse.patches() + [(lp.VA, tp.CODE, code), (lp.FAR_VA, tp.FAR, far)]:
-                b = max(b for b in memory if b <= at)
-                assert stock is None or bytes(memory[b][at - b:at - b + 4]) == stock[:4], hex(at)
-                memory[b][at - b:at - b + len(new)] = new
-            me._BASE[name] = {b: bytes(v) for b, v in memory.items()}
-        path = name
+    without = needs("BROWSE_IMAGE_HXF")
+    path = feature if isinstance(feature, str) else page_image() if feature else without
+    has = me.base(path)[0x28000000][browse.BASE - 0x28000000:][:4] == struct.pack("<I", browse.MAGIC)
+    assert has == bool(feature), f"{path}: {'no' if feature else 'has'} browsing settings"
 
     class Rig(dc.Screen):
         size, text, back = staticmethod(Screen.size), Screen.text, Screen.back

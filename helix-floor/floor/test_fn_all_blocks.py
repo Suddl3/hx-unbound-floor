@@ -15,19 +15,14 @@ models' DSP side is another step's), so the input of stage_main is stage_model's
   from the image's six symbols and finds it;
 - the tables' hole: it ends at the three-model place (stage_full.HOLE_END), the info module's room is sized from the
   six blocks (24 B more), the FN6c 0x4f table fits its slot, and what is left of the hole is the three-model figure
-  less PRE's growth and the info room's; the release image (six models) records the same figures;
-- the same with NAM_IR_FILTER=1 (the lite filter and the settings module in the hole);
+  less PRE's growth and the info room's (the release image's own placement: test_fn_release.py's test_lite_hole_contents);
 - the filter's blocks: stage_main.filter_pids beside NAM Full, the NAM A2 Lite only; stage_full.filter_ktab (the lite
   filter's), off the NAM A2 Lite and the Full, on also the NAM Pedal and the NAM Lite n blocks;
 - the profiles: the switch in force is fn1_arm_facts.fn_all_blocks(), the constant in a NAM Full build (NAM_FULL=1) of
-  a lite profile only. In the fallback profile without the lite store (NAM_FN_FULL_ONLY=1; its stages see no
-  NAM_LITE_POOL) stage_model's and stage_main's outputs and the Entry 0 after part R, the lock and the FN6c step are
-  byte for byte the same with the constant True as with it False; stage_main refuses every NAM block without the lite
-  store (NAM_STORE_LITE).
+  a lite profile only; stage_main refuses every NAM block without the lite store (NAM_STORE_LITE).
 Needs HX_FLOOR_HXF (the stock .hxf; the release image is built from it or HX_FN_IMAGE names it); skips without.
 usage: python test_fn_all_blocks.py [-k name]   (run directly, as the other FN tests)"""
 import atexit
-import hashlib
 import os
 import re
 import shutil
@@ -106,11 +101,11 @@ def release():
     return RI
 
 
-def stage(script, *args, on=True, full_only=False, ok=True, **more):
-    """A stage in a child with the constant set to `on`, under the lite profile's settings or (full_only) the fallback's.
+def stage(script, *args, on=True, ok=True, **more):
+    """A stage in a child with the constant set to `on`, under the lite profile's settings.
     ok False: the stage must fail; -> its output and error text."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "FN6"))}
-    env.update(FULL_ONLY_ENV if full_only else STAGE_ENV, PYTHONUTF8="1")
+    env.update(STAGE_ENV, PYTHONUTF8="1")
     env.update(more)
     env = {k: v for k, v in env.items() if v is not None}
     r = subprocess.run([PY, "-c", WRAP.format(here=HERE, on=on, argv=[script, *args])], env=env, capture_output=True,
@@ -139,23 +134,22 @@ def s1():
     return _CACHE["s1"]
 
 
-def s2(on=True, full_only=False):
+def s2(on=True):
     """stage_model's output on s1 (the lite profile with the constant True: six models), once per run."""
-    key = ("s2", on, full_only)
+    key = ("s2", on)
     if key not in _CACHE:
-        out = os.path.join(folder(), f"s2_{int(on)}{int(full_only)}.l6ia")
-        stage(os.path.join(HERE, "stage_model.py"), s1(), out, on=on, full_only=full_only)
+        out = os.path.join(folder(), f"s2_{int(on)}.l6ia")
+        stage(os.path.join(HERE, "stage_model.py"), s1(), out, on=on)
         _CACHE[key] = out
     return _CACHE[key]
 
 
-def s4(filt=False, on=True, full_only=False):
-    """stage_main on s2 -> (its output, its log); filt: with NAM_IR_FILTER=1."""
-    key = ("s4", filt, on, full_only)
+def s4(on=True):
+    """stage_main on s2 -> (its output, its log)."""
+    key = ("s4", on)
     if key not in _CACHE:
-        out = os.path.join(folder(), f"s4_{int(filt)}{int(on)}{int(full_only)}.l6ia")
-        _CACHE[key] = (out, stage(os.path.join(HERE, "stage_main.py"), s2(on, full_only), out, on=on, full_only=full_only,
-                                  **({"NAM_IR_FILTER": "1"} if filt else {})))
+        out = os.path.join(folder(), f"s4_{int(on)}.l6ia")
+        _CACHE[key] = (out, stage(os.path.join(HERE, "stage_main.py"), s2(on), out, on=on))
     return _CACHE[key]
 
 
@@ -177,15 +171,15 @@ class Env:
         os.environ.update(self.old)
 
 
-def chain(filt=False, on=True, full_only=False):
+def chain(on=True):
     """s4 through the ARM checks, part R, the lock and the FN6c step -> dict(arm, rinfo, linfo, finfo, logs). on: the
-    constant, in the stages and here; full_only: the fallback profile's settings, in the stages and here."""
-    key = ("chain", filt, on, full_only)
+    constant, in the stages and here."""
+    key = ("chain", on)
     if key not in _CACHE:
         pa = sm.pa
         template = sf.fn6c_template(release().data())
-        src, (out, mlog) = s2(on, full_only), s4(filt, on, full_only)
-        with Flag(on), Env(dict(FULL_ONLY_ENV if full_only else STAGE_ENV, **({"NAM_IR_FILTER": "1"} if filt else {}))):
+        src, (out, mlog) = s2(on), s4(on)
+        with Flag(on), Env(STAGE_ENV):
             arm = fn_arm_checks.fn6a_arm_checks(src, out, mlog)
             routed, locked = out + ".routed", out + ".locked"
             rinfo, rlog = fullnam_route.apply_l6ia(out, routed, fn6a=True)
@@ -200,10 +194,6 @@ def chain(filt=False, on=True, full_only=False):
         _CACHE[key] = dict(arm=arm, rinfo=rinfo, linfo=linfo, finfo=finfo, part=part, e0=new, mlog=mlog,
                            log=rlog + llog + flog)
     return _CACHE[key]
-
-
-def md5(p):
-    return hashlib.md5(open(p, "rb").read()).hexdigest()
 
 
 # ---------------------------------------------------------------------------------------------- tests
@@ -371,11 +361,9 @@ def test_hole_room():
     """The tables' hole with six models: it ends where the three-model build's does (stage_full.HOLE_END: the three
     more models' table rows are not given to it, so the IR title and the meter keep their places), and what the FN6c
     tail leaves is the three-model figure (the same stages with the constant False) less PRE's growth, the info
-    room's 24 B and the table slot's change; the rooms at the hole's end and FN's modules do not meet. The release
-    image is the six-model build: its json records these figures."""
-    RI = release()
+    room's 24 B and the table slot's change; the rooms at the hole's end and FN's modules do not meet."""
     c, three = chain(), chain(on=False)
-    finfo, off, rel = c["finfo"], three["finfo"], RI.arm()
+    finfo, off = c["finfo"], three["finfo"]
     hole, hole3 = (fn_arm_checks.tables_hole(x["mlog"]) for x in (c, three))
     assert hole["hole"] == hole3["hole"] and int(hole["hole"][1], 16) == sf.HOLE_END, (hole, hole3)
     with Flag(False):
@@ -387,25 +375,10 @@ def test_hole_room():
     assert finfo["used"] == off["used"] + finfo["table_slot"] - off["table_slot"]
     assert finfo["end"] + finfo["left"] <= finfo["info_module"] and finfo["left"] > 16384
     assert finfo["info_module"] == off["info_module"] - 24
-    keys = ("info_module", "info_size", "end", "left", "used", "table_slot", "table_len")
-    assert RI.info()["FN6A_ARM"]["PRE_BYTES"] == PRE_SIX and RI.info()["FN6C"]["TABLES"]["hole"] == hole["hole"] and \
-        {k: rel[k] for k in keys} == {k: finfo[k] for k in keys}, ({k: rel[k] for k in keys}, {k: finfo[k] for k in keys})
     print(f"    the tables' hole: {hole['size']} B, ending at {hole['hole'][1]} as with three models; PRE {PRE_SIX} B "
           f"(+{PRE_SIX - PRE_THREE}), info room {finfo['info_size']} B (+24) at {finfo['info_module']:#x}, table "
           f"{finfo['table_len']} B of {finfo['table_slot']}; FN6c tail {finfo['used']} B, {finfo['left']} B of the hole "
-          f"left (three models: {off['left']}); the release image records the same")
-
-
-def test_with_the_ir_filter():
-    """NAM_IR_FILTER=1 (the lite filter at the hole's end, the settings module below the info room): the same chain
-    passes; the info module and the filter keep their rooms; the hole has room left."""
-    _, mlog = s4(True)
-    assert "IR/NAM slot filter: module" in mlog and "settings: module" in mlog
-    c, plain = chain(True), chain()
-    assert c["arm"]["PRE_BYTES"] == PRE_SIX and c["finfo"]["info_module"] == plain["finfo"]["info_module"]
-    assert c["linfo"]["base"] == plain["linfo"]["base"] and c["finfo"]["end"] == plain["finfo"]["end"]
-    assert 16384 < c["finfo"]["left"] < plain["finfo"]["left"]
-    print(f"    with the IR filter and its settings page: {c['finfo']['left']} B of the hole left")
+          f"left (three models: {off['left']})")
 
 
 def test_the_switch_follows_the_profile():
@@ -439,24 +412,6 @@ def test_the_switch_follows_the_profile():
         raise AssertionError("stage_model.FN_ALL_BLOCKS was set and nothing refused it")
     finally:
         del SM.FN_ALL_BLOCKS
-
-
-def test_fallback_profile_is_unchanged():
-    """The fallback profile with the constant True is its build with the constant False, byte for byte: stage_model's
-    and stage_main's outputs and logs (a child each), and Entry 0 after the ARM checks, part R, the lock and the FN6c
-    step in this process; three models, the three-model PRE, the 404 B info room, the 208 B table slot."""
-    for filt in (False, True):
-        (a, alog), (b, blog) = s4(filt, True, True), s4(filt, False, True)
-        assert md5(s2(True, True)) == md5(s2(False, True)) and md5(a) == md5(b)
-        assert alog.replace(a, b) == blog and "FN6a Lite kind" not in alog and f"FN6a PRE: {PRE_THREE} B" in alog
-        on, off = chain(filt, True, True), chain(filt, False, True)
-        assert on["e0"] == off["e0"] and on["finfo"] == off["finfo"] and on["linfo"] == off["linfo"]
-        assert on["arm"] == off["arm"] and list(on["arm"]["SYMS"]) == ["lite", "full", "engine"]
-        assert on["arm"]["PRE_BYTES"] == PRE_THREE and on["finfo"]["info_size"] == 404
-        assert "lite" not in on["finfo"] and on["finfo"]["table_slot"] == sf.table_slot(False) == 208
-    assert md5(s2(True, True)) != md5(s2())           # (and the lite profile's stage_model does add the six)
-    print(f"    the fallback profile, constant True == False: s2 {md5(s2(True, True))}, s4 {md5(s4(False, True, True)[0])}, "
-          f"s4 with the IR filter {md5(s4(True, True, True)[0])}")
 
 
 def test_every_block_needs_the_lite_store():

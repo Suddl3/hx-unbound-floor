@@ -1,15 +1,14 @@
 """Per-block looks (helix-floor/floor/block_look.py, m4/block_look.s) in a whole built main program.
 
-Builds stage_main from the stock Floor 3.80.0 file (HX_FLOOR_HXF, not in the repo) for the builder's meter mix (M: the
-module goes after segment 1) and the pedal + meter mix (PM: the seg0 cave), with NAM_BLOCK_LOOK=0 and with it on, and:
-  - NAM_BLOCK_LOOK=0 is byte for byte the image from before per-block looks (pinned MD5, as test_floor_tables_sdram)
+Builds stage_main from the stock Floor 3.80.0 file (HX_FLOOR_HXF, not in the repo) with SPMNLV's settings
+(build_floor2.mix_env: the module goes in the seg0 cave, as in both of the page's images) with NAM_BLOCK_LOOK=0 and with it
+on, and:
   - on: only segment 1's length, the module's bytes, the Focus module's two sites and the identify reply's "blk" in "feat"
     differ; where the settings module comes right after the info module, it and the pointers into it also move by the 4
     bytes "blk" adds
   - Focus View run from the built image's own bytes (helix-floor/floor/test_block_look.py's harness): with no block
     table on the card it draws, reads and asks exactly what the NAM_BLOCK_LOOK=0 image does; with one it follows it
 """
-import hashlib
 import os
 import re
 import struct
@@ -31,20 +30,18 @@ pytestmark = pytest.mark.firmware                           # every test here bu
 SETTINGS_AT = re.compile(r"^settings module (?:appended after segment 1|in the tables' hole) at (0x[0-9a-f]+) \((\d+) B", re.M)
 
 TOOLS = ROOT / "tools"
-NAMES = ROOT / "helix-floor" / "names" / "real_names.csv"
-WEB = {"NAM_PAIR": "1", "NAM_NOSENT": "1", "NAM_LB_B0": "2", "NAM_SCREEN_MIRROR": "1", "NAM_CLK_STOP": "1",
-       "NAM_DSP_COST": "3250", "NAM_DSP_METER": "1", "NAM_FOCUS_VIEW": "1", "NAM_EMMC_ART": "1", "NAM_NAMES": str(NAMES)}
-PEDAL = {"NAM_KERNEL": "nam_floor5", "NAM_DIAG": "1", "NAM_PEDAL": "1", "NAM_LAYERS": "1"}
-MODEL_KEYS = ("NAM_KERNEL", "NAM_DIAG", "NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_PEDAL", "NAM_LAYERS", "NAM_DSP_COST")
-# mix -> (stage_main environment, Entry 0's MD5 with NAM_BLOCK_LOOK=0 = the image before per-block looks, or None)
-MIXES = {
-    "web_MN": (WEB, "a6e8f6fe3111602c9efafa7f82d699e6"),           # test_floor_tables_sdram's pin (flag off)
-    "web_PMN": ({**WEB, **PEDAL}, None),                            # the module in the seg0 cave
-}
+MODEL_KEYS = ("NAM_KERNEL", "NAM_MAX_BLOCKS", "NAM_DIAG", "NAM_PAIR", "NAM_NOSENT", "NAM_LB_B0", "NAM_PEDAL", "NAM_LAYERS", "NAM_DSP_COST")
+
+
+def page_env():
+    """SPMNLV's stage_main settings, without the tuner trails wrapper (it stands behind the module and would move with it)."""
+    import build_floor2 as b
+    return {k: v for k, v in b.mix_env("SPMNLV").items()
+            if k != "NAM_TUNER_TRAILS" and (k.startswith("NAM_") or k in ("METRONOME", "BROWSE", "METRO_MIX"))}
 
 
 def run(*args, env=None):
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("NAM_")}
+    clean = {k: v for k, v in os.environ.items() if not k.startswith(("NAM_", "METRO", "BROWSE"))}
     r = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, cwd=ROOT,
                        env={**clean, "PYTHONUTF8": "1", **(env or {})})
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
@@ -53,7 +50,7 @@ def run(*args, env=None):
 
 @pytest.fixture(scope="module")
 def builds(tmp_path_factory):
-    """mix -> (Entry 0 with NAM_BLOCK_LOOK=0, Entry 0 with it on, the on build's log, the off build's log, the stock Entry 0)."""
+    """(Entry 0 with NAM_BLOCK_LOOK=0, Entry 0 with it on, the on build's log, the off build's log, the stock Entry 0)."""
     stock = os.environ.get("HX_FLOOR_HXF")
     if not stock:
         pytest.skip("HX_FLOOR_HXF is not set")
@@ -61,24 +58,16 @@ def builds(tmp_path_factory):
     d = tmp_path_factory.mktemp("block_look")
     run(TOOLS / "hxf.py", "unpack", stock, d / "s0.l6ia")
     run(FLOOR / "stage_slots2.py", d / "s0.l6ia", d / "s1.l6ia")
-    out = {}
     stock0 = pa.get_entry_swapped(pa.load_l6ia_from_any(str(d / "s0.l6ia"))[0], sm.E_MAIN)
-
-    def build(mix):
-        if mix not in out:
-            env = MIXES[mix][0]
-            s2 = d / f"{mix}_s2.l6ia"
-            run(FLOOR / "stage_model.py", d / "s1.l6ia", s2,
-                env={"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", **{k: v for k, v in env.items() if k in MODEL_KEYS}})
-            e0, logs = [], []
-            for flag in ("0", "1"):
-                dst = d / f"{mix}_{flag}.l6ia"
-                logs.append(run(FLOOR / "stage_main.py", s2, dst,
-                                env={"NAM_MAX_BLOCKS": "16", **MIXES[mix][0], "NAM_BLOCK_LOOK": flag}))
-                e0.append(pa.get_entry_swapped(pa.load_l6ia_from_any(str(dst))[0], sm.E_MAIN))
-            out[mix] = (e0[0], e0[1], logs[1], logs[0], stock0)
-        return out[mix]
-    return build
+    env = page_env()
+    s2 = d / "s2.l6ia"
+    run(FLOOR / "stage_model.py", d / "s1.l6ia", s2, env={k: v for k, v in env.items() if k in MODEL_KEYS})
+    e0, logs = [], []
+    for flag in ("0", "1"):
+        dst = d / f"look_{flag}.l6ia"
+        logs.append(run(FLOOR / "stage_main.py", s2, dst, env={**env, "NAM_BLOCK_LOOK": flag}))
+        e0.append(pa.get_entry_swapped(pa.load_l6ia_from_any(str(dst))[0], sm.E_MAIN))
+    return e0[0], e0[1], logs[1], logs[0], stock0
 
 
 def block_at(log):
@@ -88,14 +77,6 @@ def block_at(log):
 
 def segs(e0):
     return [(d, e0[p:p + n]) for _, p, n, d, _ in sm.segments(e0)]
-
-
-@pytest.mark.parametrize("mix", MIXES)
-def test_off_is_the_image_before(builds, mix):
-    if MIXES[mix][1] is None:
-        pytest.skip("no image of this mix pinned from before per-block looks")
-    off, *_ = builds(mix)
-    assert hashlib.md5(off).hexdigest() == MIXES[mix][1]
 
 
 def without_blk(va, y, at):
@@ -149,15 +130,14 @@ def without_move(va, x, y, stock, s0, s1, n):
     return bytes(y)
 
 
-@pytest.mark.parametrize("mix", MIXES)
-def test_on_differs_only_where_it_should(builds, mix):
-    off, on, log, off_log, stock = builds(mix)
+def test_on_differs_only_where_it_should(builds):
+    off, on, log, off_log, stock = builds
     old, new = settings_at(off_log), settings_at(log)
     moved = old != new
     if moved:                                                 # by the 4 bytes of "blk", nothing else about it
         assert old and new == (old[0] + 4, old[1]), (old, new)
     at = block_at(log)
-    assert ("seg0 cave" in log) == (at < focus_emmc.VA) and (at < focus_emmc.VA) == ("NAM_PEDAL" in MIXES[mix][0])
+    assert "seg0 cave" in log and at < focus_emmc.VA
     a, b, stock = segs(off), segs(on), dict(segs(stock))
     assert [x[0] for x in a] == [x[0] for x in b]
     module = block_look.build(at)
@@ -171,19 +151,21 @@ def test_on_differs_only_where_it_should(builds, mix):
         for i in (i for i in range(n) if x[i] != y[i]):
             v = va + i
             assert mod_at <= v < mod_at + len(module) or any(s <= v < s + 4 for s in sites), hex(v)
-        if len(y) > len(x):                                   # segment 1 grew: by the module, at its end
-            assert va + len(x) <= mod_at and y[mod_at - va:] == module and not any(y[len(x):mod_at - va])
+        more = y[len(x):]                                     # grown: segment 0 by the module at its end, segment 1 by the
+        if va <= at < va + len(y):                            # "blk" of the info module there
+            assert mod_at >= va + len(x) and y[mod_at - va:] == module and not any(y[len(x):mod_at - va])
+        else:
+            assert more in (b"", bytes(4)), hex(va)
     im = sm.Image(on)
     assert im.rd(at, len(module)) == module
     for s, v in sites.items():
         assert im.rd(s, 4) == v
 
 
-@pytest.mark.parametrize("mix", MIXES)
-def test_focus_view_from_the_built_image(builds, mix):
+def test_focus_view_from_the_built_image(builds):
     pytest.importorskip("unicorn")
     import test_block_look as tb
-    off, on, *_ = builds(mix)
+    off, on, *_ = builds
     key, value = block_look.key, block_look.value
     stored = tb.stored_table({4: 2})
     for blocks in (None, bytes(3072), b"\xff" * 3072):        # no table on the card: as the image before

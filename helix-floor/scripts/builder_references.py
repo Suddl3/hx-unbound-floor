@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""The browser builder's reference builds (floor-web/floor-worker.js REFERENCE): rebuild the SHORT LIST of mixes
+"""The browser builder's reference builds (floor-web/floor-worker.js REFERENCE): rebuild the page's two mixes
 (REFERENCE_MIXES below) on a PC and write their MD5s, and the fingerprint of the files the builds read
 (INPUTS_SHA256), into the worker.
 
   python builder_references.py STOCK.hxf [--out DIR] [--check] [-n N]
-                                                    build the short list (14 mixes, about 6 minutes with 4 at once)
-                                                    from the stock Floor 3.80.0 file, N at once (into DIR, default
+                                                    build the four (N at once; about 5 minutes with -n 2)
+                                                    from the stock Floor 3.80.0 file (into DIR, default
                                                     build/references), and write them (and the builder-mixes table of
                                                     docs/firmware_map.json and FIRMWARE_MAP.md); --check only compares
                                                     them with the table and writes nothing
   python builder_references.py STOCK.hxf --all [--out DIR] [-n N]
                                                     a one-off audit: build every mix the worker can build
                                                     (build_floor2.page_mixes(), 196, about 32 minutes) and print their
-                                                    MD5s; compares the short list's with the table, writes nothing
+                                                    MD5s; compares the page's four with the table, writes nothing
   python builder_references.py --check              only check that the fingerprint is current
 
-The worker builds every mix; the page asks for four of them (SMNLFIV, SPMNLV, each with or without K), all on the short list. Only the short
-list is checked against a PC build.
+The worker builds every mix; the page asks for four of them (SMNLFIV, SPMNLV, each with or without K, the Sidechain blocks),
+and only those are checked against a PC build.
 A mix is built as the table says: build_floor2.py <stock> --mix <mix>, the worker's environment (BASE_ENV, the toggles'
 TOGGLE_ENV (C is the "store" toggle; F has it too), FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L;
 V is the "live" toggle, K the "key" one), each in a
 process and stage folder of its own (build_mixes_parallel.py). The fingerprint covers every file the worker fetches
 (SOURCES, FULL_SOURCES, NAMES_CSV, SPLASH, read from the worker itself) and build_floor2.py, with git's line endings,
-and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the short list's; tests/test_floor_web_build.py
+and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the four's; tests/test_floor_web_build.py
 fails when it no longer matches, as the table is then stale."""
 import hashlib
 import os
@@ -96,26 +96,13 @@ def recorded(text=None):
     return ref, m and m.group(1)
 
 
-# The short list: the mixes REFERENCE holds (in the worker's order, mixes()): the page's four builds and the rest for developers
-# and tests. The worker builds every mix but checks only these against a PC build, so a change to the firmware
-# sources costs a 5-minute rebuild instead of 31. Chosen so that, between them, every option letter is on in one mix and
-# off in another, all three store states (none, C, F) are built, and NAM Pedal (P) is built with and without the store:
-#   ""         no option: the plain base build
-#   M          the meter alone (tests/test_floor_settings.py's meter build)
-#   SPMN       the options without Look A, live look, the filter and a store
-#   C          the store alone: the Lite release (test_fn_release's MAIN_LITE_MD5)
-#   SPMC       NAM Pedal with the store
-#   F          NAM Full alone
-#   SMNLF      NAM Full with the boot screen, meter, names and Look A (test_fn_release's WORKER_MIX)
-#   SPMLI      the IR/NAM filter without a store, with NAM Pedal and Look A
-#   MNLFI      NAM Full with the filter: the lite release with Look A (test_fn_release's LITE_RELEASE_MD5)
-#   SPMNLV     the fullest no-store build (no room for I beside P and L without the store): the store-off build,
-#              the page's with "Keep my captures in User IR slots" ticked
-#   PMNLCIV    everything with the store (C) but the boot screen: the fullest non-Full layout
-#   SMNLFIV    the all-in-one: every option NAM Full allows; the page's build
-#   SPMNLVK, SMNLFIVK   the page's two builds with the Sidechain blocks
-# TESTED (a mix run on a Floor) may only name short-list mixes (tests/test_floor_web_build.py).
-REFERENCE_MIXES = ("", "M", "SPMN", "C", "SPMC", "F", "SMNLF", "SPMLI", "MNLFI", "SPMNLV", "PMNLCIV", "SMNLFIV", "SPMNLVK", "SMNLFIVK")
+# The mixes REFERENCE holds: the page's builds (floor-web/index.html optionsFor), the only images anybody downloads. The tests
+# check these; the worker builds every other mix too, but no reference and no test stands for those (--all builds them once).
+#   SPMNLV     every option that fits without a store: the page's with "Keep my captures in User IR slots" ticked
+#   SMNLFIV    the all-in-one: every option NAM Full allows, every NAM block and the store
+#   SPMNLVK, SMNLFIVK   the same two with "Add the Sidechain blocks" ticked
+# TESTED (a mix run on a Floor) may only name these (tests/test_floor_web_build.py).
+REFERENCE_MIXES = ("SPMNLV", "SMNLFIV", "SPMNLVK", "SMNLFIVK")
 
 
 def page_mixes():
@@ -126,7 +113,7 @@ def page_mixes():
 
 
 def mixes():
-    """The short list, in the page's order: the REFERENCE table's mixes."""
+    """REFERENCE_MIXES in the worker's order: the REFERENCE table's mixes."""
     return [m for m in page_mixes() if m in REFERENCE_MIXES]
 
 
@@ -209,7 +196,7 @@ def main():
     for mix, path in paths.items():
         new[mix] = md5(path)
         size, pmd5 = payload(path)
-        same = ("same" if ref.get(mix) == new[mix] else f"was {ref.get(mix)}") if mix in ref else "(not on the short list)"
+        same = ("same" if ref.get(mix) == new[mix] else f"was {ref.get(mix)}") if mix in ref else "(no reference)"
         print(f"{mix or '(none)':8} {new[mix]}  {os.path.getsize(path):>9} bytes  payload {size} md5 {pmd5}  {same}",
               flush=True)
     print(f"{len(new)} mixes in {time.time() - t:.0f} s")
@@ -217,7 +204,7 @@ def main():
         bad = [m for m in mixes() if new[m] != ref.get(m)]
         if bad or fp != now:
             sys.exit(f"stale: mixes {bad}, fingerprint {'ok' if fp == now else 'changed'}")
-        print("references current" + (f" ({len(new) - len(mixes())} more mixes built, not on the short list)"
+        print("references current" + (f" ({len(new) - len(mixes())} more mixes built, without a reference)"
                                          if a.all else ""))
         return
     write(new, now)

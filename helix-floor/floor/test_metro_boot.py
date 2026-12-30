@@ -146,6 +146,33 @@ def test_reset_puts_bank_and_engine():
     assert f.read(m0_click.GAP[0], len(code)) == code                 # the click engine after Look A's audio hooks
 
 
+def call_to(at, to):
+    """The bytes of a call (bl) at `at` of `to`."""
+    o = (to - at - 4) >> 1
+    s, i1, i2 = o >> 23 & 1, o >> 22 & 1, o >> 21 & 1
+    return struct.pack("<2H", 0xF000 | s << 10 | o >> 11 & 0x3FF, 0xD000 | (1 ^ i1 ^ s) << 13 | (1 ^ i2 ^ s) << 11 | o & 0x7FF)
+
+
+def test_the_preset_hooks_are_ready_before_the_first_load():
+    """As the image's reset code leaves the memory, before any of stock's start: the module, its data and its six hooks.
+    Stock's app start then loads the current preset, and only after it returns comes the boot stub."""
+    need()
+    E, f = floor()
+    mem = E.base(ON)
+    at = f.at
+    region = next(b for b in mem if b <= at < b + len(mem[b]))
+    assert mem[region][at - region:at - region + len(f.code)] == f.code
+    code = mem[0x28000000]
+    for a, want, new in metronome.preset_hooks(f.syms):
+        assert code[a - 0x28000000:a - 0x28000000 + 8] == new
+        assert at <= struct.unpack("<I", new[4:])[0] - 1 < at + len(f.code)
+    d = f.syms["mp_data"] - at
+    assert f.code[d:d + metronome.PRESET_OFF["done"] + 48] == bytes(metronome.PRESET_OFF["done"] + 48)
+    start, load, stub = 0x28114362, 0x280938FC, 0x28114368          # app start's call, its preset load, the boot site
+    assert code[start - 0x28000000:start - 0x28000000 + 4] == call_to(start, 0x280933BC)
+    assert code[load - 0x28000000:load - 0x28000000 + 4] == call_to(load, 0x28104484) and stub > start
+
+
 def test_boot_stub_inits_the_module():
     need()
     E, f = booted()
@@ -202,7 +229,8 @@ def test_off_on_off():
     assert not called, sorted(map(hex, called))[:4]
     assert {name: f.site(name) for name in before} == before
     assert f.core()["ticks"] == OFF_TICKS and f.core()["step"] == 0 and f.status()["magic"] == 0   # no status while Off
-    assert set(reads) <= {E.APP_STARTED, E.word_at(58), E.word_at(59)}, sorted(map(hex, set(reads)))
+    # (the last two: metro_preset.c's look at the handlers of the editor's commands 0x18 and 0x19)
+    assert set(reads) <= {E.APP_STARTED, E.word_at(58), E.word_at(59), 0x281C9464, 0x281C9478}, sorted(map(hex, set(reads)))
 
     f.on(MK)                                                           # On: every site ours, in the module's order
     for name in ("tap", "fsp", "send", "post", "tx"):
@@ -227,7 +255,7 @@ def test_off_on_off():
     st_ = f.status()                                                   # written once more by the removal
     assert st_["mask"] == 0 and st_["state"] & 0xFF00FFFF == 0 and st_["post"] == target() and st_["tx"] == f.get(SITE["tx"])
     twin.tick(OFF_TICKS)
-    twin.set("switch", MK)
+    twin.set("switch", metronome.SWITCH_KS.index(MK))
     twin.tick(len(metronome.STEPS))
     twin.call(SITE["fsp"], E.FSP)
     twin.post(1, 0x20 + MK, 1), twin.post(1, 0x20 + MK, 2), twin.post(1, 0x20 + MK, 3)

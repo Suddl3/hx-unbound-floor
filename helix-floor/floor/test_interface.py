@@ -1,10 +1,10 @@
-"""Interface = Default and Look A on whole screens (look_interface_emu.py): Default is the picture of the same mix without Look A, but for
-what is listed here (OTHER); Look A is the picture it was before (LOOK_BEFORE_HXF).
+"""The page's NAM Full image (SMNLFIV) on whole screens (look_interface_emu.py): with every setting off it draws what the stock
+firmware draws, pixel for pixel, but the Global Settings grid (its Unbound card) and a stock drawing fault put right (test_the_list_after_a_splits); each setting, on, changes a screen and, off
+again, leaves nothing behind. Look A is the picture it was before (LOOK_BEFORE_HXF).
 
   python -m pytest -n 6 test_interface.py       the environment is in look_interface_emu.py"""
 import functools
 import os
-import struct
 
 import pytest
 
@@ -17,12 +17,9 @@ import look_panel_live as pl  # noqa: E402
 import settings as S  # noqa: E402
 import title_row  # noqa: E402
 
-# screens where Default is not the mix without Look A: why
-OTHER = {"folder": "the amp list is in builds with Look A only: the captures of the store before the block types"}
-UNBOUND_ONLY = {"Unbound: NAM Knobs": "the Version knob, and so its lock's page, is in builds with Look A only",
-                "Unbound: Interface (restart to apply)": "the setting itself",
-                "Unbound: Look A": "only used by Look A, and there when it is switched on again"}
-MARKER_ROW = range(350, 352)            # Unbound has more pages for these, so its page marker has another width and place
+# the screens the stock firmware has too (the others need NAM blocks)
+STOCK_SCREENS = ("home", "focus", "models", "ends", "presets", "name entry")
+GRID_ROWS = range(100, 300)             # Global Settings' cards: Unbound is one more, four a row
 
 
 def same(name, now, want):
@@ -36,24 +33,62 @@ def frames(kind, screen, grid=1):
     return L.SCREENS[screen](L.rig(kind, grid))
 
 
-@pytest.mark.parametrize("screen", [s for s in L.SCREENS if s not in OTHER])
-def test_default_is_the_mix_without_look_a(screen):
-    got, want = frames("default", screen), frames("plain", screen)
+@pytest.mark.parametrize("screen", STOCK_SCREENS)
+def test_everything_off_is_the_stock(screen):
+    got, want = frames("off", screen), frames("stock", screen)
     assert list(got) == list(want)
     for step in got:
-        same(f"default - {screen} {step}", got[step], want[step])
+        same(f"off - {screen} {step}", got[step], want[step])
+
+
+# setting -> (its value on, a screen it changes); off is L.OFF's
+ON = {"dsp_meter.blocks": (0, "home"), "dsp_meter.paths": (1, "home"), "pictures.blocks": (1, "home"),
+      "pictures.focus_view": (1, "focus")}
+
+
+def busy(v):
+    """The DSP model the meters read with something in it: L.costs()'s, every block costs 12.5 %."""
+    model, node = 0x29D00000, 0x29D20000
+    for k in range(32):
+        v.put(model + 0x54 * k + 0x14, k)
+        v.mu.mem_write(node + 0x100 * k + 5, b"\1")
+        v.put(node + 0x100 * k + 0x44, 1250)
+    return v
+
+
+@pytest.mark.parametrize("setting", ON)
+def test_a_setting_on_and_off_again(setting):
+    value, screen = ON[setting]
+    stock, v = busy(L.rig("stock")), busy(L.rig("off"))
+    try:
+        want = L.SCREENS[screen](stock)
+        for step, now in L.SCREENS[screen](v).items():
+            same(f"off - {setting} {step}", now, want[step])
+        v.setting(setting, value)
+        on = L.SCREENS[screen](v)
+        assert any(on[step] != want[step] for step in want), "on: it changes nothing here"
+        L.SCREENS["presets"](v)
+        v.setting(setting, L.OFF[setting])
+        for step, now in L.SCREENS[screen](v).items():
+            same(f"off again - {setting} {step}", now, want[step])
+    finally:
+        stock.costs()
+        v.costs()
 
 
 @functools.lru_cache(None)
 def as_before(screen, grid):
-    """Look A with the model names the image before had in its tables: in a build with both sets (N) the real ones, written
-    into this image's memory as Model Names at Real has them (test_names_screens.py)."""
+    """Look A with the model names the image before has in its tables. A build with both sets (N) starts with Line 6's: against
+    an image from before N, the real ones are written into this image's memory as Model Names at Real has them
+    (test_names_screens.py)."""
     import model_names as M
     import metro_emu as me
     path = L.path_of("look")
     keep = me.base(path)
-    if keep[0x28000000][M.HOME - 0x28000000:][:4] != M.MAGIC.to_bytes(4, "little"):
+    both_sets = lambda memory: memory[0x28000000][M.HOME - 0x28000000:][:4] == M.MAGIC.to_bytes(4, "little")
+    if both_sets(keep) == both_sets(me.base(L.path_of("before"))):
         return frames("look", screen, grid)
+    assert both_sets(keep), "the image before has both sets of names, this one has not"
     import test_names_screens as N
     try:
         me._BASE[path] = N.written(keep, True)
@@ -82,26 +117,39 @@ def test_the_two_are_not_the_same():
         assert all(p != frames("default", screen)[step] for step, p in frames("look", screen).items()), screen
 
 
-WALK = ("presets", "home", "settings", "home", "models", "presets", "name entry", "settings", "focus", "home")
+# (no "models" after "ends": test_the_list_after_a_splits)
+WALK = ("presets", "home", "models", "presets", "name entry", "models", "focus", "ends", "home")
 
 
 def test_nothing_is_left_behind():
-    """Default, one screen after the other, each closed by going on to the next"""
-    (a, b) = ([L.SCREENS[screen](v) for v in [L.rig(kind)] for screen in WALK] for kind in ("default", "plain"))
+    """Everything off, one screen after the other, each closed by going on to the next"""
+    (a, b) = ([L.SCREENS[screen](v) for v in [L.rig(kind)] for screen in WALK] for kind in ("off", "stock"))
     for n, (got, want) in enumerate(zip(a, b)):
         for step in got:
             same(f"walk {n} {WALK[n]} {step}", got[step], want[step])
 
 
+def test_the_list_after_a_splits():
+    """The one place where everything off is not the stock's picture: a block's model list opened after a split's. The stock
+    blacks out its second column (the split's divider was there); this image has the list as it opens at first, with every
+    setting (browse_picker.c's br_pick_layout, test_browse_columns.py)."""
+    first = frames("stock", "models")["open"]
+    for kind in ("off", "stock"):
+        v = L.rig(kind)
+        L.SCREENS["ends"](v)
+        got = L.SCREENS["models"](v)["open"]
+        if kind == "off":
+            same("after a split's list", got, first)
+        else:
+            assert L.difference(got, first) == (1538, 267, 28, 312, 119), "the stock's fault"
+
+
 def test_the_amp_folder_at_default():
     """The captures by their names in the stock's own list, before the block types; none of Look A's drawing round it."""
     v = L.rig("default")
-    got = L.folder(v)
+    L.folder(v)
     names = [t for t in dict.fromkeys(v.texts) if t in L.CAPTURES.values() or t.startswith("NAM ")]
     assert names[:len(L.CAPTURES)] == list(L.CAPTURES.values()) and len(names) > len(L.CAPTURES)
-    want = L.folder(L.rig("plain"))
-    other = [(k % 800, k // 800) for k, (p, q) in enumerate(zip(L.dc.pixels(got["open"]), L.dc.pixels(want["open"]))) if p != q]
-    assert other and all(x > 460 or y > 352 for x, y in other), "more than the third column and the name under the list"
 
 
 @functools.lru_cache(None)
@@ -145,24 +193,20 @@ def test_the_folder_opens_on_the_blocks_capture(row, number, mode):
 
 
 def test_global_settings_page_by_page():
-    """Every label and value, and the picture; Unbound has the pages of UNBOUND_ONLY more."""
-    got, want = (L.settings_pages(L.rig(kind)) for kind in ("default", "plain"))
-    assert len(want) > 15
-    extra = {k[0] for k in got.keys() - want.keys()}
-    assert not want.keys() - got.keys() and extra <= set(UNBOUND_ONLY)
-    assert "Unbound: Interface (restart to apply)" in extra or not L.switchable() or L.fresh(), "no page for the setting"
+    """Everything off: every label and value of the stock's pages, and the picture but for the grid of cards; the pages more are
+    Unbound's own."""
+    got, want = (L.settings_pages(L.rig(kind)) for kind in ("off", "stock"))
+    assert len(want) == 11 and not want.keys() - got.keys(), want.keys() - got.keys()
     for place, (texts, picture) in want.items():
-        assert got[place][0] == texts, place
-        now = got[place][1]
-        if place[0].startswith("Unbound: "):
-            now, picture = without_marker(now), without_marker(picture)
-        same("settings " + "".join(c for c in str(place) if c.isalnum() or c == " "), now, picture)
-    own = {k[0] for k, (t, _) in got.items() if "Model List\nView" in t or "Name Entry\nKeyboard" in t}
-    assert own <= {"Unbound: Look A"}, "Look A's own settings"
+        assert [t for t in got[place][0] if t != "Unbound"] == texts, place
+        same("settings " + "".join(c for c in str(place) if c.isalnum() or c == " "),
+             without_grid(got[place][1]), without_grid(picture))
+    extra = {k[0] for k in got.keys() - want.keys()}
+    assert len(extra) >= 9 and all(t.startswith("Unbound: ") for t in extra), extra
 
 
-def without_marker(picture):
-    at, to = MARKER_ROW.start * 1600, MARKER_ROW.stop * 1600
+def without_grid(picture):
+    at, to = GRID_ROWS.start * 1600, GRID_ROWS.stop * 1600
     return picture[:at] + bytes(to - at) + picture[to:]
 
 

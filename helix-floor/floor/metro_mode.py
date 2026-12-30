@@ -27,7 +27,7 @@ DATA = ("magic", "enabled", "mode", "run", "edits", "next", "events", "acts", "n
         "mk_fields", "mk_inv", "mk_seen", "shown_on", "pend", "booted", "marks", "tap_beat", "tap_accent", "tap_own",
         "tap_lit", "tap_count", "flashes", "yields", "sounds", "level", "sound", "marker", "tap_acc_on",
         "bpm_add", "bpm_done", "hold_us", "p_seq", "p_time", "p_ev", "p_ev2", "p_end", "p_hold", "p_fired", "replays",
-        "holds", "replaying")
+        "holds", "replaying", "start_open")
 OFF = {n: 4 * i for i, n in enumerate(DATA)}
 MAGIC = 0x31444D4D                                    # "MMD1"
 SYMS = ("mm_filter", "mm_fsp", "mm_send", "mm_event", "mm_tick", "mm_off", "mm_on", "mm_slots", "mm_data")
