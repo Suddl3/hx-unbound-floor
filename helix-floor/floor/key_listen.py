@@ -7,8 +7,8 @@ the "listening" flag (1.0 per listening block).
 
 Entry 2 (DSP code), two primitives under two ids no graph and no model blob uses (0x838, 0x105), in the code of 0x105
 (ISA 0x8ea2d..0x8ea4e) and in 0x8cd0d..0x8cd3a, a square root and a fast sine of the C library that nothing calls
-(scripts/dsp_dead_code.py). 0x104's code from 0x8ea4e stays stock: Entry 6 uses 0x104, and a Floor without it
-does not boot. An id may be free in every graph and still be in use: 0x20f is what the ten wahs' model blobs swap in as their filter (a
+(scripts/dsp_dead_code.py). 0x104's code from 0x8ea4e stays stock, as a precaution only: nothing is known to run it (the
+0x104 in Entry 6 is an offset in a table). An id may be free in every graph and still be in use: 0x20f is what the ten wahs' model blobs swap in as their filter (a
 tree row's word 1), 0x449 what the Legacy filters V Tron and Voice Box run (scripts/primitive_audit.py lists them all).
   ListenWrite 0x838  adds the key buffer into bus 11 left and 1.0 into bus 11 right
   ListenRead  0x105  the stock stereo read of its bus (the headphone bus 10), then: key = bus 11 + DSP0's feed (link
@@ -167,7 +167,7 @@ def pack(code, pack_l48):
 
 
 def check_kept(pm, dm):
-    """The code next to ours that stock still runs: 0x20f's (the wahs' filter) with its row, and 0x104's."""
+    """The code next to ours that stays stock: 0x20f's (the wahs' filter) with its row, and 0x104's (a precaution)."""
     for (lo, hi), crc in KEEP.items():
         assert pm_crc(pm, lo, hi - lo) == crc, f"the stock code at {lo:#x}..{hi:#x} changed"
     assert [dm.get(WAH_REC + k) for k in range(8)] == WAH_ROW, "0x20f's row (the wahs' filter) is not stock"
