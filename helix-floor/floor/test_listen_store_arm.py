@@ -4,8 +4,8 @@ W(ctx, id, value, flag): the stock write first, once, through the trampoline: it
 interpreter (r5 = id, r8 = ctx, sp 0x34 lower; the stub checks them and the caller's r2 / r3) and it resumes at
 0x2814f452 (stubbed); its r0 comes back. Only for id 132 (the pack word) and a write >= 0: the settings get for vid
 0xBD (no lock held); then, under the settings lock (taken once, released once): HD2_AppDSP1 by selector 1, its parameters
-enumerated until the name index is STRID, the current value read, and {2, v} sent (v = the setting's value 0..3 + 1, 1
-outside) only when it differs or can't be read. r4..r11 and sp come back; every call on an 8-byte-aligned stack."""
+enumerated until the name index is STRID, and {2, v} sent (v = the setting's value 0..3 + 1, 1 outside), every time. The
+DSP is never asked for a value: that waits without a time limit, with the lock held (the Floor froze, 2026-12-31). r4..r11 and sp come back; every call on an 8-byte-aligned stack."""
 import os
 import struct
 import sys
@@ -26,7 +26,7 @@ MODEL_V, CTX, VAL, FLAG, WRET = 0x284D1230, 0x281B97CC, 0x20020040, 1, 0
 INIT, INIT_RESUME = 0x28151320, 0x28151328
 
 
-def run(id_=WORD, wret=WRET, get=(0, 2, 1), model=MODEL_V, params=None, cur=(0, 2, 1), enum_fail_at=None, strid=STRID,
+def run(id_=WORD, wret=WRET, get=(0, 2, 1), model=MODEL_V, params=None, enum_fail_at=None, strid=STRID,
         boot=False, entry="W"):
     code, o_w, o_s = ls.build(strid, boot)
     o_e = ls.offsets(strid, boot)[entry]
@@ -120,12 +120,7 @@ def run(id_=WORD, wret=WRET, get=(0, 2, 1), model=MODEL_V, params=None, cur=(0, 
         ret(cpu, 0)
 
     def pget(cpu):
-        assert held[0] and cpu.r[13] % 8 == 0 and cpu.r[1] == model
-        log["seq"].append(("pget", cpu.r[2]))
-        rc, ty, v = cur
-        if rc >= 0:
-            cpu.w8(cpu.r[3], ty); cpu.w32(cpu.r[3] + 4, v)
-        ret(cpu, rc & 0xFFFFFFFF)
+        raise AssertionError("the hook waits for a DSP's answer with the settings lock held")
 
     def pset(cpu):
         assert held[0] and cpu.r[13] % 8 == 0 and cpu.r[1] == model
@@ -152,8 +147,8 @@ def main():
     ok += b_cases()
     ok += sites()
     print(f"Key Listen Output routing (hooks W and B): {ok} cases PASS (store write {WRITE:#x} first, its r0 "
-          f"returned; only pack word {WORD} after a write >= 0 -> HD2_AppDSP1 keyListenOutput under the settings lock, only when "
-          f"it differs; boot settings init {INIT:#x} first, then vid {VID:#x} sent once whatever the parameter holds; 1 for "
+          f"returned; only pack word {WORD} after a write >= 0 -> HD2_AppDSP1 keyListenOutput under the settings lock, the DSP "
+          f"never asked; boot settings init {INIT:#x} first, then vid {VID:#x} sent once whatever the parameter holds; 1 for "
           f"values outside 0..3)")
 
 
@@ -161,12 +156,11 @@ def b_cases():
     ok = 0
     n = 41
     seq = ["model", "count"] + [("enum", i) for i in range(n)]
-    for v in (1, 2, 3, 4):                                   # sent always, also when the parameter already holds it
-        for c in (1, v, 4):
-            _, log = run(boot=True, entry="B", get=(0, 2, v - 1), cur=(0, 2, c))
-            assert log["get"] == [VID] and log["lock"] == ["L", "U"] and log["seq"] == seq, log["seq"]
-            assert log["pset"] == [(0xABCD, 2, v)], log["pset"]
-            ok += 1
+    for v in (1, 2, 3, 4):
+        _, log = run(boot=True, entry="B", get=(0, 2, v - 1))
+        assert log["get"] == [VID] and log["lock"] == ["L", "U"] and log["seq"] == seq, log["seq"]
+        assert log["pset"] == [(0xABCD, 2, v)], log["pset"]
+        ok += 1
     for wr in (0, 1, 0x7FFFFFFF):                            # the init's return value comes back
         _, log = run(boot=True, entry="B", wret=wr, get=(0, 2, 2))
         assert log["pset"] == [(0xABCD, 2, 3)]
@@ -212,9 +206,9 @@ def w_cases(boot):
         ok += 1
     # the pack word: the stored value reaches the parameter
     for v in (1, 2, 3, 4):
-        _, log = run_(get=(0, 2, v - 1), cur=(0, 2, 1 if v != 1 else 3))
+        _, log = run_(get=(0, 2, v - 1))
         assert log["get"] == [VID] and log["lock"] == ["L", "U"]
-        assert log["seq"] == ["model", "count"] + [("enum", i) for i in range(n)] + [("pget", 0xABCD)], log["seq"]
+        assert log["seq"] == ["model", "count"] + [("enum", i) for i in range(n)], log["seq"]
         assert log["pset"] == [(0xABCD, 2, v)], log["pset"]
         ok += 1
     # the stock write's return value comes back
@@ -227,19 +221,11 @@ def w_cases(boot):
         _, log = run_(wret=wr)
         assert log["get"] == [] and log["lock"] == [] and log["pset"] == []
         ok += 1
-    # the same value: nothing sent
-    _, log = run_(get=(0, 2, 2), cur=(0, 2, 3))
-    assert log["pset"] == [] and log["lock"] == ["L", "U"]
-    ok += 1
     # outside 0..3: Phones
     for v in (4, 5, 0xFFFFFFFF, 0x80000000, 7):
-        _, log = run_(get=(0, 2, v), cur=(0, 2, 3))
+        _, log = run_(get=(0, 2, v))
         assert log["pset"] == [(0xABCD, 2, 1)], (v, log["pset"])
         ok += 1
-    # the current value can't be read: sent anyway
-    _, log = run_(get=(0, 2, 3), cur=(-5, 0, 0))
-    assert log["pset"] == [(0xABCD, 2, 4)]
-    ok += 1
     # a failed settings get: no lock, nothing sent
     _, log = run_(get=(-3, 0, 0))
     assert log["lock"] == [] and log["seq"] == [] and log["pset"] == []
@@ -282,8 +268,8 @@ def sites():
     assert ls.cave_from_site(Im()) == cave
     assert ls.STOCK == {WRITE: bytes.fromhex("2de9f04f0d468db08046")}
     assert struct.unpack_from("<I", code, o_s)[0] == STRID
-    assert (ls.WRITE, ls.RESUME, ls.GET, ls.LOCK, ls.UNLOCK, ls.MUTEX, ls.MODEL, ls.COUNT, ls.ENUM, ls.PGET, ls.PSET,
-            ls.VID, ls.WORD) == (WRITE, RESUME, GET, LOCK, UNLOCK, MUTEX, MODEL, COUNT, ENUM, PGET, PSET, VID, WORD)
+    assert (ls.WRITE, ls.RESUME, ls.GET, ls.LOCK, ls.UNLOCK, ls.MUTEX, ls.MODEL, ls.COUNT, ls.ENUM, ls.PSET,
+            ls.VID, ls.WORD) == (WRITE, RESUME, GET, LOCK, UNLOCK, MUTEX, MODEL, COUNT, ENUM, PSET, VID, WORD)
     ok += 1
     # hook B's site: ldr.w pc, [pc, #0] + the cave address; has_boot tells it from stock
     code, o_w, _ = ls.build(STRID, True)

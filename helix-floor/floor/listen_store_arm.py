@@ -10,8 +10,11 @@ W. The settings store write WRITE = 0x2814f448(ctx, id, value, flag) (14 direct 
    mov r5, r1; sub sp, #0x34; mov r8, r0`) become `movw ip; movt ip; bx ip` -> CAVE_W (lr still the caller's).
    CAVE_W: the stock write first, through TRAMP (those 10 bytes, then on at 0x2814f452), with the caller's r0..r3;
    its r0 is what CAVE_W returns. Then only if id == WORD and the write returned >= 0: v = the setting through the
-   get on VID, + 1 (outside 1..4 -> 1); under the settings lock (the stock write has released it by then): HD2_AppDSP1, its parameter named keyListenOutput, its value, and the
-   send {2, v} when it differs or can't be read. A model or parameter not there: nothing.
+   get on VID, + 1 (outside 1..4 -> 1); under the settings lock (the stock write has released it by then): HD2_AppDSP1, its parameter named keyListenOutput, and
+   the send {2, v}, every time the word is written. A model or parameter not there: nothing.
+   Never ask a DSP for a value here. That waits for the answer without a time limit; the answer comes through a task that also needs the preset lock,
+   and other tasks take the settings lock while they hold that one. W used to read the parameter first and send only a changed value: changing the
+   setting over USB froze the Floor in 4 of 4 tests, and in none of 4 without the read.
    So the value is sent when the user changes Key Listen Output, and when boot's settings load writes it (if
    DSP1's model exists by then; otherwise the DSP keeps the map's init 1 = Phones: the safe direction).
 
@@ -20,8 +23,7 @@ B. (boot=True; always built) Without it the output is Phones again after a power
    sequence at 0x28093292; it loads every stored setting and writes the I/O ones to the models through the store
    write, so the models exist when it returns). Its first 8 bytes (`push.w {r4-r8,sb,lr}; sub sp,#0xc; movs r4,#0`)
    become `ldr.w pc, [pc, #0]; .word CAVE_B|1`. CAVE_B: the stock init through TB (those 8 bytes, then on at
-   0x28151328); if it returned >= 0, the same steps as W, but the value is sent whatever the parameter holds (no
-   compare: the parameter may already hold it while the DSP word doesn't). Its r0 is returned.
+   0x28151328); if it returned >= 0, the same steps as W. Its r0 is returned.
 
 Stack: W uses 0x48 bytes (8-byte aligned, so the stock write runs on an aligned stack; it reads no stack
 arguments); r4..r7 restored.
@@ -41,7 +43,7 @@ INIT, INIT_RESUME = 0x28151320, 0x28151328
 STOCK_B = {INIT: bytes.fromhex("2de9f043" "83b0" "0024")}          # push.w {r4-r8,sb,lr}; sub sp,#0xc; movs r4,#0
 # (the stock calls hook W makes, each checked stock by apply)
 GET, LOCK, UNLOCK, MUTEX = 0x28150828, 0x281567E0, 0x281569F8, 0x284E8098
-MODEL, COUNT, ENUM, PGET, PSET = 0x28116710, 0x2811672C, 0x28116734, 0x281167D0, 0x281167BC
+MODEL, COUNT, ENUM, PSET = 0x28116710, 0x2811672C, 0x28116734, 0x281167BC
 VID, WORD = kls.VID, kls.WORD   # Key Listen Output: read on its virtual ID (settings.py's fs_gv), written as its pack word
 assert VID < 256 and WORD < 256
 SEL, TYPE_INT = 1, 2            # HD2_AppDSP1 = the model of selector 1; an int value record
@@ -51,12 +53,11 @@ LR_STOCK = {GET: bytes.fromhex("b0f5bf7f"),                         # cmp.w r0, 
             MODEL: bytes.fromhex("0846" "40f091b9"),                # mov r0,r1; b.w 0x28156a38
             COUNT: bytes.fromhex("0846" "40f087b8"),                # mov r0,r1; b.w 0x28156840
             ENUM: bytes.fromhex("0846" "1146" "1a46" "40f029b9"),   # mov r0,r1; mov r1,r2; mov r2,r3; b.w 0x28156990
-            PGET: bytes.fromhex("0846" "1146" "1a46" "40f017b9"),   # ... b.w 0x28156a08
             PSET: bytes.fromhex("0846" "1146" "1a46" "40f0edb9"),   # ... b.w 0x28156ba0
             LOCK: bytes.fromhex("5ff800f0"), UNLOCK: bytes.fromhex("5ff800f0")}   # ldr.w pc, [pc] (veneers)
 IP = 12
 FRAME = 0x34                                                     # + 20 pushed = 0x48
-REC, CUR, INFO, RET = 0x00, 0x08, 0x10, 0x30
+REC, INFO, RET = 0x00, 0x10, 0x30
 assert INFO + 32 <= RET and RET + 4 <= FRAME and (FRAME + 20) % 8 == 0
 EQ, NE, LO, LT, GE, LS = 0x0, 0x1, 0x3, 0xB, 0xA, 0x9
 
@@ -71,10 +72,9 @@ def _labels(a):
     return labels
 
 
-def _steps(a, p, compare):
+def _steps(a, p):
     """The steps both hooks share (labels prefixed p): ID -> HD2_AppDSP1 keyListenOutput under the settings lock. Ends
-    at p+"out" (the caller's epilogue follows). compare: read the parameter and send only when it differs (hook W);
-    else send whenever the parameter is there (hook B, boot)."""
+    at p+"out" (the caller's epilogue follows). Sent whenever the parameter is there."""
     # 1. the setting, as stored
     a.raw(sg.movs(0, VID)); a.raw(eg.add_rd_sp(1, REC)); cl._call(a, "get")
     a.raw(sg.cmpi(0, 0)); a.bcc(LT, p + "out")
@@ -95,13 +95,7 @@ def _steps(a, p, compare):
     cl._call(a, "enum")
     a.raw(sg.addsi(7, 1)); a.raw(sg.cmpi(0, 0)); a.bcc(LT, p + "unlock")
     a.raw(eg.ldr_sp(0, INFO + 8)); a.ldr_lit(1, "strid"); a.raw(eg.cmp_reg(0, 1)); a.bcc(NE, p + "next")
-    # 3. its value: send only when it differs (hook W) / always (hook B)
-    if compare:
-        a.raw(sg.movs(0, 0)); a.raw(sg.mov(1, 5)); a.raw(eg.ldr_sp(2, INFO + 0x10)); a.raw(eg.add_rd_sp(3, CUR))
-        cl._call(a, "pget")
-        a.raw(sg.cmpi(0, 0)); a.bcc(LT, p + "send")
-        a.raw(eg.ldr_sp(0, CUR + 4)); a.raw(eg.cmp_reg(0, 4)); a.bcc(EQ, p + "unlock")
-    a.label(p + "send")
+    # 3. the send
     a.raw(sg.movs(0, TYPE_INT)); a.raw(eg.add_rd_sp(3, REC)); a.raw(eg.strb(0, 3, 0)); a.raw(eg.str_sp(4, REC + 4))
     a.raw(sg.movs(0, 0)); a.raw(sg.mov(1, 5)); a.raw(eg.ldr_sp(2, INFO + 0x10))
     cl._call(a, "pset")
@@ -120,7 +114,7 @@ def _program(strid, boot=False):
     a.raw(eg.str_sp(0, RET))
     a.raw(sg.cmpi(0, 0)); a.bcc(LT, "out")
     a.raw(sg.cmpi(4, WORD)); a.bcc(NE, "out")
-    _steps(a, "", True)
+    _steps(a, "")
     a.raw(eg.ldr_sp(0, RET))
     a.raw(eg.add_sp(FRAME)); a.raw(eg.pop_r4_r7_pc())
     # ---- TRAMP: WRITE's 10 stock bytes, then on into WRITE
@@ -135,14 +129,14 @@ def _program(strid, boot=False):
         a.bl("TB")
         a.raw(eg.str_sp(0, RET))
         a.raw(sg.cmpi(0, 0)); a.bcc(LT, "b_out")
-        _steps(a, "b_", False)
+        _steps(a, "b_")
         a.raw(eg.ldr_sp(0, RET))
         a.raw(eg.add_sp(FRAME)); a.raw(eg.pop_r4_r7_pc())
         a.label("TB")
         a.raw(STOCK_B[INIT])
         a.ldr_lit(15, "resume_b")                        # ldr.w pc, =0x28151329
     names = (("get", GET), ("lock", LOCK), ("unlock_fn", UNLOCK), ("model", MODEL), ("count", COUNT),
-             ("enum", ENUM), ("pget", PGET), ("pset", PSET), ("resume", RESUME))
+             ("enum", ENUM), ("pset", PSET), ("resume", RESUME))
     for name, va in names + ((("resume_b", INIT_RESUME),) if boot else ()):
         a.word(name, va | 1)
     a.word("mutex", MUTEX)
