@@ -608,7 +608,7 @@ def _fn6c_apply_e0(e0, linfo, template=None, env=None):
     blocks, feat = unbound_info.unpack_table(ui_raw)
     traw = unbound_info.table_fn6c(blocks, feat, nam_store.store_table(lite) if cmd else None, env)
     if afb:
-        lock = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow")}
+        lock = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow", "unlock", "last")}
         assert template is not None, "NAM_AFB needs the image's Full table (fn6c_template)"
         selm = 1 if env.get("NAM_RELEASE") == "1" else 0     # C_SELM: the release's Model = slot (nam_afb.py)
         acode = nam_afb.build(lock, template=template, selm=selm, lite=lite)

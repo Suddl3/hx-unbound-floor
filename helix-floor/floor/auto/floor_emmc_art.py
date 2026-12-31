@@ -85,10 +85,31 @@ def clear_nam_map(blob, at, n, value=0xFFFF):
     return bytes(out)
 
 
+DRAWN = None                    # a drawn.Drawn: pictures an earlier send has drawn are taken from there (floor_look.py)
+
+
+def drawn_once(file, how, make):
+    """make(), or what it gave for this very file and how (all that it goes by besides) before."""
+    return DRAWN.get(file, how, make) if DRAWN else make()
+
+
+def art_once(rel, how, make):
+    """make(the picture as open_art gives it), as drawn_once(). (Its name says which frame of a sheet is taken.)"""
+    import art_map
+    return drawn_once(art_map.picture_file(rel), [*how, os.path.basename(rel)], lambda: make(open_art(rel)))
+
+
 def open_art(rel):
     """A picture of art_map.build()'s list (res-relative, art_map.open_picture)."""
     import art_map
     return art_map.open_picture(rel)
+
+
+def each(make, items):
+    """[make(item) for each of items], several at a time (PIL works outside Python's lock). An error is the first one's."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(16, os.cpu_count() or 1)) as pool:
+        return list(pool.map(make, items))
 
 
 def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
@@ -110,8 +131,10 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
         assert n <= bg_store.MAX_IDS, f"{n} preset ids: the header holds {bg_store.MAX_IDS}"
         cats, syms = bg_store.categories()
         names = list(assign["scenes"]) + [x for x in (theme or {}).get("scenes", []) if x not in assign["scenes"]]
-        scn = [bg_store.scene_rgb(os.path.join(scenes, nm + ".png")) for nm in names]
-        bgs = [bg_store.background_bytes(sc) for sc in scn]
+        file = lambda nm: os.path.join(scenes, nm + ".png")
+        scn = None if cutout else each(lambda nm: bg_store.scene_rgb(file(nm)), names)      # (gear alone needs none)
+        rows = ["background", bg_store.W, bg_store.H, bg_store.Y0, bg_store.ROWS, bg_store.sectors_per_bg()]
+        bgs = each(lambda nm: drawn_once(file(nm), rows, lambda: bg_store.background_bytes(bg_store.scene_rgb(file(nm)))), names)
 
         def compose(asg):
             _, slots = bg_store.resolve(dict(asg, scenes=names), n, cats, syms)
@@ -121,11 +144,15 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
                     continue
                 key = (base[pid], None if cutout else slots[pid])
                 if key not in done:
-                    img = open_art(m["pictures"][base[pid]])
-                    done[key] = len(pics)
-                    pics.append(bg_store.cutout(img, size) if cutout else
-                                rgb555(img, size) if slots[pid] is None else bg_store.composite(scn[slots[pid]], img, size))
+                    done[key] = len(pics) + len(done)
                 mp[pid] = done[key]
+
+            def picture(key):
+                if cutout:
+                    return art_once(m["pictures"][key[0]], ["cutout", size], lambda img: bg_store.cutout(img, size))
+                img = open_art(m["pictures"][key[0]])
+                return rgb555(img, size) if key[1] is None else bg_store.composite(scn[key[1]], img, size)
+            pics.extend(each(picture, done))
             return mp, slots
         mp, slots_a = compose(assign)
         if theme:
@@ -134,8 +161,7 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
         mp = base
         if cutout:
             import bg_store
-        pics = [bg_store.cutout(open_art(p), size) if cutout else rgb555(open_art(p), size)
-                for p in m["pictures"]]
+        pics = each(lambda p: bg_store.cutout(open_art(p), size) if cutout else rgb555(open_art(p), size), m["pictures"])
     spp = (size * size * 2 + 511) // 512
     nam_blob = b""
     if nam is None:
@@ -150,10 +176,13 @@ def build(size, scenes=None, assign=None, theme=None, cutout=False, nam=None):
         if cutout:
             import bg_store
         first = len(pics)
-        for png in order:
-            img = Image.open(png)
-            pics.append(bg_store.cutout(img, size) if cutout else
-                        rgb555(img, size) if slot is None else bg_store.composite(scn[slot], img, size))
+
+        def capture(png):
+            with Image.open(png) as img:
+                if cutout:
+                    return drawn_once(png, ["cutout", size], lambda: bg_store.cutout(img, size))
+                return rgb555(img, size) if slot is None else bg_store.composite(scn[slot], img, size)
+        pics += each(capture, order)
         tab = [0xFFFF] * 128
         for sl, k in tab_of.items():
             tab[sl - 1] = first + k
@@ -338,9 +367,7 @@ def icons_build(size=ICON_SIZE, nam=None, kinds=None):
     mp = [ICON_NAM_NONE if pid in NAM_PIDS else m["ids"].get(pid, 0xFFFF) for pid in range(n)]
     spp = (size * size * 2 + 511) // 512
     first = ICON_STORE + ICON_HDR
-    pics = []
-    for pth in m["pictures"]:
-        pics.append(rgb555(open_art(pth), size))
+    pics = each(lambda pth: art_once(pth, ["icon", size], lambda img: rgb555(img, size)), m["pictures"])
     if nam is None:
         by_slot = nam_images("icon", always=True)
         ids = sorted(set(by_slot.values()))
@@ -348,8 +375,11 @@ def icons_build(size=ICON_SIZE, nam=None, kinds=None):
     ids, tab_of = nam
     by_slot = tab_of
     nam_table = [0xFFFF] * 128
-    for png in ids:
-        pics.append(rgb555(Image.open(png), size))
+
+    def capture(png):
+        with Image.open(png) as img:
+            return drawn_once(png, ["icon", size], lambda: rgb555(img, size))
+    pics += each(capture, ids)
     for slot, k in tab_of.items():
         nam_table[slot - 1] = len(m["pictures"]) + k
     bitmap, cols = stock_blocks()
@@ -381,6 +411,7 @@ def icons_write(size=ICON_SIZE):
         probe = floor_emmc.read(p, ICON_STORE, 8) + floor_emmc.read(p, ICON_STORE + total + ICON_HDR, 8)
         if any(probe) and probe[:4] != b"HXPI":
             raise SystemExit("the icon store's sectors are not blank: refusing to write over them")
+        floor_manifest.invalidate(p, floor_emmc)
         step = floor_emmc.MAX // spp * spp * 512
         for off in range(0, len(data), step):
             floor_emmc.write(p, ICON_STORE + ICON_HDR + off // 512, data[off:off + step])
@@ -574,19 +605,26 @@ def erase():
 LOOK_A_SIZE = 240               # the largest picture size (a multiple of 16) in Look A's 248 rows of Focus View
 
 
-def look_a_running():
-    """Whether the Floor runs Look A now: its boot module in SDRAM (as m4/look_a.json lists it) and its status 2 (switched
-    on). The pictures are composited where Look A's Focus View puts them (bg_store.use_look_a)."""
+LOOK_A_AT, LOOK_A_BYTES = 0x29F60000, 0x3000             # what look_a_in needs: the boot module's start and its status word
+
+
+def look_a_in(there):
+    """Whether the Floor runs Look A, by the LOOK_A_BYTES at LOOK_A_AT: its boot module (as m4/look_a.json lists it) and the
+    module's status 2 (switched on)."""
     man = json.load(open(os.path.join(FLOOR, "m4", "look_a.json")))
-    va = int(man["boot_va"], 16)
+    assert int(man["boot_va"], 16) == LOOK_A_AT and len(there) == LOOK_A_BYTES
+    for boot in man["boot"].values():
+        if there[:16] == open(os.path.join(FLOOR, "m4", boot["file"]), "rb").read(16):
+            return struct.unpack_from("<I", there, int(boot["symbols"]["lb_status"], 16) - LOOK_A_AT)[0] == 2
+    return False
+
+
+def look_a_running():
+    """Whether the Floor runs Look A now, by a connection of its own. The pictures are composited where Look A's Focus View
+    puts them (bg_store.use_look_a)."""
     pk = floor_peek.Peek()
     try:
-        head = pk.read(va, 16)
-        for boot in man["boot"].values():
-            if head == open(os.path.join(FLOOR, "m4", boot["file"]), "rb").read(16):
-                status = struct.unpack("<I", pk.read(int(boot["symbols"]["lb_status"], 16), 4))[0]
-                return status == 2
-        return False
+        return look_a_in(pk.read(LOOK_A_AT, LOOK_A_BYTES))
     finally:
         pk.screen()
         pk.close()

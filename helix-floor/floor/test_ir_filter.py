@@ -36,6 +36,11 @@ PEDAL_HEAD = NAM_HEAD[:4] + [0x3F1CC000]                                        
 IR_HEAD = [0x3C23D70A, 0x3B800000, 0xBB000000, 0, 0]
 
 
+def bits(x):
+    """A decimal value as the 32-bit word the step reads and writes."""
+    return struct.unpack("<I", struct.pack("<f", x))[0]
+
+
 class Machine:
     def __init__(self):
         code, self.syms = f.build([NAM_PID, LITE_PID], PEDAL_PID)
@@ -269,6 +274,16 @@ class TestSettle(unittest.TestCase):
         self.assertEqual(s(12, 0, old=0, new=0, delta=0, pid=NAM_PID), 2)     # unset
         self.assertEqual(s(12, 0, old=1, new=1, delta=0, pid=OTHER_AMP), 1)   # an ordinary amp: untouched
         self.assertEqual(s(15, 0, old=8, new=8, delta=1), 8)      # a turn that changed nothing (at the end): stays
+
+    def test_a_step_of_0_rounds_nothing(self):
+        """The stock step rounds a decimal value to its display step also when the step is 0 (AM Ring Mod: 1280 -> 1300 Hz on a
+        Helix Floor, 2026-12-27). A new block of another kind keeps its default; a turn takes the stock step's value."""
+        s, exact, rounded = self.m.step, bits(1280.0), bits(1300.0)
+        for cat, pid in ((3, 100), (12, OTHER_AMP), (0, 0)):
+            self.assertEqual(s(cat, 0, old=exact, new=rounded, delta=0, pid=pid), exact)
+            self.assertEqual(s(cat, 0, old=exact, new=rounded, delta=1, pid=pid), rounded)
+            self.assertEqual(s(cat, 0, old=exact, new=rounded, delta=-1, pid=pid), rounded)
+        self.assertEqual(s(15, 0, old=1, new=1, delta=0), 3)      # (an IR block still settles)
 
     def test_settle_with_none_of_the_class(self):
         s, m = self.m.step, self.m
@@ -881,6 +896,14 @@ class TestLiteStore(unittest.TestCase):
             self.assertEqual(m.step(15, 0, old=2, new=2, delta=0), settled)
             self.assertEqual(m.step(15, 6, old=2, new=2, delta=0, sub=1), settled)
 
+    def test_a_step_of_0_rounds_nothing(self):
+        """As TestSettle's: a new block of another kind keeps its default, whatever the switch says."""
+        exact, rounded = bits(0.55), bits(0.6)
+        for switch in (0, 1):
+            self.m.set_switch(switch)
+            self.assertEqual(self.m.step(5, 0, old=exact, new=rounded, delta=0), exact)
+            self.assertEqual(self.m.step(5, 0, old=exact, new=rounded, delta=1), rounded)
+
     def test_switch_off_every_assignment_settles(self):
         """The assignment does not know the block's kind: its step of 0 runs always, if_step moves NAM blocks only."""
         self.m.set_switch(0)
@@ -1013,15 +1036,18 @@ class TestBuild(unittest.TestCase):
 
 
 MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; new None: old is ((old, new), ...), applied in turn
+    ("    cbnz r1, if_moved\n", "    b if_moved\n", "a step of 0 rounds a new block's knob 1"),
+    ("    cbnz r1, if_moved\n", "    nop\n", "a turn of a decimal value is undone"),
     ("    cmp r6, r5\n    beq if_fstep", "    cmp r6, r5\n    nop", "the Full not filtered"),
     ("1:  ldrh r5, [r2]\n", "1:  ldrh r5, [r2, #2]\n", "the pedal's id read from the Full's word"),
     ("    bne if_keep                     @ the store's boot init never ran: stock stepping", "    nop", "no store init check"),
     ("    beq if_keep                     @ the cache does not hold every number of the mount yet: stock stepping",
      "    nop", "no cache-complete check"),
-    ("    cmp r0, #0\n    beq if_keep\n.if LITE", "    cmp r0, #0\n    nop\n.if LITE", "no store word check"),
+    ("    cmp r0, #0\n    beq if_keep\n    movs r4, #1                     @ upwards (a turn down: 2 below)\n.if LITE",
+     "    cmp r0, #0\n    nop\n    movs r4, #1\n.if LITE", "no store word check"),
     ("    add.w r0, r0, #T_OFF            @ the name cache: entry n - 1 for number n\n    ldr r5",
      "    add.w r0, r0, #(T_OFF + 0x1000)\n    ldr r5", "the cache at the wrong place"),
-    ("    mvnle r4, #0\n3:", "    movle r4, #1\n3:", "a turn down scans up"),
+    ("2:  bgt 3f\n    negs r4, r4 ", "2:  bgt 3f\n    nop         ", "a turn down scans up"),
     ("4:  adds r5, r5, r4", "4:  adds r5, r5, #1", "the scan always up"),
     ("(a word without the tag: not read yet)\n    bne 1f", "\n    nop", "a word without the tag taken"),
     ("    lsls r1, r1, #31                @ state bit 0", "    lsls r1, r1, #30                @ state bit 0", "an empty number taken"),
@@ -1042,13 +1068,16 @@ MUTANTS = [  # (old, new, what) in m4/ir_filter.s: the NAM Full block's branch; 
      "a turn that changed nothing settles"),
     ("    cmp r2, #NCAP\n    bhs 1f", "    cmp r2, #(NCAP + 1)\n    bhs 1f", "the settle reads past the last number"),
     ((("    bl if_value                     @ the switch Off: the step stays stock\n    cmp r12, #0\n"
-       "    beq if_back\n.endif\n    push {r0, r4-r7}\n", ".endif\n    push {r0, r4-r7}\n"),
+       "    beq if_back\n.endif\n    ldr r1, [sp, #F_DELTA]\n", ".endif\n    ldr r1, [sp, #F_DELTA]\n"),
       ("1:  ldrh r5, [r2]\n", "1:  bl if_value\n    cmp r12, #0\n    beq if_keep\n    ldrh r5, [r2]\n")),
      None, "the switch tested after the Full's branch"),
 ]
 
 
 LITE_MUTANTS = [  # (old, new, what) in m4/ir_filter.s's LITE blocks (assembled with LITE 1, run on the lite variant)
+    ("2:  bgt 3f\n    negs r4, r4 ", "2:  bgt 3f\n    nop         ", "a turn down scans up"),
+    ("    cbnz r1, if_moved\n", "    b if_moved\n", "a step of 0 rounds a new block's knob 1"),
+    ("    cbnz r1, if_moved\n", "    nop\n", "a turn of a decimal value is undone"),
     ("    cbz r5, if_keep                 @ not a block the store serves: not filtered",
      "    nop                             @ not a block the store serves: not filtered", "an unlisted pid walks the table's end"),
     ("    cmp r6, r5\n    beq if_kfound", "    cmp r6, r5\n    nop", "the first table entry always taken"),

@@ -457,7 +457,7 @@ def test_all_on_diff_list():
     # the modules' bytes as their own builds give them at those addresses
     c, e = nam_store.build(pl["cmd"], pl["emmc"], env_of(sw))
     assert b.rd(pl["cmd"], len(c)) == c and b.rd(pl["emmc"], len(e)) == e
-    lk = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow")}
+    lk = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow", "unlock", "last")}
     acode = nam_afb.build(lk, template=_CACHE["template"], selm=1, lite=lite)     # (the release: C_SELM 1)
     assert b.rd(pl["afb"], len(acode)) == acode
     assert struct.unpack("<I", b.rd(pl["cmd"] + nam_store.load("cmd", lite)[1]["nc_core"], 4))[0] == pl["emmc"] | 1
@@ -827,7 +827,7 @@ def test_lite_variant():
         and sf.TABLE_SLOT_LITE == 256
     sz = info["sizes"]
     assert (sz["cmd"], sz["emmc"]) == (len(nam_store.load("cmd", True)[0]), len(nam_store.load("emmc", True)[0]))
-    lock = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow")}
+    lock = {k: linfo[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow", "unlock", "last")}
     acode = nam_afb.build(lock, template=_CACHE["template"], lite=True)
     im = sm.Image(new)
     assert sz["afb"] == len(acode) and im.rd(info["place"]["afb"], len(acode)) == acode

@@ -161,7 +161,7 @@ What the last finished send put on the Floor, kept on the Floor, so HX Edit Unbo
 
 The rest of the 8 sectors is zero.
 
-**Why there.** Nothing else reads or writes `0x442800..0x45fffd`:
+**Why there.** Nothing else reads or writes `0x442800..0x45fffd` (the [picture index](#picture-index-2-slots-of-64-sectors-from-0x45ff70) lies there too):
 - the icon store's firmware read ends by `0x442800` (10 header sectors and at most 10230 picture sectors, `m4/focus_emmc.s` MAXSEC);
 - the block table is `0x45fff8..0x45fffd` (its firmware reads exactly those 6 sectors);
 - the scene table is `0x45fffe..0x45ffff`;
@@ -170,7 +170,8 @@ The rest of the 8 sectors is zero.
 **When.**
 - `floor_look.py send` clears it with the store's headers, and writes it after the headers and the read-back check. So a manifest means a finished send.
 - `look` rewrites it when it changes the capture slots (`packs.captures.slots` and `written`; the rest stays the send's), and when it clears the NAM blocks' entries in set A's map of a store sent with pictures there (`pictures_sha` only; [The NAM blocks' pictures](#the-nam-blocks-pictures)).
-- The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `bg-test` / `bg-off` / `erase`.
+- The other tools that rewrite pictures or scenes clear it: `floor_emmc_art.py write` / `icons` / `bg-test` / `bg-off` / `erase`.
+- While a send runs its sectors hold the [open mark](#picture-index-2-slots-of-64-sectors-from-0x45ff70), which reads as a damaged manifest (`bad`).
 - `status --backfill` writes one for a Floor that has pictures but no manifest:
   - from this PC's record when its `pictures_sha` is the store's (`"backfill": "record"`);
   - else from the header alone (`"backfill": "store"`: counts, no names).
@@ -185,8 +186,10 @@ The rest of the 8 sectors is zero.
            "captures": {"count": 22, "slots": {"9": "a1b2c3d4e5f6", "19": "0123456789ab"},
                         "set": {"id": "nam-gear-art", "version": "gear-art-2026-11-22", "count": 108, "ids_sha": "c41f…"}},
            "scenes": {"count": 25, "ids": ["desert_dusk", "studio"], "ids_sha": "5f0e…"}},
- "names": "real", "backfill": null}
+ "names": "real", "backfill": null, "index": "<24 hex digits>"}
 ```
+
+- `index` names the picture index on the same Floor. No key: none that counts. A look keeps it.
 
 - `pictures_sha` ties the manifest to the store: the header's first 1792 bytes (the pictures, the maps and the NAM marker), not the capture slot table or the background section, which a look changes (a look that clears the NAM blocks' map entries writes the new hash into the manifest and the record). A store sent before the capture set has the hash of the first 2048 bytes; readers accept both (`floor_manifest.matches`). A reader that has the header (the eMMC way in) calls a manifest whose hash matches neither "stale" and does not believe it.
 - `packs.gear` comes from the editor (store input `packs.gear`). Without it, it comes from the models folder's name (`models-<variant>`, `models-3d` = no overlay). Otherwise it is null: not known.
@@ -194,7 +197,85 @@ The rest of the 8 sectors is zero.
 - `captures.set` is the capture set on the Floor (null when the send had none): the editor's `id` and `version` (store input `packs.captures`), how many pictures, and `ids_sha` (SHA-256 of its sorted idents joined by `\n`, 12 hex digits). The full list is in the record.
 - `scenes.ids` are the scenes on the Floor, in slot order. `ids_sha` is the SHA-256 of the sorted ids joined by `\n`, 12 hex digits.
 - `names` is the editor's real-names choice when it sent (`"real"` / `"helix"`), or null.
-- If the JSON would pass 4084 bytes, `scenes.ids` goes first, then `captures.slots` (replaced by `captures.sha`).
+- If the JSON would pass 4084 bytes, `index` goes first, then `scenes.ids`, then `captures.slots` (replaced by `captures.sha`).
+
+## Picture index (2 slots of 64 sectors from `0x45ff70`)
+
+A hash of every picture, background and chain icon a send put on the Floor, so that the next send leaves out what is there.
+`auto/floor_index.py` has the format; `floor_look.py send` writes and reads it. The firmware does not read it.
+
+The slots are at `0x45ff70` and `0x45ffb0`. One counts: the one whose digest the manifest names. A new index goes to the
+other slot. In a slot:
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | `"HXPH"` |
+| 4 | u16 | format, 1 |
+| 6 | u16 | r, the number of runs |
+| 8 | 12 r | runs: u32 first sector, u32 sectors a unit, u32 units |
+| 8 + 12 r | 12 a unit | the first 12 bytes of the SHA-256 of the unit's sectors; zeros: not known |
+
+The digest is the first 12 bytes of the SHA-256 of all of these bytes. A store too big for a slot (about 2,700 units) gets no
+index.
+
+**The open mark.** While a send runs, the manifest's sectors hold `"HXMF"`, u16 1, u16 0, the CRC-32 of those 8 bytes,
+`"HXPH"`, the 12 byte digest of an index, 8 random bytes of this send, and the CRC-32 of all that. That index has zeros for
+everything the send is about to write.
+
+**What a send does.**
+1. One peek window reads the headers, the tables, the manifest and both slots.
+2. A unit may be left out when the index that counts has its hash at its place. The manifest must be `ok` and its
+   `pictures_sha` the header's; or the open mark names the index. Units a stopped send wrote count too, from the record of
+   that send on the PC (`.partial`) when it has the mark's name.
+3. One sector of each such unit is read from the card, another one each time, and compared. If one differs, nothing is left out.
+4. Nothing differs: nothing is written. Only headers or tables differ: the mark, those, then the manifest.
+5. Otherwise: the index with zeros, the picture header cleared, the mark, the icon header cleared (when icons change),
+   the units, the tables, the icon header, the picture header, the check, the full index, the manifest.
+6. The Floor shows it (`auto/floor_refresh.py`). The firmware reads the headers and the scene table once a start and notes
+   that in words of the Focus module: `fe_state`, `fe_cached`, `fe_bgcached`, `fe_sbstate`, and `fi_state` for the chain icons.
+   They are put back as they are after a start and a paint is asked, which reads them again; the block table's RAM copy is
+   written itself. With Focus View on, the icon store is read into its place in RAM too, for the title's small picture. Only when the module's code on the Floor is the one these tools know, by the
+   check on the Floor (below); without it, nothing is done. `done` says how it went, in `ram` and
+   `icons_ram`: `live`, `next-open` (read when Focus View or the chain is next drawn) or `restart` (the Floor has to be
+   restarted; another firmware, or it did not work).
+7. The NAM list takes the kinds (`auto/floor_list.py`, "The capture kinds" below); `done` says how in `list_ram`.
+
+**How each piece is checked.** A piece is at most 512 sectors. It goes to the Floor's RAM with a stub that writes it, and the
+stub is called only when both are known to be there intact; its result counts only beside the stub that gave it.
+- With the check on the Floor (`auto/floor_check.py`, `m4/floor_check.s`), editor command `0x1d` gives the CRC-32 of up to
+  32 KB of RAM and the stubs and result words byte by byte: 9 requests for a piece of 512 sectors, 1.6 ms each and the
+  time the CRC-32 takes. The command is put in RAM at the start of a send, and a restart takes it away. No byte of it is
+  run before a peek window has shown all of it as sent. It answers only on a firmware whose code it knows.
+- Without it, and from the first answer on that is not as it should be, a peek window a piece shows the same (768,000 bytes,
+  1.84 s). A CRC-32 that differs is always decided by a window. `HX_FLOOR_CHECK=0` leaves the command out.
+
+**How a piece gets there.** With the Floor's own check on, a piece goes packed (`auto/floor_unpack.py`, `m4/floor_unpack.s`):
+blocks of up to 64 KB as raw deflate data, which the Floor unpacks in its RAM. What a piece has in common with an earlier one
+is not sent again: the Floor copies it, inside the buffer or from the card.
+- Three blocks have a place at a time. The next ones arrive while the Floor unpacks, checks and writes, which it is asked to
+  over the editor's second port. `HX_FLOOR_DOORS=1`: everything over the first port, in turn.
+- The unpacker runs from on-chip RAM where a build leaves it free (`PLACES`: SMNLFIV), else from SDRAM. It is compared with the
+  bytes sent before every run. `HX_FLOOR_FAST=0`: always from SDRAM.
+- The request that writes a piece first takes the sum of the unpacked bytes on the Floor, and the CRC-32 of the code. Nothing is
+  written when one of them is not as sent. A piece that is not right is sent again as it is, and so is all after it.
+- The unpacker writes only inside the transfer buffer and its own tables, whatever a block holds. `HX_FLOOR_PACK=0`: pieces go
+  as they are.
+
+A whole store (519 pictures, 72.9 MB) takes 1 min 48 s on SMNLFIV. The Floor's processor sets that time, not the cable.
+
+The sectors read back in steps 3 and 5 are compared on the Floor in the same way. The `done` line says `"check"`: `"floor"` or
+`"windows"`.
+
+A manifest that is missing, damaged, stale or without `index` means a full send. A tool that knows no index clears the
+manifest's sectors when it begins and writes a manifest without the key, so its send is never taken for the index's.
+
+**What it cannot see:** sectors changed by something that leaves the manifest and the header as they are, in a unit whose
+sampled sector is still the same. `send --full` writes everything.
+
+**A capture picture's place.** The slot tables hold picture numbers, so the order of the capture pictures is free. One that
+is on the Floor keeps its number; new ones fill gaps and the end. One more capture is one picture and one icon; one less is
+at most the same (the last fills the gap). The models' pictures come first, in the model list's order: a new picture among
+them moves the later ones.
 
 ## What HX Edit Unbound reads
 
@@ -223,7 +304,7 @@ tries the eMMC way next. A reply whose `feat` lacks `"art"` is firmware without 
 
 ### `floor_look.py status --json`
 
-One JSON line. Every key is always there:
+One JSON line. Every key is always there (`presets` and `presets_why` apart):
 
 ```json
 {"event": "status", "message": "429 pictures of 240 px, 25 backgrounds; manifest written 2026-12-03T14:02:11+01:00, sent from here (live looks work)",
@@ -242,7 +323,7 @@ One JSON line. Every key is always there:
 | `via` | `"identify"`: the firmware's query (one request, well under a second). `"emmc"`: read through the poke (one peek window, about 3 s; no developer file needed). `null`: neither worked. |
 | `store`, `pictures`, `size`, `backgrounds`, `icons` | The picture store. From the header via `emmc`; from the manifest's `store` via `identify`. `null` = not known. |
 | `mode`, `table` | Only via `emmc` (set A / B, scene table present); else `null`. |
-| `focus_read` | Only with `--full` (Focus View has read the store since the restart); else `null`. |
+| `focus_read` | Only with `--full` (Focus View has read the store since the restart; read in the same window); else `null`. |
 | `matches_record` | The store, or the manifest's `pictures_sha`, is the one `--record` says this PC sent. |
 | `partial` | A send from this PC stopped part way (`RECORD.partial`). |
 | `manifest` | The manifest object when `manifest_state` is `"ok"`, else `null`. |
@@ -253,6 +334,7 @@ One JSON line. Every key is always there:
 | `firmware.artPacks` | `false`: firmware without Art packs. Either its `feat` has no `"art"` (no Floor pictures), or it cannot say what art it has (no identify query, and the eMMC read did not work). |
 | `firmware.answers` | The firmware answered 0x4f at all. |
 | `firmware.identify` | It answered with the `mf` key (the manifest readable with no developer file, one request). |
+| `presets`, `presets_why` | Only with `--presets OUT.json`: how many presets the Floor stores, and `""`; or `null` and why it did not say. OUT.json is `floor_presets.py`'s (length, saves and a sum of each preset file), written before the line, and not there without an answer. It comes in the window the eMMC is read with, or in one of its own where none is needed. A failure of either part leaves the other. |
 | `link` | The link the run used: `"usb"` (the Floor's own USB link, HX Edit closed) or `"bridge"` (through HX Edit, below). Every `--json` line of `send`, `look` and `status` has it. |
 | `firmware.version`, `names`, `feat` | From 0x4f (`null` when it does not say). `version` is `ver`, an integer. `names` is what the Floor shows now: `"real"` (`"real"` in `feat`: Model Names is Real) or `"helix"`; `null` from a build older than `ver` 1. |
 
@@ -288,7 +370,7 @@ The bridge's errors, as `error` lines with code 1:
 | `"bridge-busy"` | Another program has the bridge. |
 | `"bridge-gone"` | The bridge closed during the run (HX Edit closed), or `HX_LINK=pipe` and there is no bridge. |
 
-**Pacing.** Our writes and HX Edit's requests share the Floor's one command queue, so through the bridge the writes are paced. `--pace DUTY` (0 < DUTY <= 1) puts a pause of `took * (1 - DUTY) / DUTY` after each write request (each poke request: the pointer, a byte, a call, a bulk chunk). The default is `HX_LINK_PACE`, else 0.5 through the bridge (a pause as long as the request took) and 1 (no pause) on USB. Reads (the peek windows) are not paced. A send's `start` and `done` lines say `"pace"`, and `done` also `"paused"` (seconds).
+**Pacing.** Our writes and HX Edit's requests share the Floor's one command queue, so through the bridge the writes are paced. `--pace DUTY` (0 < DUTY <= 1) puts a pause of `took * (1 - DUTY) / DUTY` after each write request (each poke request: the pointer, a byte, a call, a bulk chunk; and each request of the check on the Floor). The default is `HX_LINK_PACE`, else 0.5 through the bridge (a pause as long as the request took) and 1 (no pause) on USB. Reads (the peek windows) are not paced. A send's `start` and `done` lines say `"pace"`, and `done` also `"paused"` (seconds).
 
 A send stopped by any of them, or cancelled, keeps `RECORD.partial`. The same `send` goes on where it stopped, by either link. `store_input.CONTRACT` 3 says the tools do all this.
 
@@ -374,7 +456,13 @@ A value above 4 counts as 0.
   store's names are ready. Sectors 0..4 of the icon store go to free SDRAM at `0x29905000` with the firmware's own read,
   under the card's mutex taken by a try (busy: the next UI tick; busy 500 ticks, about 5 s: no kinds).
 - The kinds are trusted only with `"HXPI"` at 0 and a NAM marker (1912) other than 0.
-- **A kind changed by a look shows after the next restart.** The list is written once a boot.
+- The list is written once a boot. After the tools wrote other kinds they have the Floor write it once more, without a restart
+  (`auto/floor_list.py`, `m4/list_again.s`): a routine in RAM puts back the words that say the list is written, and the
+  module's next tick reads the kinds from the card and writes the list, with the captures' names as the name cache has them
+  then. Only when the module's code on the Floor is the one these tools know, by the check on the Floor; the routine itself
+  changes nothing unless the home screen is shown, the model list is closed and no model waits for a press (it is asked
+  for up to 3 s). `list_ram` in `done`, `look` and `saved` says how it went: `live`, `same` (the list had these kinds),
+  `next-open` (when the home screen is shown next) or `restart` (the kinds show after the next restart).
 - Order: by group, then by capture number. Amps (1), Amp+Cab (2), Pedals (3, and a NAM Pedal file of kind 0), Other (4 and 0,
   then the NAM block types). A tab with nothing in it is not shown.
 - **No table:** no icon store, a wrong magic, the marker 0, a failed read, or every byte 0 (after values above 4 count as 0).

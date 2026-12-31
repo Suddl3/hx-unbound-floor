@@ -87,7 +87,7 @@ def test_type_pictures_are_ignored(catalog):
         fea.STORE_INPUT = store_input.normalize({"format": 1, "nam": {"preset_ids": [380], "type_pictures": tp}})
         assert "type_pictures" not in fea.STORE_INPUT
         assert (fea.build(8, nam=([cap], {1: 0})), fea.icons_build(4, nam=([cap], {1: 0}))) == want
-    assert store_input.CONTRACT == 9
+    assert store_input.CONTRACT == 10
 
 
 def test_icon_store_kinds(catalog):

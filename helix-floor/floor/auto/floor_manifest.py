@@ -79,10 +79,12 @@ def now():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def build(record, packs=None, written=None, backfill=None):
+def build(record, packs=None, written=None, backfill=None, index=None):
     """The manifest's JSON object for a store floor_look's record describes. packs: the editor's facts (store_input "packs":
     gear, names, by), or the packs a record kept from its send (with captures). Captures not given are hashed from the
-    record's capture pictures; the scenes are always the record's (what was sent)."""
+    record's capture pictures; the scenes are always the record's (what was sent). index: the digest of the picture index
+    (floor_index.py) on the same Floor: from the send that wrote it or from the manifest just read there, never from a
+    record."""
     packs = packs or {}
     gear = packs.get("gear") if "gear" in packs else gear_from_models_dir(record.get("models_dir"))
     if isinstance(record.get("captures"), dict):         # floor_look.py's record since the capture set: what is on the Floor
@@ -94,6 +96,7 @@ def build(record, packs=None, written=None, backfill=None):
         captures = {"count": len(slots), "slots": slots}
     scenes = list(record.get("scenes") or [])
     return {"v": FORMAT, "written": written or now(), "by": packs.get("by") or "floor_look",
+            **({"index": index} if index else {}),
             "pictures_sha": record["pictures_sha"],
             "store": {"pictures": record.get("pictures"), "size": record.get("size"), "backgrounds": len(scenes),
                       "icons": record.get("icons"), "cutout": record.get("cutout"), "look_a": record.get("look_a")},
@@ -118,12 +121,17 @@ def _dump(obj):
 
 
 def fit(obj):
-    """The JSON bytes, shrunk to MAX_JSON when they would not fit: first the scene names go (their count and hash stay), then
-    the per-slot capture hashes (their count stays; the editor then says it cannot tell which slots changed)."""
+    """The JSON bytes, shrunk to MAX_JSON when they would not fit: first the picture index's digest goes (the next send then
+    writes everything), then the scene names (their count and hash stay), then the per-slot capture hashes (their count
+    stays; the editor then says it cannot tell which slots changed)."""
     raw = _dump(obj)
     if len(raw) <= MAX_JSON:
         return raw
     obj = json.loads(raw)
+    if obj.pop("index", None):
+        raw = _dump(obj)
+        if len(raw) <= MAX_JSON:
+            return raw
     obj["packs"]["scenes"].pop("ids", None)
     raw = _dump(obj)
     if len(raw) <= MAX_JSON:
@@ -207,11 +215,24 @@ def read(p, floor_emmc):
     return floor_emmc.read(p, SECTOR, SECTORS)
 
 
-def write(p, floor_emmc, obj):
-    """Write obj's 8 sectors and read them back: the parsed manifest, or SystemExit when the read-back differs."""
+def index_kept(blob, header):
+    """The picture index's digest of the manifest just read from the Floor (blob), for one that takes its place without
+    any picture changing (a look): None unless it is the manifest of the store with this header."""
+    state, obj, _ = parse(blob)
+    return obj.get("index") if check(state, obj, header) == "ok" else None
+
+
+def write(p, floor_emmc, obj, first=()):
+    """Write obj's 8 sectors and read them back: the parsed manifest, or SystemExit when the read-back differs. first:
+    [(sector, data)] to write before it (the picture index it names)."""
     blob = pack(obj)
-    floor_emmc.write(p, SECTOR, blob)
-    got = floor_emmc.read(p, SECTOR, SECTORS)
+    w = floor_emmc.Writer(p)
+    for sector, data in [*first, (SECTOR, blob)]:
+        w.write(sector, data)
+    w.finish()
+    import floor_check
+    # (compared by the Floor itself, where it can: floor_check.py; what differs, or an error of the card, a read says)
+    got = blob if floor_check.same(p, [(SECTOR, blob)]) else floor_emmc.read(p, SECTOR, SECTORS)
     state, manifest, why = parse(got)
     if got != blob or state != "ok":
         raise SystemExit(f"the manifest read back differs ({why or 'bytes'})")

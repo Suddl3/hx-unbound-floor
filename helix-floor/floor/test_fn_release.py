@@ -10,15 +10,19 @@ same-length fills without NAM_FN_OVERLAY, and come from the overlay folder with 
   the PM words differ exactly at ep_m's latched branch (now to ep_lx) and ep_lx's LX_N words just before the room's last
   NOP; ep_lx's text is fn6c_tone.lx_text() (LX_CALLS calls).
 - test_trip_hold: the FN6c kernel (NAM_AFB) against FN6b's (fn6c_diff, in a child): FN_TRIP's `R6 = LATCH_HOLD;` loads
-  TRIP_HOLD (HOLD_CALLS << 2 = 5,408 calls) instead of HOLD_CALLS << 20, the same instruction at the same PC between
+  TRIP_HOLD (HOLD_CALLS << 2 = 5,740 calls) instead of HOLD_CALLS << 20, the same instruction at the same PC between
   FN_TRIP and fn_hold; KCODE differs from FN6b's exactly at that word, the cap's CALL, the cap's CAP_N words and the 8
   MODEL_* sites (release).
 - test_ep0_release_word: the release's EP0 decode word (fn6c_tone.apply_release_decode; nam_full2_floor applies it in
   the release kernel under NAM_AFB): FN6c's EP0 text (every EP0 switch, the latch exit) with and without it assembles to
   the same labels and section sizes and differs in one PM word, inside EP0, `COMP(R15, R14);` -> `COMP(R14, R14);`; the
   release kernel has the new word there; the release image against the debug twin (test_release_diff_budget's pair):
-  that word is one of Entry 2's two PM words outside the debug runs (its boot words only), and Entry 5 differs at chain F's
+  EP0's words are Entry 2's only ones outside the debug runs beside the twin's poll record, and Entry 5 differs at chain F's
   sources of those boot words (image F's copy of EP0).
+- test_ep0_restart: fn6c_tone.apply_restart on that text: only EP0's main text changes, every pinned label stays, room 2;
+  the release kernel's EP0 is exactly this one.
+- test_ep0_restart_sound: the release kernel's EP0 in the DSP simulator (tools/sharc/ssim.py) through a change of capture,
+  a dropped block and a stop of the calls: no click, the new sound from its first block.
 - test_no_store_debug_ops_in_user_builds: the page's NAM Full build has no store debug op (json and the nc_feat word in the
   image: FEAT_EMMC | FEAT_AFB).
 - test_selm_needs_release_decode: AFB's C_SELM (Model = slot) and the kernel's EP0 release decode only together
@@ -142,6 +146,7 @@ usage: python test_fn_release.py [-k name]   (run directly, as test_fn6c_main)""
 import atexit
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -217,7 +222,7 @@ def test_overlay_partial_refused():
 
 # ------------------------------------------------------------------ the blank Full table (no built-in capture)
 BLANK_W2 = 0x5BFB3633                        # the blank table's W[2] (the structure words' sum)
-BLANK_TPL_HASH = 0xDEE4266E                  # nam_afb.tpl_hash of the blank table (the AFB template check)
+BLANK_TPL_HASH = 0x020B3A3F                  # nam_afb.tpl_hash of the blank table (the AFB template check)
 _TABLE = r"""
 import json, os, struct, sys
 sys.path.insert(0, sys.argv[1])
@@ -380,8 +385,8 @@ import fn6c_tone as TN
 base = TN.fn6b_kernel_text()
 asm = TN._sasm().assemble(base, "fn6b.asm")
 out = {}
-for name, x in (("rel", True), ("twin", False)):
-    r = TN.room_row(base, name, asm, no_poke=True, tone=True, flood_ride=True, polarity=True, release_decode=x)
+for name, x, y in (("rel", True, False), ("twin", False, False), ("restart", True, True)):
+    r = TN.room_row(base, name, asm, no_poke=True, tone=True, flood_ride=True, polarity=True, release_decode=x, restart=y)
     pm = {s.addr: list(s.words) for s in r["secs"] if s.kind == "pm"}
     out[name] = dict(room=r["ep0_room"], syms={k: v for k, v in r["syms"].items() if isinstance(v, int)}, pm=pm,
                      moved=r["pins_moved"], sizes_ok=r["sizes_ok"], n_rel=r["text"].count(TN.REL_NEW),
@@ -404,6 +409,9 @@ def ep0_release_word():
                       if x != y)
         assert len(diff) == 1, [hex(x) for x in diff]
         d["pc"] = diff[0]
+        c = d["restart"]                              # (the release: the decode word and apply_restart's edits)
+        d["pcs"] = sorted(int(sec) + k for sec in c["pm"] for k, (x, y) in enumerate(zip(c["pm"][sec], a["pm"][sec]))
+                          if x != y)
         _CACHE["relw"] = d
     return _CACHE["relw"]
 
@@ -422,19 +430,115 @@ def test_ep0_release_word():
     assert (b["n_rel"], b["n_old"], a["n_rel"], a["n_old"]) == (1, 0, 0, 1)
     assert b["pm"][ep0][pc - int(ep0) + 1] == a["pm"][ep0][pc - int(ep0) + 1], "the branch after the decode changed"
     k = release_kernel()                          # the release kernel (nam_full2_floor.kernel_src, NAM_FN_OVERLAY unset)
-    pm = {int(x): v for x, v in k["pm"].items()}
-    assert pm[int(ep0)][pc - int(ep0)] == d["new"], hex(pm[int(ep0)][pc - int(ep0)])
     assert k["src"].count(TN.REL_NEW) == 1 and TN.REL_OLD not in k["src"]
     bd, why = budget()                            # the images: the release against the debug twin
     if bd is None:
         print(f"    (the image part skipped: {why})")
     else:
-        assert hex(pc) in bd["pm_outside"] and sorted(bd["pm_outside"]) == sorted(listed_outside()) and \
-            bd["e5_ep0"], (bd["pm_outside"], bd["e5_ep0"])
-        assert bd["pm_outside_boot"][hex(pc)] and set(bd["boot_outside"]) <= \
+        assert sorted(bd["pm_outside"]) == sorted(listed_outside()) and bd["e5_ep0"], (bd["pm_outside"], bd["e5_ep0"])
+        assert set(bd["boot_outside"]) <= \
             {w for p in listed_outside() for w in bd["pm_outside_boot"][p]}, bd["boot_outside"]
     print(f"    EP0 decode at {pc:#x}: {d['old']:#014x} -> {d['new']:#014x} (release); no label moved"
-          + ("" if bd is None else f"; Entry 2 {bd['pm_outside']}, image F's copy at Entry 5 {bd['e5_ep0']}"))
+          + ("" if bd is None else f"; Entry 2 {len(bd['pm_outside'])} words, image F's copy at Entry 5 {len(bd['e5_ep0'])}"))
+
+
+def test_ep0_restart():
+    import fn6c_tone as TN
+    d = ep0_release_word()
+    b, c, ep0 = d["rel"], d["restart"], TN.SECTIONS[4][1]
+    assert c["sizes_ok"] and c["moved"] == [] and c["room"] == b["room"] + TN.RESTART_FREES - TN.RESTART_N == 2, c["room"]
+    assert set(c["syms"]) - set(b["syms"]) >= {"EP_NH", "EP_AH", "EP_FT"} and "EP_AL7" not in c["syms"]
+    end = c["syms"]["EP0_MAIN_END"]
+    moved = [k for k in b["syms"] if k in c["syms"] and b["syms"][k] != c["syms"][k]]
+    assert d["pcs"] and all(ep0 <= p < end for p in d["pcs"]) and all(ep0 <= b["syms"][k] < end for k in moved), moved
+    k = release_kernel()
+    assert {int(x): v for x, v in k["pm"].items()}[ep0] == c["pm"][str(ep0)], "the release kernel's EP0 is not this text's"
+    print(f"    {len(d['pcs'])} EP0 words, room {b['room']} -> {c['room']}; no pinned label moved")
+
+
+class Ep0:
+    """The release kernel's own words, DSP 0's endpoint called block by block: a 441 Hz sine as the amp's sound, its frame
+    of block C - 2 put into the receive ring. run(n, valid): n blocks -> their samples."""
+    INST, IN, OUT, PAY = 0xB0000, 0xB0100, 0xB0200, 0xB0400
+
+    def __init__(self):
+        import fn2_layout as L
+        import t2_layout as tl
+        import fn6c_tone as TN
+        sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "tools", "sharc")))
+        import nam_lite
+        import ssim
+        self.L, self.S, k = L, ssim, release_kernel()
+        self.syms, sim = k["syms"], ssim.Sim()
+        self.sim, self.C, self.most = sim, 1000, 0
+        secs = TN._sasm().assemble(k["src"], "k.asm")[0]
+        sim.load(secs)
+        for a in list(range(L.E_BASE, L.E_BASE + L.E_WORDS)) + list(range(L.E_RING, L.E_DATA_END)):
+            sim.dm[a] = 0
+        for a in range(0xB0000, 0xB0800):
+            sim.dm[a] = 0
+        for i, v in enumerate(nam_lite.eq_table()):
+            sim.dm[TN.EQ_TAB + i] = v
+        for p in (5, 6, 8, 9, 10, 11):
+            sim.dm[self.INST + p] = 0x3F000000                # every knob at 0.5: unity, flat
+        sim.dm[L.E_BASE + L.E_MAGIC], sim.dm[L.E_BASE + L.E_INSTALLS] = L.EPM_MAGIC, 1
+        sim.dm[tl.LP0_REARM_PTR], sim.dm[tl.LP0_CB_PTR] = self.syms["EP_REARM"], self.syms["EP_RX_CB"]
+        sim.dm[L.FWD_TX_PTR], sim.dm[L.SKIPPED], sim.dm[L.IDLE_WORD] = self.PAY, 0, 0x42000000
+
+    def sine(self, c):
+        return [.5 * math.sin(2 * math.pi * 441 * (16 * c + i) / 48000) for i in range(16)]
+
+    def word(self, n):
+        return self.sim.dm[self.L.E_BASE + n]
+
+    def block(self, valid=True, frame=True):
+        L, S, sim = self.L, self.S, self.sim
+        e = L.E_RING + (self.C - 2) % L.RING_N * L.RING_W
+        if frame:
+            sim.dm[e], sim.dm[e + 1], sim.dm[e + 4] = self.C - 2, self.C - 2, L.LINK_PLAY | (L.FL_VALID if valid else 0)
+            sim.dm[e + 3] = (sim.cycles - 35000) & 0xFFFFFFFF
+            for j, v in enumerate(self.sine(self.C - 2)):
+                sim.dm[e + 8 + j] = S.f2b(v) if valid else 0
+        sim.dm[L.BLOCK_CTR], sim.dm[L.W_T0] = self.C, sim.cycles & 0xFFFFFFFF
+        i, m, lng, b = 0x10, 0x20, 0x30, 0x40                  # the simulator's I, M, L and B registers
+        for r in (4, 5, 10, 11):
+            sim.u[lng + r] = 0
+        sim.u[i], sim.u[b + 10], sim.u[b + 11], sim.u[m + 9] = self.INST, self.IN, self.OUT, 1
+        sim.pc, sim.pcstk, sim.loops, sim.pending_branch, n = self.syms["EP0_ENTRY"], [], [], None, 0
+        while sim.pc != self.syms["FN_EXIT"]:
+            sim.step()
+            n += 1
+            assert n < 5000, hex(sim.pc)
+        self.most, self.C = max(self.most, n), self.C + 1
+        return [S.b2f(sim.rd(self.OUT + i)) for i in range(16)]
+
+    def run(self, n, **kw):
+        return [v for _ in range(n) for v in self.block(**kw)]
+
+
+def test_ep0_restart_sound():
+    """A change of capture, played: the sound that stops decays from its last sample, the new run is heard from its first
+    VALID block; no step between two samples is much above the sine's own. The same for one block dropped."""
+    step = lambda v: max(abs(a - b) for a, b in zip(v, v[1:]))
+    r = Ep0()
+    r.run(60)
+    L, own = r.L, step(r.run(8))
+    assert r.word(L.EL_CUR) == 2 and 0.02 < own < 0.03, (r.word(L.EL_CUR), own)
+    for lead in (3, 4, 6, 7):                                  # the cut at four places of the sine
+        play = r.run(lead)
+        gone = r.run(60, valid=False)
+        at = r.C
+        back = r.run(12)
+        assert step(play + gone + back) < own * 1.5, (lead, step(play + gone + back), own)
+        assert abs(gone[0]) > .9 * abs(play[-1]) and max(map(abs, gone[-16:])) < 1e-3, (gone[0], play[-1])
+        assert max(abs(a - b) for a, b in zip(back[16:32], r.sine(at - 1))) < 1e-6, "the new run's second block is not heard"
+    play = r.run(5) + r.run(1, frame=False) + r.run(8)
+    assert step(play) < own * 3, step(play)
+    r.run(20)
+    last = r.run(1)[-1]
+    r.C += 50                                                  # the calls stopped (a bypass): nothing left over from before
+    assert r.run(1, valid=False) == [0.0] * 16 and last != 0.0
+    print(f"    the sine's own step {own:.3f}; the dearest call {r.most} instructions")
 
 
 _RELDEC = r"""
@@ -518,9 +622,9 @@ def poll_record_pc():
 
 
 def listed_outside():
-    """Entry 2's PM words outside the debug runs, release against the twin: the EP0 release decode word and the twin's
-    poll record (hex, as the budget child reports them)."""
-    return [hex(ep0_release_word()["pc"]), hex(poll_record_pc())]
+    """Entry 2's PM words outside the debug runs, release against the twin: EP0's (the release decode word, the restarts'
+    edits: fn6c_tone.apply_restart) and the twin's poll record (hex, as the budget child reports them)."""
+    return [hex(p) for p in ep0_release_word()["pcs"]] + [hex(poll_record_pc())]
 
 
 def test_twin_poll_record():
@@ -540,8 +644,11 @@ def test_twin_poll_record():
         tpm = {int(a): w for a, w in t["pm"].items()}
         assert (t["n_new"], t["n_old"]) == (1, 0) and len(t["rec"]) == 1 and tpm[sec][p - sec] == t["rec"][0], \
             (t["n_new"], t["n_old"], hex(tpm[sec][p - sec]))
-        moved = sorted(x for x in k["syms"] if x in t["syms"] and k["syms"][x] != t["syms"][x])   # (the debug runs add labels)
-        assert not moved and set(k["syms"]) <= set(t["syms"]), (moved[:8], sorted(set(k["syms"]) - set(t["syms"]))[:8])
+        import fn6c_tone as TN
+        ep = lambda x: TN.SECTIONS[4][1] <= k["syms"][x] < k["syms"]["EP0_MAIN_END"] or x in ("EL_HOME", "E_TAIL")
+        moved = sorted(x for x in k["syms"] if x in t["syms"] and k["syms"][x] != t["syms"][x] and not ep(x))   # (the debug
+        gone = sorted(x for x in set(k["syms"]) - set(t["syms"]) if not ep(x))     # runs add labels; EP0's: apply_restart)
+        assert not moved and not gone, (moved[:8], gone[:8])
         diff = sorted(a + i for a in pm for i, (x, y) in enumerate(zip(pm[a], tpm[a])) if x != y)
         assert hex(p) in map(hex, diff) and [len(pm[a]) for a in sorted(pm)] == [len(tpm[a]) for a in sorted(tpm)]
     bd, why = budget()
@@ -565,7 +672,7 @@ print("TRIP " + json.dumps(dict(pm=d["pm"], sites=d["model_sites"], trip=d["trip
       d["base_syms"].items() if isinstance(v, int)}, release=d["release"], hold_calls=K.K.HOLD_CALLS,
       call_word=w("    IF EQ CALL " + hex(d["syms"]["FN_CAP"]) + ";", d["cap_call"]), src_cap=src.count(TN.cap_text()),
       src_cap_old=src.count(TN.CAP_OLD),
-      old=w("    R6 = " + hex(K.K.HOLD_CALLS << 20) + ";", d["trip_hold"]), new=w("    R6 = 5408;", d["trip_hold"]),
+      old=w("    R6 = " + hex(K.K.HOLD_CALLS << 20) + ";", d["trip_hold"]), new=w("    R6 = 5740;", d["trip_hold"]),
       src_old=src.count(TN.TRIP_OLD), src_new=src.count(TN.TRIP_NEW))))
 """
 
@@ -585,7 +692,7 @@ def test_trip_hold():
     import fn6c_tone as TN
     d = trip_child()
     s, t = d["syms"], d["trip"]
-    assert TN.TRIP_HOLD == d["hold_calls"] << 2 == 5408, (TN.TRIP_HOLD, d["hold_calls"])
+    assert TN.TRIP_HOLD == d["hold_calls"] << 2 == 5740, (TN.TRIP_HOLD, d["hold_calls"])
     assert s["FN_TRIP"] < t < s["FN_HOLD"], (hex(t), hex(s["FN_TRIP"]), hex(s["FN_HOLD"]))
     assert d["release"] and d["pm"]["KCODE"] == sorted(d["sites"] + [t, d["call"]] + d["cap"]),         [hex(x) for x in d["pm"]["KCODE"]]
     assert (d["src_old"], d["src_new"]) == (0, 1), (d["src_old"], d["src_new"])
@@ -2376,7 +2483,7 @@ want = {"guard": G.build(listed["guard"][0], syms["full"], syms["engine"]).assem
         "PRE": C.build_fn6a(listed["PRE"][0], AG.CAVE, syms["full"], syms["engine"], syms["lite"], **C.pre_kind(syms)).assemble(),
         "route": R.build(RT["route"], ids["full"], True, ids["engine"], h(A["OWN"]), release=rel).assemble(),
         "lock": lock.assemble(), "cmd": cmd, "emmc": emmc,
-        "afb": NA.build({k: LK[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow")},
+        "afb": NA.build({k: LK[k] for k in ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow", "unlock", "last")},
                         template=sf.fn6c_template(data), selm=int(rel), lite=LT),
         "stub": sf._boot_stub(pl["stub"], [(n, inits[n]) for n in ARM["inits"]], sf.hide_engine(im, syms["engine"]))[1],
         "table": bytes.fromhex(ARM["table"]),
@@ -2414,8 +2521,8 @@ print("HOLE " + json.dumps(dict(hole=[hex(lo), hex(hi)], size=hi - lo, inside=[[
 # metronome on its 4 KB boundary (fn_hole.ALIGN), and after it, by its size, the boot stub, the FN6c 0x4f table in its slot of
 # stage_full.table_slot(True) bytes and the store title module
 FN_HOLE = (("guard", 0x100119A4, 0x10011AE8), ("PRE", 0x10011AE8, 0x10011EA4), ("route", 0x10011EA4, 0x100122B4),
-           ("lock", 0x100122B4, 0x10012944), ("cmd", 0x10012944, 0x1001490C), ("emmc", 0x1001490C, 0x10015858),
-           ("afb", 0x10015858, 0x10017594))
+           ("lock", 0x100122B4, 0x10012974), ("cmd", 0x10012974, 0x1001493C), ("emmc", 0x1001493C, 0x10015888),
+           ("afb", 0x10015888, 0x100178CC))
 FN_METRO = 0x10018000
 # The hole's end (fullnam_route.fn_hole): the settings module and the Powercab volume, the editor info module filling its room
 # (FN6c's variant), then the IR filter (the lite variant) in the hole's last bytes

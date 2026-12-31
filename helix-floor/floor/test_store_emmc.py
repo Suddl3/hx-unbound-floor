@@ -87,6 +87,7 @@ class Floor:
         cbytes, ebytes = NS.build(CMD_VA, EMMC_VA, self.env, cmd=self.cmd, emmc=self.emmc_mod)
         self.csym, self.esym = self.cmd[1], self.emmc_mod[1]
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+        fpu_on(uc)
         for lo, size in ((0x0FFF0000, 0x10000), (0x10000000, 0x100000), (0x20000000, 0x100000),
                          (0x28000000, 0x2000000), (0x40000000, 0x100000)):
             uc.mem_map(lo, size)
@@ -369,6 +370,13 @@ def rec(kind, ln=0, seq=0):
     if kind == "Z":
         return bytes(12)
     return struct.pack("<III", 0x1234, 0x5678, 0xDEADBEEF)
+
+
+def fpu_on(uc):
+    """The Cortex-M4's floating-point unit, on as the firmware has it (the capture's resting values: nam_afb.s rest_fill)."""
+    from unicorn.arm_const import UC_ARM_REG_C1_C0_2, UC_ARM_REG_FPEXC
+    uc.reg_write(UC_ARM_REG_C1_C0_2, uc.reg_read(UC_ARM_REG_C1_C0_2) | 0xF << 20)
+    uc.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
 
 
 def slot_img(a, b, data0=b"", data1=b""):

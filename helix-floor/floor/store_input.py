@@ -68,7 +68,9 @@ FORMAT = 1
 # accepted (and ignored: every NAM block shows its capture's picture, docs/PICTURE_STORE.md). 9, nam.kinds: each capture
 # slot's kind (0..4) in the icon store header (bytes 2176..2303) by a send, a look and the live look; "send" (done),
 # "look" and "live" say "kinds" (the slots' kinds written, as {"<slot>": kind}; null: the file has none).
-CONTRACT = 9
+# 10, no developer file (.live.json) is needed: the tools find on the Floor what it named ("no-developer-file" stays the
+# `why` of a firmware where they do not).
+CONTRACT = 10
 KINDS = (0, 1, 2, 3, 4)         # nam.kinds' values: not known, amp, amp + cab, pedal, other
 MAX_PICTURE_SIZE = 256          # the picture store's limit (docs/PICTURE_STORE.md)
 MAX_ICON_SIZE = 44              # the signal-flow frame's inside

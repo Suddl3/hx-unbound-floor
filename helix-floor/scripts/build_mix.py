@@ -51,6 +51,8 @@ def stage(*argv):
 stage(f"{F}/stage_slots2.py", "{in}", "{out}")
 stage(f"{F}/stage_model.py", "{in}", "{out}")
 stage(f"{F}/stage_kernel.py", "{in}", "{out}")
+stage(f"{F}/stage_3band_fix.py", "{in}", "{out}")
+stage(f"{F}/stage_hdrive_fix.py", "{in}", "{out}")
 stage(f"{F}/stage_main.py", "{in}", "{out}")
 live = None
 if os.path.exists(cur + ".live.json"):

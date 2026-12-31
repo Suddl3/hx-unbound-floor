@@ -393,7 +393,7 @@ def test_full_cycle_preempts_and_reads_again():
     assert len(r.events("lite_read")) == 2
     for dsp in (0, 1):
         assert slot(r, dsp, 11) == dsp_words(d)
-    assert r.reserve == TA.R.merge(TA.R.template(), TA.capture_raw())
+    assert r.reserve == TA.merged(TA.capture_raw())
 
 
 def test_cache_reset_one_dsp():
@@ -1143,7 +1143,7 @@ def test_joint_pool_op_no_card_write():
     assert len(fl.writes) == w0, fl.writes[w0:][:3]
     info = fl.op({1: 0})[1]
     assert info[36] == [A.POOL_CAP, A.POOL_CAP, 300 * 0xC00, 0x2874AF], info[36]
-    assert info[37] == [r.sb(OFF[k]) for k in ("LCNT", "LFAIL", "LDSP", "LSTEP", "LREQ", "LRES")] and info[37][2] == 0x405
+    assert info[37] == [r.sb(OFF[k]) for k in ("LCNT", "LFAIL", "LDSP", "LSTEP", "LREQ", "LRES", "WATCH")] and info[37][2] == 0x405
     assert len(info) == 35, sorted(info)                    # (39 / 40: the version region, #76 part 3)
     saved = fl.rd(RC0 + 4, 4), fl.rd(RC_DSP1 + 0x14, 8)           # INFO 36 reads the records now: DSP 0's own word, and
     fl.wr(RC0 + 4, struct.pack("<I", 0x123456))             # the highest end, not the last entry's
@@ -1889,7 +1889,7 @@ def test_host_pool_op():
     (NAM_STORE_DEBUG) the op table's switch byte of 0x4C is FEAT_DEBUG | FEAT_HOST (one byte of the lite command
     module), so the twin answers it with no AFB: the staging pushed to both pools, no card write; AFB's own debug ops
     (0x41, 0x49) answer -3. A host release: the command module is the lite release's byte for byte but nc_core /
-    nc_feat, 0x4C answers -3. Without host=True (every NAM Full build): features and bytes as they were; host=True is
+    nc_feat, 0x4C answers -3. Without host=True (every NAM Full build): features as they were, the bytes but INFO 37's 7th word; host=True is
     refused without the lite store or with AFB."""
     import test_store_cmd as TC
     import test_store_emmc as TS
@@ -1899,6 +1899,10 @@ def test_host_pool_op():
         code, syms = NS.load("cmd", NS.switches(env)["lite"])
         built = NS.build(TS.CMD_VA, TS.EMMC_VA, env)[0]
         diff = {i for i in range(len(code)) if code[i] != built[i]}
+        if NS.switches(env)["lite"]:                          # (INFO 37's 7th word: test_afb.test_watch_info_word)
+            seven = bytearray(code)
+            NS._info_watch(seven)
+            diff -= {i for i in range(len(code)) if code[i] != seven[i] == built[i]}
         assert NS.features(env) == feat and diff <= set(range(syms["nc_core"], syms["nc_core"] + 8)), (env, diff)
         try:
             NS.build(TS.CMD_VA, TS.EMMC_VA, env, host=True)

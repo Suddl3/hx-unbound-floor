@@ -10,11 +10,13 @@
   (a release takes the lite store: the lite filter and title are in), and both still refuse
   NAM_STORE_DEBUG in a release; NAM_STORE_LITE needs the title (and so the store). A release with NAM_STORE_LITE and
   without NAM_LITE_POOL or NAM_AFB is refused by stage_full.fn6c_apply_e0 (test_fn6c_main's test_lite_variant).
-- test_filter_room: the tables' hole's IR filter room is the Full store filter's 728 B whatever the environment says unless
-  the lite variant is asked for (the argument, or NAM_STORE_LITE=1 at call time), then 752 B, the info room and every
-  place below it 24 B lower; fn_hole's rooms follow.
+- test_filter_room: the tables' hole's IR filter room is the Full store filter's size whatever the environment says unless
+  the lite variant is asked for (the argument, or NAM_STORE_LITE=1 at call time), then the lite filter's, the info room
+  and every place below it lower by the difference; fn_hole's rooms follow. A build with the filter has the settings
+  module, so its room is the filter's own size; one without the module has no filter and keeps the 728 / 752 B it had
+  (ir_filter.ROOM_WITHOUT_SETTINGS).
 - test_module_deltas: the lite variants' sizes against the Full store modules' (the lite filter, title and store modules): the filter
-  +24 B, the title module +124 B, ir_title's caves -12 B; the three growths together fit the room the Full store twin
+  +48 B, the title module +176 B, ir_title's caves -12 B; the three growths together fit the room the Full store twin
   leaves in each of the three places (the tables' hole after its tail; the FN tail's title slot; the seg0 cave: the
   caves are smaller there, the meter pad takes the 12 B).
 - test_lite_stage_wiring: stage_full.lite_filter_build is ir_filter's lite variant for stage_full.filter_ktab()'s ids
@@ -151,14 +153,16 @@ print("OUT " + json.dumps(out))
 
 
 def test_filter_room():
-    d = run_child(_ROOM)
-    assert d["plain"] == d["full_arg"] == 728 and d["lite"] == 752 and d["sizes"] == [728, 752], d
-    (f0, f1), (i0, i1) = d["places"]["filter"], d["places"]["info"]
-    end = 0x10020000
-    assert f0 == end - 728 and f1 == end - 752, (hex(f0), hex(f1))
-    assert i0 - i1 == 24 and d["top"][0] - d["top"][1] == 24, (d["places"], d["top"])
-    assert d["place_fn"] == [f0, f1, i0, i1], d["place_fn"]
-    assert d["env_lite"] == [752, 728, i1, i0], d["env_lite"]     # (the environment, at call time; an argument wins)
+    for env in ({"NAM_IR_FILTER": "1"}, {}):                      # with the filter (and the settings module), without both
+        d = run_child(_ROOM, **env)
+        full, lite = [(n + 3) & ~3 for n in d["sizes"]] if env else (728, 752)
+        assert d["plain"] == d["full_arg"] == full and d["lite"] == lite, (env, d)
+        (f0, f1), (i0, i1) = d["places"]["filter"], d["places"]["info"]
+        end = 0x10020000
+        assert f0 == end - full and f1 == end - lite, (env, hex(f0), hex(f1))
+        assert i0 - i1 == d["top"][0] - d["top"][1] == lite - full > 0, (env, d["places"], d["top"])
+        assert d["place_fn"] == [f0, f1, i0, i1], (env, d["place_fn"])
+        assert d["env_lite"] == [lite, full, i1, i0], (env, d["env_lite"])     # (the environment, at call time; an argument wins)
 
 
 _DELTAS = r"""
@@ -184,9 +188,9 @@ print("OUT " + json.dumps(out))
 def test_module_deltas():
     d = run_child(_DELTAS)
     f, t, c = d["filter"], d["title"], d["caves"]
-    assert (f[1] - f[0], t[1] - t[0], c[1] - c[0]) == (24, 124, -12), (f, t, c)
+    assert (f[1] - f[0], t[1] - t[0], c[1] - c[0]) == (48, 176, -12), (f, t, c)
     # the growths against the room the Full store twin leaves (its json, the Full store mix: FN6C.ARM.left 36,332 B in the tables' hole
-    # after the tail, which holds the store modules, AFB, the stub, the 0x4f slot and the title module; the filter's 24 B
+    # after the tail, which holds the store modules, AFB, the stub, the 0x4f slot and the title module; the filter's 48 B
     # come out of the same hole's top rooms, so out of the same figure): every module's growth, once
     grow = sum(d[k][1] - d[k][0] for k in ("cmd", "emmc", "afb", "slot")) + (t[1] - t[0]) + (f[1] - f[0])
     assert 0 < grow < FULL_ONLY_TWIN_HOLE_LEFT, (grow, d)
@@ -246,7 +250,7 @@ print("OUT " + json.dumps(out))
 """
 
 
-LITE_FILTER_MD5 = "0e878090d875d928e223942d2b7ee5bc"     # lite_filter_build()'s bytes for [380, 383] (752 B)
+LITE_FILTER_MD5 = "f3301cf3ce7d5c3b83063b34a79fa6e8"     # lite_filter_build()'s bytes for [380, 383] (940 B)
 LITE_ENV = {"NAM_FULL": "1", "NAM_LITE_POOL": "1"}      # NAM Full in a lite profile (fn1_arm_facts.fn_all_blocks)
 
 
@@ -265,7 +269,7 @@ def test_lite_stage_wiring():
         assert d["switch"] == (on == "on" and env == LITE_ENV), (on, env, d["switch"])
         assert d["same"] and d["ids"] == ids and d["kt"][0] is not None and not any(d["kt"][1:]), d
         assert d["ktab"] == [[p, *IFL.KTAB[p]] for p in ids] + [[0, 0, 0]] * (IFL.MAX_KTAB + 1 - len(ids)), d["ktab"]
-        assert d["size"] == 752 and (d["md5"] == LITE_FILTER_MD5) == (ids == two), (on, env, d["md5"])
+        assert d["size"] == 940 and (d["md5"] == LITE_FILTER_MD5) == (ids == two), (on, env, d["md5"])
         assert d["lite_ok"] == {}, "the lite filter has no word left for the FN6c step"
         assert d["cross"] == {"lite_as_full": "refused", "full_as_lite": "refused", "other_as_lite": "refused"}, d["cross"]
 

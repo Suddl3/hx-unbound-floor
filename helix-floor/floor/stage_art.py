@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from upstream import TOOLS  # noqa: E402
 sys.path.insert(0, TOOLS)
 import l6ia  # noqa: E402
+import bg_store  # noqa: E402
 import patch_amp as pa  # noqa: E402
 
 E8_MAGIC, E9_MAGIC = 0x5b21255e, 0x2a5f3b5e
@@ -34,12 +35,8 @@ def rgb555(im, size):
     im = im.convert("RGBA")
     bg = Image.new("RGBA", im.size, (0, 0, 0, 255))
     bg.alpha_composite(im)
-    px = bg.convert("RGB").resize((size, size), Image.LANCZOS).tobytes()
-    out = bytearray()
-    for i in range(0, len(px), 3):
-        v = (px[i] >> 3) << 10 | (px[i + 1] >> 3) << 5 | (px[i + 2] >> 3)
-        out += struct.pack("<H", v)
-    return bytes(out)
+    small = bg.convert("RGB").resize((size, size), Image.LANCZOS)
+    return bytes(bg_store.packed555(*(c.point(bg_store.FIVE) for c in small.split())))
 
 
 def add_items(e9, items):

@@ -60,8 +60,8 @@ Comp more (4 and 7%), since its crossover filters are there twice.
   are free ones of stock (381, 382, 518, 605).
 - **Transient Shaper** (586, 587) is a finished block of Line 6's that no list of the Floor shows. The Sidechain version takes its two numbers, the
   only stock blocks that go. In the stereo one Attack and Sustain worked on the left side only; here they work on both.
-- **3-Band Comp Stereo** is a copy of the stock block with its fault: the low band's crossover filter on the left side does not follow Lo X Freq. PR #124
-  fixes the stock block; once it is merged, the copy gets the fix as well.
+- **3-Band Comp Stereo** is a copy of the stock block after the builder has fixed its fault ([STOCK_3BAND.md](STOCK_3BAND.md)), so here too the low
+  band's crossover follows Lo X Freq on both sides.
 
 ### What each block does with the sidechain signal
 

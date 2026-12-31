@@ -83,13 +83,14 @@ FN6b's composition, then
                   (DSP 1's cache reserve); tables_base, the model table's DM section (Blob 0), fn6a_kinds /
                   fn6b_kinds and EQ_TAB stay tables_base's. The ARM half (nam_afb, fullnam_lock's HOLD) reads the
                   same variable. And fn6c_tone.apply_trip_hold: FN_TRIP's `R6 = LATCH_HOLD;` loads TRIP_HOLD
-                  (HOLD_CALLS << 2): DSP 1's trip latch (LATCH_TRIPS trips in a row) holds 5,408 calls and then
+                  (HOLD_CALLS << 2): DSP 1's trip latch (LATCH_TRIPS trips in a row) holds 5,740 calls and then
                   re-inits, so a latch left by the last push of a Model sweep ends by itself; and
                   fn6c_tone.apply_trip_cap: a second latch with no link resync (S_LK_NOSYNC) since the first is the long
                   latch (LATCH_HOLD: until a Model move or a resync); fn_cap's CAP_N words after FN_HOOK_END, in
                   KCODE's reserve (no label moves); and in the release kernel (NAM_FN_OVERLAY unset) with the EP0
                   switches, fn6c_tone.apply_release_decode: EP0's first decode `COMP(R15, R14);` -> `COMP(R14,
-                  R14);`, every path 1 Model plays as Model 4 (Model = slot); one EP0 word         needs NAM_FN6C
+                  R14);`, every path 1 Model plays as Model 4 (Model = slot), one EP0 word; and with it
+                  fn6c_tone.apply_restart: a change of capture without a pop (EP0's main text only)   needs NAM_FN6C
 The transforms run in that order on kernel_src()'s FN6b text (fn6c_tone.apply; apply_trip_hold and apply_trip_cap
 first, under NAM_AFB). build() asserts per switch: the six PM sections exactly fn6c_tone.SECTIONS' sizes (KCODE
 fn6c_tone.KCODE_N + CAP_N = 1,399 under NAM_AFB: fn_cap after FN_HOOK_END), every fn6c_tone.PINS label where FN6b has
@@ -755,7 +756,10 @@ def fn6c_build_checks(src, syms, tables_base):
         assert syms["EP_TONE_END"] - syms["EP_TONE"] == TN.TONE_N and pad == TN.KCODE2_PAD, "NAM_TONE: ep_tone's size"
         assert len(d["pm"]["EP0"]) >= 2
     room = TN.ep0_room(src)
-    assert room == (TN.RIDE_FREES - TN.LX_N) * sw["flood_ride"] - TN.POL_N * sw["polarity"], f"FN6c: EP0 room {room}"
+    restart = sw["afb"] and sw["flood_ride"] and not K.DEBUG      # the release's restarts without a pop
+    assert room == (TN.RIDE_FREES - TN.LX_N) * sw["flood_ride"] - TN.POL_N * sw["polarity"] + \
+        (TN.RESTART_FREES - TN.RESTART_N) * restart, f"FN6c: EP0 room {room}"
+    assert ("EP_NH" in syms) == ("EP_FT" in syms) == restart, "FN6c: the restarts' edits"
     if sw["flood_ride"]:                             # the latch exit: ep_lx, then the room's NOPs, then EP0_MAIN_END
         assert syms["EP_LX"] + TN.LX_N + room == syms["EP0_MAIN_END"] and TN.lx_text() in src, "the latch exit"
     else:

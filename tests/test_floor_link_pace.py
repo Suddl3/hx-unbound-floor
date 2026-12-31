@@ -138,7 +138,7 @@ def test_the_duty_a_send_takes(world, pacers, monkeypatch, args, env, duty):
     monkeypatch.setattr(fl.fea.floor_poke, "Poke", Recorded)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(fl, "probe", lambda p, known: Path(world.record + ".cancel").write_text(""))
+    monkeypatch.setattr(fl.Card, "refuse", lambda card, *a, **k: Path(world.record + ".cancel").write_text(""))
     code, events = world.run("send", "--input", world.input(SLOTS), "--record", world.record, "--no-look-a", *args)
     assert code == 2 and events[-1]["event"] == "cancelled" and events[-1]["link"] == "bridge"
     assert next(e for e in events if e.get("phase") == "start")["pace"] == duty

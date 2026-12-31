@@ -38,7 +38,7 @@ class World:
         live.write_text(json.dumps({"fm_ptr": "0x28100000"}), encoding="utf-8")
         monkeypatch.setattr(fl.fea.floor_poke, "LIVE", str(live))
         self.real_poke, self.real_peek = fl.fea.floor_poke.Poke, floor_peek.Peek
-        self.real_write = fl.fea.floor_emmc.write
+        self.real_write = fl.fea.floor_emmc.Writer.write
         scenes = tmp_path / "scenes"
         scenes.mkdir()
         (scenes / "studio.png").write_bytes(b"")
@@ -236,16 +236,16 @@ def test_plan_names_no_link(world):
 # ---- a send stopped on one link goes on over the other --------------------------------------------------------------------
 
 def cancel_after(world, pieces):
-    """The editor's Cancel: <record>.cancel appears once `pieces` pieces are written."""
-    real = fl.fea.floor_emmc.write
+    """The editor's Cancel: <record>.cancel appears once `pieces` pieces are sent."""
+    real = fl.fea.floor_emmc.Writer.write
     n = []
 
-    def write(p, sector, blob):
-        real(p, sector, blob)
+    def write(w, sector, blob, note=None):
+        real(w, sector, blob, note)
         n.append(sector)
         if len(n) == pieces:
             Path(world.record + ".cancel").write_text("")
-    world.mp.setattr(fl.fea.floor_emmc, "write", write)
+    world.mp.setattr(fl.fea.floor_emmc.Writer, "write", write)
     return n
 
 
@@ -264,7 +264,7 @@ def test_cancel_on_the_bridge_then_go_on_by_usb(world):
     the piece after the last one written."""
     slots = {"21": {"ident": "small_blackface_combo"}}
     f = world.bridge()
-    cancel_after(world, 4)
+    cancel_after(world, 5)                  # (the index, then 4 pieces)
     code, events = world.send(slots)
     assert code == 2 and events[-1]["event"] == "cancelled" and events[-1]["link"] == "bridge", events[-1]
     assert all(e["link"] == "bridge" for e in events)
@@ -275,18 +275,21 @@ def test_cancel_on_the_bridge_then_go_on_by_usb(world):
 
 
 def resume(world, slots, done):
-    """The same send over USB (HX_LINK=usb, the stand-in on the same Floor): it goes on from piece done + 1."""
-    world.mp.setattr(fl.fea.floor_emmc, "write", world.real_write)
+    """The same send over USB (HX_LINK=usb, the stand-in on the same Floor): it goes on from piece done + 1, or from a later one
+    when the answer about a piece was lost with the link: the index says that it is there."""
+    world.mp.setattr(fl.fea.floor_emmc.Writer, "write", world.real_write)
     world.usb()
     floor = world.floor
     before = len(floor.writes)
     code, events = world.send(slots)
     assert code == 0, events
     start = next(e for e in events if e.get("phase") == "start")
-    assert start["resumed"] and f"going on from piece {done + 1}" in start["message"] and start["link"] == "usb"
+    assert start["resumed"] and start["link"] == "usb"
+    first = int(start["message"].split("going on from piece ")[1].split(";")[0]) - 1
+    assert first >= done
     assert events[-1]["event"] == "done" and events[-1]["link"] == "usb"
     jobs = finished_like_one_send(world, slots)
-    assert floor.writes[before][0] == jobs[done][1], "the first piece written over USB is the one after the cancel"
+    assert floor.writes[before][0] == jobs[first][1], "the first piece written over USB is the one it says"
     assert not Path(world.record + ".partial").exists()
 
 
@@ -294,11 +297,12 @@ def test_bridge_gone_mid_send_then_go_on_by_usb(world):
     """HX Edit closed during a send through it: the send stops with bridge-gone and RECORD.partial; the editor's next
     send (USB, HX Edit closed) goes on from there."""
     slots = {"21": {"ident": "small_blackface_combo"}}
-    f = world.bridge(die_after=400)
+    f = world.bridge()
+    f.die_pieces = 3                             # (the index, then two pieces: the last answer may be lost)
     code, events = world.send(slots)
     assert code == 1
     error_shape(events[-1], "bridge-gone")
     done = json.loads(Path(world.record + ".partial").read_text(encoding="utf-8"))["done"]
     assert 0 < done
-    assert f.write_count == 400
+    assert len(f.state.writes) == 3
     resume(world, slots, done)

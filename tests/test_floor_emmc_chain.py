@@ -68,10 +68,11 @@ class Cpu:
     def word(self, addr):
         return struct.unpack("<i", self.u.mem_read(addr, 4))[0]
 
-    def call(self, addr):
+    def call(self, addr, arg=0):
+        self.u.reg_write(A.UC_ARM_REG_R0, arg)
         self.u.reg_write(A.UC_ARM_REG_SP, STACK)
         self.u.reg_write(A.UC_ARM_REG_LR, RET | 1)
-        self.u.emu_start(addr | 1, RET, count=10000)
+        self.u.emu_start(addr | 1, RET, count=20000000)
 
 
 def test_a_link_calls_fn_with_its_literals_and_stores_the_result():
@@ -83,6 +84,23 @@ def test_a_link_calls_fn_with_its_literals_and_stores_the_result():
     c.call(RAM)
     assert c.calls == [(floor_emmc.WRITE, 0x29F20000, 0x400004, 3)]
     assert c.word(result) == 3 * 512
+
+
+def test_the_copy_of_memory():
+    """floor_emmc.copy_stub: every word of the span and none past it, then its result word."""
+    for length in (4, 8, 7168, 0x2000):
+        c = Cpu()
+        data = bytes(k * 7 & 0xFF for k in range(length))
+        c.put(RAM + 0x60000, data + b"past")
+        c.put(floor_emmc.BUF - 4, b"\x55" * (length + 8))
+        c.put(floor_emmc.RESULT, struct.pack("<i", floor_emmc.PENDING))
+        c.put(floor_emmc.COPY, floor_emmc.copy_stub(RAM + 0x60000, length))
+        c.call(floor_emmc.COPY)
+        assert bytes(c.u.mem_read(floor_emmc.BUF - 4, length + 8)) == b"\x55" * 4 + data + b"\x55" * 4
+        assert c.word(floor_emmc.RESULT) == 1 and not c.calls
+    for addr, length in ((RAM + 2, 4), (RAM, 6), (RAM, 0), (0x10000000, 4)):
+        with pytest.raises(AssertionError):
+            floor_emmc.copy_stub(addr, length)
 
 
 def test_a_link_runs_after_any_success():

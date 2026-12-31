@@ -1506,6 +1506,33 @@ def test_3band_filter_knobs(stock):
         assert rd == [lay.slot_move.get(p, p) for p in m.meters] and len(rd) == 3
 
 
+def test_3band_filter_gets_the_fix(stock):
+    """The builder mends Line 6's fault before this stage (stage_3band_fix.py), so the copy is right too: Lo X Freq reaches four filters a side, of
+    the sound and of the key, each of them once."""
+    import graph_lib as gl
+    import model_blob as mb
+    import patch_amp as pa
+    import stage_3band_fix as fx
+    _, w, b0, db = ef_parts(stock)
+    m = sc.BAND3_ST
+    old = list(gl.blob(w, pa.find_model(db, m.src)["blob_index"]))
+    lay = sc.Layout(True, True, True, m, True, True)
+    nb, (comp,) = sc.add_composites(b0, [lay])
+
+    def on_lo_x(blob):
+        kb = sc.key_blob(blob, comp, lay)
+        sc.verify_key_blob(blob, kb, nb, comp, lay)
+        assert mb.stock_rules(mb.Blob.load(kb)) == []
+        return sorted(q[0] for q, pid, _, _, sl in sc.writers_of(mb.Blob.load(kb)) if pid == 2 and tuple(sl) == (4,))
+    moved = [lay.slot_move.get(p, p) for p in (17, 18, 22, 23, 28, 29, 31, 32)]
+    want = sorted(moved + [p for p, k in lay.twins if lay.slot_move.get(k + 1, k + 1) in moved])
+    assert len(want) == len(set(want)) == 16
+    assert len(set(on_lo_x(old))) == 14                        # (stock's fault, and its twin's)
+    assert old[fx.WORD] == fx.WRONG
+    old[fx.WORD] = fx.RIGHT
+    assert on_lo_x(old) == want
+
+
 # ---------------------------------------------------------------- NAM_KEY_OPTO, _TRANSIENT, _DELAY
 OD_ENV = {**B3_ENV, "NAM_KEY_OPTO": "1", "NAM_KEY_TRANSIENT": "1", "NAM_KEY_DELAY": "1"}
 OD_MODELS = [sc.OPTO, sc.OPTO_ST, sc.TRANSIENT, sc.TRANSIENT_ST, sc.DUCKED, sc.DUCKED_ST]

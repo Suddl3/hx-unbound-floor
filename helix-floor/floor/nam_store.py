@@ -213,7 +213,7 @@ SB_OFF = dict(MAGIC=0x00, VERSION=0x04, WGATE=0x08, SEL=0x0C, SELST=0x10, STAGED
               FN_IDLE=0x50, IDLE_ST=0x54, LASTRD=0x58, TREADY=0x5C, DIRTY=0x60, IDLE_N=0x70, IDLE_T=0x74,
               FN_LITE=0x78, LDIRTY=0xA0, LMIR0=0x80, LMIR1=0x90, LSTEP=0xB0, LREQ=0xB4, LRES=0xB8, LCNT=0xBC,
               LSTALE0=0xC0, LSTALE1=0xD0, LFAIL=0xE0, LDSP=0xE4,
-              FN_VREAD=0xE8)
+              FN_VREAD=0xE8, WATCH=0xEC)
 SB_LEN = 0x100
 # The idle mount and the shared view (one mount for AFB, the idle tick and every host op):
 #   FN_IDLE  store_idle | 1 (nc_init writes it, as FN_READ): AFB's tick calls it in IDLE and OFF only
@@ -226,6 +226,8 @@ SB_LEN = 0x100
 #   IDLE_T   micros at the idle mount's last try (a not-ours answer is tried again IDLE_RETRY_US later)
 #   FN_LITE  store_read_lite | 1 (NAM_STORE_LITE: nc_init writes it; 0 without the switch): the Lite feed's read
 #   FN_VREAD store_read_version | 1 (NAM_STORE_LITE: nc_init writes it): the feed's read of a version slot (#76 part 3)
+#   WATCH    AFB's engine watch (nam_afb.py): bits 0..15 the notices posted, 16..23 the engines that came after one,
+#            24..31 the cases given up (each count wraps); with NAM_AFB INFO 37's 7th word
 #   LDIRTY   128 bits as DIRTY (NAM_STORE_LITE): set wherever DIRTY is (gen_if_sel, fx_view, nc_moved: all), never
 #            cleared by the name cache; the Lite feed's change signal, cleared by the feed
 # The Lite feed's words (NAM_STORE_LITE with NAM_AFB: AFB's lite variant, nam_afb.py FEED_DOC; nc_init zeroes them, the
@@ -542,7 +544,8 @@ def build(cmd_va, emmc_va=None, env=None, cmd=None, emmc=None, host=False):
     host: a build without NAM Full whose Lite feed is the feed host's (nam_afb.build_host): nc_feat gets FEAT_HOST, and
     with NAM_STORE_DEBUG the op table's switch byte of op 0x4C POOL is written FEAT_DEBUG | FEAT_HOST (the committed
     module has FEAT_DEBUG | FEAT_AFB there), so the debug twin of such a build answers the op and its release never
-    does. Without host the bytes are the committed module's but nc_core / nc_feat.
+    does. With NAM_AFB the lite module's INFO 37 gets a 7th word, WATCH (_info_watch). Without host and that the bytes
+    are the committed module's but nc_core / nc_feat.
     """
     s = switches(env)
     assert s["cmd"], "NAM_STORE_CMD is off: the store module is not built"
@@ -564,7 +567,19 @@ def build(cmd_va, emmc_va=None, env=None, cmd=None, emmc=None, host=False):
             at += 4
         assert (out[at], out[at + 1]) == (0x4C, FEAT_DEBUG | FEAT_AFB), "op 0x4C is not in the op table"
         out[at + 1] = FEAT_DEBUG | FEAT_HOST
+    if s["lite"] and s["afb"]:
+        _info_watch(out)
     return bytes(out), bytes(ecode)
+
+
+def _info_watch(out):
+    """INFO 37 of the lite command module (out, changed in place) with WATCH as its 7th word: the array's length byte
+    0x96 -> 0x97 and the first of the word list's two end bytes -> WATCH's offset. The six words before it stay."""
+    head = bytes.fromhex("252100f8011b9621")            # movs r1, #37; strb.w r1, [r0], #1; movs r1, #0x96
+    tail = bytes(SB_OFF[k] for k in ("LSTEP", "LREQ", "LRES")) + bytes(2)     # info_feed's end
+    assert out.count(head) == 1 and out.count(tail) == 1, "INFO 37 is not where the build looks for it"
+    out[out.index(head) + 6] = 0x97
+    out[out.index(tail) + 3] = SB_OFF["WATCH"]
 
 
 def entries(cmd_va, emmc_va=None, lite=False):

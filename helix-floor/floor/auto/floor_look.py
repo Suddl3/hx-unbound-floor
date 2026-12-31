@@ -1,14 +1,20 @@
 """Send every picture to the Floor once, then change its look in seconds: the tool behind HX Edit Unbound's "Send to Floor".
 
-  floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--pace DUTY] [--json]
+  floor_look.py send --input store.json --record FILE [--look-a | --no-look-a] [--full] [--pace DUTY] [--json]
         the whole store in one go: every gear picture once, see-through (bit 15, docs/PICTURE_STORE.md "See-through gear"),
         so one picture sits on any background; every background in the scenes folder; every NAM capture picture of the
         capture set (nam.set) and each slot's own picture, as Focus View pictures and chain icons; the chain icons; the
         per-preset scene table (all 1016 entries, so any preset can get its own scene later). The old store's headers are cleared
         first and the new ones written last, so a half-written store is never read. Every piece is checked in the Floor's
-        RAM before it goes to the eMMC; at the end the headers and a sample of pictures and backgrounds are read back.
+        RAM before it goes to the eMMC; at the end the headers and a sector of every picture and background written are
+        read back.
+        What the Floor has already is left out (docs/PICTURE_STORE.md "Picture index"): only what the index on the Floor
+        itself names, and after a sector of each was read back and is the same. Anything in doubt: everything is sent.
+        --full: everything, whatever is there. The start and done lines say it: skipped (bytes), skipped_units (pictures,
+        backgrounds, icons), full (null, "asked", "not-known": no index that counts, "changed": the card holds something
+        else than the index says); done also sent (bytes). done and total count only what is really sent.
         Stopped (Cancel: the file RECORD.cancel, checked between pieces; or a lost USB link), the same command goes on where
-        it stopped, as long as the plan is the same (RECORD.partial holds it). Done: RECORD says what is on the Floor.
+        it stopped (RECORD.partial and the Floor's own mark say where). Done: RECORD says what is on the Floor.
         A restart of the Floor shows the new store (the firmware reads the headers once).
   floor_look.py look --input store.json --record FILE [--pace DUTY] [--json]
         the look only: which background each kind of block (set A), the theme pack (set B), set A or B (backgrounds.mode)
@@ -25,15 +31,18 @@
         A scene that is not on the Floor yet: nothing is written, exit 3 (send again), with `missing`. A capture picture
         that is not: that slot keeps what it shows, the rest of the look goes on, and the look event says
         `missing_captures` (send again for those).
+        The capture slots' kinds (nam.kinds, the NAM list's tabs) are read by the Floor once a start; after they are
+        written, "list_ram" (the events "done", "look" and "saved") says whether it has read them again (floor_list.py):
+        "live" (just now), "same" (it has them), "next-open" (when the home screen is shown next), "restart".
   floor_look.py live --input store.json --record FILE [--once] [--json]
         the live look, through HX Edit Unbound's link bridge (hx-edit-unbound docs/LIVE_LOOK.md): reads the Floor's look
-        once (three peek windows, LIVE_GAP apart: the eMMC headers, Focus View's RAM copies, the chain icons'), then takes
+        once (one peek window: the eMMC headers, Focus View's RAM copies, the chain icons'), then takes
         lines on stdin, {"do": "look"} (the file's look as it is now), "save", "forget" (read the Floor again), "quit".
         A look goes to the RAM copies at once (a few poke requests: event "live") and to the eMMC a moment later, several
         quick looks in one save (write_many: two peek windows; event "saved"). The link is held only for each read,
         change and save. A pipe that goes away ends it (event "gone"). --once: read, one look, save, end.
         Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
-        late, saving and waiting: a newer look asked during the save that still waits for its own), "error" (why
+        late, list_ram, saving and waiting: a newer look asked during the save that still waits for its own), "error" (why
         "stale": the Floor restarted since it was read; it is read again), "gone".
         --paint layer|all: a paint asked after each change that wrote RAM (a RAM write alone never repaints the screen;
         PAINT_STUB above; "live" says "painted"). Default off. --hold SECONDS: the bridge stream kept that long after a
@@ -47,12 +56,14 @@
         the screen shows), two peek windows, nothing written. Look sync's check that a preset's look not saved in HX Edit
         (a draft) is on the screen and not on the card. With RECORD the scenes are named. The block looks too ("blocks":
         card, ram, differ), from the block table (block_look.py; its RAM copy only on a firmware that has it).
-  floor_look.py status [--record FILE] [--backfill] [--full] [--json]
+  floor_look.py status [--record FILE] [--backfill] [--full] [--presets OUT.json] [--json]
         what the Floor holds: its manifest (what the last finished send put there: auto/floor_manifest.py), the picture
         store, icons, scene table, whether they are the ones RECORD says were sent, and what the firmware says of itself.
         Fast, for HX Edit Unbound's every start: a firmware with the identify query (unbound_info.py, editor command 0x4f
         with the "mf" key) answers in one request; otherwise the eMMC is read through the poke with one peek window (a few
-        seconds; no developer file needed). --full: always the eMMC, and Focus View's RAM copy too.
+        seconds; no developer file needed). --full: always the eMMC, and Focus View's RAM copy too, in the same window.
+        --presets: also what floor_presets.py says of the stored presets, into OUT.json, in the same window (one of its own
+        where status needs none). Without an answer there is no OUT.json, and the line says why; status is as without it.
         --backfill: a Floor with pictures but no manifest (sent before manifests) gets one, from RECORD when its
         pictures_sha is the store's, else from the store's header alone (an eMMC write of 8 sectors; needs the developer file).
 
@@ -84,9 +95,11 @@ Exit codes: 0 done, 1 error, 2 cancelled, 3 a scene is not on the Floor, 4 the F
 --json: one JSON object a line on stdout ({"event": "progress" | "done" | "look" | "status" | "cancelled" | "error", ...}),
 each with "link": "bridge" or "usb" (the link this run uses) once the command is known.
 """
+import concurrent.futures
 import hashlib
 import json
 import os
+import random
 import struct
 import sys
 import time
@@ -96,8 +109,15 @@ sys.path.insert(0, HERE)
 FLOOR = os.environ.get("NAM_FLOOR_DIR", os.path.dirname(HERE))
 sys.path.insert(0, FLOOR)
 import floor_emmc_art as fea  # noqa: E402
+import floor_check  # noqa: E402
+import floor_unpack  # noqa: E402
+import floor_list  # noqa: E402
+import floor_refresh  # noqa: E402
 import floor_info  # noqa: E402
+import drawn  # noqa: E402
+import floor_index  # noqa: E402
 import floor_manifest as fm  # noqa: E402
+import floor_presets  # noqa: E402
 import store_input  # noqa: E402
 import block_look  # noqa: E402
 import hx_link  # noqa: E402  (auto/hx: floor_poke puts it on the path)
@@ -114,6 +134,7 @@ SLOTS = 1792                    # header: u16 picture[128] by capture slot (floo
 ICON_RAM = 0x29A00000           # m4/focus_emmc.s TBL: the RAM copy of the icon store header (read at the first chain paint)
 ICON_SLOTS = 1920               # icon store header: u16 picture[128] by capture slot; +1912 the NAM marker (a NAM preset id)
 ICON_KINDS = 2176               # icon store header: u8 kind[128] by capture slot (nam.kinds; fea.ICON_KINDS)
+TABLES = ("block table", "scene table", "icon header", "header")    # the small jobs of a plan: compared whole, sent last
 BLT = block_look.BLT            # m4/block_look.s BLT: the RAM copy of the block table (read at the first Focus View paint)
 BLT_SIZE = block_look.BL_SECS * 512
 MAP_AT = 24                     # picture store header: u16 map[preset id] (set A)
@@ -204,7 +225,13 @@ def stock_icons_available():
 
 
 def plan(inp, look_a):
-    """[(what, sector, bytes)] in write order, and the record a finished send leaves."""
+    """[(what, sector, bytes)] in write order, and the record a finished send leaves, in the standard order (what a send
+    writes to a Floor that has nothing of it)."""
+    return lay_out(inp, build_store(inp, look_a))[:2]
+
+
+def build_store(inp, look_a):
+    """The store's parts, whatever their places on the Floor: lay_out puts them in order."""
     import bg_store
     if not inp["scenes_dir"] or not inp["assign"]:
         raise Stop(1, "the file names no backgrounds (backgrounds.scenes_dir and assign): a send needs them")
@@ -217,27 +244,70 @@ def plan(inp, look_a):
     theme = dict(inp["theme"], scenes=names) if inp["theme"] else None
     nam_pics, nam_icons, captures = captures_plan(inp)
     hdr, pics, spp, bgs = fea.build(size, inp["scenes_dir"], assign, theme, cutout=True, nam=nam_pics)
-    first = len(pics) - len(nam_pics[0])
-    captures["pictures"] = {sha: first + k for sha, k in captures["pictures"].items()}
     hdr = bytearray(hdr)
     struct.pack_into("<H", hdr, BG_MODE, 1 if inp.get("mode") == 1 and theme else 0)
-    hdr = bytes(hdr)
     total = len(pics) * spp
     if fea.STORE + fea.HDR_SECTORS + total > fea.ICON_STORE:
         raise Stop(1, f"{len(pics)} pictures of {size} px do not fit before the icon store: choose a smaller size")
     end = bg_store.BG_STORE + len(bgs) * bg_store.sectors_per_bg()
     if end > 0x760000:
         raise Stop(1, f"{len(bgs)} backgrounds do not fit on the card")
-    step = fea.floor_emmc.MAX // spp * spp
-    jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512)), ("clear", fm.SECTOR, bytes(fm.SIZE))]
     icons = None
     if stock_icons_available():
         icons = fea.icons_build(inp["icon_size"] or fea.ICON_SIZE, nam=nam_icons,       # (no nam.kinds: 0s)
                                 **({"kinds": inp["nam_kinds"]} if inp.get("nam_kinds") else {}))
+    return {"size": size, "look_a": bool(look_a), "names": names, "hdr": bytes(hdr), "pics": pics, "spp": spp, "bgs": bgs,
+            "icons": icons, "captures": captures, "nam_pics": len(nam_pics[0]), "nam_icons": len(nam_icons[0])}
+
+
+def store_drawn(inp, look_a, path):
+    """build_store(), with the pictures the last send drew taken from path and this one's kept there."""
+    fea.DRAWN = drawn.Drawn(path)
+    try:
+        store = build_store(inp, look_a)
+        fea.DRAWN.keep()
+        return store
+    finally:
+        fea.DRAWN = None
+
+
+def _placed(units, nam, base, count, known, hdr, slots_at):
+    """The capture pictures (the last `nam` of units, `count` sectors each from sector base) where floor_index.place puts
+    them for what is on the Floor (known): (units, hdr with its slot table at slots_at to match, [index of each capture
+    picture])."""
+    first = len(units) - nam
+    at = floor_index.place([floor_index.unit_hash(u) for u in units[first:]], first,
+                           {i: known.get((base + i * count, count)) for i in range(first, len(units))})
+    units, moved = list(units), units[first:]
+    for i, unit in zip(at, moved):
+        units[i] = unit
+    hdr = bytearray(hdr)
+    for k in range(slots_at, slots_at + 256, 2):
+        i = struct.unpack_from("<H", hdr, k)[0]
+        if first <= i < len(units):
+            struct.pack_into("<H", hdr, k, at[i - first])
+    return units, bytes(hdr), at
+
+
+def lay_out(inp, store, known=None):
+    """(jobs, record, units a kind) of build_store's parts. known {(sector, sectors): hash}: what is on the Floor
+    (floor_index.py), so that a capture picture already there keeps its place; none: the standard order."""
+    import bg_store
+    names, spp, bgs, icons, known = store["names"], store["spp"], store["bgs"], store["icons"], known or {}
+    captures = dict(store["captures"])
+    pics, hdr, at = _placed(store["pics"], store["nam_pics"], fea.STORE + fea.HDR_SECTORS, spp, known, store["hdr"], SLOTS)
+    captures["pictures"] = {sha: at[k] for sha, k in captures["pictures"].items()}
+    step = fea.floor_emmc.MAX // spp * spp
+    jobs = [("clear", fea.STORE, bytes(fea.HDR_SECTORS * 512)), ("clear", fm.SECTOR, bytes(fm.SIZE))]
+    if icons:
+        ihdr, idata, ispp = icons
+        n = ispp * 512
+        iunits, ihdr, at = _placed([idata[k:k + n] for k in range(0, len(idata), n)], store["nam_icons"],
+                                   fea.ICON_STORE + fea.ICON_HDR, ispp, known, ihdr, ICON_SLOTS)
+        icons = ihdr, b"".join(iunits), ispp
         jobs.append(("clear", fea.ICON_STORE, bytes(fea.ICON_HDR * 512)))
-        ifirst = struct.unpack_from("<H", icons[0], 12)[0] - len(nam_icons[0])
-        captures["icons"] = {sha: ifirst + k for sha, k in captures["icons"].items()}
-        captures["icon_pictures"] = struct.unpack_from("<H", icons[0], 12)[0]
+        captures["icons"] = {sha: at[k] for sha, k in captures["icons"].items()}
+        captures["icon_pictures"] = struct.unpack_from("<H", ihdr, 12)[0]
     else:
         captures["icons"], captures["icon_pictures"] = {}, None
     data = b"".join(pics)
@@ -261,15 +331,14 @@ def plan(inp, look_a):
     jobs.append(("header", fea.STORE, hdr))
     h = hashlib.sha256()                        # the plan: everything but the look (a look changed meanwhile still resumes)
     for what, sector, blob in jobs:
-        h.update(struct.pack("<I", sector) + (what.encode() if what in ("header", "scene table", "icon header", "block table")
-                                              else hashlib.sha256(blob).digest()))
-    record = {"format": FORMAT, "plan": h.hexdigest(), "size": size, "look_a": bool(look_a), "pictures": len(pics),
+        h.update(struct.pack("<I", sector) + (what.encode() if what in TABLES else hashlib.sha256(blob).digest()))
+    record = {"format": FORMAT, "plan": h.hexdigest(), "size": store["size"], "look_a": store["look_a"], "pictures": len(pics),
               "sectors_a_picture": spp, "scenes": names, "icons": bool(icons), "cutout": True,
               "pictures_sha": fm.pictures_sha(hdr),
               "nam": {str(k): v.get("picture") for k, v in sorted(inp["nam"].items()) if v.get("picture")},
               "captures": captures, "models_dir": inp["models_dir"],
               "kinds": kinds_said(inp.get("nam_kinds")) if icons else None}
-    return jobs, record
+    return jobs, record, {"pictures": spp, "backgrounds": bg_store.sectors_per_bg(), "icons": icons[2] if icons else 0}
 
 
 def kinds_said(kinds):
@@ -324,87 +393,329 @@ def enable_bulk(p):
     except (Exception, SystemExit) as e:        # noqa: BLE001
         p.close()
         raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
-                      f"and is the developer file (HX_LIVE_JSON) the one for that build?", why="no-developer-file") from None
+                      f"and is it a version these tools know?", why="no-developer-file") from None
 
 
-def have_developer_file():
-    return os.path.isfile(fea.floor_poke.LIVE)
+class Card:
+    """What a send looks at first, in one peek window: the headers and tables, the manifest and the picture index."""
 
+    def __init__(self, p, seen=None):
+        import bg_store
+        spans = {"header": (fea.STORE, fea.HDR_SECTORS), "icon header": (fea.ICON_STORE, fea.ICON_HDR),
+                 "block table": (block_look.BL_SEC, block_look.BL_SECS), "scene table": (bg_store.STORED_SEC, 2),
+                 "manifest": (fm.SECTOR, fm.SECTORS), "background": (bg_store.BG_STORE, 1),
+                 0: (floor_index.SLOTS[0], floor_index.SLOT_SECTORS), 1: (floor_index.SLOTS[1], floor_index.SLOT_SECTORS)}
+        self.at = dict(zip(spans, fea.floor_emmc.read_many(p, list(spans.values()), seen=seen)))
 
-def probe(p, record_known, blocks=False):
-    """Refuse to write over anything that is not one of our stores (or blank). blocks: the block table's sectors too (a
-    send that writes them)."""
-    import bg_store
-    checks = ((fea.STORE, fea.MAGIC, "picture store"), (fea.ICON_STORE, b"HXPI", "icon store"),
-              (bg_store.STORED_SEC, bg_store.STORED_MAGIC, "scene table")) + \
-        (((block_look.BL_SEC, block_look.MAGIC, "block table"),) if blocks else ())
-    head = None
-    for sector, magic, what in checks:
-        d = fea.floor_emmc.read(p, sector, 1)
-        if sector == fea.STORE:
-            head = d
-        if any(d) and d[:4] != magic:
-            raise Stop(1, f"The Floor's {what} sectors hold something else: refusing to write over them.")
-    d = fea.floor_emmc.read(p, bg_store.BG_STORE, 1)
-    if any(d) and not record_known and head[:4] != fea.MAGIC:
-        raise Stop(1, "The Floor's background sectors hold something else: refusing to write over them.")
-    if fm.parse(fea.floor_emmc.read(p, fm.SECTOR, 1))[0] == "foreign":
-        raise Stop(1, "The Floor's manifest sectors hold something else: refusing to write over them.")
+    def refuse(self, blocks, begun=False):
+        """Refuse to write over anything that is not one of our stores (or blank). blocks: the block table's sectors too
+        (a send that writes them). Backgrounds without a header are ours when a send stopped there: this PC has its record
+        (begun), or the Floor its mark or a picture index."""
+        import bg_store
+        for key, magic, what in (("header", fea.MAGIC, "picture store"), ("icon header", b"HXPI", "icon store"),
+                                 ("scene table", bg_store.STORED_MAGIC, "scene table"),
+                                 *([("block table", block_look.MAGIC, "block table")] if blocks else [])):
+            d = self.at[key][:512]
+            if any(d) and d[:4] != magic:
+                raise Stop(1, f"The Floor's {what} sectors hold something else: refusing to write over them.")
+        if any(self.at["background"]) and self.at["header"][:4] != fea.MAGIC and not (
+                begun or self.marked() or any(floor_index.parse(self.at[k]) for k in (0, 1))):
+            raise Stop(1, "The Floor's background sectors hold something else: refusing to write over them.")
+        if self.manifest()[0] == "foreign":
+            raise Stop(1, "The Floor's manifest sectors hold something else: refusing to write over them.")
+
+    def manifest(self):
+        """(floor_manifest.parse's state, checked against the store's header; the manifest)"""
+        state, man, _ = fm.parse(self.at["manifest"])
+        return fm.check(state, man, self.at["header"]), man
+
+    def marked(self):
+        """The name in an unfinished send's open mark (floor_index.py), or None."""
+        return floor_index.marked(self.at["manifest"])
+
+    def index(self):
+        """(slot, {(sector, sectors): hash or None}, digest) of the picture index that counts: the one a finished send's manifest
+        or the open mark names; (None, None, None) when there is none, or it is not the one named."""
+        state, man = self.manifest()
+        name = man.get("index") if state == "ok" else self.marked()
+        for slot in (0, 1):
+            got = floor_index.parse(self.at[slot])
+            if name and got and got[1] == name[:2 * floor_index.HASH]:
+                return slot, *got
+        return None, None, None
+
+    def blank(self, key):
+        return not any(self.at[key])
 
 
 def partial_path(record):
     return record + ".partial"
 
 
+def drawn_path(record):
+    return record + ".drawn"
+
+
 def cancel_path(record):
     return record + ".cancel"
 
 
-def send(inp, record_path, look_a):
-    t0 = time.time()
-    say("progress", "Getting the pictures ready ...", phase="prepare", done=0, total=0)
-    jobs, record = plan(inp, look_a)
-    total = sum(len(b) for _, _, b in jobs)
-    start = 0
+def load_partial(record_path):
     try:
         part = json.load(open(partial_path(record_path), encoding="utf-8"))
-        if part.get("plan") == record["plan"] and 0 <= part.get("done", 0) <= len(jobs):
-            start = part["done"]
+        return part if isinstance(part, dict) else {}
     except (OSError, ValueError):
+        return {}
+
+
+def units_of(jobs, sizes):
+    """[(job number, what, sector, bytes)] for every picture, background and icon of the jobs, in order."""
+    out = []
+    for k, (what, sector, blob) in enumerate(jobs):
+        n = sizes.get(what, 0) * 512
+        for off in range(0, len(blob), n) if n else ():
+            out.append((k, what, sector + off // 512, blob[off:off + n]))
+    return out
+
+
+def sent_before(part, card, jobs, record, units):
+    """{(sector, sectors): hash} that a send stopped part way has written, from RECORD.partial, or None: only when the Floor is as
+    that send left it. A send of today's tool: the open mark names the index it began with. One of a tool without an
+    index: the manifest is blank and the picture header too (or it is this plan's own: cut off in its last step)."""
+    if not part.get("plan") or part.get("index") != card.marked():
+        return None
+    if part.get("index") is None and (fm.parse(card.at["manifest"])[0] != "none" or not
+                                      (card.blank("header") or card.at["header"] == jobs[-1][2])):
+        return None
+    try:
+        if "wrote" in part:
+            return {(int(s), int(n)): bytes.fromhex(h) for s, (n, h) in part["wrote"].items()}
+        if part.get("plan") == record["plan"] and 0 <= part.get("done", 0) <= len(jobs):
+            return {(s, len(b) // 512): floor_index.unit_hash(b) for k, _, s, b in units if k < part["done"]}
+    except (AttributeError, TypeError, ValueError):
         pass
+    return None
+
+
+def sample(units):
+    """One sector of each unit [(.., sector, bytes)], another one each time: [(sector, its 512 bytes)]. A sector of one
+    colour (the see-through edge of most pictures) would say little, so one with a picture in it when there is one."""
+    out = []
+    for *_, sector, blob in units:
+        order = list(range(len(blob) // 512))
+        random.shuffle(order)
+        pick = next((i for i in order if blob[i * 512:i * 512 + 510] != blob[i * 512 + 2:i * 512 + 512]), order[0])
+        out.append((sector + pick, blob[pick * 512:pick * 512 + 512]))
+    return out
+
+
+def differs(p, spans):
+    """The first (sector, bytes) of spans that the card does not hold, or None. The Floor compares them itself when it can
+    (floor_check.py); the windows decide when it cannot, or finds a difference."""
+    if floor_check.same(p, spans):
+        return None
+    got = fea.floor_emmc.read_spans(p, [(s, len(b) // 512) for s, b in spans])
+    return next((span for span, g in zip(spans, got) if g != span[1]), None)
+
+
+class Todo:
+    """What a send has to write to a Floor (card: what was read there): the pieces, and what is there already.
+
+    A picture, background or icon is left out only when all of this holds: the index on the Floor that its manifest (or an
+    unfinished send's mark) names has this very content's hash for this very place, or the send that stopped there wrote
+    it; and one of its sectors, picked anew each time, was read from the card and is the same. One that differs, and
+    nothing on the Floor is believed: everything is written. The headers and tables are compared whole."""
+
+    def __init__(self, p, inp, store, card, part, full):
+        self.card, self.full = card, "asked" if full else None
+        jobs, record, sizes = lay_out(inp, store)
+        units = units_of(jobs, sizes)
+        wrote = sent_before(part, card, jobs, record, units)
+        begun, wrote = wrote is not None, wrote or {}
+        if full:                                        # (only what a stopped full send wrote itself)
+            known, wrote = {}, wrote if part.get("full", True) else {}
+        else:
+            known = {at: h for at, h in (card.index()[1] or {}).items() if h}
+        known.update(wrote)
+        if known:
+            jobs, record, sizes = lay_out(inp, store, known)
+            units = units_of(jobs, sizes)
+        key = lambda u: (u[2], len(u[3]) // 512)
+        self.hashes = {key(u): floor_index.unit_hash(u[3]) for u in units}
+        skip = [u for u in units if known.get(key(u)) == self.hashes[key(u)]]
+        if skip:
+            say("progress", "Checking what is on the Floor already ...", phase="prepare", done=0, total=0)
+            if differs(p, sample(skip)):
+                skip, wrote, known, self.full = [], {}, {}, "changed"
+                jobs, record, sizes = lay_out(inp, store)
+                units = units_of(jobs, sizes)
+                self.hashes = {key(u): floor_index.unit_hash(u[3]) for u in units}
+        if not skip and not self.full:
+            self.full = "not-known"
+        self.jobs, self.record, self.units, self.skip = jobs, record, units, skip
+        there = {key(u) for u in skip}
+        self.wrote = {at: h for at, h in wrote.items() if at in there and self.hashes[at] == h}
+        self._pieces(there, begun)
+
+    def _pieces(self, there, begun):
+        """self.pieces [(job number, what, sector, bytes, [units])], and what to write in front of them. begun: this PC's
+        record of a stopped send is the Floor's."""
+        card, jobs = self.card, self.jobs
+        data, tables, last = [], [], None
+        for k, what, sector, blob in self.units:
+            at = (sector, len(blob) // 512)
+            if at in there:
+                last = None
+            elif last and last[0] == k:
+                last[3] += blob
+                last[4].append(at)
+            else:
+                last = [k, what, sector, bytearray(blob), [at]]
+                data.append(last)
+        data = [(k, what, sector, bytes(blob), ats) for k, what, sector, blob, ats in data]
+        icons = any(what == "icons" for _, what, *_ in data)
+        slot, held, _ = card.index()
+        todo = {at for *_, ats in data for at in ats}
+        # The send that stopped here left the headers cleared and its mark, and nothing it knew is about to be written over:
+        # this one just goes on. (A tool without an index: a blank manifest instead of the mark.)
+        going = card.blank("header") and (card.blank("icon header") or not icons) and (
+            held is not None and card.marked() and set(held) == set(self.hashes) and not any(held[at] for at in todo)
+            or card.blank("manifest") and begun)
+        self.going = bool(data and going or self.wrote)
+        self.index_piece, self.index_at = None, slot
+        self.mark = card.marked()
+        first = []
+        if data and not going:
+            self.wrote, self.going = {}, False
+            self.index_at = 0 if slot == 1 else 1
+            blob, digest = floor_index.pack([(*at, h if at in there else None) for at, h in self.hashes.items()])
+            if blob is None or not all(floor_index.ours(card.at[k]) for k in (0, 1)):
+                self.mark = self.index_at = None        # (no room for an index: the next send writes everything)
+            else:
+                self.mark = floor_index.new_name(digest)
+                self.index_piece = (floor_index.SLOTS[self.index_at], blob)
+            first = [k for k, (what, sector, _) in enumerate(jobs) if what == "clear" and (sector != fea.ICON_STORE or icons)]
+        for k, (what, sector, blob) in enumerate(jobs):
+            if what in TABLES:
+                cleared = data and (what == "header" and not going or what == "icon header" and not going and icons)
+                if self.full and not self.going or cleared or card.at[what] != blob:
+                    tables.append((k, what, sector, blob, []))
+        if tables and not data and card.manifest()[0] == "ok":      # (headers and tables alone: written in place, as a look
+            first = [1]                                             # does; the manifest says first that a send is under way)
+            if slot is not None:
+                self.mark = floor_index.new_name(card.manifest()[1]["index"])
+        clear = [(k, "clear", jobs[k][1], jobs[k][2], []) for k in first]
+        if self.mark:
+            clear = [(k, what, sector, floor_index.mark(self.mark, fm.SIZE) if sector == fm.SECTOR else blob, ats)
+                     for k, what, sector, blob, ats in clear]
+        self.pieces = clear + data + tables
+
+    def finish_index(self):
+        """(digest or None, [(sector, bytes)] to write first) for the manifest of the finished send."""
+        blob, digest = floor_index.pack([(*at, h) for at, h in self.hashes.items()])
+        slot, _, held = self.card.index()
+        if blob is None or not all(floor_index.ours(self.card.at[k]) for k in (0, 1)):
+            return None, []
+        if self.index_piece is None and held == digest:
+            return digest, []
+        return digest, [(floor_index.SLOTS[0 if self.index_at == 1 else 1], blob)]
+
+    def there(self):
+        """What is on the Floor already and is not sent, for the events (without what a stopped send of this one wrote)."""
+        skip = [u for u in self.skip if (u[2], len(u[3]) // 512) not in self.wrote]
+        return {"skipped": sum(len(u[3]) for u in skip),
+                "skipped_units": {what: sum(u[1] == what for u in skip) for what in ("pictures", "backgrounds", "icons")},
+                "full": self.full}
+
+
+def send(inp, record_path, look_a, full=False):
+    t0 = time.time()
+    say("progress", "Getting the pictures ready ...", phase="prepare", done=0, total=0)
     try:
         os.remove(cancel_path(record_path))
     except OSError:
         pass
-    done_bytes = sum(len(b) for _, _, b in jobs[:start])
-    say("progress", f"{len(jobs)} pieces, {total / 1e6:.1f} MB" + (f", going on from piece {start + 1}" if start else ""),
-        phase="start", done=done_bytes, total=total, resumed=start > 0, pictures=record["pictures"],
-        backgrounds=len(record["scenes"]), size=record["size"], look_a=record["look_a"], pace=duty())
     p = connect()
     pacer = getattr(p, "pacer", None)
     try:
-        if start == 0:
-            if any(what == "block table" for what, _, _ in jobs):
-                probe(p, False, blocks=True)            # (the block table's sectors too: only a send that writes them)
-            else:
-                probe(p, False)
-        sent, t_send = 0, time.time()
-        for k in range(start, len(jobs)):
-            if os.path.exists(cancel_path(record_path)):
-                os.remove(cancel_path(record_path))
-                raise Stop(2, "Stopped. Sending again goes on where it stopped.", done=done_bytes, total=total)
-            what, sector, blob = jobs[k]
-            fea.floor_emmc.write(p, sector, blob)
+        seen = {**floor_check.ahead(p), **({fea.LOOK_A_AT: fea.LOOK_A_BYTES} if look_a is None else {})}
+        card = Card(p, seen)
+        part = load_partial(record_path)
+        card.refuse(inp["assign"].get("blocks") is not None, begun=bool(part.get("plan")))
+        if look_a is None:
+            look_a = fea.look_a_in(seen[fea.LOOK_A_AT])
+        with concurrent.futures.ThreadPoolExecutor(1) as beside:        # (the Floor's side needs none of it)
+            coming = beside.submit(store_drawn, inp, look_a, drawn_path(record_path))
+            floor_check.start(p, seen)
+            floor_unpack.start(p)
+            while not coming.done():                    # (the Floor drops a link that is silent for 4 s: heartbeats)
+                p.ctl.ed.idle(0.1)
+            store = coming.result()
+        todo = Todo(p, inp, store, card, part, full)
+        del store
+        jobs, record, pieces, wrote, there = todo.jobs, todo.record, todo.pieces, todo.wrote, todo.there()
+        waiting = [k for k, *_ in pieces]               # the pieces' jobs not yet known to be written
+        tables = next(k for k, (what, _, _) in enumerate(jobs) if what in TABLES)
+        done_bytes = sum(512 * n for _, n in wrote)
+        total, sent = done_bytes + sum(len(blob) for _, _, _, blob, _ in pieces), 0
+
+        def keep():
+            """RECORD.partial: done and plan are what a tool without an index goes on from (all jobs before it are on the
+            card; never past the first table, as plan does not say what the tables hold), index and wrote what this one
+            does."""
+            with open(partial_path(record_path), "w", encoding="utf-8") as f:
+                json.dump({"plan": record["plan"], "done": min([*waiting, tables]), "jobs": len(jobs),
+                           "index": todo.mark, "full": todo.full == "asked",
+                           "wrote": {s: [n, h.hex()] for (s, n), h in wrote.items()}}, f)
+
+        def written(n):
+            """Piece n is on the card (the Floor said so): only now the record and the line count it."""
+            nonlocal done_bytes, sent
+            if n is None:                               # (the picture index)
+                return
+            k, what, _, blob, ats = pieces[n]
+            waiting.remove(k)
+            wrote.update((at, todo.hashes[at]) for at in ats)
             done_bytes += len(blob)
             sent += len(blob)
-            with open(partial_path(record_path), "w", encoding="utf-8") as f:
-                json.dump({"plan": record["plan"], "done": k + 1, "jobs": len(jobs)}, f)
+            keep()
             rate = sent / max(0.001, time.time() - t_send)
             say("progress", f"  {what}: {done_bytes / 1e6:6.1f} / {total / 1e6:.1f} MB", phase=what, done=done_bytes,
                 total=total, rate=round(rate), eta=round((total - done_bytes) / rate) if rate else None)
-        say("progress", "Checking what was written ...", phase="check", done=total, total=total)
-        check(p, jobs, record)
-        manifest = fm.write(p, fea.floor_emmc, fm.build(record, inp.get("packs")))     # last: a manifest = a finished send
+
+        resumed, start = todo.going, min(waiting, default=len(jobs))
+        say("progress", f"{len(pieces)} pieces, {(total - done_bytes) / 1e6:.1f} MB"
+            + (f", going on from piece {start + 1}" if resumed and pieces else "")
+            + (f"; {there['skipped'] / 1e6:.1f} MB are on the Floor already" if there["skipped"] else ""),
+            phase="start", done=done_bytes, total=total, resumed=resumed, pictures=record["pictures"],
+            backgrounds=len(record["scenes"]), size=record["size"], look_a=record["look_a"], pace=duty(), **there)
+        t_send = time.time()
+        w = fea.floor_emmc.Writer(p, written)
+        w.ahead([(sector, blob) for _, _, sector, blob, _ in pieces])
+        if pieces:
+            keep()
+        for n, (k, what, sector, blob, _) in enumerate(pieces):
+            if os.path.exists(cancel_path(record_path)):
+                os.remove(cancel_path(record_path))
+                w.finish()                              # (the last piece's result: it counts too)
+                raise Stop(2, "Stopped. Sending again goes on where it stopped.", done=done_bytes, total=total)
+            if n == 0 and todo.index_piece:
+                w.write(*todo.index_piece)
+            w.write(sector, blob, n)
+        w.finish()
+        if pieces:
+            say("progress", "Checking what was written ...", phase="check", done=total, total=total)
+            check(p, jobs, pieces, todo)
+        digest, first = todo.finish_index()             # last: a manifest = a finished send
+        manifest = fm.build(record, inp.get("packs"), index=digest)
+        state, old = card.manifest()
+        if pieces or first or state != "ok" or dict(old, written=0) != dict(manifest, written=0):
+            manifest = fm.write(p, fea.floor_emmc, manifest, first)
+        else:
+            manifest = old
+        now = {what: blob for what, _, blob in jobs if what in TABLES}
+        ram = shown(p, now)
+        listed = list_again(p, now["icon header"]) if "icon header" in now else None
     finally:
         p.close()
     record["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
@@ -415,33 +726,57 @@ def send(inp, record_path, look_a):
         os.remove(partial_path(record_path))
     except OSError:
         pass
-    say("done", f"Sent and checked in {record['seconds']} s: {record['pictures']} pictures, {len(record['scenes'])} "
-        f"backgrounds{', icons' if record['icons'] else ''}. Restart the Floor to see them.", **{k: record[k] for k in (
+    what = f"{record['pictures']} pictures, {len(record['scenes'])} backgrounds{', icons' if record['icons'] else ''}"
+    say("done", (f"Sent and checked in {record['seconds']} s: {what}. " if pieces else
+                 f"Nothing to send: the Floor has all of it already ({what}; checked in {record['seconds']} s). ")
+        + ("Restart the Floor to see them." if "restart" in ram else "They show without a restart."),
+        ram=ram[0], icons_ram=ram[1], list_ram=listed, **{k: record[k] for k in (
             "pictures", "size", "look_a", "icons", "seconds")}, backgrounds=len(record["scenes"]), manifest=manifest,
-        kinds=record.get("kinds"),
-        pace=pacer.duty if pacer else duty(), paused=round(pacer.paused, 1) if pacer else 0)
+        kinds=record.get("kinds"), sent=sent, **there,
+        pace=pacer.duty if pacer else duty(), paused=round(pacer.paused, 1) if pacer else 0,
+        check="windows" if getattr(p, "check_note", None) else "floor")
 
 
-def check(p, jobs, record):
-    """Read back the headers, the scene table, the first and last piece of each kind and a few in between."""
-    picks = {0, len(jobs) - 1}
+def shown(p, tables):
+    """floor_refresh.show(). The send is finished: whatever goes wrong here only means that the Floor needs its restart."""
+    say("progress", "Showing the new pictures ...", phase="show")
+    try:
+        return floor_refresh.show(p, sys.modules[__name__], tables)
+    except (Exception, SystemExit) as error:            # noqa: BLE001
+        sys.stderr.write(f"the pictures wait for a restart: {error}\n")
+        return "restart", "restart"
+
+
+def list_again(p, header):
+    """floor_list.again(): the NAM list with the kinds in the card's icon store header, without a restart. The kinds are on
+    the card: whatever goes wrong here only means that the list has them after the Floor's restart."""
+    try:
+        return floor_list.again(p, header)
+    except (Exception, SystemExit) as error:            # noqa: BLE001
+        sys.stderr.write(f"the NAM list waits for a restart: {error}\n")
+        return "restart"
+
+
+def check(p, jobs, pieces, todo):
+    """Read back from the card: the headers and tables whole (written or not); a sector of every picture, background and
+    icon that was written; both ends of the first, the last and a middle piece of each kind."""
+    spans = [(sector, blob, what) for what, sector, blob in jobs if what in TABLES]
+    units = {(u[2], len(u[3]) // 512): u for u in todo.units}
+    fresh = [units[at] for *_, ats in pieces for at in ats]
+    spans += [(s, b, u[1]) for (s, b), u in zip(sample(fresh), fresh)]
     by_kind = {}
-    for k, (what, _, _) in enumerate(jobs):
-        by_kind.setdefault(what, []).append(k)
-    for ks in by_kind.values():
-        picks.update({ks[0], ks[-1], ks[len(ks) // 2]})
-    for k in sorted(picks):
-        what, sector, blob = jobs[k]
-        if what == "clear":
-            continue
-        n = len(blob) // 512
-        if n <= 16:
-            got, want = fea.floor_emmc.read(p, sector, n), blob
-        else:
-            got = fea.floor_emmc.read(p, sector, 8) + fea.floor_emmc.read(p, sector + n - 8, 8)
-            want = blob[:8 * 512] + blob[-8 * 512:]
-        if got != want:
-            raise Stop(1, f"Read back of the {what} at sector {sector:#x} differs: send again.")
+    for _, what, sector, blob, ats in pieces:
+        if ats:
+            by_kind.setdefault(what, []).append((sector, blob))
+    for what, some in by_kind.items():
+        for k in sorted({0, len(some) // 2, len(some) - 1}):
+            sector, blob = some[k]
+            n = min(8, len(blob) // 512)
+            spans += [(sector, blob[:n * 512], what), (sector + len(blob) // 512 - n, blob[-n * 512:], what)]
+    bad = differs(p, [(s, b) for s, b, _ in spans])
+    if bad:
+        what = next(w for s, b, w in spans if (s, b) == bad)
+        raise Stop(1, f"Read back of the {what} at sector {bad[0]:#x} differs: send again.")
 
 
 # ---- the look: a few header bytes and the scene table -------------------------------------------------------------------
@@ -681,6 +1016,14 @@ def ram_state(p):
         w = pk.window(HDR)
     finally:
         pk.close()
+    return ram_copies(w)
+
+
+RAM_COPIES = (HDR, BLT - HDR + BLT_SIZE)        # (floor_emmc.read_many's ram: the three next to each other)
+
+
+def ram_copies(w):
+    """ram_state()'s answer, of the bytes from HDR on."""
     hdr = w[:fea.HDR_SECTORS * 512]
     stb = w[STB - HDR:STB - HDR + 1024]
     blt = w[BLT - HDR:BLT - HDR + BLT_SIZE]
@@ -743,8 +1086,8 @@ def icons_target(ihdr, icon_tab=None, kinds=None):
     """The icon store header's first sectors (ihdr) as every look leaves them (look and live): no picture at the NAM ids
     in its map, the capture slot table icon_tab (None: the header's own), and no slot pointing at a picture that map had
     at a NAM id (_old_nam_icons); kinds ({slot: kind}, nam.kinds): those slots' kind bytes (ICON_KINDS), the others as
-    they are (None: all as they are). The Floor reads the kinds from the card once a boot (m4/amp_list.s): no RAM copy
-    is written."""
+    they are (None: all as they are). The Floor reads the kinds from the card itself, once a boot (m4/amp_list.s) and
+    when list_again() has it read them once more: no RAM copy is written."""
     new = bytearray(clear_icon_nam_map(ihdr))
     tab = icon_tab if icon_tab is not None else bytes(ihdr[ICON_SLOTS:ICON_SLOTS + 256])
     new[ICON_SLOTS:ICON_SLOTS + 256] = _no_old_fill(tab, _old_nam_icons(ihdr))
@@ -765,16 +1108,63 @@ def icon_ram_writes(ram, card, icon_tab=None):
             _diff(ICON_RAM, ICON_MAP_AT, ram[ICON_MAP_AT:ICON_SLOTS], new[ICON_MAP_AT:ICON_SLOTS]))
 
 
+class LookedAt:
+    """What a look needs of the Floor, read in one peek window (~2 s each): the headers, the manifest and the tables on the
+    card, and the copies of them in RAM. read() and write() are floor_emmc's; what is written here is read back from here,
+    as the Floor said that it wrote it. floor_check's command does the checking of the writes from then on, where it can."""
+    RAM = (RAM_COPIES, (ICON_RAM, ICON_SLOTS + 256))
+
+    def __init__(self, p):
+        self.spans, self.wrote = [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, ICON_SECTORS), (fm.SECTOR, 16)], False
+        seen = floor_check.ahead(p)
+        *card, copies, icons = fea.floor_emmc.read_many(p, self.spans, seen=seen, ram=self.RAM)
+        self.held, self.copies = [bytearray(data) for data in card], (copies, icons)
+        floor_check.start(p, seen)
+
+    def _place(self, sector, count):
+        """(the span's bytes, where in them), or None: not read here."""
+        for (first, n), data in zip(self.spans, self.held):
+            if first <= sector and sector + count <= first + n:
+                return data, (sector - first) * 512
+        return None
+
+    def read(self, p, sector, count):
+        data, at = self._place(sector, count)
+        return bytes(data[at:at + count * 512])
+
+    def write(self, p, sector, blob):
+        self.wrote = True
+        fea.floor_emmc.write(p, sector, blob)
+        data, at = self._place(sector, len(blob) // 512)
+        data[at:at + len(blob)] = blob
+
+    def manifest(self, p, obj):
+        """fm.write()'s answer."""
+        self.wrote = True
+        manifest = fm.write(p, fea.floor_emmc, obj)
+        data, at = self._place(fm.SECTOR, fm.SECTORS)
+        data[at:at + fm.SIZE] = fm.pack(manifest)
+        return manifest
+
+    def ram(self, p):
+        """The RAM copies (of Focus View, of the chain icons) as they are after the writes: a screen that opened meanwhile has
+        read the card as it was before them."""
+        if self.wrote:
+            _, *self.copies = fea.floor_emmc.read_many(p, [(fm.SECTOR, 1)], ram=self.RAM)
+        return self.copies
+
+
 def look(inp, record_path):
     import bg_store
     rec = load_record(record_path)
     slots_a, slots_b, mode, table = look_bytes(inp, rec)
     nam_tab, icon_tab, nam_slots, caps = capture_slots(inp, rec)
     p = connect()
-    icons_ram = None
+    icons_ram = listed = None
     blocks, bmiss = None, []
     try:
-        hdr = fea.floor_emmc.read(p, fea.STORE, fea.HDR_SECTORS)
+        card = LookedAt(p)
+        hdr = card.read(p, fea.STORE, fea.HDR_SECTORS)
         # (the record's hash, of this header or of it with the NAM ids' map entries cleared: a look cut off between saving
         # the record and writing the header below)
         sha = rec["pictures_sha"]
@@ -802,40 +1192,42 @@ def look(inp, record_path):
         # RAM copies last. A look cut off in its RAM writes (a lost USB link) leaves a manifest that names the slots the
         # headers have, and the next look finishes the RAM copies. (Between the header and the manifest writes a cut
         # still leaves the manifest one look behind until the next look: two eMMC writes apart.)
-        icons = _look_icons_emmc(p, icon_tab, rec, emmc, inp.get("nam_kinds"))
+        icons = _look_icons_emmc(p, card, icon_tab, rec, emmc, inp.get("nam_kinds"))
         manifest = None
         if new[:SLOTS] != hdr[:SLOTS]:                  # set A's map cleared at the NAM ids: the pictures hash changes.
             sha = fm.pictures_sha(new)                  # The manifest and RECORD take it before the header is written
-            state, old, _ = fm.parse(fm.read(p, fea.floor_emmc))     # (the check above takes the header either way)
+            state, old, _ = fm.parse(fm.read(p, card))     # (the check above takes the header either way)
             if state == "ok" and old["pictures_sha"] != sha and fm.matches(hdr, old["pictures_sha"]):
-                manifest = fm.write(p, fea.floor_emmc, dict(old, pictures_sha=sha))
+                manifest = card.manifest(p, dict(old, pictures_sha=sha))
                 emmc.append("manifest")
             rec["pictures_sha"] = sha
             save_record(record_path, rec)
         if changed:                                     # only the sectors that changed (header sectors 3, 4-5, 9-10)
             lo, hi = changed[0], changed[-1] + 1
-            fea.floor_emmc.write(p, fea.STORE + lo, new[lo * 512:hi * 512])
+            card.write(p, fea.STORE + lo, new[lo * 512:hi * 512])
             emmc.append(f"header sectors {lo}..{hi - 1}")
         if blt is not None:
-            if (block_look.parse(fea.floor_emmc.read(p, block_look.BL_SEC, block_look.BL_SECS)) or {}) != block_look.parse(blt):
-                fea.floor_emmc.write(p, block_look.BL_SEC, blt)
+            if (block_look.parse(card.read(p, block_look.BL_SEC, block_look.BL_SECS)) or {}) != block_look.parse(blt):
+                card.write(p, block_look.BL_SEC, blt)
                 emmc.append("block table")
             blocks = "saved"
-        cur = fea.floor_emmc.read(p, bg_store.STORED_SEC, 2)
+        cur = card.read(p, bg_store.STORED_SEC, 2)
         if cur != table:
-            fea.floor_emmc.write(p, bg_store.STORED_SEC, table)
+            card.write(p, bg_store.STORED_SEC, table)
             emmc.append("scene table")
         if nam_slots is not None and nam_slots != rec["captures"]["slots"]:
             rec["captures"]["slots"] = nam_slots
             rec["nam"] = {k: v["picture"] for k, v in nam_slots.items() if v["picture"]}   # (the record's file names: as sent)
-            if fm.parse(fm.read(p, fea.floor_emmc))[0] != "foreign":
-                manifest = fm.write(p, fea.floor_emmc, fm.build(rec, rec.get("packs") or {}))
+            old = fm.read(p, card)
+            if fm.parse(old)[0] != "foreign":
+                manifest = card.manifest(p, fm.build(rec, rec.get("packs") or {}, index=fm.index_kept(old, new)))
                 emmc.append("manifest")
                 rec["packs"] = dict(manifest["packs"], names=manifest["names"], by=manifest["by"])
             save_record(record_path, rec)
+        copies, icon_copy = card.ram(p)
         if icons is not None:
-            icons_ram = _look_icons_ram(p, *icons, icon_tab)
-        ram_hdr, ram_stb, ram_blt = ram_state(p)
+            icons_ram = _look_icons_ram(p, *icons, icon_copy, icon_tab)
+        ram_hdr, ram_stb, ram_blt = ram_copies(copies)
         if blt is not None and ram_blt is not None:     # (the block table's copy: only where the firmware put one)
             for addr, blob in blt_writes(ram_blt, blt):
                 p.write_bulk(addr, blob) if len(blob) >= 32 else p.write(addr, blob)
@@ -855,6 +1247,8 @@ def look(inp, record_path):
                 else:
                     p.write(addr, blob)
             ram = "live" if ram_stb is not None else "live-no-table"
+        if icons is not None and inp.get("nam_kinds"):
+            listed = list_again(p, icons[0])
     finally:
         p.close()
     text = {"live": "On the Floor now: Focus View shows it when it next draws (another block, or Home twice).",
@@ -865,18 +1259,18 @@ def look(inp, record_path):
         text += f" Not on the Floor yet, so those slots show what they did: {', '.join(caps)}. Send to Floor first for them."
     if blocks == "no-firmware":
         text += " Block looks are not on the Floor: its firmware can't show a look for one block."
-    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, manifest=manifest, missing_captures=caps,
+    say("look", text, ram=ram, emmc=emmc, mode=mode, icons_ram=icons_ram, list_ram=listed, manifest=manifest, missing_captures=caps,
         blocks=blocks, missing_pictures=bmiss,
         slots={k: v["ident"] or v["picture"] for k, v in (nam_slots or {}).items()} if nam_slots is not None else None,
         kinds=kinds_said(inp.get("nam_kinds")) if icons is not None else None)
 
 
-def _look_icons_emmc(p, icon_tab, rec, emmc, kinds=None):
+def _look_icons_emmc(p, card, icon_tab, rec, emmc, kinds=None):
     """The icon store header on the eMMC (its sectors 0..4) as icons_target makes it (every look): no picture at the NAM
     blocks' preset ids in its map, and, when the file lists capture slots, their table (icon_tab, 1920; a slot with no
     icon holds 0xffff), without the old fill, and the kinds the file lists (2176); map, table and kinds in one write. -> (the header's first 5 sectors as written,
     as they were), for _look_icons_ram; None when the Floor has no icon store and the file changes no slot."""
-    ihdr = fea.floor_emmc.read(p, fea.ICON_STORE, 5)
+    ihdr = card.read(p, fea.ICON_STORE, 5)
     if icon_tab is not None:
         cap = rec["captures"]
         if ihdr[:4] != b"HXPI" or struct.unpack_from("<H", ihdr, 12)[0] != cap.get("icon_pictures"):
@@ -889,22 +1283,17 @@ def _look_icons_emmc(p, icon_tab, rec, emmc, kinds=None):
     changed = [s for s in range(5) if new[s * 512:(s + 1) * 512] != ihdr[s * 512:(s + 1) * 512]]
     if changed:
         lo, hi = changed[0], changed[-1] + 1
-        fea.floor_emmc.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
+        card.write(p, fea.ICON_STORE + lo, bytes(new[lo * 512:hi * 512]))
         emmc.append(f"icon header sectors {lo}..{hi - 1}")
     return new, ihdr
 
 
-def _look_icons_ram(p, new, ihdr, icon_tab=None):
+def _look_icons_ram(p, new, ihdr, ram, icon_tab=None):
     """The RAM copy of the icon store header (icon_ram_writes: its capture slot table, then its map entries at the NAM
-    ids), when the chain icons have loaded this store (else they read the new one at their first paint). -> "live",
+    ids), when the chain icons have loaded this store (ram: as it is now; else they read the new one at their first paint). -> "live",
     "next-open", "restart" or "same"."""
-    import floor_peek
-    same = new == ihdr
-    pk = floor_peek.Peek(p.ctl)                 # (also when the eMMC had the table already: a look cut off after its eMMC
-    try:                                        # write left the RAM copy behind, and this look finishes it)
-        ram = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
-    finally:
-        pk.close()
+    same = new == ihdr                          # (also when the eMMC had the table already: a look cut off after its eMMC
+                                                # write left the RAM copy behind, and this look finishes it)
     if ram[:4] != b"HXPI":
         return "same" if same else "next-open"
     if clear_icon_nam_map(ram)[:ICON_SLOTS] != new[:ICON_SLOTS]:
@@ -941,7 +1330,7 @@ BLT_RECHECK = 10.0      # s between two reads (one peek window) for a block tabl
 #            checks it, so nothing is called that was not seen there.
 #   "all":   0x2808a0ad() (INVALIDATE_ALL: both layers' bytes), called straight: nothing of ours runs. The full repaint
 #            tried from the button task on 2026-11-16 (rt_inval.s).
-PAINT_STUB = 0x29F02400         # free SDRAM: not floor_emmc's STUB / results (0x29F02000..0x29F02080), not patch_atomic's
+PAINT_STUB = 0x29F02400         # free SDRAM: not floor_emmc's stubs / results (0x29F02000..0x29F020C4), not patch_atomic's
                                 # 0x29F02100, not BUF (0x29F20000..), far below Look A (0x29F60000..0x29FA0000)
 REPAINT = 0x2808A061
 INVALIDATE_ALL = 0x2808A0AD
@@ -1032,37 +1421,27 @@ def _ram_kind(ram, emmc, sections, clear):
     return "restart" if any(ram[lo:hi] != emmc[lo:hi] for lo, hi in sections) else "live"
 
 
-def read_state(p, gap=None, seen=None):
-    """The Floor's look state (LiveState): one peek window for the eMMC (read_many: the picture store header, the icon store
-    header's first sectors, and the 16 sectors from the manifest to the scene table), one for Focus View's RAM copies (the
-    header and the scene table, one window apart), one for the chain icons' (only with an icon store). `gap` seconds
-    between the windows. With the developer file, the fast transfer is enabled too (the save needs it). seen: as
+def read_state(p, seen=None):
+    """The Floor's look state (LiveState), from one peek window: the eMMC (read_many: the picture store header, the icon store
+    header's first sectors, and the 16 sectors from the manifest to the scene table), Focus View's RAM copies (the header
+    and the tables) and the chain icons'. With the developer file, the fast transfer is enabled too (the save needs it). seen: as
     read_many's (the first window's other bytes: the paint stub's check)."""
     import bg_store
-    gap = LIVE_GAP if gap is None else gap
-    hdr, icons, tail = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, ICON_SECTORS),
-                                                     (fm.SECTOR, 16)], seen=seen)
+    hdr, icons, tail, ram_copy, icon_copy = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, ICON_SECTORS),
+                                                     (fm.SECTOR, 16)], seen=seen, ram=[RAM_COPIES, (ICON_RAM, ICON_SLOTS + 256)])
     if hdr[:4] != fea.MAGIC or hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC:
         raise Stop(4, "No pictures for live looks on the Floor yet: Update your Floor first.", why="no-store")
     stb = tail[(bg_store.STORED_SEC - fm.SECTOR) * 512:][:1024]
     blt = tail[(block_look.BL_SEC - fm.SECTOR) * 512:][:BLT_SIZE]
     manifest = tail[:fm.SIZE]
-    _pause(p, gap)
-    ram_hdr, ram_stb, ram_blt = ram_state(p)
+    ram_hdr, ram_stb, ram_blt = ram_copies(ram_copy)
     ram = _ram_kind(ram_hdr, hdr, [(0, SLOTS), (bg_store.BG_HDR, bg_store.BG_HDR + 12)], clear_nam_maps)
     icon_ram, icons_ram = None, None
     if icons[:4] == b"HXPI":
-        import floor_peek
-        _pause(p, gap)
-        pk = floor_peek.Peek(p.ctl)
-        try:
-            w = pk.window(ICON_RAM)[:ICON_SLOTS + 256]
-        finally:
-            pk.close()
-        icon_ram = w if w[:4] == b"HXPI" else None
+        icon_ram = icon_copy if icon_copy[:4] == b"HXPI" else None
         icons_ram = _ram_kind(icon_ram, icons, [(0, ICON_SLOTS)], clear_icon_nam_map)
     bulk = bool(getattr(p, "bulk", False))
-    if not bulk and have_developer_file():
+    if not bulk:
         try:
             p.enable_bulk()
             bulk = True
@@ -1199,7 +1578,7 @@ def _ram_icon_tab(ram, runs):
 
 
 def _bulk_runs(runs, regions):
-    """With the fast transfer, a write of 32..496 bytes is one request after the pointer's three, so the runs that fall in
+    """With the fast transfer, 32 bytes up to BULK_CHUNK are one request after the pointer's three, so the runs that fall in
     one region [(address, the region's bytes as they must become)] go as one write: from the first changed byte to the
     last, the bytes between them the region's own (unchanged ones as they are), at least 32 bytes where the region has
     them. A category's scene changes up to a few hundred slot bytes in a dozen runs (about 300 requests byte by byte):
@@ -1223,7 +1602,7 @@ def _bulk_runs(runs, regions):
 
 
 def requests_for(writes):
-    """The poke requests [(address, bytes)] take: the pointer (3) and a byte a request, or 496 bytes a request in bulk."""
+    """The poke requests [(address, bytes)] take: the pointer (3) and a byte a request, or BULK_CHUNK a request in bulk."""
     return sum(3 + (len(b) if len(b) < 32 else -(-len(b) // fea.floor_poke.BULK_CHUNK)) for _, b in writes)
 
 
@@ -1257,7 +1636,7 @@ def live_save(p, st, record_path, rec, between=None, commit=None, gap=None):
     if plan is None:
         return None
     if not st.bulk:
-        raise Stop(1, "Saving the look on the Floor needs the developer file (HX_LIVE_JSON) for this build.",
+        raise Stop(1, "Saving the look on the Floor needs the fast transfer, which this firmware did not take.",
                    why="no-developer-file", unsaved=True)
     spans, what = [(sector, blob) for _, sector, blob in plan["emmc"]], [w for w, _, _ in plan["emmc"]]
     manifest = None
@@ -1274,7 +1653,7 @@ def live_save(p, st, record_path, rec, between=None, commit=None, gap=None):
         rec["captures"]["slots"] = plan["slots"]
         rec["nam"] = {k: v["picture"] for k, v in plan["slots"].items() if v["picture"]}
         if fm.parse(st.manifest)[0] != "foreign":
-            manifest = fm.build(rec, rec.get("packs") or {})
+            manifest = fm.build(rec, rec.get("packs") or {}, index=fm.index_kept(st.manifest, st.emmc_hdr))
             spans.append((fm.SECTOR, fm.pack(manifest)))
             what.append("manifest")
     if spans:
@@ -1284,6 +1663,8 @@ def live_save(p, st, record_path, rec, between=None, commit=None, gap=None):
         except fea.floor_emmc.WriteFailed as e:
             e.names = ([what[k] for k in e.written], [what[k] for k in e.not_written])
             raise
+    kinds = slice(ICON_KINDS, ICON_KINDS + 128)
+    relist = plan["icons"][kinds] != st.emmc_icons[kinds]
     st.emmc_hdr, st.emmc_icons, st.emmc_stb = plan["hdr"], plan["icons"], plan["stb"]
     if plan.get("blt") is not None:
         st.emmc_blt = plan["blt"]
@@ -1298,7 +1679,16 @@ def live_save(p, st, record_path, rec, between=None, commit=None, gap=None):
     if "next-open" in (st.ram, st.icons_ram) or blocks_waiting(st, (plan.get("shown") or {}).get("blt")):
         _pause(p, LIVE_GAP)
         late = _catch_up(p, st, plan)
-    return {"emmc": what, "manifest": manifest, "late": late, "ram": st.ram, "icons_ram": st.icons_ram}
+    listed = None
+    if relist:                                          # (kinds seldom change: the Floor's own check only then, a window or two)
+        (gap or (lambda: _pause(p, LIVE_GAP)))()
+        try:
+            floor_check.start(p)
+        except Exception as error:                      # noqa: BLE001  (the save is done: list_again says "restart")
+            floor_check.drop(p, str(error))
+        listed = list_again(p, plan["icons"])
+        p.checker = None
+    return {"emmc": what, "manifest": manifest, "late": late, "ram": st.ram, "icons_ram": st.icons_ram, "list_ram": listed}
 
 
 def saved_as(st, spans):
@@ -1867,11 +2257,56 @@ def _stdin_commands():
     return q
 
 
-def status(record_path, backfill=False, full=False):
+class PresetSums:
+    """floor_presets.py's answer beside another reader's. begin(), then end() with the window's bytes at `seen`, or alone(). What
+    fails here is said in `why` and stops nothing else; only a lost bridge is the caller's too. path None: nothing is asked."""
+
+    def __init__(self, path):
+        self.path, self.code, self.count, self.why = path, None, None, ""
+        self.seen = {}
+        if path and os.path.exists(path):
+            os.remove(path)
+
+    def _try(self, do, *given):
+        try:
+            return do(*given)
+        except hx_link.BridgeError:
+            raise
+        except (Exception, SystemExit) as e:    # noqa: BLE001
+            self.why = str(e.code if isinstance(e, SystemExit) else e) or type(e).__name__
+
+    def begin(self, p):
+        """Before the sectors are read: the Floor reads its presets to below floor_presets.FREE."""
+        if self.path:
+            self.code = self._try(floor_presets.work_out, p)
+            self.seen = floor_presets.places(self.code) if self.code else {}
+
+    def end(self):
+        if self.code:
+            code, self.code = self.code, None
+            if all(isinstance(there, bytes) for there in self.seen.values()):
+                self._keep(self._try(floor_presets.taken, code, self.seen))
+            else:
+                self.why = "the window was not read"
+
+    def alone(self, p):
+        if self.path:
+            self._keep(self._try(floor_presets.sums, p))
+
+    def _keep(self, got):
+        if got is not None:
+            self._try(floor_presets.save, self.path, got)
+            self.count = None if self.why else sum(one is not None for one in got)
+
+    def said(self):
+        return {"presets": self.count, "presets_why": self.why} if self.path else {}
+
+
+def status(record_path, backfill=False, full=False, presets=None):
     """One "status" event (the shape is in docs/PICTURE_STORE.md "status --json"). The ways in, fastest first: the
     firmware's identify query (its manifest, one request); the eMMC through the poke (one peek window; also says whether
-    there is a store when there is no manifest). A Floor that answers neither: firmware.artPacks false."""
-    rec = None
+    there is a store when there is no manifest). A Floor that answers neither: firmware.artPacks false. presets: --presets' file."""
+    rec, sums = None, PresetSums(presets)
     if record_path:
         try:
             rec = load_record(record_path)
@@ -1892,7 +2327,8 @@ def status(record_path, backfill=False, full=False):
         out["firmware"] = dict(floor_info.firmware(reply), artPacks=False)
         if out["firmware"]["feat"] is not None and "art" not in out["firmware"]["feat"]:
             out["manifest_why"] = "this firmware has no Floor pictures (built without the DSP meter and Focus View)"
-            return _report(out)
+            sums.alone(p)
+            return _report(out, sums)
         if out["firmware"]["identify"]:
             out["firmware"]["artPacks"] = True
             state, man, why = fm.parse(reply.get("mf"))
@@ -1900,10 +2336,16 @@ def status(record_path, backfill=False, full=False):
             if state == "ok":
                 _from_manifest(out, man, rec)
                 if not (full or backfill):
-                    return _report(out)
+                    sums.alone(p)
+                    return _report(out, sums)
+        sums.begin(p)
         try:
-            hdr, ihdr, tail = fea.floor_emmc.read_many(p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, 1),
-                                                           (fm.SECTOR, 16)])
+            try:
+                hdr, ihdr, tail, *ram = fea.floor_emmc.read_many(
+                    p, [(fea.STORE, fea.HDR_SECTORS), (fea.ICON_STORE, 1), (fm.SECTOR, 16)], seen=sums.seen,
+                    ram=[(HDR, 8)] if full else (), **({"start": floor_presets.FREE} if presets else {}))
+            finally:
+                sums.end()
         except (SystemExit, fea.floor_poke.hx_ctl.HxError) as e:
             text = str(e.code if isinstance(e, SystemExit) else e)
             if isinstance(e, fea.floor_poke.hx_ctl.HxError) and not any(w in text for w in ("refused", "unexpected reply")):
@@ -1912,16 +2354,15 @@ def status(record_path, backfill=False, full=False):
                 raise Stop(1, f"Can't read the Floor's eMMC for a back-fill ({text}).", why="unsupported") from None
             if not out["firmware"]["identify"]:
                 out["manifest_why"] = f"this firmware cannot be read: no identify query, and the eMMC read failed ({text})"
-            return _report(out)
+            return _report(out, sums)
         _from_emmc(out, rec, hdr, ihdr, tail)
         if full:
-            ram_hdr = ram_state(p)[0]
-            out["focus_read"] = ram_hdr is not None
+            out["focus_read"] = ram[0][:4] == fea.MAGIC          # (the store header Focus View drew from)
         if backfill:
             _backfill(p, out, rec, hdr, ihdr)
     finally:
         p.close()
-    return _report(out)
+    return _report(out, sums)
 
 
 def scenes(record_path=None):
@@ -1950,9 +2391,9 @@ def scenes(record_path=None):
     try:
         # (the block table's sectors and the scene table's are next to each other: one read; on a firmware without the
         # block table its sectors are only read)
-        tail = fea.floor_emmc.read_many(p, [(block_look.BL_SEC, block_look.BL_SECS + 2)])[0]
-        _pause(p, LIVE_GAP)
-        _, ram_stb, ram_blt = ram_state(p)
+        # (and Focus View's copies of both, in the same window)
+        tail, ram = fea.floor_emmc.read_many(p, [(block_look.BL_SEC, block_look.BL_SECS + 2)], ram=[RAM_COPIES])
+        _, ram_stb, ram_blt = ram_copies(ram)
     finally:
         p.close()
     card, ram = entries(tail[BLT_SIZE:]), entries(ram_stb)
@@ -2033,13 +2474,14 @@ def _backfill(p, out, rec, hdr, ihdr):
     except hx_link.BridgeError:
         raise
     except (Exception, SystemExit) as e:        # noqa: BLE001
-        raise Stop(1, f"A back-fill writes to the Floor and needs the developer file (HX_LIVE_JSON) for this build ({e}).",
+        raise Stop(1, f"A back-fill writes to the Floor and needs the fast transfer ({e}).",
                    why="no-developer-file") from None
     man = fm.write(p, fea.floor_emmc, fm.from_store(hdr, ihdr, rec))
     out.update(manifest=man, manifest_state="ok", manifest_why="", backfilled=man["backfill"])
 
 
-def _report(out):
+def _report(out, sums):
+    out.update(sums.said())
     if out["via"] is None:
         words = "Can't read what is on this Floor: its firmware has no Art packs (" + (out["manifest_why"] or "no answer") + ")"
     elif out["store"] is False:
@@ -2097,8 +2539,10 @@ def _main(argv):
             if "--pace" in a and PACE is None:
                 raise Stop(1, "--pace takes a duty above 0 and at most 1", why="error")
             duty()
+        if "--presets" in a and (flag("--presets") or "--").startswith("--"):
+            raise Stop(1, "--presets takes a file", why="error")
         if a[0] == "status":
-            status(record, backfill="--backfill" in a, full="--full" in a)
+            status(record, backfill="--backfill" in a, full="--full" in a, presets=flag("--presets"))
             return 0
         if a[0] == "paint":
             paint_once(how)
@@ -2122,8 +2566,8 @@ def _main(argv):
                 pieces=len(jobs), bytes=sum(len(b) for _, _, b in jobs), pictures=rec["pictures"], size=rec["size"],
                 backgrounds=len(rec["scenes"]), icons=rec["icons"])
         elif a[0] == "send":
-            look_a = True if "--look-a" in a else False if "--no-look-a" in a else fea.look_a_running()
-            send(inp, record, look_a)
+            look_a = True if "--look-a" in a else False if "--no-look-a" in a else None        # (None: as the Floor is)
+            send(inp, record, look_a, full="--full" in a)
         elif a[0] == "live":
             return live(flag("--input"), record, None if "--once" in a else _stdin_commands(), once="--once" in a,
                         paint=how, hold=hold)

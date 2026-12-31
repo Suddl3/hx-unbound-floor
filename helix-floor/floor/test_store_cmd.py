@@ -615,7 +615,7 @@ def test_lite_release_ops():
     """The lite release (the release profile in full, fn_profile.RELEASE: the lite store modules, nc_feat
     FEAT_EMMC | FEAT_AFB = 5): every debug op test_release_ops names and the Lite pool push (0x4C POOL, a debug op:
     FEAT_DEBUG | FEAT_AFB) answers -3; INFO carries the lite keys 36 (the capacity words and highest entry ends, read
-    lock-free) and 37 (the feed's words; LREQ / LRES 0: no POOL request can reach a release); every other op answers as in
+    lock-free) and 37 (the feed's words; LREQ / LRES 0: no POOL request can reach a release; then the engine watch's WATCH); every other op answers as in
     the lite debug twin (where 0x4C answers, here -62: nothing staged)."""
     assert NS.switches(LITE_RELEASE_ENV)["lite"] and not NS.switches(LITE_RELEASE_ENV)["debug"]
     assert NS.features(LITE_RELEASE_ENV) == NS.FEAT_EMMC | NS.FEAT_AFB == 5
@@ -629,7 +629,7 @@ def test_lite_release_ops():
         assert got[op] == ref[op] and got[op] != ("err", -3), (hex(op), got[op], ref[op])
     fl = booted(env=LITE_RELEASE_ENV)
     info = fl.op({1: 0})[1]
-    assert len(info[36]) == 4 and len(info[37]) == 6 and info[37][4:] == [0, 0], (info.get(36), info.get(37))
+    assert len(info[36]) == 4 and len(info[37]) == 7 and info[37][4:] == [0, 0, 0], (info.get(36), info.get(37))
     assert fl.arm() == ("ok", {14: 1}) and fl.op({1: 0x4C, 11: 1, 15: 1, 3: 2}) == ("err", -3)   # (cap only: -3 too)
     assert fl.sb("LREQ") == 0
 

@@ -52,7 +52,7 @@ Each call (one 16-sample mono block of the NAM block's instance; I0 / I8 = the i
              each such read stalls the core). Then items from S_INIT_POS
              (item words consumed) and the place inside an item (W_DST, W_REM, W_VADD, W_OP), summing every table
              word read (W_SUM, from the range list's sum), until INIT_WORDS SDRAM words are used (a header counts
-             2, a copied word 1, a word of a fill into SDRAM 1; an F_FREE fill, the near rings and the head ring, all at once: 6,976 words in the
+             2, a copied word 1, FILL_WORDS = 8 words of a fill into SDRAM 1: it only writes; an F_FREE fill, the near rings and the head ring, all at once: 6,976 words in the
              first item call). Each header is bounded before its item writes (fix R13, R14): 1 <= count <= 0xFFFF
              (checked by a shift, an image constant), a fill's count a multiple of 8, and the offset inside the
              range its bits 26-31 pick with count <= the room left in it (hi - offset; no addition that can wrap,
@@ -62,7 +62,7 @@ Each call (one 16-sample mono block of the NAM block's instance; I0 / I8 = the i
              fill: the 8-word pattern at W_PAT (I12 circular) repeated, a dual move a word. The last item done: the
              sum against the table's (wrong: REFUSED, CHECKSUM, silent until a call gap), else S_STATE = PLAY: the
              next call plays, the table having set the fade's first gain (W_FADE = 1 / FADE_SAMPLES) and the
-             rolling checksum's start. 148 calls (27 pre-pass); the largest 9,998 instructions (the first item call).
+             rolling checksum's start. 65 calls (27 pre-pass); the largest 9,998 instructions (the first item call).
   FN_REINIT  CALLable from any state (SISD: PEYEN clear; uses R0 only): S_STATE = INIT, S_REASON = NONE, S_INITS + 1,
              S_INIT_POS = W_REM = W_PRE = 0, W_BASE[0] = 0 (W_SUM: set by the pre-pass's first call). The next Model 2 call whose checks pass starts INIT
              from the table's start (a full init: every borrowed word rewritten). Used by the gap, the dispatch,
@@ -343,7 +343,7 @@ def equs(tables_base=None):
              SDRAM_NEED=SDRAM_NEED, I0_LO=L.OWN_I0_RANGE[0], I0_HI=L.OWN_I0_RANGE[1] - L.INST_DM_WORDS + 1,
              I8_LO=L.OWN_I8_RANGE[0], I8_HI=L.OWN_I8_RANGE[1] - L.INST_PM_WORDS + 1, BLOCK_CTR=L.BLOCK_CTR,
              FADE_STEP=FADE_STEP, WSUM_WORDS=L.WSUM_WORDS,
-             INIT_WORDS=L.INIT_WORDS, PDATA=L.PDATA)
+             INIT_WORDS=L.INIT_WORDS, FILL_SHIFT=FILL_SHIFT, PDATA=L.PDATA)
     v.update({k: getattr(L, k) for k in dir(L) if k.startswith(("S_", "ST_", "RS_")) and isinstance(getattr(L, k), int)})
     return "".join(f".equ {k}, {x:#x}\n" if x >= 0 else f".equ {k}, {x}\n" for k, x in v.items())
 
@@ -845,6 +845,8 @@ SEL_ABS, SEL_I0, SEL_I8, SEL_SD = range(4)
 F_FILL, F_FREE = 1 << 24, 1 << 25        # item header flags (below)
 KEY_MASK = 0x033FFFFF                    # a header's offset, base, F_FILL, F_FREE (not the value base, not the range)
 RNG_NONE = (0x7FFFFFFF, 0)               # an unused range: matches no item
+BUILTIN_SUM = 0x5BFB5131                 # the built-in table's sum in the first releases (fn1_layout.LIMIT_V1), kept in every one:
+#                                          a stored capture brings the sum of its whole table, structure words included
 RUN_MAX = 512                            # the rolling checksum's runs: at most this many words (multiples of 8)
 SDRAM_NEED = MAP.sdram_total             # the far rings and their mirrors (0xBD00)
 FADE_STEP = struct.unpack("<I", struct.pack("<f", 1.0 / L.FADE_SAMPLES))[0]
@@ -1051,6 +1053,9 @@ def model_table(w=None):
         items += [h | k << 26, n] + pay
     lst = [x for r in rng + [RNG_NONE] * (RNG_N - len(rng)) for x in r]
     body = [RNG_WORDS] + lst + items
+    assert len(rng) < RNG_N                               # the last, unused range's hi takes up what changed structure words (the
+    body[RNG_WORDS] = ((BUILTIN_SUM - sum(body)) & M32 if w is None else   # deadlines) add to the sum; its lo alone refuses every item
+                       model_table()[MODEL_HDR + RNG_WORDS])
     tab = [MODEL_MAGIC, len(body), sum(body) & M32] + body
     _TABLES[key] = tab
     if w is None:
@@ -1062,6 +1067,8 @@ _TABLES = {}
 ITEMS_OFF = MODEL_HDR + 1 + RNG_WORDS    # the items' first word in the table
 
 
+FILL_SHIFT = 3                           # INIT: a fill's words written for one of the budget, 1 << FILL_SHIFT
+FILL_WORDS = 1 << FILL_SHIFT
 INIT_FIRST = L.INIT_WORDS - 1 - RNG_WORDS      # the pre-pass's first call: the range list (its length word and
 assert INIT_FIRST >= 8                          # RNG_WORDS) and this many item words, INIT_WORDS table words in all
 
@@ -1077,8 +1084,8 @@ def pre_calls(tab=None):
 
 def init_calls(tab=None):
     """The calls FN_INIT takes for model table tab (default the built one), as the kernel slices it: the pre-pass's
-    (pre_calls()), then INIT_WORDS SDRAM words a call (a header 2, a copied word 1, a fill's word 1 in whole columns
-    of 8; an F_FREE fill all at once, outside the budget; a header is read even past the budget), the last item's
+    (pre_calls()), then INIT_WORDS SDRAM words a call (a header 2, a copied word 1, a fill's column of FILL_WORDS
+    words 1; an F_FREE fill all at once, outside the budget; a header is read even past the budget), the last item's
     call setting PLAY."""
     tab = model_table() if tab is None else tab
     k, rem, fill, free, calls = ITEMS_OFF, 0, False, False, pre_calls(tab)
@@ -1096,16 +1103,14 @@ def init_calls(tab=None):
             if free:
                 x = rem
             else:
-                x = min(rem, b)
-                if fill:
-                    x &= -8
-                b -= x
+                x = min(rem, b * FILL_WORDS if fill else b)
+                b -= x // FILL_WORDS if fill else x
                 if x <= 0:
                     break
             rem -= x
 
 
-HOLD_CALLS = 1352                        # a trip's HOLD calls: HOLD_BLOCKS - init_calls() (build() checks it)
+HOLD_CALLS = 1435                        # a trip's HOLD calls: HOLD_BLOCKS - init_calls() (build() checks it)
 
 
 # The checks of FN_GUARD (role 1, every call), the dispatch, INIT, FN_REINIT, the rolling checksum and the fade:
@@ -1256,7 +1261,6 @@ fn_go:
     I5 = DM(FN_BASE + S_INIT_POS);
     MODIFY(I5, MODEL_ITEMS);
     R3 = INIT_WORDS;                    // this call's budget: SDRAM words read or written
-    R8 = -8;
     R9 = 2;
     R10 = 7;
     R15 = KEY_MASK;
@@ -1306,15 +1310,16 @@ fn_it:
     R0 = R0 + R5;
     I4 = R0;
 fn_ic:                                  // R2 > 0 words of the item left
-    R0 = PASS R2;
+    R0 = PASS R2, R5 = R3;
     BTST R7 BY 1;
     IF NOT SZ JUMP fn_in;               // F_FREE: all of it now
-    R0 = MIN(R2, R3);
-    BTST R7 BY 0;
-    IF NOT SZ R0 = R0 AND R8;           // a fill: whole columns (8 words)
-    R3 = R3 - R0;
-    R0 = PASS R0;
+    BTST R7 BY 0;                       // a fill only writes: FILL_WORDS words (a whole column) for one of the
+    IF NOT SZ R5 = ASHIFT R3 BY FILL_SHIFT;     // budget (SZ stays clear: a result of 0 is a budget used up)
+    R0 = MIN(R2, R5);
+    R5 = PASS R0;
+    IF NOT SZ R5 = ASHIFT R0 BY -FILL_SHIFT;
     IF LE JUMP fn_ix;                   // the budget is used up
+    R3 = R3 - R5;
 fn_in:
     R2 = R2 - R0;
     BTST R7 BY 0;

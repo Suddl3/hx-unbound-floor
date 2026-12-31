@@ -34,7 +34,7 @@ def test_buffer_ends_below_look_a():
 def test_long_transfers_go_in_pieces(monkeypatch):
     fe = load()
     sent = []
-    monkeypatch.setattr(fe, "_write", lambda p, s, d: sent.append(("w", s, len(d) // 512)))
+    monkeypatch.setattr(fe.Writer, "_piece", lambda w, s, d, notes: sent.append(("w", s, len(d) // 512)))
     monkeypatch.setattr(fe, "_read", lambda p, s, n: sent.append(("r", s, n)) or bytes(n * 512))
     fe.write(None, 0x460000, bytes(1500 * 512))             # one Focus View background: 1500 sectors
     data = fe.read(None, 0x460000, 1500)
@@ -49,7 +49,7 @@ def test_one_transfer_never_reaches_look_a():
     fe = load()
     import pytest
     with pytest.raises(AssertionError):
-        fe._write(None, 0x460000, bytes((fe.MAX + 1) * 512))
+        fe.Writer(None)._piece(0x460000, bytes((fe.MAX + 1) * 512), [])
     with pytest.raises(AssertionError):
         fe._read(None, 0x460000, fe.MAX + 1)
 

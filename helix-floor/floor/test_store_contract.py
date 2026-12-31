@@ -167,7 +167,9 @@ def test_contract_sizes_and_identify():
     except RI.Missing as e:
         raise Skip(f"no release image: {e}")
     import unbound_info
-    t = msgpack.unpackb(table + bytes(unbound_info.MANIFEST[1] * 512), raw=False)      # the reply: the manifest follows
+    # the reply: the manifest follows the table and, the page's builds have the settings module, the "set" key (nil here:
+    # test_unbound_info sends a real one)
+    t = msgpack.unpackb(table + bytes(unbound_info.MANIFEST[1] * 512) + b"\xa3set\xc0", raw=False)
     assert t["fmt"] == K.IDENTIFY_FMT == 1 and t["ver"] == unbound_info.VERSION == 1
     assert t["store"]["fmt"] == K.STORE_FMT and (t["store"]["lo"], t["store"]["hi"], t["store"]["n"]) == (
         K.SLOT_LO, K.SLOT_HI, K.SLOT_N) and t["store"]["put_max"] <= K.PUT_MAX_LIMIT

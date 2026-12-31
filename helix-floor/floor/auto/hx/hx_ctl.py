@@ -114,8 +114,9 @@ PENDING = object()      # request accepted (status 1); completion is reported on
 
 # The editor commands sent through the link bridge (BRIDGE_PORT.md, "What could go wrong": the PC's allowlist): the reads
 # 0x16 (edit buffer) and 0x17 (current preset), the HX Unbound firmware's identify 0x4f, poke and peek 0x50 and screen
-# mirror 0x52. Nothing that changes what HX Edit shows, and nothing that might remember the port it came from.
-BRIDGE_COMMANDS = frozenset({0x16, 0x17, 0x4F, 0x50, 0x52})
+# mirror 0x52, and 0x1d, floor_check.py's (it reads RAM, and answers through the stock reply 0x280ed960, which the reply
+# lock covers). Nothing that changes what HX Edit shows, and nothing that might remember the port it came from.
+BRIDGE_COMMANDS = frozenset({0x16, 0x17, 0x1D, 0x4F, 0x50, 0x52})
 
 
 # --------------------------------------------------------------------------- preset codec
@@ -497,8 +498,13 @@ def _routed_poll(self, timeout_ms=100):
 hxu.Stream.poll = _routed_poll
 
 
+SMALL = 512             # (bytes of a reply)
+
+
 class Channel:
     """One stream to a device service, with the select-service handshake done."""
+    busy = False        # True: requests follow each other closely, and each says itself how much of the replies was read. So
+                        # after a small reply no window update goes of its own: it costs the Floor as much as a short request
 
     def __init__(self, link, local, remote, svc, verbose=False, timeout=3.0, bridge=False):
         self.link, self.svc, self.verbose, self.timeout = link, svc, verbose, timeout
@@ -595,7 +601,8 @@ class Channel:
         body = b''
         while len(body) < ln:
             body += self._take(min(ln - len(body), 0x400), timeout, 'message body', mid=True)
-            self.st.window_update()
+            if not self.busy or ln > SMALL:
+                self.st.window_update()
         if not ln:
             self.st.window_update()
         return a, s, body
@@ -615,6 +622,21 @@ class Channel:
             raise MixedReply('cmd 0x%02x: the reply is for request %r, not %d: %s'
                              % (cmd, rep.get(K_SEQ), self.seq, body[:64].hex()))
         return rep
+
+    def send(self, cmd, params):
+        """A request with the seq as it is; answer() has its reply (for a tool that does something else meanwhile)."""
+        req = msgpack.packb({K_SEQ: self.seq, K_CMD: cmd, K_PARAMS: params}, use_bin_type=False)
+        with _Quiet(self.verbose):
+            self._write(struct.pack('<HHI', 1, self.svc, len(req)) + req)
+
+    def answer(self, cmd, timeout):
+        """The result of the request sent last, or HxError."""
+        with _Quiet(self.verbose):
+            _a, _s, body = self._read_msg(timeout)
+        rep = self._reply(cmd, body)
+        if rep.get(K_STATUS) != 0:
+            raise HxError('cmd 0x%02x refused: status %s, %s' % (cmd, rep.get(K_STATUS), rep.get(K_RESULT)))
+        return rep.get(K_RESULT)
 
     def request(self, cmd, params=None, timeout=None, pending_wait=1.5):
         """Send {seq, cmd, params}; return the result (key 0x68) or raise HxError.
@@ -700,6 +722,7 @@ class HxCtl:
             return
         with _Quiet(verbose):
             self.link = hxu.UsbLink(pid, int(timeout * 1000), verbose)
+            self.link.quiet = not verbose
             self.link.purge(0.5)
         self.ed = Channel(self.link, verbose=verbose, timeout=timeout, **EDITOR)
         self._lib = None

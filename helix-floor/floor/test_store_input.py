@@ -46,7 +46,7 @@ assert si.normalize(dict(POSTED, nam=dict(POSTED["nam"], kinds={})), check_files
 for bad in ({"0": 1}, {"129": 1}, {"x": 1}, {"1": 5}, {"1": -1}, {"1": True}, {"1": "1"}, {"1": None}):
     refused(dict(POSTED, nam=dict(POSTED["nam"], kinds=bad)), "nam.kinds")
 refused(dict(POSTED, nam=dict(POSTED["nam"], kinds=[1, 2])), "nam.kinds")
-assert si.CONTRACT == 9 and si.KINDS == (0, 1, 2, 3, 4)
+assert si.CONTRACT == 10 and si.KINDS == (0, 1, 2, 3, 4)
 
 # only the format key: every default stays the tool's
 e = si.normalize({"format": 1}, check_files=False)

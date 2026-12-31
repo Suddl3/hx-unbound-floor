@@ -214,6 +214,20 @@ st["mu"].mem_write(0x29900000 + 1792 + 2 * 2, struct.pack("<H", 0xFFFF))      # 
 assert drawn(run(516, slot=4), 2) and st["reads"] == [(FIRST + 2 * SPP, SPP)]
 assert drawn(run(516, slot=3), 0) and (STORE, 12) not in st["reads"]
 print("focus_emmc: a capture slot table changed in RAM shows at the next paint: OK")
+# a send's last step (auto/floor_refresh.py) puts the module's words back as they are after a start: the next paint reads the
+# header, the scene table and the picture again
+import sys  # noqa: E402
+sys.path[:0] = [os.path.join(HERE, "auto"), os.path.join(HERE, "auto", "hx")]
+import floor_refresh  # noqa: E402
+run, st = machine(nam=True, bg=bg_section(), stored=stored_table({}))
+assert drawn(run(516, slot=3), 1)
+st["mu"].mem_write(0x29900000 + 1792 + 2 * 2, struct.pack("<H", 2))           # (RAM as another store's)
+assert drawn(run(516, slot=3), 2)
+assert struct.unpack("<4I", st["mu"].mem_read(BASE + floor_refresh.FE_STATE, 16))[:2] == (1, 2)
+st["sbreads"].clear()
+st["mu"].mem_write(BASE + floor_refresh.FE_STATE, struct.pack("<4I", 0, 0xFFFFFFFF, 0xFFFFFFFF, 0))
+assert drawn(run(516, slot=3), 1) and st["reads"][0] == (STORE, 12) and st["sbreads"] == [(STORED_SEC, 2)]
+print("focus_emmc: its words put back as after a start: the store is read again at the next paint: OK")
 # with the capture store, a number's picture shows only on a block that plays what the number holds: an empty number, or one
 # with another type's capture, shows what a number without a picture does (as the title says <EMPTY>); a number the name
 # cache has not read yet keeps its picture; a version stored at the number counts for the block that plays its place

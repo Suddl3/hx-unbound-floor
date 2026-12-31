@@ -7,6 +7,9 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_A
                                UC_ARM_REG_SP)
 import focus_emmc
 import nam_shown_emu
+import sys
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto", *x) for x in ((), ("hx",))]
+import floor_refresh  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = focus_emmc.with_literals(focus_emmc.load(), 0x1001FE00, 0x1001FC46, 0x20000201)          # (fe_pre's end)
@@ -263,6 +266,13 @@ fb = run()
 assert not any(fb[((126 - 3) * 800 + 103 - 3) * 2:][:6])
 mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
 print("block icons: a capture slot table changed in RAM shows at the next paint: OK")
+# a send's last step (auto/floor_refresh.py) puts fi_state back to 0: the next paint reads the whole store again
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 0))
+mu.mem_write(BASE + floor_refresh.FI_STATE, bytes(4))
+fb = run()
+assert st["reads"][0][0] == STORE and len(st["reads"]) > 1 and mu.mem_read(0x29A00000 + 1920, 2) != bytes(2), st["reads"]
+mu.mem_write(0x29A00000 + 1920, struct.pack("<H", 3))
+print("block icons: fi_state put back: the store is read again at the next paint: OK")
 # Block Pictures (pictures_settings.py) at Off: no block shows a picture, a NAM block's capture's, a bypassed and a lifted
 # one's neither; the frames that showed one are painted again, once; Focus View's own fill is called as before; On: all back
 import pictures_settings as pics
