@@ -77,11 +77,12 @@ class Place:
 
 # The groups, in marker 2's bit order (append only) and, but for PAGE_AFTER, the Unbound pages' order; the module that declares each one's SETTINGS.
 GROUPS = ("dsp_meter", "ir_filter", "look_a", "version_knob", "metronome", "browse", "interface", "pictures", "names",
-          "powercab_vol")
+          "powercab_vol", "key_listen")
 GROUP_MODULES = {"dsp_meter": "dsp_meter", "ir_filter": "ir_filter", "look_a": "look_settings",
                  "metronome": "metro_settings", "browse": "browse_settings", "version_knob": "version_knob_settings",
                  "interface": "interface_settings", "pictures": "pictures_settings",
-                 "names": "names_settings", "powercab_vol": "powercab_vol"}
+                 "names": "names_settings", "powercab_vol": "powercab_vol",
+                 "key_listen": "key_listen_settings"}
 # Groups whose settings every build with the module has, by their vids; their page only where their module is ENABLED
 ALWAYS = ("look_a",)
 PAGE_AFTER = {"look_a": "interface"}        # a group whose page comes after another's
@@ -123,6 +124,7 @@ REGISTRY = (
     Place("powercab_vol.max", "powercab_vol", 62, 18, 4, 0xEB, 2),
     Place("metronome.start_open", "metronome", 62, 22, 1, 0xEC, 10),
     Place("metronome.per_preset", "metronome", 62, 23, 2, 0xED, 11),
+    Place("key_listen.output", "key_listen", 132, 25, 2, 0xBD, ("Ins/Outs", 0x280C3E4C)),     # (its own page: Ins/Outs)
 )
 PRESET_METRONOME = 0xEE              # not a setting: the editor's number for the current preset's own beats and accent
 #                                      (m4/metro_preset.c answers 0x18 / 0x19 for it); in no table, no 0x55 / 0x56

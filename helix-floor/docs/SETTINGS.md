@@ -72,6 +72,7 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `powercab_vol.max` | 0xEB | 62 | 18 | 4 | Unbound: Powercab, slot 3 | - |
 | `metronome.start_open` | 0xEC | 62 | 22 | 1 | Unbound: Metronome, page 2, slot 5 | - |
 | `metronome.per_preset` | 0xED | 62 | 23 | 2 | Unbound: Metronome, page 2, slot 6 | - |
+| `key_listen.output` | 0xBD | 132 | 25 | 2 | Ins/Outs, page 3 knob 5, with the Sidechain blocks (Digital Output, Digital Out Level and Sample Rate move one knob on) | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 Vid 0xEE is no setting: it is the editor's number for the current preset's own beats and accent (Per Preset, below).

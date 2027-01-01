@@ -111,6 +111,11 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
       <li><b>Pictures load separately.</b> The gear pictures and Focus View's pictures are not in the firmware file. You load them from a PC: <a href="https://github.com/Suddl3/hx-unbound-floor/blob/main/helix-floor/docs/PICTURES.md">how</a>.</li>
       <li><b>Note your Global Settings first.</b> Installing any build resets the stock ones to their defaults.</li>
     </ul>
+    <h3>Sidechain blocks</h3>
+    <div class="opts noprint">
+      <label><input type="checkbox" id="sidechain"><div><b>Add the Sidechain blocks</b><span>38 blocks that react to another input than their own: a gate that opens when the kick on Return 1 hits, a delay that ducks under the mic, a compressor on USB 3-4. They are copies of stock gates, compressors, filters, delays and a flanger, mono and stereo, in a Sidechain folder of Dynamics, Filter, Modulation and Delay. The stock blocks stay as they are. <a href="https://github.com/Suddl3/hx-unbound-floor/blob/main/helix-floor/docs/SIDECHAIN.md">What they do</a>.</span></div></label>
+    </div>
+    <div class="warn" id="keyNote" hidden><b>Presets with Sidechain blocks need this option again.</b> On a build without it, or on Line 6's own firmware, those blocks are missing from the preset.</div>
     <h3>Your captures</h3>
     <div class="opts noprint">
       <label><input type="checkbox" id="keepIr"><div><b>Keep my captures in User IR slots</b><span><strong class="warnText">Temporary, for this release only.</strong> Tick this only if you are not ready to move your captures yet. Your NAM blocks then go on playing captures from User IR slots. That firmware has no NAM store, no NAM Full and no IR Filter (they do not all fit without the store). It also has no Version knob, no NAM Knobs page (the Model knob has no lock) and no list of your captures by name, and its NAM blocks are not marked in violet. This choice is planned to go away with the next firmware release.</span></div></label>
@@ -189,21 +194,22 @@ pre { background: var(--code); padding: 10px; border-radius: 6px; overflow-x: au
 // ---------- build
 var stock = document.getElementById("stock"), buildBtn = document.getElementById("buildBtn");
 var prog = document.getElementById("prog"), bst = document.getElementById("buildStatus"), logEl = document.getElementById("log");
-var agree = document.getElementById("agree"), keepIr = document.getElementById("keepIr");
+var agree = document.getElementById("agree"), keepIr = document.getElementById("keepIr"), sidechain = document.getElementById("sidechain");
 var worker = null, busy = false;
-// The page's two builds, as the worker's options: SMNLFIV (everything; NAM Full brings the NAM store and the NAM Pedal
+// The page's builds, as the worker's options: SMNLFIV (everything; NAM Full brings the NAM store and the NAM Pedal
 // and Lite blocks, so those two are not asked for) and, with the box ticked, SPMNLV (captures in User IR slots),
-// the build without the store, kept for this release only.
-function optionsFor(keep) { return { splash: true, pedal: keep, meter: true, names: true, look: true, store: false, full: !keep, filter: !keep, live: true }; }
-function ready() { buildBtn.disabled = busy || !stock.files.length || !agree.checked; [stock, agree, keepIr].forEach(function (e) { e.disabled = busy; }); }
+// the build without the store, kept for this release only. Each of them also with the Sidechain blocks (K).
+function optionsFor(keep, key) { return { splash: true, pedal: keep, meter: true, names: true, look: true, store: false, full: !keep, filter: !keep, live: true, key: !!key }; }
+function ready() { buildBtn.disabled = busy || !stock.files.length || !agree.checked; [stock, agree, keepIr, sidechain].forEach(function (e) { e.disabled = busy; }); }
 stock.addEventListener("change", ready); agree.addEventListener("change", ready);
-keepIr.addEventListener("change", function () { document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true; bst.textContent = ""; });
+sidechain.addEventListener("change", function () { document.getElementById("keyNote").hidden = !sidechain.checked; });
+[keepIr, sidechain].forEach(function (box) { box.addEventListener("change", function () { document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true; bst.textContent = ""; }); });
 ready();
 buildBtn.addEventListener("click", async function () {
   busy = true; ready(); prog.hidden = false; prog.value = 0; logEl.textContent = "";
   document.getElementById("dlRow").hidden = true; document.getElementById("devBox").hidden = true;
   bst.className = "status"; bst.textContent = "Starting...";
-  var options = optionsFor(keepIr.checked), full = options.full;
+  var options = optionsFor(keepIr.checked, sidechain.checked), full = options.full;
   function free() { if (full) { worker.terminate(); worker = null; } }   // NAM Full's 1.1 GB Python heap: freed
   var buf = await stock.files[0].arrayBuffer();
   if (!worker) worker = new Worker("floor-worker.js");

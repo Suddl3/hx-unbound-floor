@@ -38,6 +38,8 @@ function run(argv) {                                 // the DRIVER's run(): what
     write(out, "hxf"); write(out + ".live.json", LIVE); write(out + ".log", "log");
     write(out + ".fn6c.json", "{}"); write(out + ".fn2.json", "{}");
   } else if (s === "stage_look.py" && argv[1] === "--l6ia") write(argv[3], "l6ia");
+  else if (s === "stage_sidechain.py" && argv[1] === "--graphs") write(argv[3], "l6ia");
+  else if (s === "stage_sidechain.py" && argv[1] === "--check") return "ok\n";
   else if (s.startsWith("stage_")) {
     write(argv[2], "l6ia");
     if (s === "stage_main.py") write(argv[2] + ".live.json", LIVE);

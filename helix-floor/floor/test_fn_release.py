@@ -3099,7 +3099,7 @@ def test_addrs_by_name():
         return
     d = addrs_facts()
     assert d["kind"] == "Addrs" and d["fields"][:12] == ["a1", "a2", "la", "ca", "cb", "tcode", "mirror", "meter", "fe",
-                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "pcv", "tt"], d
+                                                         "ck", "ui", "filt"] and d["fields"][12:] == ["hole", "fx", "sett", "sh", "st", "blk", "metro", "pcv", "tt", "ktitle", "kla", "wide"], d
     assert d["live"]["settings"] == d["sett"][0] == d["own_live"]["settings"], d
     assert d["live"]["fs_tab"] == d["own_live"]["fs_tab"] and d["fs_next"] == 0, d
     print(f"    Addrs {d['fields']}; live.json settings {d['live']['settings']}, fs_tab {d['live']['fs_tab']}")

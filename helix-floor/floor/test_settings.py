@@ -127,7 +127,8 @@ def test_the_doc_gives_the_next_free_place():
 
 def test_registry_lines():
     """The committed lines: their storage, vid and slot never move; each value has its own bits of a pack word."""
-    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot, p.legacy) for p in S.REGISTRY] == LINES
+    listen = ("key_listen.output", 132, 25, 2, 0xBD, ("Ins/Outs", 0x280C3E4C), 0)     # (the Sidechain blocks'; from the words' far end)
+    assert [(p.key, p.word, p.lsb, p.width, p.vid, p.slot, p.legacy) for p in S.REGISTRY] == LINES + [listen]
     assert S.PACK_WORDS == (58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131, 132)
     assert S.MARKER_ID == 57 and S.MARKER2_ID == 60 and sorted(S.WORD_IDS) == sorted((57, 60) + S.PACK_WORDS)
     S.check_registry()
@@ -149,7 +150,7 @@ def test_interface():
     """The interface (interface_settings.py): Look A unless set to Default, on a page of its own, after Browsing, only in a
     build that can carry Look A; room for two more looks in its field."""
     import interface_settings as I
-    assert S.GROUPS[-4] == "interface" and "interface" not in S.ALWAYS
+    assert S.GROUPS.index("interface") == 6 and "interface" not in S.ALWAYS
     s, asked = I.SETTINGS
     S.check(s)
     S.check(asked)
@@ -170,7 +171,7 @@ def test_pictures():
     """Block Pictures and Focus View (pictures_settings.py): On unless set to Off, on a page of their own, in every build with the
     picture store."""
     import pictures_settings as P
-    assert S.GROUPS[-3] == "pictures" and "pictures" not in S.ALWAYS
+    assert S.GROUPS.index("pictures") == 7 and "pictures" not in S.ALWAYS
     for s, key in zip(P.SETTINGS, ("pictures.blocks", "pictures.focus_view"), strict=True):
         S.check(s)
         assert (s.key, s.choices[P.OFF], s.choices[P.ON], s.default, s.category) == (key, "Off", "On", P.ON, S.UNBOUND)

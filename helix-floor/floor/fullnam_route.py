@@ -955,6 +955,36 @@ def release_profile(env=None):
     return env.get("NAM_RELEASE") == "1" and env.get("NAM_AFB") == "1"
 
 
+def listen_guard(im):
+    """The public set call's entry as the Sidechain blocks leave it (assign_guard_arm, hook S): movw / movt / bx ip into a guard, whose
+    trampoline has the call's 10 stock bytes and goes on right behind them. The guard only ever turns SC Listen Off, in a block that has it,
+    and hands every other call on unchanged: ours set a NAM block's Model. -> the guard's address, None if the entry is not that."""
+    import assign_guard_arm as gs
+    va = FN["set_param"]
+    assert va == gs.SET
+    b = im.rd(va, 10)
+    w = struct.unpack("<5H", b)
+
+    def imm(hi, lo):
+        return (hi & 0xF) << 12 | (hi >> 10 & 1) << 11 | (lo >> 12 & 7) << 8 | lo & 0xFF
+    if w[0] & 0xFBF0 != 0xF240 or w[2] & 0xFBF0 != 0xF2C0 or (w[1] >> 8 & 15, w[3] >> 8 & 15) != (12, 12) or w[4] != 0x4760:
+        return None
+    at = imm(w[2], w[3]) << 16 | imm(w[0], w[1])
+    if not at & 1:
+        return None
+    code = im.rd(at & ~1, 0x140)
+    t = code.find(gs.STOCK[gs.SET])
+    ok = t > 0 and struct.pack("<I", gs.RESUME | 1) in code[t:] and struct.pack("<I", gs.COPY | 1) in code
+    return at & ~1 if ok else None
+
+
+def check_entries(im, stock=None):
+    """The stock functions the route block (stock: the lock) calls start as stock; the public set call may carry the Sidechain blocks' guard."""
+    for va, want in (stock or FN_STOCK).items():
+        got = im.rd(va, 4).hex()
+        assert got == want or (va == FN["set_param"] and listen_guard(im)), f"{va:#x} is not the stock entry: {got}"
+
+
 def apply_e0_fn6a(e0, syms, release=None):
     """FN6a: Entry 0 (swapped) with FN6a's guard and PRE at FN's seg0 block in the tables' hole (stage_full
     NAM_FN6A=1, fn6a_place) -> (Entry 0 with the FN6a route block right after PRE, written over the hole's zeros in
@@ -983,8 +1013,7 @@ def apply_e0_fn6a(e0, syms, release=None):
         f"the route block's place {place['route']:#x}..{place['end']:#x} is not zeros (the tables' hole)"
     assert im.rd(SITE, 8) == SITE_STOCK and im.rd(CONT, 4) == CONT_STOCK, f"{SITE:#x} is not the stock fan-out"
     assert im.u32(CORE_LIT) == CORE and im.u32(FLOW_LIT) == FLOW0, "HelixCore / flow are not where the spec says"
-    for va, want in FN_STOCK.items():
-        assert im.rd(va, 4).hex() == want, f"{va:#x} is not the stock entry: {im.rd(va, 4).hex()}"
+    check_entries(im)
     assert im.rd(FN_ST["set_in"], 4).hex() == "2de9f047", "setPathInput is not the stock entry"
     assert im.rd(0x28139B3E, 4) == bytes.fromhex("07f00bfe") and im.rd(0x28141784, 2) == bytes.fromhex("6b68"), \
         "setPathInput's store call"
@@ -1039,8 +1068,7 @@ def apply_e0(e0, sym, stereo=False):
         "PRE is not the last item of the seg0 cave"
     assert im.rd(SITE, 8) == SITE_STOCK and im.rd(CONT, 4) == CONT_STOCK, f"{SITE:#x} is not the stock fan-out"
     assert im.u32(CORE_LIT) == CORE and im.u32(FLOW_LIT) == FLOW0, "HelixCore / flow are not where the spec says"
-    for va, want in FN_STOCK.items():
-        assert im.rd(va, 4).hex() == want, f"{va:#x} is not the stock entry: {im.rd(va, 4).hex()}"
+    check_entries(im)
     if stereo:
         assert im.rd(FN_ST["set_in"], 4).hex() == "2de9f047", "setPathInput is not the stock entry"
         assert im.rd(0x28139B3E, 4) == bytes.fromhex("07f00bfe") and im.rd(0x28141784, 2) == bytes.fromhex("6b68"), \

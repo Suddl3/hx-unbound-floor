@@ -45,12 +45,15 @@ import ir_filter  # noqa: E402
 import version_knob_settings  # noqa: E402,F401  (the version knob's lock: settings.loaded_features finds it)
 import settings  # noqa: E402
 import powercab_vol  # noqa: E402
+import key_listen_settings  # noqa: E402  (SC Listen Output: settings.loaded_features finds it)
 import nam_pedal  # noqa: E402
 import nam_cost  # noqa: E402
 import bridge_port  # noqa: E402
 import metro_settings  # noqa: E402
 METRO = metro_settings.ENABLED               # METRONOME=1: the metronome (stage_metro.py) and its settings
 import browse_settings  # noqa: E402,F401  (its page, in a build with browsing; found by the import)
+import more_ids  # noqa: E402
+import stage_sidechain as sidechain  # noqa: E402
 import interface_settings  # noqa: E402,F401  (likewise: its page is in a build with Look A)
 import pictures_settings  # noqa: E402,F401  (likewise: in a build with the picture store)
 import names_settings  # noqa: E402,F401  (likewise: its page is in a build with NAM_NAMES)
@@ -70,6 +73,15 @@ CAVE, CAVE_END = 0x10011870, 0x10020000
 # end past LOOK_A goes to RESERVE instead (the 4 KB Look A leaves free, up to focus_emmc.END), and the bytes between stay
 # zero: Look A writes its parts there (tests/test_floor_settings.py checks these against Look A's own)
 LOOK_A, RESERVE = 0x1008CD00, 0x10091000
+# NAM_SIDECHAIN: the Key title and Key Listen's guards go into seg2's unused Entry 2 copy, KEY_HOME..KEY_END (free there:
+# docs/FIRMWARE_MAP.md; the seg0 cave and segment 1's tail have no room left), so no other module's address changes
+KEY_HOME, KEY_END, KEY_MD5 = 0x28070000, 0x28074000, "790408af1b6a8144ecc01c1f3d95e299"
+SC_ROWS = 12 + 44 + 48                       # a Sidechain/Key model's bytes in the tables: Table 1, Table 2, its folder's item
+
+
+def sc_bytes():
+    """What the Sidechain/Key models add to the tables (less the Table 1 row of each stock model the build gives up)."""
+    return SC_ROWS * len(sidechain.LAYS) - 12 * len(sidechain.gone_ids())
 SEG0 = (0x10000000, 0x11870)
 # NAM_TABLES_SDRAM=1: seg2 (SDRAM, loaded with the program) starts with a byte-identical copy of stock Entry 2 that no
 # code reads (FINDINGS.md, "Where the relocated tables go"). The tables go there, clear of its first 4 KB.
@@ -192,7 +204,7 @@ class Image:
         return struct.unpack('<I', self.rd(va, 4))[0]
 
 
-def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=()):
+def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=(), sc_db=None):
     """The new Table 1, Table 2 and browser lists (upstream add_model_entry0's steps 1-3). extras: (name index, display
     name, preset id, DSP cost[, folder only, Table 2 display count]) of each model beside NAM A2 Lite (EXTRAS'), after it
     in each table and list; a folder-only model's item is in the NAM folder only, after every other item there (NAM
@@ -208,7 +220,13 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=()):
     rows = [struct.unpack_from('<IHHI', t1, 12 * i) for i in range(n1)]
     assert new_ni not in [r[0] for r in rows]
     src = next(r for r in rows if r[0] == src_ni)
-    free = sorted(set(range(1, 833)) - {r[1] for r in rows})
+    gone = sidechain.reclaimed(im, sys.modules[__name__], sc_db, rows) if sc_db is not None else []
+    if gone:                                  # stock Legacy models whose preset ids Sidechain models take over
+        rows = [r for r in rows if r[1] not in gone]
+        t1 = bytearray(b"".join(struct.pack('<IHHI', *r) for r in rows))
+        n1 -= len(gone)
+        log.append(f"Table 1: rows of the stock Legacy models on preset ids {gone} removed, and their browser items (stage_sidechain.RECLAIM)")
+    free = sorted((set(range(1, 833)) | more_ids.new_ids()) - {r[1] for r in rows})    # (NAM_KEY_NEW_IDS: + 834 ..)
     pid = free[0]
     if E555:                                  # Xenomorph Fuzz Mono's row leaves Table 1 (its code stays)
         assert xeno_ni is not None and (xeno_ni, XENO_PID) in [(r[0], r[1]) for r in rows], "no Xenomorph row on 555"
@@ -307,7 +325,18 @@ def tables(im, src_ni, new_ni, n_params, xeno_ni=None, extras=()):
     assert folder_item is not None
     lists.append((4 * cat + nsub, len(folder_item) // 48, folder_item))
     log.append(f"new folder '{fname}' = subcategory {nsub} of category {cat}, {len(folder_item) // 48} item(s)")
-    return pids, (rd_cnt, n1 + 1, bytes(t1)), (rd2, n2 + n2x, bytes(t2)), lists, (cat, nsub, fb), log
+    sc_folder = None
+    if sc_db is not None:                     # NAM_SIDECHAIN=1: the Sidechain/Key rows after the NAM ones, their folder
+        r1, r2, slists, sc_folder, slog = sidechain.e0_rows(im, sys.modules[__name__], sc_db, free, pids)
+        nsc = len(sidechain.LAYS)
+        assert len(r1) == 12 * nsc and len(r2) == 44 * nsc
+        t1 += r1
+        n1 += nsc
+        t2 += r2
+        n2x += nsc
+        lists += slists
+        log += slog
+    return pids, (rd_cnt, n1 + 1, bytes(t1)), (rd2, n2 + n2x, bytes(t2)), lists, (cat, nsub, fb), log, sc_folder
 
 
 def cost_labels(im, t1, t2, lists):
@@ -358,7 +387,7 @@ def cost_labels(im, t1, t2, lists):
     return f"cost labels: {n} browser items, {n2} Table 2 rows"
 
 
-def sdram_tables(im, cave, a1, a2, la):
+def sdram_tables(im, cave, a1, a2, la, cut=0):
     """Move the tables just laid out in the cave (from a1 to the cave's end) to TABLES_HOME, in the same layout, and
     leave zeros in their place. Returns the new a1, a2, la and the hole (start, end, MD5 of the Entry 2 copy as built,
     the tables' bytes: the hole's size, but with NAM Full and every NAM block, whose hole is cut at stage_full.HOLE_END)."""
@@ -370,7 +399,12 @@ def sdram_tables(im, cave, a1, a2, la):
     im.wr(TABLES_HOME, blob)
     cave[lo - CAVE:hi - CAVE] = bytes(hi - lo)
     if sf and FN6A:                                    # NAM Full: the hole's end is stage_full's (every NAM block: the
-        hi = sf.hole_end(hi)                           # three-model end, so the title and the meter stay where they were)
+        hi = sf.hole_end(hi - cut)                     # three-model end, so the title and the meter stay where they were)
+        del cave[hi - CAVE:]
+    elif cut:                                          # NAM_SIDECHAIN: its rows are in SDRAM only; the hole's end, and so
+        hi -= cut                                      # every module after it, stays where it is without them
+        assert hi > lo, "no room for the tables' hole"
+        cave += bytes(max(0, hi - CAVE - len(cave)))
         del cave[hi - CAVE:]
     at = TABLES_HOME - E2_COPY[0]
     built = hashlib.md5(copy[:at] + blob + copy[at + len(blob):]).hexdigest()
@@ -400,18 +434,64 @@ def filter_pids(pids, extras):
 # (block_look.py: (address, code) or None), the metronome's room without NAM Full (metro), the Powercab volume module
 # (powercab_vol.py: (address, code, symbols) or None; it follows the settings module, in the same room) and the tuner
 # trails wrapper (tuner_trails.py: its address or None)
-Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro pcv tt",
-                               defaults=(None, None, None, None, None))
+Addrs = collections.namedtuple("Addrs", "a1 a2 la ca cb tcode mirror meter fe ck ui filt hole fx sett sh st blk metro pcv tt ktitle kla wide",
+                               defaults=(None, None, None, None, None, None, None, None))
 
 
-def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
+def key_modules(im, sc_folder, log, real=None, tables_end=None):
+    """real: {preset id: title} of the second set of names (sidechain.real_names) in a build with both; tables_end: where
+    the tables in SDRAM end (NAM_KEY_NEW_IDS=1).
+    NAM_KEY_TITLE=1 (key_title_arm.py) and NAM_KEY_LISTEN=1 (key_listen_arm.py): their code in KEY_HOME..KEY_END, still
+    the stock DSP-program copy there before the first write. -> (the title's places or None, the guards' or None)."""
+    listen = os.environ.get("NAM_KEY_LISTEN") == "1"
+    if not (sidechain.KEY_TITLE or listen):
+        return None, None, None
+    assert sc_folder, "NAM_KEY_TITLE=1 / NAM_KEY_LISTEN=1 need NAM_SIDECHAIN=1"
+    got = hashlib.md5(im.rd(KEY_HOME, KEY_END - KEY_HOME)).hexdigest()
+    assert got == KEY_MD5, f"{KEY_HOME:#x}..{KEY_END:#x} is not the stock Entry 2 copy ({got})"
+    at = KEY_HOME
+
+    def put(data):
+        nonlocal at
+        va = at
+        data = bytes(data) + bytes((-len(data)) & 3)
+        assert va + len(data) <= KEY_END, f"Key Listen's code ends at {va + len(data):#x}, past {KEY_END:#x}"
+        im.wr(va, data)
+        at += len(data)
+        return va
+    ktitle = kla = wide = None
+    if sidechain.KEY_TITLE:                            # Sidechain/Key's title and stereo icon (the picker names:
+        import key_title_arm                           # stage_sidechain.item_name)
+        titles = [(x.model.pid, sidechain.names_in(im, sys.modules[__name__], x.model)[2]) for x in sidechain.LAYS]
+        if real is not None:
+            titles = [(p, title, real.get(p, title)) for p, title in titles]
+        ktitle = key_title_arm.apply(im, put, log, titles,
+                                     [x.model.pid for x in sidechain.LAYS if x.model.folder == 1])
+    if listen:                                         # Key Listen's guards
+        import key_listen_arm
+        base = at
+        kaddrs = key_listen_arm.apply(im, put, log)
+        kla = (base, im.rd(base, at - base), kaddrs)
+        log.append(f"Key Listen guards at {base:#x}..{at:#x} ({at - base} B, the Entry 2 copy; {KEY_END - at} B left)")
+    if more_ids.ENABLED:                               # NAM_KEY_NEW_IDS=1: block numbers above 832 (more_ids.py), its code here too
+        assert tables_end, "NAM_KEY_NEW_IDS=1 needs NAM_TABLES_SDRAM=1"
+        wide = more_ids.apply(im, put, log, tables_end, E2_COPY)[0]
+    return ktitle, kla, wide
+
+
+def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=(), sc_db=None):
     pool_check()
     im = Image(e0)
     both = model_names.records(im, names) if names else None      # (from the stock's tables)
+    key_real = None
+    if both and sc_db is not None:                     # (and the Sidechain/Key blocks': the pack is ordered by name index)
+        more, key_real = sidechain.real_names(sc_db, names)
+        both = sorted(both + more)
     assert not (both and os.environ.get("NAM_COST_LABELS") == "1"), \
         "NAM_COST_LABELS=1 writes into the names: not with both sets of them (NAM_NAMES)"
     assert (im.segs[0][3], im.segs[0][2]) == SEG0, "seg0 is not the stock one"
-    pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log = tables(im, src_ni, new_ni, n_params, xeno_ni, extras)
+    pids, (rd1, c1, t1), (rd2, c2, t2), lists, (cat, nsub, fb), log, sc_folder = \
+        tables(im, src_ni, new_ni, n_params, xeno_ni, extras, sc_db)
     pid = pids[0]
     if os.environ.get("NAM_COST_LABELS") == "1":
         t2 = bytearray(t2)
@@ -433,7 +513,7 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     la = [(idx, cnt, put(raw)) for idx, cnt, raw in lists]
     hole = None
     if TABLES_SDRAM:                                   # NAM_TABLES_SDRAM=1: the tables in SDRAM, a hole of zeros here
-        a1, a2, la, hole = sdram_tables(im, cave, a1, a2, la)
+        a1, a2, la, hole = sdram_tables(im, cave, a1, a2, la, sc_bytes() if sc_folder else 0)
     ublocks = [(pids[0], DSP_COST)] + [(pids[1 + j], x[3]) for j, x in enumerate(extras)]   # the info module's blocks
     sh = st = None
     if ss:                                             # the store (no NAM Full): its hole's rooms, its modules from the start
@@ -534,6 +614,8 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
             tail_next = fbase + ((len(fcode) + 3) & ~3)
     fx = sf.cave_items(cave, put, new_ni, extras, pids, hole) if sf else None   # NAM Full: the guard, PRE
     sett = pcv = None
+    if key_listen_settings.ENABLED:                    # NAM_KEY_LISTEN_OUT=1: its slot, before the framework places it
+        log.append(key_listen_settings.shift_table(im))
     feats = settings.loaded_features()                 # every imported feature module that declares SETTINGS
     decl = settings.collect(feats)                     # the build's table entries (settings.py; () without settings)
     assert bool(decl) == settings.has_module(), "the info module's variant does not match the settings module"
@@ -637,6 +719,10 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
         im.wr(BLIST_CNT_TAB + 4 * idx, struct.pack('<I', cnt))
     im.wr(SUBCAT_CNT + 4 * cat, struct.pack('<I', nsub + 1))
     im.wr(SUBCAT_NAMES + 104 * cat + 26 * nsub, fb)
+    for scat, ssub, sfb in sc_folder or ():            # NAM_SIDECHAIN=1: Dynamics' "Sidechain/Key" (NAM_KEY_ENVF: Filter's too)
+        assert scat != cat
+        im.wr(SUBCAT_CNT + 4 * scat, struct.pack('<I', ssub + 1))
+        im.wr(SUBCAT_NAMES + 104 * scat + 26 * ssub, sfb)
     stock_check = im.rd(arm_guards.TRAMP, 16)
     assert stock_check[:4] == bytes.fromhex("42f22830"), f"0x28135070 is not the stock budget check: {stock_check.hex()}"
     im.wr(arm_guards.TRAMP, arm_guards.tramp_bytes())
@@ -656,9 +742,11 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     # the title row of a NAM block (title_row.py): in every build, never optional; after the DSP meter, whose build check
     # reads the stock picture paint the title row's picture hook takes (Look A takes that hook over, stage_look)
     log.append(title_row.install(im, store=LITE))                  # (in seg2's DSP-program copy, clear of the tables)
+    ktitle, kla, wide = key_modules(im, sc_folder, log, key_real,     # (after the title row, whose site is behind the Key title's)
+                                    TABLES_HOME + hole[3] if hole else None)
     if fe:                                             # Focus View's pictures of the inputs and outputs (io_art.py), there too
         log.append(io_art.install(im))
-    if hole:                                           # the copy as built now holds the title row too
+    if hole:                                           # the copy as built now holds the title row (and Key Listen) too
         hole = (hole[0], hole[1], hashlib.md5(im.rd(E2_COPY[0], E2_COPY[1] - E2_COPY[0])).hexdigest(), *hole[3:])
     if ck:
         for va, want in clk_stop.STOCK.items():
@@ -781,23 +869,38 @@ def build_e0(e0, src_ni, new_ni, n_params, xeno_ni=None, names=None, extras=()):
     if sett and fx and fx.hole and sett[0] == fx.hole.at("settings"):
         log.append(f"settings module in the tables' hole at {sett[0]:#x} ({len(sett[1])} B, below the info module's "
                    f"room); {fx.hole.free()} B of the hole free between FN's seg0 block and it")
-    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, pcv, tt)
+    return out, pid, log, Addrs(a1, a2, la, ca, cb, tcode, mirror, meter, fe, ck, ui, filt, hole, fx, sett, sh, st, blk, metro, pcv, tt, ktitle, kla, wide)
 
 
-def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
+def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=(), sc_ni=None):
     """Read the result back: segments chain, pointers and counts, the new rows, and the guard
     code in the cave run through the guard tests' interpreter."""
     nx = len(extras)
-    n_t1 = 823 if E555 else 824 + nx
+    nsc = 0 if sc_ni is None else len(sc_ni)            # NAM_SIDECHAIN: the Sidechain/Key rows after the NAM ones
+    n_t1 = (823 if E555 else 824 + nx) + nsc
+    if nsc:                                            # (less the Legacy models' rows whose ids they take: tables())
+        n_t1 -= len(sidechain.gone_ids())
     ours = [new_ni] + [x[0] for x in extras]            # NAM A2 Lite's and the extra models' name indexes, in order
     im = Image(e0)
     a1, a2, la, ca, cb, tcode = addrs.a1, addrs.a2, addrs.la, addrs.ca, addrs.cb, addrs.tcode
     mirror, meter, fe, ck, ui, filt = addrs.mirror, addrs.meter, addrs.fe, addrs.ck, addrs.ui, addrs.filt
     hole, fx, sett, blk, pcv = addrs.hole, addrs.fx, addrs.sett, addrs.blk, addrs.pcv
+    if more_ids.ENABLED:
+        more_ids.verify(im, addrs.wide)
+    if addrs.ktitle:                                   # NAM_KEY_TITLE: the title / icon caves and their sites
+        import key_title_arm
+        key_title_arm.verify(im, *addrs.ktitle)
+    if addrs.kla:                                      # NAM_KEY_LISTEN: the guards and their sites
+        import key_listen_arm
+        assert im.rd(addrs.kla[0], len(addrs.kla[1])) == addrs.kla[1], "Key Listen's guard code"
+        key_listen_arm.verify(im, addrs.kla[2])
+    else:
+        assert os.environ.get("NAM_KEY_LISTEN") != "1"
     if hole:                                           # NAM_TABLES_SDRAM: the tables inside the Entry 2 copy, zeros in the cave
         n = hole[1] - hole[0]
         cut = bool(sf and FN6A and sf.fn_all_blocks())     # NAM Full with every NAM block: the hole ends at HOLE_END
-        assert (n < hole[3] and hole[1] == sf.HOLE_END) if cut and n != hole[3] else n == hole[3], \
+        span = hole[3] - (sc_bytes() if nsc else 0)        # (the Sidechain/Key rows are in SDRAM only)
+        assert (n < span and hole[1] == sf.HOLE_END) if cut and n != span else n == span, \
             f"the hole ({n} B) is not the tables' span ({hole[3]} B)"
         assert all(TABLES_HOME <= va < TABLES_HOME + hole[3] for va in [a1, a2] + [va for _, _, va in la])
         if sf and FN6A:                                    # the image's readers see the same hole as this build
@@ -885,12 +988,14 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
         assert im.rd(tuner_trails.SITE, 8) == tuner_trails.site_patch(addrs.tt), "tuner trails site"
     assert all(im.u32(p) == a1 for p in TAB1_BASE_PTRS)
     assert pa._decode_thumb_movw(im.rd(TAB1_CNT_INSN, 4))[1] == n_t1 and im.u32(TAB1_END_PTR) == a1 + 12 * n_t1
-    assert im.u32(TAB2_BASE_PTR) == a2 and pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1] == 824 + nx
-    assert [struct.unpack_from('<I', im.rd(a1 + 12 * (n_t1 - 1 - nx + j), 12))[0] for j in range(nx + 1)] == ours
+    assert im.u32(TAB2_BASE_PTR) == a2 and pa._decode_thumb_movw(im.rd(TAB2_CNT_INSN, 4))[1] == 824 + nx + nsc
+    assert [struct.unpack_from('<I', im.rd(a1 + 12 * (n_t1 - 1 - nx - nsc + j), 12))[0] for j in range(nx + 1)] == ours
     assert [struct.unpack_from('<I', im.rd(a2 + 44 * (823 + j), 44))[0] for j in range(nx + 1)] == ours
     for idx, cnt, va in la:
         assert im.u32(BLIST_PTR_TAB + 4 * idx) == va and im.u32(BLIST_CNT_TAB + 4 * idx) == cnt
         mis = [struct.unpack_from('<I', im.rd(va + 48 * k, 48), 4)[0] for k in range(cnt)]
+        if nsc and idx in [4 * c + 3 for c, _ in sidechain.folders()]:  # (the Sidechain/Key folder: sidechain.check_e0 below)
+            continue
         if E555:                                       # (the Distortion list lost Xenomorph; NAM is in the folder)
             assert xeno_ni not in mis and (new_ni in mis or idx // 4 == 2)
         else:                                          # (an item that is in the NAM folder only is not in the other lists)
@@ -905,7 +1010,10 @@ def verify(e0, src_ni, new_ni, addrs, xeno_ni=None, extras=()):
     if not (fx and fx.pre):                            # (NAM Full's PRE: sf.verify read its jump back)
         assert im.rd(arm_guards.TRAMP, 8) == arm_guards.tramp_bytes()
     assert im.rd(CAVE, len(arm_guards.build().assemble())) == arm_guards.build().assemble()
-    return "read back: pointers, counts, new rows, trampoline and HOOK bytes as built"
+    if nsc:
+        sidechain.check_e0(im, sys.modules[__name__], sc_ni)
+    return "read back: pointers, counts, new rows, trampoline and HOOK bytes as built" + \
+        (", Sidechain/Key rows and folder" if nsc else "")
 
 
 def live_addresses(addrs):
@@ -958,8 +1066,17 @@ def main():
         names = {pa.find_model(db, r['internal'])['words'][2]: r['real_name']
                  for r in csv.DictReader(open(os.environ["NAM_NAMES"], encoding='utf-8'))}
         assert all(len(v) <= 16 and v.isascii() for v in names.values())
-    new0, pid, log, addrs = build_e0(e0, src_ni, new_ni, n_params, xeno_ni, names, extras)
-    msg = verify(new0, src_ni, new_ni, addrs, xeno_ni, extras)
+    sc_db, sc_ni = None, None
+    if sidechain.ENABLED:                           # NAM_SIDECHAIN=1: stage_sidechain added the model
+        assert not E555, "NAM_SIDECHAIN is not for the 555 experiment"
+        sc_ni = []
+        for lay in sidechain.LAYS:                  # (Hard Gate Key, then NAM_KEY_STEREO's Hard Gate Key Stereo)
+            sc = pa.find_model(db, lay.model.name)
+            assert sc['name'] == lay.model.name, "NAM_SIDECHAIN=1: run stage_sidechain first"
+            sc_ni.append(sc['words'][2])
+        sc_db = db
+    new0, pid, log, addrs = build_e0(e0, src_ni, new_ni, n_params, xeno_ni, names, extras, sc_db)
+    msg = verify(new0, src_ni, new_ni, addrs, xeno_ni, extras, sc_ni)
     # Entry 1 stays stock: on the Floor the app itself runs update mode ("Entered Update Mode!"),
     # so an untouched copy may be the way back if the patched one fails; it also shows which copy runs.
     entries = {E_MAIN: new0}

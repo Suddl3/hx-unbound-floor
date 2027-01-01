@@ -37,7 +37,8 @@ PANEL = 0x281887FC                  # the knob panel: +0xa the category, +0xb th
 PREFS_SLOTS = 0x280C3E8C            # Preferences' page table (Look A's switches: page 2, slots 3 and 4)
 V = {p.key: p.vid for p in S.REGISTRY}
 PICTURES = ("Unbound: Pictures", [0xE6, 0xE7])
-GROUPS = S.MAGIC2 << 19 | (1 << len(S.GROUPS)) - 1        # SMNLFIV has every group
+GROUPS = S.MAGIC2 << 19 | (1 << len(S.GROUPS)) - 1 - (1 << S.GROUPS.index("key_listen"))        # SMNLFIV has every group but the Sidechain blocks'
+IN_FULL = [p.key for p in S.REGISTRY if p.group != "key_listen"]                             # what SMNLFIV has: all but the Sidechain blocks' setting
 FILTER_AND_KNOBS = [p.key for p in S.REGISTRY if p.group in ("ir_filter", "version_knob")]    # not in SPMNLV
 OLD_MAIN = {57: S.MAGIC << 20 | sum(1 << S.POOL.index(i) for i in (61, 74, 122)), 61: 0, 74: 0, 122: 2, 118: 0, 119: 0}
 
@@ -193,7 +194,7 @@ def test_boot_defaults(images):
     f.boot()
     assert [f.rec(i) for i in range(57, 61)] == [S.MAGIC << 20, S.PACK_WORD, S.PACK_WORD, GROUPS]
     decl = S.declared()
-    for key in V:
+    for key in IN_FULL:
         assert f.get(V[key]) == decl[key].default, key
     f = fw(images, OFF)
     f.boot()
@@ -375,7 +376,7 @@ def test_the_editors_table(images):
         f = fw(images, mix)
         blobs[mix] = S.read_blob(lambda va, n: bytes(f.u.mem_read(va, n)))
     b = blobs[FULL]
-    assert b["format"] == S.FORMAT and b["groups"] == list(S.GROUPS)
+    assert b["format"] == S.FORMAT and b["groups"] == [g for g in S.GROUPS if g != "key_listen"]
     pages = [(t, list(v)) for t, v in b["pages"]]
     assert pages[:2] == [("Unbound: DSP Meter", [0xCC, 0xCD]), ("Unbound: IR Filter", [0xCE])] and PICTURES in pages
     e = {x["vid"]: x for x in b["entries"]}
@@ -386,7 +387,7 @@ def test_the_editors_table(images):
     i = {x["vid"]: x for x in blobs[OFF]["entries"]}
     lacks = {V[k] for k in FILTER_AND_KNOBS}
     assert [(t, list(v)) for t, v in blobs[OFF]["pages"]] == [p for p in pages if not lacks & set(p[1])]
-    assert blobs[OFF]["groups"] == [g for g in S.GROUPS if g not in ("ir_filter", "version_knob")]
+    assert blobs[OFF]["groups"] == [g for g in S.GROUPS if g not in ("ir_filter", "version_knob", "key_listen")]
     assert i[0xCE]["label"] is None and not i[0xCE]["shown"] and i[0xCE]["legacy"] == 61, "the filter's: old value only"
 
 
@@ -462,7 +463,7 @@ def test_old_backup_on_the_new_build(images):
     mi = fw(images, FULL)
     mi.boot(install=True)
     mi.boot({**OLD_MAIN, 58: 1023, 59: 0, 60: 1023})
-    assert {k: mi.get(V[k]) for k in V} == {k: S.declared()[k].default for k in V}
+    assert {k: mi.get(V[k]) for k in IN_FULL} == {k: S.declared()[k].default for k in IN_FULL}
 
 
 def test_old_backup_then_knob_then_install(images):

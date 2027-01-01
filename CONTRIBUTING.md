@@ -68,9 +68,9 @@ table in `helix-floor/docs/firmware_map.json` and `FIRMWARE_MAP.md`):
 python helix-floor/scripts/builder_references.py path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf -n 2
 ```
 
-It builds the two mixes the page offers, `SMNLFIV` and `SPMNLV` (`REFERENCE_MIXES` in that script; about 3 minutes with
-`-n 2`). The tests check these two images. The worker can build 194 mixes; `--all` builds every one for a one-off audit
-(about 31 minutes) and writes nothing.
+It builds the four mixes the page offers, `SMNLFIV` and `SPMNLV`, each with and without `K` (the Sidechain blocks)
+(`REFERENCE_MIXES` in that script; about 5 minutes with `-n 2`). The tests check these images. The worker can build 196 mixes;
+`--all` builds every one for a one-off audit (about 31 minutes) and writes nothing.
 
 ## Credit
 

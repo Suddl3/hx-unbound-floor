@@ -898,7 +898,7 @@ def calls_under_no_if(path, func, call):
 def test_every_mix_carries_it():
     import build_floor2
     mixes = build_floor2.page_mixes()
-    assert len(mixes) == 194
+    assert len(mixes) == 196
     # every build: stage_main installs the module, the window and the picture hook with no condition
     assert calls_under_no_if(os.path.join(ROOT, "helix-floor/floor/stage_main.py"), None, "title_row.install") == [False]
     # Look A mixes: the hook stays in the image; Look A takes its place at start-up and draws the picture through tr_picture in every one of its parts
@@ -935,7 +935,7 @@ def test_every_mix_carries_it():
         import re
         names = set(re.findall(r"\b((?:NAM|LOOK|HX)_[A-Z0-9_]*(?:TITLE|ICON|ROW)[A-Z0-9_]*)\b",
                                open(os.path.join(ROOT, path), encoding="utf-8").read()))
-        assert names <= {"NAM_STORE_TITLE", "NAM_CAPTURE_ICONS", "NAM_ICON_PIX"}, (path, names)
+        assert names <= {"NAM_STORE_TITLE", "NAM_CAPTURE_ICONS", "NAM_ICON_PIX", "NAM_KEY_TITLE"}, (path, names)    # (the last: the Sidechain blocks' own)
     assert "environ" not in open(TR.__file__, encoding="utf-8").read(), "title_row.py reads no switch"
 
 

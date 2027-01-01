@@ -65,9 +65,10 @@ This is a standalone repository with imported history, not a GitHub fork, so Git
 ## Build
 
 **In the browser:** the [firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/) builds the firmware from your own
-stock file: one firmware with everything in it (mix `SMNLFIV`), the NAM store and NAM Full included. Its one box, **Keep my captures in User IR slots**,
-off by default, builds `SPMNLV` instead: no NAM store, no NAM Full and no IR filter (they do not all fit without the store).
-That box is temporary: it is there for this release only and is planned to go away with the next firmware release.
+stock file: one firmware with everything in it (mix `SMNLFIV`), the NAM store and NAM Full included. It has two boxes, both off by default.
+**Add the Sidechain blocks** (mix letter `K`) adds 38 blocks that react to another input than their own signal
+([Sidechain blocks](helix-floor/docs/SIDECHAIN.md)). **Keep my captures in User IR slots** builds `SPMNLV` instead: no NAM store, no NAM Full and no IR filter (they do not all fit without the store).
+The second box is temporary: it is there for this release only and is planned to go away with the next firmware release.
 What the screens show is set on the Floor, in Global Settings > Unbound ([feature settings](helix-floor/docs/SETTINGS.md)).
 The page's source is [floor-web/](floor-web/index.html), published by the manual `pages` workflow. Any other mix of options is
 for developers: `build_floor2.py --mix`.

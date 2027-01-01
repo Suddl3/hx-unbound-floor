@@ -84,6 +84,7 @@ editor's slot value, presets, snapshots) is taken as it is; Global Settings > Un
 and On on the unit, in a build with the NAM store ("IR Filter" there) for the IR blocks only: there a NAM block's knob always skips the numbers
 without the block's own version (`ir_filter.py`, `m4/ir_filter.s`, `test_ir_filter.py`). A plain `NAM_DSP_METER=1` build leaves the event post stock and never enters
 Focus View. Feature settings (Global Settings > Unbound): `docs/SETTINGS.md`.
+Blocks with a sidechain (mix letter K, off by default): `docs/SIDECHAIN.md`.
 `NAM_TABLES_SDRAM=1` puts the NAM model tables in SDRAM, in seg2's unused copy of Entry 2, instead of the seg0 cave, and
 leaves their 55 KB of the cave free (zeros) for other modules (FINDINGS.md, "Where the relocated tables go").
 Every build prints the partition guard's table (each entry against its partition; `floor_hxf.py pack` refuses an image

@@ -4,25 +4,25 @@
 (INPUTS_SHA256), into the worker.
 
   python builder_references.py STOCK.hxf [--out DIR] [--check] [-n N]
-                                                    build the two (N at once; about 3 minutes with -n 2)
+                                                    build the four (N at once; about 5 minutes with -n 2)
                                                     from the stock Floor 3.80.0 file (into DIR, default
                                                     build/references), and write them (and the builder-mixes table of
                                                     docs/firmware_map.json and FIRMWARE_MAP.md); --check only compares
                                                     them with the table and writes nothing
   python builder_references.py STOCK.hxf --all [--out DIR] [-n N]
                                                     a one-off audit: build every mix the worker can build
-                                                    (build_floor2.page_mixes(), 194, about 31 minutes) and print their
-                                                    MD5s; compares the page's two with the table, writes nothing
+                                                    (build_floor2.page_mixes(), 196, about 32 minutes) and print their
+                                                    MD5s; compares the page's four with the table, writes nothing
   python builder_references.py --check              only check that the fingerprint is current
 
-The worker builds every mix; the page asks for two of them (SMNLFIV, SPMNLV), and only those are checked against a PC
-build.
+The worker builds every mix; the page asks for four of them (SMNLFIV, SPMNLV, each with or without K, the Sidechain blocks),
+and only those are checked against a PC build.
 A mix is built as the table says: build_floor2.py <stock> --mix <mix>, the worker's environment (BASE_ENV, the toggles'
 TOGGLE_ENV (C is the "store" toggle; F has it too), FULL_DROPS for F, the DSP rewrites, NAM_SPLASH for S, Look A for L;
-V is the "live" toggle), each in a
+V is the "live" toggle, K the "key" one), each in a
 process and stage folder of its own (build_mixes_parallel.py). The fingerprint covers every file the worker fetches
 (SOURCES, FULL_SOURCES, NAMES_CSV, SPLASH, read from the worker itself) and build_floor2.py, with git's line endings,
-and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the two's; tests/test_floor_web_build.py
+and the worker's BASE_ENV, TOGGLE_ENV, NAM_FEATURES and namFeatures: every mix's inputs, not only the four's; tests/test_floor_web_build.py
 fails when it no longer matches, as the table is then stale."""
 import hashlib
 import os
@@ -91,17 +91,18 @@ def nam_features_of(text=None):
 
 def recorded(text=None):
     text = text or worker_text()
-    ref = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
+    ref = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', block(text, "REFERENCE")))
     m = re.search(r'var INPUTS_SHA256 = "([0-9a-f]{64})"', text)
     return ref, m and m.group(1)
 
 
-# The mixes REFERENCE holds: the page's two builds (floor-web/index.html optionsFor), the only images anybody downloads. The tests
-# check these two; the worker builds every other mix too, but no reference and no test stands for those (--all builds them once).
+# The mixes REFERENCE holds: the page's builds (floor-web/index.html optionsFor), the only images anybody downloads. The tests
+# check these; the worker builds every other mix too, but no reference and no test stands for those (--all builds them once).
 #   SPMNLV     every option that fits without a store: the page's with "Keep my captures in User IR slots" ticked
 #   SMNLFIV    the all-in-one: every option NAM Full allows, every NAM block and the store
+#   SPMNLVK, SMNLFIVK   the same two with "Add the Sidechain blocks" ticked
 # TESTED (a mix run on a Floor) may only name these (tests/test_floor_web_build.py).
-REFERENCE_MIXES = ("SPMNLV", "SMNLFIV")
+REFERENCE_MIXES = ("SPMNLV", "SMNLFIV", "SPMNLVK", "SMNLFIVK")
 
 
 def page_mixes():
@@ -156,7 +157,7 @@ def write_map(ref):
     FIRMWARE_MAP.md made from it (firmware_map.py doc)."""
     sys.path.insert(0, HERE)
     import firmware_map as fm
-    tested = dict(re.findall(r'"([SPMNLCFIV]*)": "([0-9a-f]{32})"', block(worker_text(), "TESTED")))
+    tested = dict(re.findall(r'"([SPMNLCFIVK]*)": "([0-9a-f]{32})"', block(worker_text(), "TESTED")))
     m = fm.load()
     m["builder_mixes"] = [dict(mix=x, reference_md5=ref[x], tested_mark=tested.get(x) == ref[x]) for x in mixes()]
     fm.save(m)
