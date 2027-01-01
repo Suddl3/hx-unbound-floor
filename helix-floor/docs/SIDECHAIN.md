@@ -59,8 +59,9 @@ Comp more (4 and 7%), since its crossover filters are there twice.
   moves the two tables that are indexed by the number and raises the checks (`more_ids.py`); saved user defaults work for them too. Only Hard Gate's mono
   block has a free number of stock's (382).
 - **Five numbers moved on 2027-01-01**, because HXtra bass has blocks on the old ones: Noise Gate (was 381, stereo 605), Hard Gate Stereo (518),
-  Transient Shaper (586, stereo 587). A preset saved with one of these five on an earlier build doesn't find it on a later one: take the block out of the preset
-  before the update, and put it in again after it.
+  Transient Shaper (586, stereo 587). **A preset saved with one of these five on an earlier build comes up with no blocks at all** (measured on a
+  Floor; the stored preset stays as it is until you save over it). Before the update, take the block out of such a preset and save it, then put the block in
+  again afterwards.
 - **Transient Shaper** is a finished block of Line 6's (586, 587) that no list of the Floor shows; it stays as it is. In the stereo one Attack and Sustain
   work on the left side only; in the Sidechain version they work on both.
 - **3-Band Comp Stereo** is a copy of the stock block after the builder has fixed its fault ([STOCK_3BAND.md](STOCK_3BAND.md)), so here too the low
