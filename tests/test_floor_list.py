@@ -2,6 +2,7 @@
 and the routine run in the emulator, on floor_usb_sim's and floor_link_sim's Floor. On a built firmware image:
 helix-floor/floor/test_list_again_image.py."""
 import json
+import queue
 import struct
 import subprocess
 import sys
@@ -143,11 +144,11 @@ def test_the_first_and_the_last_capture(on):
     assert on.go()[-1]["list_ram"] == "live" and lst.listed() == ([(30, 2)], 5)
 
 
-def left_alone(world, why):
+def left_alone(world, why, said="restart"):
     lst = world.floor.namlist
     was = lst.listed(), lst.get(lst.al.FOLDER_PTR), bytes(lst.cpu.mu.mem_read(lst.BASE, 4096))
     done = world.go()[-1]
-    assert world.code == 0 and done["event"] == "done" and done["list_ram"] == "restart", why
+    assert world.code == 0 and done["event"] == "done" and done["list_ram"] == said, why
     assert (lst.listed(), lst.get(lst.al.FOLDER_PTR), bytes(lst.cpu.mu.mem_read(lst.BASE, 4096))) == was, why
     world.right()
 
@@ -155,19 +156,19 @@ def left_alone(world, why):
 def test_not_while_it_is_in_use(on):
     lst = on.floor.namlist
     lst.put(lst.MODELS, 1)
-    left_alone(on, "the model list is open")
+    left_alone(on, "the model list is open", "waits")
 
 
 def test_not_off_the_home_screen(on):
     on.floor.namlist.put(on.floor.namlist.HOME, 0)
-    left_alone(on, "another screen")
+    left_alone(on, "another screen", "waits")
 
 
 @pytest.mark.parametrize("at", [5, 6])
 def test_not_while_a_model_waits(on, at):
     on.floor.mem[MARKS - sim.LO:MARKS - sim.LO + 8] = b"BRW1" + bytes(4)
     on.floor.mem[MARKS - sim.LO + at] = 1
-    left_alone(on, "a pick waits as its place in the list")
+    left_alone(on, "a pick waits as its place in the list", "waits")
 
 
 def test_marks_without_browsing_say_nothing(on):
@@ -178,7 +179,7 @@ def test_marks_without_browsing_say_nothing(on):
 def test_not_in_the_wheels_step(on):
     lst = on.floor.namlist
     lst.cpu.mu.mem_write(lst.data + lst.al.D["HERE"], struct.pack("<I", 3))
-    left_alone(on, "the wheel is in the middle of a step")
+    left_alone(on, "the wheel is in the middle of a step", "waits")
 
 
 @pytest.mark.parametrize("word", ["FOLDER_PTR", "FOLDER_CNT"])
@@ -268,3 +269,114 @@ def test_junk_and_no_table():
     struct.pack_into("<H", header, 1912, 380)
     header[2176:2179] = bytes([4, 5, 255])
     assert flist.wanted(bytes(header)) == bytes([4]) + bytes(127)
+
+
+# ---- asked again while the list is in use ----------------------------------------------------------------------------------
+
+def live_loop(w, monkeypatch, *steps):
+    """The worker through the bridge. steps: what is asked (a dict) or done to the Floor (a function), each once the loop
+    has gone round a few times since the one before. -> (code, events)"""
+    w.bridge()
+    monkeypatch.setattr(fl, "LIST_AGAIN", (0.05, 0.1))
+    left, turns, real = list(steps), [0], fl._next
+
+    def following(worker, commands, timeout):
+        turns[0] += 1
+        if turns[0] % 3 or not left:
+            return real(worker, commands, timeout)
+        step = left.pop(0)
+        if callable(step):
+            step()
+            return real(worker, commands, timeout)
+        return step
+    monkeypatch.setattr(fl, "_next", following)
+    monkeypatch.setattr(fl, "_stdin_commands", queue.Queue)
+    return w.run("live", "--input", w.input(SLOTS), "--record", w.record)
+
+
+def lists(events):
+    return [e["list_ram"] for e in events if e["event"] == "list"]
+
+
+def test_a_send_says_that_the_list_waits(on):
+    lst = on.floor.namlist
+    lst.put(lst.MODELS, 1)
+    assert on.go()[-1]["list_ram"] == "waits" and lst.reads == 1
+
+
+def test_the_live_look_asks_again_until_the_list_is_closed(on, monkeypatch):
+    lst = on.floor.namlist
+    lst.put(lst.MODELS, 1)
+    code, events = live_loop(on, monkeypatch, {"do": "look", "look": "A"}, {"do": "save"}, {"do": "list"},
+                             lambda: lst.put(lst.MODELS, 0), lambda: None, {"do": "quit"})
+    saved = next(e for e in events if e["event"] == "saved")
+    assert code == 0 and saved["list_ram"] == "waits" and lists(events) == ["live"], events
+    assert next(e for e in events if e["event"] == "list")["tries"] > 1
+    assert lst.listed() == DONE and lst.reads == 2
+
+
+def test_a_send_that_waited_is_finished_by_the_live_look(on, monkeypatch):
+    """Another worker than the one that wrote the kinds: it has them from the card."""
+    lst = on.floor.namlist
+    lst.put(lst.HOME, 0)
+    assert on.go()[-1]["list_ram"] == "waits"
+    lst.put(lst.HOME, 1)
+    code, events = live_loop(on, monkeypatch, {"do": "list"}, lambda: None, {"do": "list"}, lambda: None, {"do": "quit"})
+    assert code == 0 and lists(events) == ["live", "same"] and lst.listed() == DONE
+
+
+def test_the_list_never_closes(on, monkeypatch):
+    """Nothing is said and nothing written; the pauses grow; the worker still ends at once."""
+    lst, tried = on.floor.namlist, []
+    lst.put(lst.MODELS, 1)
+    on.go()
+    was = lst.listed()
+    real = flist.again
+    monkeypatch.setattr(flist, "again", lambda p, header, seconds=None: (tried.append(seconds), real(p, header, seconds))[1])
+    code, events = live_loop(on, monkeypatch, {"do": "list"}, lambda: None, {"do": "quit"})
+    assert code == 0 and lists(events) == [] and lst.listed() == was and lst.reads == 1
+    assert len(tried) >= 2 and set(tried) == {0}
+
+
+def test_the_pauses_grow(on, monkeypatch):
+    now, pauses = [100.0], []
+    w = fl.Live("x", "y", clock=lambda: now[0])
+    w.st = type("State", (), {"waiting": None, "emmc_icons": b""})()
+    link = type("Link", (), {"bulk": True, "checker": None, "close": lambda self: None})
+    monkeypatch.setattr(fl, "live_connect", lambda st: link())
+    monkeypatch.setattr(fl.floor_check, "start", lambda p: True)
+
+    def busy(p, header, seconds=None):
+        raise flist.Busy("in use")
+    monkeypatch.setattr(flist, "again", busy)
+    w.relist = (0, now[0])
+    for _ in range(10):
+        w.watch_list()
+        pauses.append(w.relist[1] - now[0])
+        w.watch_list()                                      # (not before its time)
+        now[0] = w.relist[1]
+    assert pauses == [5, 5, 10, 10, 20, 30, 60, 120, 300, 300]
+    w.st.waiting = {}                                       # (a save goes first)
+    w.watch_list()
+    assert w.relist[0] == 10
+
+
+def test_a_later_save_that_reaches_the_list_ends_the_asking(on, monkeypatch):
+    lst = on.floor.namlist
+    lst.put(lst.MODELS, 1)
+    on.go()
+    lst.put(lst.MODELS, 0)
+    on.kinds = OLD
+    monkeypatch.setattr(fl, "live_connect", fl.live_connect)
+    code, events = live_loop(on, monkeypatch, {"do": "look", "look": "B"}, {"do": "list"}, lambda: None, lambda: None, {"do": "quit"})
+    assert code == 0 and next(e for e in events if e["event"] == "saved")["list_ram"] in ("live", "same"), events
+    assert lst.listed() == ([(21, 1), (22, 1), (30, 1)], 5) and lists(events) in ([], ["same"])
+
+
+def test_asked_again_without_the_check_it_is_a_restart(on, monkeypatch):
+    lst = on.floor.namlist
+    lst.put(lst.MODELS, 1)
+    on.go()
+    monkeypatch.setenv("HX_FLOOR_CHECK", "0")
+    code, events = live_loop(on, monkeypatch, {"do": "list"}, lambda: None, {"do": "quit"})
+    assert code == 0 and lists(events) == ["restart"]

@@ -33,15 +33,15 @@
         `missing_captures` (send again for those).
         The capture slots' kinds (nam.kinds, the NAM list's tabs) are read by the Floor once a start; after they are
         written, "list_ram" (the events "done", "look" and "saved") says whether it has read them again (floor_list.py):
-        "live" (just now), "same" (it has them), "next-open" (when the home screen is shown next), "restart".
+        "live" (just now), "same" (it has them), "next-open" (on the home screen), "waits" (in use: ask live "list"), "restart".
   floor_look.py live --input store.json --record FILE [--once] [--json]
         the live look, through HX Edit Unbound's link bridge (hx-edit-unbound docs/LIVE_LOOK.md): reads the Floor's look
         once (one peek window: the eMMC headers, Focus View's RAM copies, the chain icons'), then takes
-        lines on stdin, {"do": "look"} (the file's look as it is now), "save", "forget" (read the Floor again), "quit".
+        lines on stdin, {"do": "look"} (the file's look as it is now), "save", "list" (the NAM list waits for its kinds: it
+        is asked again until it takes them, event "list"), "forget" (read the Floor again), "quit".
         A look goes to the RAM copies at once (a few poke requests: event "live") and to the eMMC a moment later, several
         quick looks in one save (write_many: two peek windows; event "saved"). The link is held only for each read,
-        change and save. A pipe that goes away ends it (event "gone"). --once: read, one look, save, end.
-        Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
+        change and save. A pipe that goes away ends it ("gone"). --once: read, one look, save, end. Events: "state", "live" (ram, writes, bytes, requests, ms, saving, missing_captures), "saved" (emmc, manifest,
         late, list_ram, saving and waiting: a newer look asked during the save that still waits for its own), "error" (why
         "stale": the Floor restarted since it was read; it is read again), "gone".
         --paint layer|all: a paint asked after each change that wrote RAM (a RAM write alone never repaints the screen;
@@ -752,6 +752,8 @@ def list_again(p, header):
     the card: whatever goes wrong here only means that the list has them after the Floor's restart."""
     try:
         return floor_list.again(p, header)
+    except floor_list.Busy:
+        return "waits"
     except (Exception, SystemExit) as error:            # noqa: BLE001
         sys.stderr.write(f"the NAM list waits for a restart: {error}\n")
         return "restart"
@@ -1793,6 +1795,12 @@ LIVE_TEXT = {"live": "On the Floor now.",
              "restart": "Saved for the Floor: it shows after a restart (the Floor still holds the pictures it had before the last update)."}
 
 
+LIST_AGAIN = 5, 5, 10, 10, 20, 30, 60, 120, 300  # s between two tries of the NAM list (the last one from then on)
+LIST_TEXT = {"live": "The NAM list shows the captures' new kinds.", "same": "The NAM list shows the captures' kinds.",
+             "next-open": "The NAM list shows the captures' new kinds when the home screen is shown.",
+             "restart": "The NAM list shows the captures' new kinds after a restart."}
+
+
 class Live:
     """floor_look.py live: the worker HX Edit Unbound keeps while HX Edit runs with the link bridge. Reads the Floor's look
     once (event "state"), then for each "look" asked writes the change to RAM at once (event "live") and saves it to the
@@ -1816,6 +1824,7 @@ class Live:
                                         # RAM, the state kept when it is still good; Apply now saves them
         self.shown_blt = None           # the last look's block table (live_plan's shown["blt"]): watch_blocks
         self.blt_checked = None         # when watch_blocks last read RAM for it (clock)
+        self.relist = None              # the NAM list waits for the card's kinds ({"do": "list"}): (tries so far, when next)
 
     def release(self):
         """Close the stream kept after a change: before any read window, save, or the end (a send window waits for the
@@ -1979,6 +1988,31 @@ class Live:
             self.again()                        # (the last look, now with the table in RAM: says "live" again)
         return True
 
+    def watch_list(self):
+        """The NAM list was in use when its kinds came ("list_ram": "waits"): it is asked again, once each time, with
+        LIST_AGAIN's pauses, until it takes them (event "list", with "list_ram") or can't without a restart. Each try
+        is two check windows and some short calls, so never before a save that waits."""
+        if self.relist is None or self.clock() < self.relist[1] or self.st is None or self.st.waiting is not None:
+            return
+        tries = self.relist[0] + 1
+        p = self.link or live_connect(self.st)
+        try:
+            said = floor_list.again(p, self.st.emmc_icons, seconds=0) if p.bulk and floor_check.start(p) else "restart"
+        except floor_list.Busy:
+            self.relist = tries, self.clock() + LIST_AGAIN[min(tries, len(LIST_AGAIN)) - 1]
+            return
+        except hx_link.BridgeError:
+            raise
+        except (Exception, SystemExit) as error:        # noqa: BLE001
+            sys.stderr.write(f"the NAM list waits for a restart: {error}\n")
+            said = "restart"
+        finally:
+            p.checker = None
+            if p is not self.link:
+                p.close()
+        self.relist = None
+        say("list", LIST_TEXT[said], list_ram=said, tries=tries)
+
     def due(self):
         """Seconds until the waiting save is due (0: now), or None with nothing waiting."""
         if self.st is None or self.st.waiting is None:
@@ -2126,6 +2160,8 @@ class Live:
         # (saving / waiting: a newer look, asked during this save, that still waits for its own: the asker keeps
         # saying "saving" until the "saved" that names it)
         waiting = self.st.waiting if self.st is not None else None
+        if out["list_ram"] in ("live", "same", "next-open"):
+            self.relist = None                  # (the list has the card's kinds now: nothing to ask again)
         say("saved", "Saved on the Floor.", look=look, seconds=round(self.clock() - t0, 1), saving=waiting is not None,
             waiting=waiting.get("look") if waiting is not None else None, **out)
 
@@ -2163,7 +2199,7 @@ def _next(w, commands, timeout):
 
 
 def live(store, record_path, commands, once=False, paint="off", hold=None):
-    """The worker's loop. commands: a queue.Queue of the lines asked ({"do": "look" | "save" | "forget" | "quit"}), None
+    """The worker's loop. commands: a queue.Queue of the lines asked ({"do": "look" | "save" | "list" | "forget" | "quit"}), None
     at the end of input (as quit). Through the bridge, a pipe that is gone ends it (event "gone"). once: read, change, save
     and end (no queue)."""
     import queue
@@ -2205,8 +2241,11 @@ def live(store, record_path, commands, once=False, paint="off", hold=None):
                 w.read()
             elif do in ("save", "quit"):
                 w.save()
+            elif do == "list":
+                w.relist = w.relist or (0, w.clock())
             elif do == "tick":
                 w.watch_blocks()
+                w.watch_list()
             if do == "quit":
                 w.release()
                 return 0

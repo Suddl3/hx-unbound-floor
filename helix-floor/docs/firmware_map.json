@@ -1417,7 +1417,7 @@
    "kind": "fixed",
    "when": "auto/floor_look.py live --paint layer, floor_look.py paint --paint layer",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:1317-1321",
+   "source": "helix-floor/floor/auto/floor_look.py:1319-1323",
    "evidence": "CODE",
    "within": "sdram-top",
    "code_check": {

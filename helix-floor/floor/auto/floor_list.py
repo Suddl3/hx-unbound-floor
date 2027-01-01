@@ -8,7 +8,8 @@ Floor's own code does all of the writing.
 It is done only where the module on the Floor is this repo's: its code is compared first, by the Floor's own check
 (floor_check.py), and any other firmware is left alone. The routine looks at the Floor once more itself, with interrupts
 masked: the home view shown, the model list closed, the wheel between two steps, no model waiting for a press. When that
-does not come within ASK seconds, or anything is not as expected, the list is left as it is and comes at the next start.
+does not come within ASK seconds (Busy), it can be asked again later: the live look does (floor_look.py Live.watch_list).
+When anything is not as expected, the list is left as it is and comes at the next start.
 """
 import struct
 import time
@@ -30,6 +31,10 @@ CODE = bytes.fromhex(
     "8279114328d11b4f3868d7f830116268a368904202d1994208d01ae0d4f800c0604516d1d4f82cc0614512d1c7f83031bff35f8f3a60"
     "e662c4f8fc60e6652666bff35f8fa662012008e0e6652666022004e06ff0000001e06ff001000849086085f31088f0bd1cc218285853"
     "17281000052842525731e84213280000000000000000")
+
+
+class Busy(Unknown):
+    """The list is in use, or the home screen is not shown: nothing was done, and it can be asked again."""
 
 
 def wanted(header):
@@ -67,13 +72,13 @@ def kinds_are(p, data, kinds):
     return holds(p, floor_emmc.BUF, kinds)
 
 
-def ask(p, data):
+def ask(p, data, seconds=None):
     """The routine, called until the Floor is where the list may be written again. -> its result word."""
     code = CODE[:-8] + struct.pack("<2I", data, SAID)
     p.write_bulk(AT, code)
     if not holds(p, AT, code):
         raise Unknown("the routine did not arrive")
-    end = time.monotonic() + ASK
+    end = time.monotonic() + (ASK if seconds is None else seconds)
     while True:
         p.write(SAID, struct.pack("<I", PENDING))
         p.call(AT)
@@ -83,9 +88,10 @@ def ask(p, data):
         p.ctl.ed.idle(STEP)
 
 
-def again(p, header):
+def again(p, header, seconds=None):
     """After the card's icon store header (its first sectors: header) was written. -> "same": the list has these kinds;
-    "live": it was written with them just now; "next-open": it is when the home screen is shown next; "restart"."""
+    "live": it was written with them just now; "next-open": it is when the home screen is shown next. Busy: not now (after
+    seconds of asking, default ASK); Unknown: at the Floor's next start."""
     kinds = wanted(header)
     if kinds is None:
         return "same"
@@ -95,10 +101,11 @@ def again(p, header):
     state = data + amp_list.D["STATE"]
     if words(p, state) == (1,) and kinds_are(p, data, kinds):
         return "same"
-    said = ask(p, data)
+    said = ask(p, data, seconds)
+    if said == NOT_NOW:
+        raise Busy("the NAM list is in use")
     if said not in (DONE, FIRST):
-        raise Unknown({UNKNOWN: "a NAM list as this does not know it", NOT_NOW: "the NAM list is in use"}.get(
-            said, "the routine did not run"))
+        raise Unknown("a NAM list as this does not know it" if said == UNKNOWN else "the routine did not run")
     end = time.monotonic() + WAIT
     while words(p, state) == (0,):
         if time.monotonic() >= end:

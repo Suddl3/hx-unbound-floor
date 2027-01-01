@@ -462,7 +462,9 @@ A value above 4 counts as 0.
   then. Only when the module's code on the Floor is the one these tools know, by the check on the Floor; the routine itself
   changes nothing unless the home screen is shown, the model list is closed and no model waits for a press (it is asked
   for up to 3 s). `list_ram` in `done`, `look` and `saved` says how it went: `live`, `same` (the list had these kinds),
-  `next-open` (when the home screen is shown next) or `restart` (the kinds show after the next restart).
+  `next-open` (when the home screen is shown next), `waits` (the list was in use, or another screen was shown) or `restart`
+  (the kinds show after the next restart). After `waits` the editor asks its live look (`{"do": "list"}`): it tries again
+  after 5 s, with longer pauses up to 5 minutes, until the list takes the kinds, and says so (event `list`, `list_ram`).
 - Order: by group, then by capture number. Amps (1), Amp+Cab (2), Pedals (3, and a NAM Pedal file of kind 0), Other (4 and 0,
   then the NAM block types). A tab with nothing in it is not shown.
 - **No table:** no icon store, a wrong magic, the marker 0, a failed read, or every byte 0 (after values above 4 count as 0).
