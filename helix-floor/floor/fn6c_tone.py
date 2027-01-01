@@ -30,8 +30,8 @@ every PM section's size by itself, so each legal switch subset assembles with FN
                        values. A latch therefore lasts LX_CALLS calls (about 2 s), never until power-off. No other
                        label moves; the non-latched calls run the words they ran.
   apply_trip_hold(k)   (DSP 1's KCODE; nam_full2_floor applies it under NAM_AFB) FN_TRIP's `R6 = LATCH_HOLD;` ->
-                       `R6 = TRIP_HOLD;` (5,408 = HOLD_CALLS << 2, the same type-17 load): the LATCH_TRIPS-th trip in a
-                       row holds for 5,408 calls (about 1.8 s) and then runs a full INIT as a HOLD's end does (without
+                       `R6 = TRIP_HOLD;` (5,740 = HOLD_CALLS << 2, the same type-17 load): the LATCH_TRIPS-th trip in a
+                       row holds for 5,740 calls (about 1.9 s) and then runs a full INIT as a HOLD's end does (without
                        it, LATCH_HOLD = HOLD_CALLS << 20, about 131 h: silent until the next push or a resync). One word;
                        no PC moves.
   apply_trip_cap(k)    (DSP 1's KCODE, after apply_trip_hold, under NAM_AFB) the cap: FN_TRIP's `IF EQ R0 = R0 + 1;`
@@ -54,11 +54,20 @@ every PM section's size by itself, so each legal switch subset assembles with FN
                        word; no PC moves. A Model move therefore no longer clears an EP0 latch in the release (the
                        latch exit, LX_CALLS, does); the debug twin keeps FN6c's decode (4 plays, 7 plays 3 blocks, 5
                        loops, any other Model leaves the link values).
+  apply_restart(k)     the release's restarts without a pop (with the release decode and the latch exit): what no Model
+                       of the release reaches goes (Models 5 / 7, the kernel's path for other values, a latency poked
+                       into E_L: RESTART_FREES instructions), and in its room (RESTART_N): the latency of the last
+                       probe is kept in EL_HOME (E_HOLD's word, unused under FLOOD_RIDE), so a restarted engine plays
+                       from its first VALID frame, that block faded in (without it the probe drops LAT_PROBE - 1 blocks
+                       and the engine's own fade-in is half over at the first one heard); on 2 blocks with C - 2
+                       absent in a run's first block, C - 3 is searched, for that run only; and the sound that stops (not
+                       VALID, a block missing, a latch) decays from its last sample (E_TAIL, TAIL_MS) instead of ending
+                       at once, the next run's first block added over what is left. The calls stopped in between: no tail.
 
 apply(k, no_poke, tone, flood_ride, polarity, latch_exit, release_decode) applies the chosen ones in a fixed order and
 asserts the Needs (latch_exit: default = flood_ride, which makes its room; release_decode: off unless asked). apply() also drops the kernel's `.equ FLOOD_HOLD` line
 under FLOOD_RIDE (no word: the assembler then refuses any use). All four on (variant (b2)), with the latch exit:
-KCODE2 pad 0, EP0 room 1 (room_table()).
+KCODE2 pad 0, EP0 room 1 (room_table()); the release's, with apply_restart: 2.
 
 ep_tone: the Lite's four bands (Bass 100 Hz low shelf, Mid 650 Hz peak,
 Treble 2.5 kHz / Presence 5.5 kHz high shelves, +-12 dB, flat at 5.0) on the 16 output samples at B11 (PM), in place,
@@ -71,6 +80,7 @@ its state is zeroed. A call whose C is not the last call's + 1 (a gap) resets ev
 
 usage: python fn6c_tone.py            (prints room_table(): the FN6b kernel built in a child, then each variant)
 """
+import math
 import os
 import re
 import subprocess
@@ -90,7 +100,7 @@ RIDE_FREES = 14            # F1: instructions the hold's removal frees in EP0
 POL_N = 3                  # Polarity's instructions in ep_knob
 LX_N = 10                  # the latch exit's instructions (ep_lx) in the EP0 room
 LX_CALLS = 6000            # EP0 calls a latch holds (about 2 s at 3,000 calls a second; > LATCH_WINDOW 3,000)
-TRIP_HOLD = 5408           # DSP 1: the LATCH_TRIPS-th trip's hold in calls (HOLD_CALLS << 2; nam_full2_floor asserts)
+TRIP_HOLD = 5740           # DSP 1: the LATCH_TRIPS-th trip's hold in calls (HOLD_CALLS << 2; nam_full2_floor asserts)
 CAP_N = 8                  # DSP 1: fn_cap's instructions (after FN_HOOK_END, in KCODE's reserve)
 KCODE_N = 1391             # KCODE's instructions without the cap (SECTIONS' KCODE)
 TS = 32                    # the tone state: I0 + TS ..
@@ -364,6 +374,123 @@ def apply_release_decode(k):
     return _once(k, REL_OLD, REL_NEW, "EP0's first decode (COMP(R15, R14) before IF EQ JUMP ep_a)")
 
 
+# ------------------------------------------------------------------ the release's restarts without a pop
+EL_HOME, E_TAIL = 30, 47   # endpoint words: E_HOLD's place (free under FLOOD_RIDE), and one past the drain's 43..46
+TAIL_MS = 3.0              # the last sample's decay when the sound stops
+TAIL_A = math.exp(-1.0 / (48.0 * TAIL_MS))
+RESTART_FREES, RESTART_N = 39, 38      # instructions the release never reaches; the ones added
+RESTART_EDITS = (
+    # ---- what the release never reaches: Models 5 and 7, the kernel's path for other values, a poked latency
+    ("    R13 = DM(E_BASE + E_L);             // R13 = the latency word (FN4: LAT_AUTO = automatic; 2 / 3 poked: fixed)\n",
+     ""),
+    ("    R0 = LINK_PLAY3;\n", "\nep_m:\n",
+     "ep_a:\n    R15 = 1;                            // the latency is always the automatic one\nep_m:\n"),
+    ("ep_a:                                   // (FN4)", "ep_al:                                  // (FN4)", None),
+    ("    R15 = PASS R15;                     // probing: R15 = 3, R13 = 2.", "    R13 = DM(E_BASE + EL_CUR);\n",
+     "    R13 = DM(E_BASE + EL_CUR);          // probing: R15 = 3, R13 = 2. R0, R1\n"),
+    ("ep_al7:\n", "ep_lw:  ", None),
+    ("ep_w, automatic: the link is not playing: probe again. R0, R1\n    R15 = PASS R15;\n    IF EQ RTS;\n",
+     "ep_w: the link is not playing. R0, R1\n"),
+    ("    R15 = PASS R15;                     // (FN4) automatic: probe, decide, step up\n    IF NE JUMP ep_ag;\n",
+     "    JUMP ep_ag;                         // (FN4) probe, decide, step up\n"),
+    # ---- the latency is kept: EL_HOME = the last probe's (0: none yet). A restart plays from its first VALID frame
+    ("ep_ag3:\n", """ep_ag3:
+    R1 = 5;                             // the latency from now on, unless only this run's (ep_nh: R15 = 5)
+    COMP(R15, R1);
+    IF EQ JUMP ep_ah;
+    DM(E_BASE + EL_HOME) = R2;
+ep_ah:
+"""),
+    ("(EL_PN = C + 1)\n    R2 = 3;\n", "(EL_PN = C + 1)\n    R2 = 3;\n    DM(E_BASE + EL_HOME) = R2;\n"),
+    ("    R1 = DM(E_BASE + EL_CUR);\n    R1 = PASS R1;\n    IF EQ RTS;\n    DM(E_BASE + EL_CUR) = R0;\n", """    R1 = DM(E_BASE + EL_CUR);
+    R0 = DM(E_BASE + EL_HOME);          // the next run starts on the latency known (0: it probes)
+    COMP(R0, R1);
+    IF EQ RTS;
+    DM(E_BASE + EL_CUR) = R0;
+"""),
+    ("    DM(E_BASE + EL_CUR) = R0;           // (FN4) and no latency: it probes\n", """    R1 = DM(E_BASE + EL_HOME);          // and the latency known (0: it probes)
+    DM(E_BASE + EL_CUR) = R1;
+"""),
+    ("    IF EQ JUMP ep_under;\n", """    IF EQ JUMP ep_under;
+    R0 = 1;                             // on 2, a run's first block, C - 2 absent: C - 3 for this run (R15 = 5), as
+    COMP(R15, R0);                      // the probe does
+    IF NE JUMP ep_nh;
+    R0 = 2;
+    COMP(R13, R0);
+    IF NE JUMP ep_nh;
+    R15 = 5;
+    R13 = 3;
+    JUMP ep_ring;
+ep_nh:
+"""),
+    ("ep_ad:                                  // decided. On 3:", """ep_ad:                                  // decided. A run's first good block fades in
+    R0 = DM(E_BASE + E_STREAK);
+    COMP(R0, R11);
+    IF NE JUMP ep_fin;
+                                        // On 3:"""),
+    # ---- the sound that stops: its last sample decays (E_TAIL), where a cut to 0 clicked
+    ("    IF EQ R9 = PASS R1;\n", """    IF EQ R9 = PASS R1;
+    R0 = DM(E_BASE + E_TAIL);           // the calls stopped in between: nothing left to decay
+    R9 = PASS R9;
+    IF NE R0 = R0 - R0;
+    DM(E_BASE + E_TAIL) = R0;
+"""),
+    ("ep_pl1:\n", """ep_pl1:
+    I11 = B11;
+    R0 = PM(15, I11);                   // the last sample as it left (gain, tone and polarity in it)
+    DM(E_BASE + E_TAIL) = R0;
+"""),
+    ("""    I11 = B11;
+    R0 = 0;
+    LCNTR = 16, DO ep_zl UNTIL LCE;
+ep_zl: PM(I11, M9) = R0;
+""", f"""    I11 = B11;                          // no sound: the last sample decays from where it was ({TAIL_MS:g} ms)
+    F1 = DM(E_BASE + E_TAIL);
+    F2 = {TAIL_A!r};
+    LCNTR = 16, DO ep_zl UNTIL LCE;
+      F1 = F1 * F2;
+ep_zl: PM(I11, M9) = F1;
+    DM(E_BASE + E_TAIL) = F1;
+"""),
+    ("    CALL ep_gor;\n    JUMP ep_pl1;\n", """    CALL ep_gor;
+    F1 = DM(E_BASE + E_TAIL);           // over what is left of the last run's decay (one block dropped)
+    F2 = 0.0625;
+    F2 = F1 * F2;
+    I11 = B11;
+    LCNTR = 16, DO ep_ft UNTIL LCE;
+      F1 = F1 - F2;
+      F0 = PM(0, I11);
+      F0 = F0 + F1;
+ep_ft: PM(I11, M9) = F0;
+    JUMP ep_pl1;
+"""),
+)
+
+
+def apply_restart(k):
+    """The release's restarts without a pop (after the release decode, which makes the room: every Model is a link value
+    there, so Models 5 / 7, the poked latency and the kernel's own path are never reached). A restart of the engine (a
+    new capture) plays from its first VALID frame, on the latency already known, faded in over that block; the sound
+    that stops decays from its last sample. EP0 only; EP0_MAIN_END, the hook and the unhook stay."""
+    assert k.count(REL_NEW) == 1 and "FLOOD_HOLD) = " not in k and "\nep_lx:" in k, "the release decode, FLOOD_RIDE first"
+    a = k.index("\nEP0_ENTRY:")
+    b = k.index(LX_HEAD)
+    t, n0 = k[a:b], n_instr(k[a:b])
+    for e in RESTART_EDITS:
+        if len(e) == 2:
+            t = _once(t, e[0], e[1], "restart")
+            continue
+        first, last, new = e
+        assert t.count(first) == 1, f"fn6c_tone: restart: {first[:60]!r} found {t.count(first)} times"
+        i = t.index(first)
+        j = t.index(last, i)
+        t = t[:i] + (new + t[j + len(last):] if new is not None else t[j:])
+    assert n0 - n_instr(t) == RESTART_FREES - RESTART_N, (n0, n_instr(t))
+    k = k[:a] + t + k[b:]
+    k = _once(k, ".equ E_HOLD, 0x1e\n", f".equ E_HOLD, 0x1e\n.equ EL_HOME, {EL_HOME:#x}\n.equ E_TAIL, {E_TAIL:#x}\n", "E_HOLD")
+    return _room(k, RESTART_FREES - RESTART_N)
+
+
 def apply_trip_hold(k):
     """DSP 1's timed trip latch: FN_TRIP's `R6 = LATCH_HOLD;` -> `R6 = TRIP_HOLD;` (the same instruction, one word)."""
     a, b = k.find("FN_TRIP:\n"), k.find("fn_hold:")
@@ -443,11 +570,13 @@ def apply_polarity(k):
 
 
 def apply(k, no_poke=False, tone=False, flood_ride=False, polarity=False, eq_tab=EQ_TAB, latch_exit=None,
-          release_decode=False):
+          release_decode=False, restart=None):
     """The chosen transforms in a fixed order (no_poke -> tone -> flood_ride -> polarity -> latch_exit ->
     release_decode), the Needs asserted (TONE needs NO_POKE, POLARITY and the latch exit need FLOOD_RIDE). latch_exit
-    None: flood_ride's. release_decode: the release kernel's EP0 decode word (apply_release_decode)."""
+    None: flood_ride's. release_decode: the release kernel's EP0 decode word (apply_release_decode). restart
+    (apply_restart) None: with the release decode and the latch exit."""
     latch_exit = flood_ride if latch_exit is None else latch_exit
+    restart = (release_decode and latch_exit) if restart is None else restart
     assert no_poke or not tone, "NAM_TONE needs NAM_NO_POKE"
     assert flood_ride or not polarity, "NAM_POLARITY needs NAM_FLOOD_RIDE (EP0 room)"
     assert flood_ride or not latch_exit, "the latch exit needs NAM_FLOOD_RIDE (EP0 room)"
@@ -463,6 +592,8 @@ def apply(k, no_poke=False, tone=False, flood_ride=False, polarity=False, eq_tab
         k = apply_latch_exit(k)
     if release_decode:
         k = apply_release_decode(k)
+    if restart:
+        k = apply_restart(k)
     if flood_ride:
         k = drop_flood_hold_equ(k)
     return k

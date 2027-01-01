@@ -20,18 +20,23 @@
 @          built-in table;
 @   MERGE  the template copied to the merge buffer, the capture's raw values scattered by the run table, then
 @          W[2] = sum, the 30 rolling-checksum runs and S_WSUM_REF checked (a mismatch: the built-in table);
+@          then rest_fill: the capture's history starts at what it holds in silence, not at zeros (no pop);
 @          FLIP_REQ flips one structure word in the merge buffer only;
-@   HOLD   the lock's HOLD word set, then the engine to Model 3 (the lock's SETM) under the core mutex (try-lock);
-@   WAIT   one tick;
 @   PUSH   under the core mutex (try-lock, as the stock sweep's uploads run under dsp_model_lock): msg 0x11
 @          {key, 0x3FCB00, 13495} with a RAM stream, corked and uncorked as stock dspResCache_upload does
-@          (0x1001068c(ctx, 1 / 0)), token -2;
-@   MAP    the engine still ours and on 3: HOLD cleared, the engine to map(path 1's Model) read now. The engine off 3
+@          (0x1001068c(ctx, 1 / 0)), token -2. The engine plays on meanwhile: it reads the table only in its INIT,
+@          and INIT sums the whole table before it writes anything (a half-sent one is refused, silent until a gap);
+@   HOLD   the lock's HOLD word set, then the engine to Model 3 (the lock's SETM) under the core mutex (try-lock):
+@          the silence of a change starts here;
+@   MAP    from the next tick, STANDBY_US after HOLD at the earliest (the engine must miss a block to start again):
+@          the engine still ours and on 3: HOLD cleared, the engine to map(path 1's Model) read now. The engine off 3
 @          (a preset load's new engine): standby again and one more tick (at most 3 times). Engine gone: done.
 @   OFF    nothing of AFB's own; store_idle(1) every tick (the store's idle work does not depend on AFB).
 @ Failures (push error, setParam error, too many re-bounces, HOLD set past HOLD_MAX ticks): HAVE := 0, HOLD := 0,
 @ retried; the 4th failure in a row: AFB off. A cycle given up from HOLD on: the engine restored to map(path 1's Model).
-@ Every lock is taken with the try-lock: the tick never waits on a mutex.
+@ Every lock of the core, the card, the cache and the store is taken with the try-lock: the tick never waits on one. The
+@ engine watch's post takes the event queue's own mutex, held only for a list step (never while an event is handled).
+@ The engine watch (eng_watch; nam_afb.AFB_DOC) runs first in every IDLE tick and never ends it.
 @ NAM_STORE_LITE (`.if LITE`, nam_afb.preamble(lite)): the Lite feed (fd_*; nam_afb.FEED_DOC). DSP 1's cap is POOL_CAP
 @ (CAP1: the cap value and every entry bound; the Full's push stays at CAP_OURS, above the pool), DSP 0's is the feed's
 @ (fd_cap0, every tick after DSP 1's check); the FEED stage runs at IDLE's exits that start no Full cycle, after
@@ -46,11 +51,13 @@
 @ LCNT's bits 0..15 count the sends, its byte 2 + d the flag-on sends to DSP d (INFO 37; mod 256: 256 sends read 0).
 .syntax unified
 .thumb
+.fpu fpv4-sp-d16
 
 @ ---- firmware 3.80.0 (nam_afb.STOCK checks the bytes)
 .equ APP_STARTED, 0x28185321        @ byte: set after the boot preset load (0x2809300c reads it)
 .equ CORE_PTR, 0x284e5758           @ -> HelixCore; its recursive mutex at +8 (dsp_model_lock), state byte at +0x10
 .equ BUSY, 0x2818a325               @ the app's busy byte
+.equ SPILL, 0x2818f624              @ Preset Spillover (byte)
 .equ TRYLOCK, 0x28156c91            @ (mutex) -> 0 taken, -1 busy (veneer of 0x10089258)
 .equ MUNLOCK, 0x281569f9            @ (mutex) (veneer of 0x10089168 -> 0x1008929c)
 .equ CARD_MUTEX, 0x10080000         @ the card driver's mutex (emmc_read_blocks takes it at 0x1000509c)
@@ -65,6 +72,7 @@
 .equ MSG11, 0x1000e5a5              @ (client = ctx + 0x10, header {key, offset, size}, stream, bytes, [sp] token)
 .equ USEC, 0x10009bcd               @ () -> microseconds
 .equ UI_ADD, 0x2808c1e5             @ ui_addListenerNamed(listener, name)
+.equ CORE_POST, 0x2808f709          @ (record 0xa8 B) -> post(1, record, 0xa8): copied into the app's event queue
 .equ PRESET_OBJ, 0x28114a1d         @ () -> the current preset (the DSP meter's and the block icons' call)
 .equ BLOCK_DESC, 0x28148ccd         @ (preset, block id, desc 0x34 B) -> < 0 none; preset id = desc +1 (24 bits) | +4 << 24
 @ The version tables (VT, nam_afb.VT; #76 part 3, the per-DSP rule): byte n - 1 of VMASK the number's version places
@@ -115,6 +123,7 @@
 .equ SB_LFAIL, 0xE0
 .equ SB_LDSP, 0xE4
 .equ SB_FNVREAD, 0xE8               @ store_read_version | 1 (#76 part 3: the version slots)
+.equ SB_WATCH, 0xEC                 @ the engine watch's counts: halfword posts, byte + 2 engines placed, + 3 given up
 
 .equ CAP_FULL, 0x400000
 .equ CAP_OURS, 0x3FCB00
@@ -132,6 +141,10 @@
                                     @ cycle holds it 3 ticks (9 with 3 re-bounces); a preset load holding the core
                                     @ or the cache lasts well under that [inferred]
 .equ REST_TICKS, 300                @ ticks to try the engine's restore (map(path 1's Model)) after a cycle is given up
+.equ WATCH_CODE, 0x4E46             @ the engine watch's notice (fullnam_lock.CODE_HEAL)
+.equ WATCH_TICKS, 30                @ the engine watch: ticks in a row without the engine before a post,
+.equ WATCH_GAP, 100                 @ from one post to the next (about 1 s),
+.equ WATCH_POSTS, 5                 @ and the posts of one case
 .equ MODEL_POLL, 5                  @ C_SELM: IDLE ticks from one Model poll to the next (about 50 ms)
 .if LITE
 .equ CAP1, POOL_CAP                 @ DSP 1's cap with the Lite feed (the pool below the Full's reserve)
@@ -147,9 +160,10 @@
 .equ ST_IDLE, 4
 .equ ST_READ, 5
 .equ ST_MERGE, 6
-.equ ST_HOLD, 7
-.equ ST_WAIT, 8
-.equ ST_PUSH, 9
+.equ ST_PUSH, 7
+.equ ST_HOLD, 8
+.equ ST_WAIT, 9                     @ (no stage: HOLD goes on to MAP)
+.equ STANDBY_US, 3000                @ the standby lasts this long at least: the engine must miss a block to start again
 .equ ST_MAP, 10
 .equ ST_WAIT2, 11
 .equ ST_OFF, 12
@@ -189,7 +203,7 @@
 .equ D_FLIP, 0x18
 .equ D_BOUNCE, 0x1C
 .equ D_WAITK, 0x20
-.equ D_EPOS, 0x24
+.equ D_HOLDUS, 0x24                @ the time at HOLD (USEC)
 .equ D_CAPPED, 0x28
 .equ D_RDTRY, 0x2C
 .equ D_CORE, 0x30
@@ -214,10 +228,14 @@
 .equ D_DROPP, 0x9C                  @ the off pass: halfword d its progress (fd_drop), byte 4 + d its failed sends in a row
 .equ D_C0CAP, 0xA4                  @ DSP 0's capacity word as last seen (fd_cap0): a change while off is a reset
 .equ D_C1CAP, 0xA8                  @ DSP 1's capacity word as last seen in OFF (t_off; set at go_off): a change is a reset
-.equ D_SIZE, 0xAC
+.equ D_WTICK, 0xAC
 .else
-.equ D_SIZE, 0x88
+.equ D_WTICK, 0x88                  @ the engine watch: ticks in a row without the engine
 .endif
+.equ D_WPOS, D_WTICK + 0x04         @ the Full's position in this case (0: none)
+.equ D_WPOSTS, D_WTICK + 0x08       @ this case's posts (WATCH_POSTS + 1: given up)
+.equ D_WGAP, D_WTICK + 0x0C         @ ticks until the next post may go
+.equ D_SIZE, D_WTICK + 0x10
 .else
 @ the feed host's words (FULL 0): no stage, no cycle; DSP 1's cap words follow DSP 0's (fd_cap: + 4 d)
 .equ D_CORE, 0x00
@@ -250,7 +268,9 @@
 .equ C_FLIPPOS, D_SIZE + 0x38
 .equ C_KEY, D_SIZE + 0x3C
 .equ C_SELM, D_SIZE + 0x40          @ 1: SEL := path 1's Model (the release's Model = slot); 0: SEL is the store's
-.equ C_TABLES, D_SIZE + 0x44
+.equ C_UNLOCK, D_SIZE + 0x44        @ the lock's UNLOCK word (address)
+.equ C_LAST, D_SIZE + 0x48          @ the lock's LAST word (address)
+.equ C_TABLES, D_SIZE + 0x4C
 
 .if LITE
 @ ---------------------------------------------------------------------------------------------------- the Lite feed
@@ -1835,6 +1855,7 @@ afb_init:                           @ () -> 0: the boot hook (A5), after the sto
     str r0, [r10, #SB_PUS]
     str r0, [r10, #SB_PUSHES]
     str r0, [r10, #SB_PFAILS]
+    str r0, [r10, #SB_WATCH]
     ldr r1, [r11, #C_HOLD]
     str r0, [r1]                    @ HOLD := 0
 .if LITE
@@ -1879,7 +1900,7 @@ afb_tick:                           @ (event, ctx): one stage
     movs r0, #ST_CAP
     str r0, [r11, #D_ST]
 t_cap:
-    ldr r0, [r11, #D_ST]            @ HOLD set (WAIT .. WAIT2): at most HOLD_MAX ticks
+    ldr r0, [r11, #D_ST]            @ HOLD set (MAP, WAIT2): at most HOLD_MAX ticks
     subs r0, #ST_WAIT
     cmp r0, #(ST_WAIT2 - ST_WAIT)
     bhi 1f
@@ -1915,9 +1936,9 @@ t_tab:
     .hword (st_idle - t_tab) / 2
     .hword (st_read - t_tab) / 2
     .hword (st_merge - t_tab) / 2
-    .hword (st_hold - t_tab) / 2
-    .hword (st_wait - t_tab) / 2
     .hword (st_push - t_tab) / 2
+    .hword (st_hold - t_tab) / 2
+    .hword (t_ret - t_tab) / 2
     .hword (st_map - t_tab) / 2
     .hword (st_wait2 - t_tab) / 2
 t_ret:
@@ -2053,6 +2074,7 @@ tc_off:
 
 @ ---- IDLE: a push wanted, and DSP 1 holds our engine?
 st_idle:
+    bl eng_watch                    @ a Full without its engine (static reads; at most one post)
     movs r0, #0
     bl idle_call                    @ store_idle(0): its boot mount before any cycle
     cmp r0, #1
@@ -2176,9 +2198,10 @@ st_merge:
     beq 1f
     bl scatter
     bl verify_merge
-    cmp r0, #0
-    beq 1f
-    str r0, [r10, #SB_REASON]       @ a bad merge: the built-in table
+    cbnz r0, 3f
+    bl rest_fill
+    b 1f
+3:  str r0, [r10, #SB_REASON]       @ a bad merge: the built-in table
     mov.w r0, #BLANK
     str r0, [r11, #D_SRC]
     bl copy_tpl
@@ -2189,7 +2212,7 @@ st_merge:
     ldr r2, [r5, r1, lsl #2]
     eor r2, r2, #1
     str r2, [r5, r1, lsl #2]
-2:  movs r0, #ST_HOLD
+2:  movs r0, #ST_PUSH
     str r0, [r11, #D_ST]
     b t_ret
 
@@ -2202,14 +2225,7 @@ st_hold:
     mov r4, r0
     mov r5, r1
     cmp r4, #0
-    bne 1f
-    bl core_leave                   @ not ours any more: no push (WANT stays unserved)
-    movs r0, #PROBE_WAIT
-    str r0, [r11, #D_WAITK]
-    movs r0, #ST_IDLE
-    str r0, [r11, #D_ST]
-    b t_ret
-1:  str r4, [r11, #D_EPOS]
+    beq m_gone                      @ not ours any more: served, the table is whole (the next engine starts from it)
     movs r0, #0
     str r0, [r11, #D_HOLDT]
     ldr r1, [r11, #C_HOLD]
@@ -2226,13 +2242,11 @@ st_hold:
     bl core_leave
     bl fail_cycle
     b t_ret
-2:  bl core_leave
-    movs r0, #ST_WAIT
-    str r0, [r11, #D_ST]
-    b t_ret
-
-st_wait:
-    movs r0, #ST_PUSH
+2:  ldr r3, =USEC
+    blx r3
+    str r0, [r11, #D_HOLDUS]
+    bl core_leave
+    movs r0, #ST_MAP
     str r0, [r11, #D_ST]
     b t_ret
 
@@ -2312,12 +2326,19 @@ st_push:
     str r0, [r10, #SB_FLIP]         @ FLIP_REQ served (the interface: AFB clears it)
 3:  movs r0, #0
     str r0, [r11, #D_BOUNCE]
-    movs r0, #ST_MAP
+    movs r0, #ST_HOLD
     str r0, [r11, #D_ST]
     b t_ret
 
-@ ---- MAP: HOLD off, the engine to map(path 1's Model); or standby again if it left 3 during the push
+@ ---- MAP: HOLD off, the engine to map(path 1's Model); or standby again if it left 3 since
 st_map:
+    ldr r3, =USEC
+    blx r3
+    ldr r1, [r11, #D_HOLDUS]
+    subs r0, r0, r1
+    movw r1, #STANDBY_US
+    cmp r0, r1
+    blo t_ret                       @ two ticks close together: the standby is not long enough yet
     bl core_enter
     cmp r0, #0
     bne t_ret
@@ -2344,7 +2365,7 @@ st_map:
     bhi m_gone                      @ not ours any more
     cmp r5, #3
     beq m_final
-    ldr r0, [r11, #D_BOUNCE]        @ off standby during the push: standby again, MAP after one more tick
+    ldr r0, [r11, #D_BOUNCE]        @ off standby since HOLD: standby again, MAP after one more tick
     adds r0, #1
     str r0, [r11, #D_BOUNCE]
     cmp r0, #MAX_BOUNCE
@@ -2877,6 +2898,110 @@ want:                               @ -> r0 = WANT (0 built-in, LO..HI, 0xff sta
     bx lr
 .endif
 
+.if FULL
+eng_watch:                          @ () : one tick of the engine watch (r4..r6 kept)
+    push {r4, r5, r6, lr}
+    ldr r0, [r11, #D_WGAP]
+    cmp r0, #0
+    beq 1f
+    subs r0, #1
+    str r0, [r11, #D_WGAP]
+1:  ldr r3, [r11, #C_SCAN0]
+    blx r3
+    mov r4, r0                      @ the Full's position, 0 none
+    ldr r1, [r11, #D_WPOS]
+    cmp r0, r1
+    bne ew_case                     @ gone, moved or new
+    cmp r0, #0
+    beq ew_streak
+    ldr r5, [r11, #C_LAST]
+    ldr r5, [r5]
+    ldr r3, [r11, #C_CENS1]
+    blx r3
+    cmp r0, #0
+    beq 2f
+    cmp r0, #1                      @ DSP 1 not empty: the case ends; our engine alone, after a post and no load: placed
+    bne ew_case
+    ldr r0, [r11, #D_WPOSTS]
+    subs r0, #1
+    cmp r0, #WATCH_POSTS
+    bhs ew_case
+    cmp r5, #0xFF
+    beq ew_case
+    ldrb r0, [r10, #(SB_WATCH + 2)]
+    adds r0, #1
+    strb r0, [r10, #(SB_WATCH + 2)]
+    b ew_case
+2:  cmp r5, #0
+    bne ew_case                     @ no block edit since the last load
+    ldr r0, [r11, #C_UNLOCK]
+    ldr r0, [r0]
+    cmp r0, #0
+    bne ew_streak
+    ldr r0, =SPILL
+    ldrb r0, [r0]
+    cmp r0, #0
+    bne ew_streak
+    ldr r0, =CORE_PTR
+    ldr r0, [r0]
+    cmp r0, #0
+    beq ew_streak
+    ldrb r0, [r0, #0x10]
+    cmp r0, #2
+    bne ew_streak
+    ldr r0, =BUSY
+    ldrb r0, [r0]
+    cmp r0, #0
+    bne ew_streak
+    ldr r0, [r11, #D_WTICK]
+    cmp r0, #WATCH_TICKS
+    bhs 3f
+    adds r0, #1
+    str r0, [r11, #D_WTICK]
+    cmp r0, #WATCH_TICKS
+    blo 9f
+3:  ldr r0, [r11, #D_WGAP]
+    cmp r0, #0
+    bne 9f
+    ldr r5, [r11, #D_WPOSTS]
+    cmp r5, #WATCH_POSTS
+    bhi 9f                          @ given up
+    add r0, r5, #1
+    str r0, [r11, #D_WPOSTS]
+    beq 5f
+    movs r0, #WATCH_GAP
+    str r0, [r11, #D_WGAP]
+    add r0, r10, #(MRGBUF - SB)     @ the notice, after the buffer's table: zeros, its code at +4, the position at +8
+    add r0, r0, #WATCH_REC
+    movs r1, #0
+    movs r2, #0xA8
+4:  subs r2, #4
+    str r1, [r0, r2]
+    bne 4b
+    movw r1, #WATCH_CODE
+    strh r1, [r0, #4]
+    str r4, [r0, #8]
+    ldr r3, =CORE_POST
+    blx r3
+    ldrh r0, [r10, #SB_WATCH]
+    adds r0, #1
+    strh r0, [r10, #SB_WATCH]
+    b 9f
+5:  ldrb r0, [r10, #(SB_WATCH + 3)] @ the last post's time is over: given up
+    adds r0, #1
+    strb r0, [r10, #(SB_WATCH + 3)]
+    b 9f
+ew_case:                            @ another case: r4 the Full's position
+    str r4, [r11, #D_WPOS]
+    movs r0, #0
+    str r0, [r11, #D_WPOSTS]
+    str r0, [r11, #D_WGAP]
+ew_streak:
+    movs r0, #0
+    str r0, [r11, #D_WTICK]
+9:  pop {r4, r5, r6, pc}
+.endif
+
 idle_call:                          @ r0 = allow_flush -> r0 = store_idle(r0) through SB_FN_IDLE; 0 without the store's
     ldr r2, [r10, #SB_MAGIC]        @ state block (MAGIC not FN6C) or without the entry (no NAM_STORE_CMD)
     ldr r3, =SB_MAGIC_V
@@ -3073,6 +3198,117 @@ verify_merge:                       @ r5 = the merge buffer -> r0 = 0, or the re
     it eq
     moveq r0, #0
 6:  pop {r4, r6, r7, pc}
+
+@ rest_fill: r5 = the merge buffer, checked. Each layer's history is filled from an 8-word pattern of the table (one value a
+@ channel). The capture brings the patterns of an all-zero history, from which a NAM swings for some 60 ms until it is at
+@ rest: the pop of a model change. Here they become the values the history holds after a long silence: with no input every
+@ layer's input is constant, so one pass through the layers finds them (u = the layer's input, z = its convolution, h = the
+@ head's sum):  z = bias + (the sum of its taps) u;  z = 0.01 z where negative;  h += z;  u += the layer's 1x1 z.
+@ W[2] (the table's sum) follows every word. The rest table after the rolling runs (nam_afb.tables): {the first bias's
+@ position, the head pattern's}, then per layer {the taps' position, how many, the 1x1's position (0: the last layer), the
+@ pattern's}, halfwords; a matrix is 8 columns of 8 words, a layer's bias 8 words after the one before. s0-s15, r0-r3, r12.
+.equ REST_LAYERS, 23
+.equ REST_MAX, 127 + 15               @ the exponent of 32768: a capture's resting values are some tens at most
+rest_fill:
+    push {r4, r6, r7, r8, r9, lr}
+    sub sp, #96                     @ u[8], z[8], h[8]
+    mov r0, sp
+    movs r1, #0
+    movs r2, #24
+1:  str r1, [r0], #4
+    subs r2, #1
+    bne 1b
+    add r6, r11, #C_TABLES
+    ldr r0, [r11, #C_NRUNS]
+    add r6, r6, r0, lsl #2
+    ldr r0, [r11, #C_NROLL]
+    add r6, r6, r0, lsl #3
+    ldrh r8, [r6], #2
+    add r8, r5, r8, lsl #2          @ the layer's bias
+    ldrh r9, [r6], #2
+    movs r7, #REST_LAYERS
+2:  ldrh r1, [r6, #6]
+    mov r0, sp
+    bl rest_put                     @ the layer's pattern := u
+    add r2, sp, #32
+    vldmia r8!, {s8-s15}            @ z := the bias
+    vstmia r2, {s8-s15}
+    ldrh r0, [r6]
+    add r0, r5, r0, lsl #2
+    ldrh r4, [r6, #2]
+3:  mov r1, sp
+    bl rest_mat                     @ z += a tap's matrix x u
+    subs r4, #1
+    bne 3b
+    add r0, sp, #32
+    add r1, sp, #64
+    movs r3, #8
+    vldr s2, rest_slope
+4:  vldr s0, [r0]
+    vcmp.f32 s0, #0.0
+    vmrs APSR_nzcv, fpscr
+    it lt
+    vmullt.f32 s0, s0, s2
+    vstmia r0!, {s0}
+    vldr s1, [r1]
+    vadd.f32 s1, s1, s0
+    vstmia r1!, {s1}
+    subs r3, #1
+    bne 4b
+    ldrh r0, [r6, #4]
+    cbz r0, 5f
+    add r0, r5, r0, lsl #2
+    add r1, sp, #32
+    mov r2, sp
+    bl rest_mat                     @ u += the 1x1 x z
+    adds r6, #8
+    subs r7, #1
+    bne 2b
+5:  mov r1, r9
+    add r0, sp, #64
+    bl rest_put                     @ the head's pattern := h
+    add sp, #96
+    pop {r4, r6, r7, r8, r9, pc}
+
+rest_mat:                           @ [r2] += the 8 columns at r0 (left after them) x the 8 values at r1
+    vldmia r2, {s8-s15}
+    movs r3, #8
+1:  vldmia r1!, {s0}
+    vldmia r0!, {s4-s7}
+    vmla.f32 s8, s4, s0
+    vmla.f32 s9, s5, s0
+    vmla.f32 s10, s6, s0
+    vmla.f32 s11, s7, s0
+    vldmia r0!, {s4-s7}
+    vmla.f32 s12, s4, s0
+    vmla.f32 s13, s5, s0
+    vmla.f32 s14, s6, s0
+    vmla.f32 s15, s7, s0
+    subs r3, #1
+    bne 1b
+    vstmia r2, {s8-s15}
+    bx lr
+
+rest_put:                           @ 8 words from r0 to the table's position r1, W[2] with them
+    push {r4, lr}
+    add r1, r5, r1, lsl #2
+    ldr r12, [r5, #8]
+    movs r4, #8
+1:  ldr r2, [r0], #4
+    ldr r3, [r1], #4
+    ubfx lr, r2, #23, #8
+    cmp lr, #REST_MAX               @ too large to be a resting value (or not a number): the word stays as it came
+    bhi 2f
+    str r2, [r1, #-4]
+    subs r2, r2, r3
+    add r12, r12, r2
+2:  subs r4, #1
+    bne 1b
+    str r12, [r5, #8]
+    pop {r4, pc}
+.balign 4
+rest_slope:
+    .word 0x3C23D70A                @ 0.01, the activation's slope below 0
 .endif
 
 afb_sread:                          @ (stream, buf, n) -> n: dspCtl_sendStream's read (pieces of up to 0x200 bytes)

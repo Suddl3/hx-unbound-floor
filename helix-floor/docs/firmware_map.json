@@ -239,7 +239,7 @@
   },
   {
    "entry": 12,
-   "what": "Stock factory presets (helix-floor/floor/auto/hx/hx_ctl.py:218)",
+   "what": "Stock factory presets (helix-floor/floor/auto/hx/hx_ctl.py:219)",
    "processor": "",
    "stock_size": "0x6d54",
    "partition": {
@@ -726,7 +726,7 @@
    "within": "look-a-boot",
    "when": "Look A",
    "persist": "runtime",
-   "source": "helix-floor/floor/m4/look_a.json:67-114; helix-floor/floor/m4/look_boot.c:48-49; helix-floor/floor/auto/floor_emmc_art.py:567-582",
+   "source": "helix-floor/floor/m4/look_a.json:67-114; helix-floor/floor/m4/look_boot.c:48-49; helix-floor/floor/auto/floor_emmc_art.py:580-607",
    "evidence": "CODE"
   },
   {
@@ -1054,7 +1054,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1; written by auto/floor_look.py",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:59-62,106-115; helix-floor/floor/m4/focus_emmc.s:20,551-598",
+   "source": "helix-floor/floor/auto/floor_look.py:70-73,125-134; helix-floor/floor/m4/focus_emmc.s:20,551-598",
    "evidence": "EMU",
    "evidence_note": "tests/test_capture_set.py, helix-floor/floor/test_floor_look.py (PR #48, #50); not run on a Floor",
    "code_check": [
@@ -1214,7 +1214,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1; written by auto/floor_look.py",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:59-62,114-115; helix-floor/floor/m4/focus_emmc.s:56,551-598",
+   "source": "helix-floor/floor/auto/floor_look.py:70-73,133-134; helix-floor/floor/m4/focus_emmc.s:56,551-598",
    "evidence": "EMU",
    "evidence_note": "tests/test_capture_set.py, helix-floor/floor/test_block_icons.py (PR #48, #50); not run on a Floor",
    "code_check": [
@@ -1234,18 +1234,33 @@
    "within": "focus-icon-tbl"
   },
   {
-   "id": "live-bulk",
+   "id": "live-bulk-earlier",
    "space": "arm",
    "start": "0x29f00800",
-   "end": "0x29f00868",
+   "end": "0x29f00bb4",
    "owner": "live-tools",
-   "what": "live_bulk.bin (104 B), command 0x50's params check until power cycle once any tool calls enable_bulk.",
+   "what": "Where earlier versions of the tools put live_bulk.bin (0x29f00800, 0x29f00900, 0x29f00b00): on a Floor that has not been restarted since, one of them may still be command 0x50's params check, so nothing else goes here.",
    "kind": "fixed",
    "when": "auto/floor_poke.py enable_bulk (every write tool)",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_poke.py:34",
+   "source": "helix-floor/floor/auto/floor_poke.py:36",
    "evidence": "FLOOR",
-   "evidence_note": "2026-11-14 (docs/FINDINGS.md:956); EMU test_live_bulk.py",
+   "evidence_note": "run on a Floor 2026-11-14 and 2026-12-30",
+   "within": "sdram-top"
+  },
+  {
+   "id": "live-bulk",
+   "space": "arm",
+   "start": "0x29f00d00",
+   "end": "0x29f00dcc",
+   "owner": "live-tools",
+   "what": "live_bulk.bin (204 B), command 0x50's params check until power cycle once any tool calls enable_bulk. Its upload goes a byte a request, each of which runs the bulk write that is active by then, so changed code gets a place no version used: 0x29f00800, 0x29f00900 and 0x29f00b00 were earlier ones'.",
+   "kind": "fixed",
+   "when": "auto/floor_poke.py enable_bulk (every write tool)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_poke.py:36",
+   "evidence": "FLOOR",
+   "evidence_note": "a whole picture send with it 2026-12-30; EMU helix-floor/floor/test_live_bulk.py, tests/test_live_bulk_place.py",
    "within": "sdram-top"
   },
   {
@@ -1292,6 +1307,20 @@
    "within": "ram-floor-emmc-stub"
   },
   {
+   "id": "emmc-stub-2",
+   "space": "arm",
+   "start": "0x29f02080",
+   "end": "0x29f020c4",
+   "owner": "live-tools",
+   "what": "floor_emmc.py Writer: the second write stub and its result word (68 B; the first has the stub and result words above), during a write of several pieces.",
+   "kind": "fixed",
+   "when": "auto/floor_emmc.py",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_emmc.py:65",
+   "evidence": "CODE",
+   "within": "ram-floor-emmc-stub"
+  },
+  {
    "id": "patch-atomic-stub",
    "space": "arm",
    "start": "0x29f02100",
@@ -1301,8 +1330,38 @@
    "kind": "fixed",
    "when": "auto/floor_poke.py patch_atomic (most tools)",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_poke.py:115",
+   "source": "helix-floor/floor/auto/floor_poke.py:126",
    "evidence": "CODE",
+   "within": "sdram-top"
+  },
+  {
+   "id": "emmc-copy-stub",
+   "space": "arm",
+   "start": "0x29f02180",
+   "end": "0x29f021ac",
+   "owner": "live-tools",
+   "what": "floor_emmc.py read_many's second stub (44 B): copies a span of SDRAM next to the sectors read, during a call.",
+   "kind": "fixed",
+   "when": "auto/floor_emmc.py",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_emmc.py:44",
+   "evidence": "EMU",
+   "evidence_note": "tests/test_floor_emmc_chain.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "preset-sums-stub",
+   "space": "arm",
+   "start": "0x29f02500",
+   "end": "0x29f02b00",
+   "owner": "live-tools",
+   "what": "m4/preset_sums.bin (252 B) and, from 0x29f02700, its result words: a 64-bit sum of each stored preset, during a call. Its list and the preset it reads lie in 0x29f20000..0x29f43200 meanwhile; floor_look.py status --presets reads its sectors to 0x29f44000 on, for the same window.",
+   "kind": "fixed",
+   "when": "auto/floor_presets.py, floor_look.py status --presets",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_presets.py:25",
+   "evidence": "EMU",
+   "evidence_note": "tests/test_floor_presets.py",
    "within": "sdram-top"
   },
   {
@@ -1358,7 +1417,7 @@
    "kind": "fixed",
    "when": "auto/floor_look.py live --paint layer, floor_look.py paint --paint layer",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_look.py:944-948",
+   "source": "helix-floor/floor/auto/floor_look.py:1319-1323",
    "evidence": "CODE",
    "within": "sdram-top",
    "code_check": {
@@ -1407,6 +1466,24 @@
    "source": "helix-floor/floor/auto/clk_fix.py:49",
    "evidence": "CODE",
    "within": "sdram-top"
+  },
+  {
+   "id": "list-again-stub",
+   "space": "arm",
+   "start": "0x29f02c00",
+   "end": "0x29f02cb8",
+   "owner": "live-tools",
+   "what": "m4/list_again.bin (184 B): puts back the NAM list's words so that its module reads the kinds from the card and writes the list again, during a call; its result word is 0x29f02078.",
+   "kind": "fixed",
+   "when": "auto/floor_list.py (floor_look.py send, look and live, after the capture kinds were written)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_list.py",
+   "evidence": "EMU",
+   "within": "sdram-top",
+   "code_check": {
+    "file": "helix-floor/floor/auto/floor_list.py",
+    "regex": "^AT = (0x[0-9A-Fa-f]+)"
+   }
   },
   {
    "id": "sharc-stub",
@@ -1618,6 +1695,156 @@
    "within": "sdram-top"
   },
   {
+   "id": "floor-check",
+   "space": "arm",
+   "start": "0x29f0a000",
+   "end": "0x29f0a920",
+   "owner": "live-tools",
+   "what": "floor_check.bin (952 B of code, CRC table 0x400..0x800, then its data: the verdict and the table entry as found, the request's copy at 0x820, the reply at 0x842), editor command 0x1d's handler until a restart once a picture send has put it there.",
+   "kind": "fixed",
+   "when": "auto/floor_check.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_check.py:41",
+   "evidence": "FLOOR",
+   "evidence_note": "run on a Floor 2026-12-30 (whole picture sends of 72.9 MB, a request of 32 KB in 31 ms); EMU tests/test_floor_check.py, tests/test_floor_fast.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack",
+   "space": "arm",
+   "start": "0x29f0b000",
+   "end": "0x29f0b4f8",
+   "owner": "live-tools",
+   "what": "floor_unpack.bin (1272 B): unpacks a block of deflate data from a floor-unpack-stage into the eMMC tools' buffer, and sums a piece. Run here only where the on-chip copy (floor-unpack-fast) is not in use; the on-chip code is compared with these bytes before every run.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:40",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-fast",
+   "space": "arm",
+   "start": "0x1001bc30",
+   "end": "0x1001c430",
+   "owner": "live-tools",
+   "what": "floor_unpack.bin and its tables in on-chip RAM, about three times as fast there. Only on a build whose code around the place is known (SMNLFIV: PLACES in the tool), only when the place still holds what the start of the Floor left there, and gone at restart. Anywhere else the code runs from floor-unpack.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:86",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_fast.py",
+   "within": "seg0-cave"
+  },
+  {
+   "id": "floor-unpack-stage",
+   "space": "arm",
+   "start": "0x29f12000",
+   "end": "0x29f1c000",
+   "owner": "live-tools",
+   "what": "One packed block of a picture send (a head of 16 bytes, then its data), until it is unpacked.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:41",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-tables",
+   "space": "arm",
+   "start": "0x29f0b4f8",
+   "end": "0x29f0b800",
+   "owner": "live-tools",
+   "what": "The tables of the code before it: a packed block's codes, new with every block.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:40",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-go",
+   "space": "arm",
+   "start": "0x29f0b800",
+   "end": "0x29f0b840",
+   "owner": "live-tools",
+   "what": "floor_go.bin (64 B): the way into the on-chip copy. Compares its code with floor-unpack's bytes, word by word, and runs nothing that differs.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:76",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-look",
+   "space": "arm",
+   "start": "0x29f0b900",
+   "end": "0x29f0b920",
+   "owner": "live-tools",
+   "what": "floor_fast_look.bin: copies 2 KB of on-chip RAM to floor-unpack-stage, so that the PC can ask for its CRC-32.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:79",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-lens",
+   "space": "arm",
+   "start": "0x29f0ba00",
+   "end": "0x29f0bb40",
+   "owner": "live-tools",
+   "what": "The code lengths of a packed block (320 B) while its tables are made.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py start (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/m4/floor_unpack.s",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-stage-2",
+   "space": "arm",
+   "start": "0x29fa8000",
+   "end": "0x29fb2000",
+   "owner": "live-tools",
+   "what": "A second place for a packed block: the next ones arrive while the Floor unpacks one.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:78",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
+   "id": "floor-unpack-stage-3",
+   "space": "arm",
+   "start": "0x29fb2000",
+   "end": "0x29fbc000",
+   "owner": "live-tools",
+   "what": "A third place for a packed block.",
+   "kind": "fixed",
+   "when": "auto/floor_unpack.py (floor_look.py send)",
+   "persist": "runtime",
+   "source": "helix-floor/floor/auto/floor_unpack.py:78",
+   "evidence": "FLOOR",
+   "evidence_note": "whole picture sends 2026-12-30; EMU tests/test_floor_unpack.py",
+   "within": "sdram-top"
+  },
+  {
    "id": "focus-live-va",
    "space": "arm",
    "start": "0x29f1c000",
@@ -1627,7 +1854,7 @@
    "kind": "fixed",
    "when": "NAM_EMMC_ART=1 + auto/floor_emmc_art.py bg-live",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_emmc_art.py:431",
+   "source": "helix-floor/floor/auto/floor_emmc_art.py:444",
    "evidence": "CODE",
    "evidence_note": "EMU tests/test_floor_emmc_buffer.py; FLOOR only at the old 0x29f20000 (FOCUS20 2026-11-15)",
    "code_check": {
@@ -1995,7 +2222,7 @@
    "within": "emmc-card",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/FINDINGS.md:959; helix-floor/floor/auto/floor_emmc.py:34",
+   "source": "helix-floor/docs/FINDINGS.md:959; helix-floor/floor/auto/floor_emmc.py:45",
    "evidence": "FLOOR",
    "evidence_note": "scan of ~80 points past 0x3b7607, 2026-11-14",
    "code_check": {
@@ -2015,7 +2242,7 @@
    "within": "emmc-gap-before-store",
    "when": "NAM_STORE_EMMC=1 (builder mixes with the store, C; NAM Full's --full)",
    "persist": "store",
-   "source": "helix-floor/floor/nam_store.py:90-102; helix-floor/floor/auto/floor_emmc.py:35-37",
+   "source": "helix-floor/floor/nam_store.py:90-102; helix-floor/floor/auto/floor_emmc.py:46-48",
    "evidence": "CODE",
    "evidence_note": "the range is read from nam_store (BASE_SEC and the END_SEC assert); stock reads and writes of other sectors on a Floor are not checked against it",
    "code_check": [
@@ -2042,7 +2269,7 @@
    "within": "emmc-gap-before-store",
    "when": "NAM_STORE_EMMC=1 with NAM_STORE_LITE (builder mixes with the store, C)",
    "persist": "store",
-   "source": "helix-floor/floor/nam_store.py:307-318; helix-floor/floor/auto/floor_emmc.py:35-37; helix-floor/floor/partition_guard.py:26-27",
+   "source": "helix-floor/floor/nam_store.py:309-320; helix-floor/floor/auto/floor_emmc.py:46-48; helix-floor/floor/partition_guard.py:26-27",
    "evidence": "CODE",
    "evidence_note": "the range is read from nam_store (VBASE_SEC and the VEND_SEC assert); emulator tests only (test_store_versions.py), not yet written on a Floor",
    "code_check": [
@@ -2069,7 +2296,7 @@
    "within": "emmc-card",
    "when": "auto/floor_emmc_art.py, auto/floor_look.py (written from the PC over USB)",
    "persist": "store",
-   "source": "helix-floor/floor/auto/floor_emmc.py:34-59; helix-floor/docs/PICTURE_STORE.md:11-22",
+   "source": "helix-floor/floor/auto/floor_emmc.py:45-205; helix-floor/docs/PICTURE_STORE.md:11-22",
    "evidence": "CODE",
    "code_check": {
     "file": "helix-floor/floor/auto/floor_emmc.py",
@@ -2088,7 +2315,7 @@
    "within": "emmc-store",
    "when": "NAM_EMMC_ART=1 firmware reads it",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:25-41; helix-floor/floor/auto/floor_emmc_art.py:67-68,157-167,204; helix-floor/floor/m4/focus_emmc.s:19,28,612-629",
+   "source": "helix-floor/docs/PICTURE_STORE.md:25-41; helix-floor/floor/auto/floor_emmc_art.py:67-68,168-178,215; helix-floor/floor/m4/focus_emmc.s:19,28,612-629",
    "evidence": "FLOOR",
    "evidence_note": "store read from a cold boot since FOCUS16 (2026-11-15, FINDINGS:957); 12-sector layout EMU test_focus_emmc.py, test_picture_store_doc.py",
    "code_check": {
@@ -2108,7 +2335,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:23, 43-44; helix-floor/floor/auto/floor_emmc_art.py:177-178,193-195; helix-floor/floor/m4/focus_emmc.s:701-723",
+   "source": "helix-floor/docs/PICTURE_STORE.md:23, 43-44; helix-floor/floor/auto/floor_emmc_art.py:188-189,204-206; helix-floor/floor/m4/focus_emmc.s:701-723",
    "evidence": "FLOOR",
    "evidence_note": "256 px store 2026-11-15 (FINDINGS:956); 240 px cut-out send 2026-12-02 per project notes",
    "code_check": {
@@ -2128,7 +2355,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:131-146; helix-floor/floor/auto/floor_emmc_art.py:213,258,346-352,377; helix-floor/floor/m4/focus_emmc.s:55-66,89-122",
+   "source": "helix-floor/docs/PICTURE_STORE.md:131-146; helix-floor/floor/auto/floor_emmc_art.py:224,269,355-362,389; helix-floor/floor/m4/focus_emmc.s:55-66,89-122",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS17 cold boot shows block icons, 2026-11-15 (FINDINGS:973)",
    "code_check": {
@@ -2148,7 +2375,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/floor/m4/focus_emmc.s:59,106-140; helix-floor/floor/auto/floor_emmc_art.py:306-307,353-361",
+   "source": "helix-floor/floor/m4/focus_emmc.s:59,106-140; helix-floor/floor/auto/floor_emmc_art.py:317-318,365-373",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS17, 2026-11-15; bounds EMU test_block_icons.py",
    "code_check": {
@@ -2161,16 +2388,36 @@
    "id": "emmc-unused-after-icons",
    "space": "emmc",
    "start": "0x442800",
-   "end": "0x45fff0",
+   "end": "0x45ff70",
    "owner": "picture-store",
-   "what": "Unused: past the icon store's furthest firmware read, below the manifest. tests/test_floor_manifest.py test_place_is_free asserts the order.",
+   "what": "Unused: past the icon store's furthest firmware read, below the picture index. tests/test_floor_manifest.py test_place_is_free asserts the order.",
    "kind": "zone",
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:164-168; tests/test_floor_manifest.py:213-221",
+   "source": "helix-floor/docs/PICTURE_STORE.md:164-168; tests/test_floor_manifest.py:228-236",
    "evidence": "EMU",
    "evidence_note": "test_place_is_free"
+  },
+  {
+   "id": "emmc-picture-index",
+   "space": "emmc",
+   "start": "0x45ff70",
+   "end": "0x45fff0",
+   "owner": "picture-store",
+   "what": "Picture index \"HXPH\", 2 slots of 64 sectors: a 12 byte hash of every picture, background and icon on the Floor. The slot whose digest the manifest names counts. Written and read by floor_look.py send only; the firmware does not read it.",
+   "kind": "fixed",
+   "within": "emmc-store",
+   "when": "",
+   "persist": "store",
+   "source": "helix-floor/floor/auto/floor_index.py:29-31; tests/test_floor_send_changed.py",
+   "evidence": "EMU",
+   "evidence_note": "tests/test_floor_send_changed.py; not yet written on a Floor",
+   "code_check": {
+    "file": "helix-floor/floor/auto/floor_index.py",
+    "regex": "^SLOTS = \\((0x[0-9A-Fa-f]+)",
+    "field": "start"
+   }
   },
   {
    "id": "emmc-manifest",
@@ -2178,12 +2425,12 @@
    "start": "0x45fff0",
    "end": "0x45fff8",
    "owner": "picture-store",
-   "what": "Art packs manifest \"HXMF\": u16 format, u16 JSON length (<= 4,084), UTF-8 JSON, CRC-32; 8 sectors. Written last by floor_look.py send and status --backfill, zeroed by floor_emmc_art.py write / bg-test / bg-off / erase; read by floor_look.py status and by the firmware's identify query 0x4f (m4/unbound_info.s, into 0x29904000, no checks).",
+   "what": "Art packs manifest \"HXMF\": u16 format, u16 JSON length (<= 4,084), UTF-8 JSON, CRC-32; 8 sectors. Written last by floor_look.py send and status --backfill, zeroed by floor_emmc_art.py write / icons / bg-test / bg-off / erase; read by floor_look.py status and by the firmware's identify query 0x4f (m4/unbound_info.s, into 0x29904000, no checks).",
    "kind": "fixed",
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:148-198; helix-floor/floor/auto/floor_manifest.py:30-35; helix-floor/floor/m4/unbound_info.s:45-47",
+   "source": "helix-floor/docs/PICTURE_STORE.md:148-201; helix-floor/floor/auto/floor_manifest.py:30-35; helix-floor/floor/m4/unbound_info.s:45-47",
    "evidence": "FLOOR",
    "evidence_note": "back-filled on the test Floor 2026-12-03 (an earlier investigation note (not in the repository), not a repo source); format EMU tests/test_floor_manifest.py",
    "code_check": {
@@ -2213,6 +2460,21 @@
    }
   },
   {
+   "id": "emmc-preset-store",
+   "space": "emmc",
+   "start": "0x1edc6",
+   "end": "0x9edc6",
+   "owner": "stock",
+   "what": "The stored presets: 1024 files of 0x200 sectors, by the number command 0x01 gives with each name (setlist x 128 + it; not the place once a setlist was reordered). A file has two copies 0x100 sectors apart, written in turn; its first 24 bytes: {u32 length, u32 count of saves, u32 checksum} of each, the higher count is the preset, length 0 an empty place. That checksum is a CRC-32 of length and count only, not of the content. The bytes command 0x04 gives begin at 24 in the first copy, at 12 in the second.",
+   "within": "emmc-gap-after-part7",
+   "kind": "fixed",
+   "when": "",
+   "persist": "store",
+   "source": "helix-floor/floor/m4/preset_sums.s:4-8",
+   "evidence": "FLOOR",
+   "evidence_note": "2026-12-31: length and a CRC-32 of 485 places (62 of them reordered) are those of the bytes command 0x04 gave; one place stored again changed that file only"
+  },
+  {
    "id": "emmc-scene-table",
    "space": "emmc",
    "start": "0x45fffe",
@@ -2223,7 +2485,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:72-88; helix-floor/floor/bg_store.py:173-192; helix-floor/floor/m4/focus_emmc.s:37-41,843-882",
+   "source": "helix-floor/docs/PICTURE_STORE.md:72-88; helix-floor/floor/bg_store.py:179-198; helix-floor/floor/m4/focus_emmc.s:37-41,843-882",
    "evidence": "EMU",
    "evidence_note": "test_stored_scenes.py, test_focus_emmc.py; written in the 2026-12-02 send per project notes",
    "code_check": {
@@ -2243,7 +2505,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/docs/PICTURE_STORE.md:21-24, 50-65; helix-floor/floor/bg_store.py:39-40,58-65; helix-floor/floor/m4/focus_emmc.s:763-838; helix-floor/floor/auto/floor_emmc_art.py:180-184",
+   "source": "helix-floor/docs/PICTURE_STORE.md:21-24, 50-65; helix-floor/floor/bg_store.py:39-40,58-65; helix-floor/floor/m4/focus_emmc.s:763-838; helix-floor/floor/auto/floor_emmc_art.py:191-195",
    "evidence": "FLOOR",
    "evidence_note": "two scenes in dev mode 2026-11-15 (FINDINGS:1010); 25 scenes in the 2026-12-02 send per project notes",
    "code_check": {
@@ -2263,7 +2525,7 @@
    "within": "emmc-store",
    "when": "",
    "persist": "store",
-   "source": "helix-floor/floor/m4/focus_emmc.s:787-791; helix-floor/floor/auto/floor_emmc.py:50",
+   "source": "helix-floor/floor/m4/focus_emmc.s:787-791; helix-floor/floor/auto/floor_emmc.py:102",
    "evidence": "CODE"
   },
   {
@@ -2290,13 +2552,13 @@
    "id": "ram-floor-emmc-stub",
    "space": "arm",
    "start": "0x29f02000",
-   "end": "0x29f02080",
+   "end": "0x29f020c4",
    "owner": "live-tools",
    "what": "floor_emmc.py's stub calling the stock sector read/write (code + literals 44 B) and its result words at STUB + 0x40 (up to 16, read_many); STUB + 0x100 <= BUF is asserted.",
    "kind": "fixed",
    "when": "auto/floor_emmc.py at run time",
    "persist": "runtime",
-   "source": "helix-floor/floor/auto/floor_emmc.py:17,20-30,260-305",
+   "source": "helix-floor/floor/auto/floor_emmc.py:17,20-30,381-433",
    "evidence": "EMU",
    "evidence_note": "tests/test_floor_emmc_buffer.py",
    "code_check": {
@@ -4418,6 +4680,18 @@
    "b": "sharc-img",
    "what": "auto/floor_sharc.py stages a DSP image at 0x29a00000, the address where an NAM_EMMC_ART=1 build keeps its copy of the chain-icon store. Staging overwrites loaded icons (the firmware re-reads the picture size from there at every home paint); loading icons overwrites a staged image. The tool's comment says the area is clear: it predates the icon store.",
    "fix": "move IMG to RAM nobody claims, or make floor_sharc.py refuse while the icon store copy is loaded"
+  },
+  {
+   "a": "nam-store-sdram-fallback",
+   "b": "floor-unpack-stage-2",
+   "what": "A picture send puts packed blocks in the range the NAM store's fallback area has. No build uses that area (nam_store.SDRAM_USE is the top range), and it was as the start left it on a Floor with SMNLFIV.",
+   "fix": "none needed while SDRAM_USE is the top range (tests/test_fn_sdram.py); a build that uses the fallback needs other stages (m4/floor_check.s, STAGES in auto/floor_unpack.py)"
+  },
+  {
+   "a": "nam-store-sdram-fallback",
+   "b": "floor-unpack-stage-3",
+   "what": "A picture send puts packed blocks in the range the NAM store's fallback area has. No build uses that area (nam_store.SDRAM_USE is the top range), and it was as the start left it on a Floor with SMNLFIV.",
+   "fix": "none needed while SDRAM_USE is the top range (tests/test_fn_sdram.py); a build that uses the fallback needs other stages (m4/floor_check.s, STAGES in auto/floor_unpack.py)"
   }
  ],
  "hooks": [
@@ -5342,7 +5616,7 @@
    "addr": "0x281c98c4",
    "len": 4,
    "stock": "command 0x50's params check pointer (NO_PARAMS 0x280f77fd)",
-   "becomes": "pointer to live_bulk at 0x29f00800",
+   "becomes": "pointer to live_bulk at 0x29f00d00",
    "owner": "live-tools",
    "when": "any enable_bulk",
    "installed": "runtime",
@@ -5350,6 +5624,22 @@
    "source": "helix-floor/floor/m4/live_bulk.s:68",
    "evidence": "FLOOR",
    "evidence_note": "2026-11-14 (docs/FINDINGS.md:956)",
+   "not_in_stock_image": true
+  },
+  {
+   "id": "floor-check-entry",
+   "space": "arm",
+   "addr": "0x281c94c0",
+   "len": 16,
+   "stock": "command 0x1d's place in the editor's command table (zeros: free, the dispatcher answers -45)",
+   "becomes": "{0x1d, NO_PARAMS 0x280f77fd, floor_check at 0x29f0a001, 0}",
+   "owner": "live-tools",
+   "when": "auto/floor_check.py start",
+   "installed": "runtime",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/m4/floor_check.s:220",
+   "evidence": "FLOOR",
+   "evidence_note": "run on a Floor 2026-12-29: 32 KB in 32.5 ms, 256 KB in 0.27 s, and 204 pieces of a picture send with it; EMU tests/test_floor_check.py",
    "not_in_stock_image": true
   },
   {
@@ -5906,7 +6196,7 @@
    "owner": "art-stage",
    "when": "NAM_ART=<folder|map> + NAM_ART_STORE=splash (personal builds only)",
    "installed": "build",
-   "source": "helix-floor/floor/stage_art.py:74-93",
+   "source": "helix-floor/floor/stage_art.py:71-90",
    "evidence": "FLOOR",
    "evidence_note": "FOCUS12/14 boot (FIND:924-925)",
    "where": "image-entry-9: Entry 9 unused images 370 HelixLT_Splash, 371 HelixRack_Splash (560,000 B each) "
@@ -5920,9 +6210,9 @@
    "when": "NAM_ART=<folder|map> (NAM_ART_NORECORDS, NAM_ART_INPLACE, NAM_ART_SIZES) (personal builds only)",
    "installed": "build",
    "asserts_stock": true,
-   "source": "helix-floor/floor/stage_art.py:45-108",
+   "source": "helix-floor/floor/stage_art.py:42-105",
    "evidence": "FLOOR",
-   "evidence_note": "asserts 1093 stock items (stage_art.py:62-108); FOCUS12/14 (FIND:924-925); size limits FIND:932-949",
+   "evidence_note": "asserts 1093 stock items (stage_art.py:59-105); FOCUS12/14 (FIND:924-925); size limits FIND:932-949",
    "where": "image-entry-8-9: Entry 9 (1093 stock items, header [magic 0x2a5f3b5e, ver, count, table, data, si"
   },
   {
@@ -12019,7 +12309,7 @@
     "live-tools",
     "picture-store"
    ],
-   "source": "helix-floor/docs/FINDINGS.md:444, 959; helix-floor/floor/auto/floor_emmc.py:33-34",
+   "source": "helix-floor/docs/FINDINGS.md:444, 959; helix-floor/floor/auto/floor_emmc.py:44-45",
    "evidence": "FLOOR",
    "also_called": [
     "EMMC_WRITE",
@@ -18424,7 +18714,7 @@
   "known_clashes": []
  },
  "transport": {
-  "usb": "Line 6 VID 0x0e41, Floor PID 0x4248 (auto/floor_poke.py:62; editor nam_inventory.py PRODUCT_IDS 0x424A LT, 0x4248 Floor). Vendor interface 0 (class 0xFF), alt 0, one bulk OUT and one bulk IN endpoint (dry-run assumes OUT 0x01, IN 0x81). One message per OUT transfer, zero-padded to 4 bytes; IN read in mtu-sized chunks (bulk IN wMaxPacketSize), may hold several 4-padded messages. Only one program can hold interface 0: HX Edit must be closed for every auto/ tool.",
+  "usb": "Line 6 VID 0x0e41, Floor PID 0x4248 (auto/floor_poke.py:70; editor nam_inventory.py PRODUCT_IDS 0x424A LT, 0x4248 Floor). Vendor interface 0 (class 0xFF), alt 0, one bulk OUT and one bulk IN endpoint (dry-run assumes OUT 0x01, IN 0x81). One message per OUT transfer, zero-padded to 4 bytes; IN read in mtu-sized chunks (bulk IN wMaxPacketSize), may hold several 4-padded messages. Only one program can hold interface 0: HX Edit must be closed for every auto/ tool.",
   "transport_header": "8 B: w0 = type<<28 | ver<<26 | len (ver 2), w1 = src | dst<<16; type 2 = stream SYN (extra u32 mtu<<16), type 1 = other",
   "stream_header": "8 B: w0 = flags<<24 | seq<<8 (01 SYN, 02 FIN, 04 DATA, 08 window update, 10 heartbeat, 20 heartbeats wanted), w1 = receive-window edge (0x1000 + bytes consumed); per-direction 8-bit seq, any gap drops the stream",
   "streams": {
@@ -18434,13 +18724,13 @@
   },
   "service_select": "{u16 1, u16 svc, u32 1, u8 svc}; device answers {u16 0, u16 0, u32 1, u8 svc}",
   "message_framing": "request {u16 1, u16 svc, u32 len} + MessagePack {0x66: seq, 0x64: cmd, 0x65: params}; reply {u16 0, u16 svc, u32 len} + {0x66: seq, 0x67: status (0 ok, 255 error), 0x68: result or {0x6f: errcode}}",
-  "limits": "an editor request is at most 512 bytes; longer ones are cut with no error (FINDINGS.md:955; floor_poke.py:35 BULK_CHUNK = 496); hx_ctl.Channel splits to (peer_mtu or 512) - 16 (hx_ctl.py:548)",
+  "limits": "an editor request is at most 512 bytes; longer ones are cut with no error (FINDINGS.md:955; floor_poke.py:40 BULK_MAX = 496); hx_ctl.Channel splits to (peer_mtu or 512) - 16 (hx_ctl.py:554)",
   "firmware_side": "editor command table 0x281c927c, 20 B a command {cmd, handler, params check, 0}, filled by REGISTER 0x280ee19c (commands 0..0x7b) from the registrations 0x280ee594 (called once at boot from 0x28093404). Reply helpers: writer 0x280ed570, prefix length 0x280ed594, prefix 0x280ed5b8, prefix reset 0x280ed5dc, map head 0x280ed620; stream lock / unlock 0x10089148 / 0x10089168; no-params check 0x280f77fc",
   "stock_free_commands": "112 bl 0x280ee19c sites, 111 resolved; free in stock: 0x00(?), 0x13, 0x1d, 0x1f, 0x20, 0x26, 0x2c, 0x36, 0x37, 0x4f, 0x50, 0x51, 0x52; 0x53 is stock (cmdscan.py, STOCK)",
   "our_registration": "only via the trampoline at 0x280ee594: the mirror's fm_regall (0x52, 0x51, 0x50) or unbound_info's ui_regall (fm_regall or its own ui_stock copy, then 0x4f); order with both: 0x52, 0x51, 0x50, 0x4f (test_unbound_info.py:209-216, EMU). 0x50 / 0x51 carry data in the seq: host sets ed.seq = wanted - 1, sends, restores (floor_input.py:46-53, floor_peek.py:38-45)",
   "midi": "not a command channel of ours: auto/midi.py (winmm) CC / PC, clock 0xF8, universal identity request; no custom sysex",
   "dfu_ramboot": "Stomp only: vendor control requests 0x20..0x26 plus usb_mon 1 / 2 on device 1209:0001; not reachable on the Floor (FINDINGS.md:498, FLOOR)",
-  "source": "helix-floor/floor/auto/hx/hx_dfu_reboot.py:12-29; helix-floor/floor/auto/hx/hx_ctl.py:8-16,548; helix-floor/floor/auto/hx/README.md; helix-floor/docs/FINDINGS.md:871-872,955; helix-floor/floor/screen_mirror.py:36-53",
+  "source": "helix-floor/floor/auto/hx/hx_dfu_reboot.py:12-29; helix-floor/floor/auto/hx/hx_ctl.py:8-16,554; helix-floor/floor/auto/hx/README.md; helix-floor/docs/FINDINGS.md:871-872,955; helix-floor/floor/screen_mirror.py:36-53",
   "evidence": "CODE",
   "evidence_note": "Stomp-derived host code; Floor tools run on the same code (FLOOR for the mirror 2026-11-13); command table bytes checked by the build (check_stock); free command list STOCK"
  },
@@ -18523,7 +18813,7 @@
    "transport": "editor link, service 6 'editor' (MessagePack)",
    "direction": "editor->floor",
    "name": "bulk write (0x50 with bin/str params)",
-   "request": "after live_bulk is uploaded (0x29f00800, BULK_AT) and swapped into 0x50's params-check slot 0x281c98c4 (0x281c927c + 20*0x50 + 8): param msgpack bin8/16 or str8/16 (0xc4/0xc5/0xd9/0xda) copied to the poke pointer (fm_ptr, into bulk_ptr); 496 B a request",
+   "request": "after live_bulk is uploaded (0x29f00d00, BULK_AT) and swapped into 0x50's params-check slot 0x281c98c4 (0x281c927c + 20*0x50 + 8): param msgpack bin8/16 or str8/16 (0xc4/0xc5/0xd9/0xda) copied to the poke pointer (fm_ptr, into bulk_ptr); up to 496 B a request (the tools send 479: one frame). In a request with seq 1 the string starts with two words: the address the rest goes to, and the code to call after the copy (0: none)",
    "answer": "as 0x51 (runs on as a normal 0x50; seq set to 0xffff so the peek window returns to the screen)",
    "owner": "live-tools",
    "status": "runtime",
@@ -18534,9 +18824,26 @@
     "floor_emmc_art.py",
     "floor_look.py send"
    ],
-   "source": "helix-floor/floor/m4/live_bulk.s:1-70; helix-floor/floor/auto/floor_poke.py:28-35,142-166",
+   "source": "helix-floor/floor/m4/live_bulk.s:1-70; helix-floor/floor/auto/floor_poke.py:28-45,153-176",
    "evidence": "FLOOR",
    "evidence_note": "~157 KB/s measured, readback exact, 2026-11-14 (FINDINGS.md:955); EMU test_live_bulk.py"
+  },
+  {
+   "id": "0x1d",
+   "transport": "editor link, service 6 'editor' (MessagePack)",
+   "direction": "editor->floor",
+   "name": "CRC-32 of a range of SDRAM",
+   "request": "after floor_check is uploaded (0x29f0a000) and in the command table: a 32-byte str or bin param, LE words: 'HXFC', nonce, address, length (0..0x8000), CRC-32 so far, the module's CRC-32, 0, CRC-32 of the seven before. Three more kinds in the same 32 bytes: 'HXFU' unpacks the block in one of the three stages into the eMMC tools' buffer; 'HXFR' copies sectors within that buffer or from the card into it; 'HXFW' sums the buffer, and writes it to the card only when the sum, the code and the stubs are as sent",
+   "answer": "bin8, 216 B: 'HXFC', nonce, the CRC-32 (zlib's, chained), the module's CRC-32 as it is now, the 196 B at 0x29f02000 (floor_emmc.py's stubs and result words), CRC-32 of all that. Errors: -201 no such request, -202 another module, -203 a range outside SDRAM or too long; -45 (stock) when it is not there",
+   "owner": "live-tools",
+   "status": "runtime",
+   "when": "run time only (uploaded, gone at restart); needs NAM_SCREEN_MIRROR=1",
+   "used_by": [
+    "floor_look.py send (floor_check.py, floor_emmc.Writer)"
+   ],
+   "source": "helix-floor/floor/m4/floor_check.s:1-30; helix-floor/floor/auto/floor_check.py:1-27",
+   "evidence": "FLOOR",
+   "evidence_note": "run on a Floor 2026-12-30: whole picture sends of 72.9 MB, 32 KB in 31 ms; EMU tests/test_floor_check.py, tests/test_floor_fast.py"
   },
   {
    "id": "HXMF",
@@ -18553,7 +18860,7 @@
     "floor_info",
     "editor via floor_look status"
    ],
-   "source": "helix-floor/floor/auto/floor_manifest.py:1-21,81-121",
+   "source": "helix-floor/floor/auto/floor_manifest.py:1-21,81-125",
    "evidence": "EMU",
    "evidence_note": "tests/test_floor_manifest.py (33 tests, stand-in Floor); PR #47 'Nothing here was run on a Floor'"
   },
@@ -19112,7 +19419,7 @@
    "transport": "USB, HX Edit editor service 6 (framing {u16 0, u16 6, u32 len} + prefix + body)",
    "direction": "editor->floor",
    "name": "bulk write (after live_bulk is installed)",
-   "request": "0x50 with a bin8/16/str8/16 param: copied to fm_ptr (live_bulk replaces 0x50's check pointer at 0x281c98c4); 496-B chunks (editor request max 512 B)",
+   "request": "0x50 with a bin8/16/str8/16 param: copied to fm_ptr (live_bulk replaces 0x50's check pointer at 0x281c98c4); up to 496 B a chunk (editor request max 512 B; the tools send 479, which goes in one frame)",
    "answer": "as 0x50",
    "owner": "live-tools",
    "when": "dev mode: uploaded / used through the mirror's 0x50 poke",
@@ -19337,7 +19644,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1160",
+   "read_at": "helix-floor/floor/build_floor2.py:1187",
    "offline_evidence": "test_dsp_opt.py; tests/test_dsp_opt.py (jump_faults)",
    "floor_evidence": "24 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a); the Non-Linear pair (nonlin_taps_a/_b) froze a Floor and was dropped 2026-12-08"
   },
@@ -19359,7 +19666,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1171",
+   "read_at": "helix-floor/floor/build_floor2.py:1198",
    "offline_evidence": "test_stage_splash.py",
    "floor_evidence": "boot screen on the test Floor 2026-11-27 (git 09c84fe)"
   },
@@ -19514,7 +19821,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1155",
+   "read_at": "helix-floor/floor/build_floor2.py:1182",
    "offline_evidence": "",
    "floor_evidence": "FOCUS6-14 (FINDINGS.md:924-931), FOCUS17 map 44 px (FINDINGS.md:979), FOCUS26/27"
   },
@@ -19527,7 +19834,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1162",
+   "read_at": "helix-floor/floor/build_floor2.py:1189",
    "offline_evidence": "",
    "floor_evidence": "44 in FOCUS26/27"
   },
@@ -19540,7 +19847,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_art.py:154",
+   "read_at": "helix-floor/floor/stage_art.py:151",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -19553,7 +19860,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_art.py:74",
+   "read_at": "helix-floor/floor/stage_art.py:71",
    "offline_evidence": "",
    "floor_evidence": "FOCUS12/14/20/26/27 (FINDINGS.md:929-931,995)"
   },
@@ -19566,7 +19873,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_art.py:189",
+   "read_at": "helix-floor/floor/stage_art.py:186",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -19579,7 +19886,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/stage_art.py:188",
+   "read_at": "helix-floor/floor/stage_art.py:185",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -19743,10 +20050,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1162-1164",
+   "read_at": "helix-floor/floor/build_floor2.py:1189-1191",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1162-1164"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1189-1191"
   },
   {
    "name": "NAM_DSP_OPT_WITHOUT",
@@ -19757,10 +20064,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1162-1164",
+   "read_at": "helix-floor/floor/build_floor2.py:1189-1191",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1162-1164"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1189-1191"
   },
   {
    "name": "NAM_MAX_STEADY",
@@ -19838,7 +20145,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1049",
+   "read_at": "helix-floor/floor/build_floor2.py:1068",
    "offline_evidence": "",
    "floor_evidence": "meter images 2026-11-06/07 (FINDINGS.md:632,705); 88762000 on the test Floor 2026-11-29",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19850,7 +20157,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:964",
+   "read_at": "helix-floor/floor/build_floor2.py:979",
    "offline_evidence": "fn_meter_proof.py (simulator: same work, exact frames, window = release + 4)",
    "floor_evidence": "",
    "set_by": "build_floor2.py --meter with F sets it for the images stages (images_stage_env); read in fn6_relink.py and fn6b_f0l.py"
@@ -19862,7 +20169,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1048",
+   "read_at": "helix-floor/floor/build_floor2.py:1067",
    "offline_evidence": "",
    "floor_evidence": "diag v1-v4 2026-11-02/03 (FINDINGS.md:571-586)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19874,7 +20181,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1050",
+   "read_at": "helix-floor/floor/build_floor2.py:1069",
    "offline_evidence": "",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19886,7 +20193,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1051",
+   "read_at": "helix-floor/floor/build_floor2.py:1070",
    "offline_evidence": "",
    "floor_evidence": "PROFILE PAIR 2026-11-11 (FINDINGS.md:826)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19898,7 +20205,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1052",
+   "read_at": "helix-floor/floor/build_floor2.py:1071",
    "offline_evidence": "",
    "floor_evidence": "PROFILE 2 2026-11-08 c1fb07a6 (FINDINGS.md:757)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19910,7 +20217,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1053",
+   "read_at": "helix-floor/floor/build_floor2.py:1072",
    "offline_evidence": "",
    "floor_evidence": "2026-11-10 (FINDINGS.md:801)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19922,7 +20229,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1054",
+   "read_at": "helix-floor/floor/build_floor2.py:1073",
    "offline_evidence": "",
    "floor_evidence": "CH1_METER hangs the Floor 2026-11-06 (FINDINGS.md:687)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19934,7 +20241,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1034",
+   "read_at": "helix-floor/floor/build_floor2.py:1053",
    "offline_evidence": "",
    "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:128-129)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19948,7 +20255,7 @@
    ],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1167",
+   "read_at": "helix-floor/floor/build_floor2.py:1194",
    "offline_evidence": "test_fn_release.py (test_store_dsp_opt)",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -19975,6 +20282,50 @@
    "group": "tool",
    "read_at": "helix-floor/floor/stage_look.py:110",
    "offline_evidence": "test_floor_web_build.py::test_look_a_parts_not_stale",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_FLOOR_CHECK",
+   "default": "1",
+   "what": "0: a picture send checks its pieces with peek windows, not with command 0x1d (auto/floor_check.py)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/auto/floor_check.py:214",
+   "offline_evidence": "tests/test_floor_check.py",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_FLOOR_PACK",
+   "default": "1",
+   "what": "0: a picture send's pieces go to the Floor as they are, not packed (auto/floor_unpack.py)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/auto/floor_unpack.py:377",
+   "offline_evidence": "tests/test_floor_unpack.py",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_FLOOR_FAST",
+   "default": "1",
+   "what": "0: a picture send's unpacker runs in SDRAM, not in the on-chip RAM a build leaves free (auto/floor_unpack.py)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/auto/floor_unpack.py:387",
+   "offline_evidence": "tests/test_floor_fast.py",
+   "floor_evidence": ""
+  },
+  {
+   "name": "HX_FLOOR_DOORS",
+   "default": "2",
+   "what": "1: a picture send's unpack, check and write requests go over the editor's first port, in turn with the blocks, not over its second (auto/floor_unpack.py)",
+   "needs": [],
+   "excludes": [],
+   "group": "tool",
+   "read_at": "helix-floor/floor/auto/floor_unpack.py:261",
+   "offline_evidence": "tests/test_floor_fast.py",
    "floor_evidence": ""
   },
   {
@@ -20205,7 +20556,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:220",
+   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:231",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20216,7 +20567,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:265",
+   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:276",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20229,7 +20580,7 @@
    ],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:291",
+   "read_at": "helix-floor/floor/auto/floor_emmc_art.py:302",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20299,7 +20650,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:221",
+   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:222",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20310,7 +20661,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:710",
+   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:733",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20321,7 +20672,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:738",
+   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:761",
    "offline_evidence": "",
    "floor_evidence": ""
   },
@@ -20356,7 +20707,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:468",
+   "read_at": "helix-floor/floor/auto/hx/hx_ctl.py:469",
    "offline_evidence": "test_floor_link.py",
    "floor_evidence": ""
   },
@@ -20437,7 +20788,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/nam_full2_floor.py:130",
+   "read_at": "helix-floor/floor/nam_full2_floor.py:131",
    "offline_evidence": "test_fn6c_main.py, fn6c_checks.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor"
   },
@@ -20450,10 +20801,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/nam_full2_floor.py:150",
+   "read_at": "helix-floor/floor/nam_full2_floor.py:151",
    "offline_evidence": "test_fn6c_main.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
-   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:150, so the flag scan does not see it"
+   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:151, so the flag scan does not see it"
   },
   {
    "name": "NAM_TONE",
@@ -20464,10 +20815,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/nam_full2_floor.py:150",
+   "read_at": "helix-floor/floor/nam_full2_floor.py:151",
    "offline_evidence": "test_fn6c_main.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
-   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:150, so the flag scan does not see it"
+   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:151, so the flag scan does not see it"
   },
   {
    "name": "NAM_FLOOD_RIDE",
@@ -20478,10 +20829,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/nam_full2_floor.py:150",
+   "read_at": "helix-floor/floor/nam_full2_floor.py:151",
    "offline_evidence": "test_fn6c_main.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
-   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:150, so the flag scan does not see it"
+   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:151, so the flag scan does not see it"
   },
   {
    "name": "NAM_POLARITY",
@@ -20492,10 +20843,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/nam_full2_floor.py:150",
+   "read_at": "helix-floor/floor/nam_full2_floor.py:151",
    "offline_evidence": "test_fn6c_main.py",
    "floor_evidence": "the FN6c image with the store debug ops on (before the release profile; its modules in the seg0 cave and after segment 1) run on a Floor, passed 2026-12-09; the release profile has not run on a Floor; the SDRAM / hole layout has not run on a Floor",
-   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:150, so the flag scan does not see it"
+   "set_by": "read as os.environ.get(env) over nam_full2_floor.FN6C_SWITCHES at nam_full2_floor.py:151, so the flag scan does not see it"
   },
   {
    "name": "NAM_AFB",
@@ -20629,7 +20980,7 @@
    "needs": [],
    "excludes": [],
    "group": "diagnostic",
-   "read_at": "helix-floor/floor/nam_full_floor.py:871",
+   "read_at": "helix-floor/floor/nam_full_floor.py:873",
    "offline_evidence": "test_fn_release.py",
    "floor_evidence": ""
   },
@@ -20735,7 +21086,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1043",
+   "read_at": "helix-floor/floor/build_floor2.py:1062",
    "offline_evidence": "test_fn_release.py",
    "floor_evidence": ""
   },
@@ -20746,7 +21097,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:944",
+   "read_at": "helix-floor/floor/build_floor2.py:959",
    "offline_evidence": "test_stage_metro.py, test_metro_core.py, test_metro_boot.py",
    "floor_evidence": "ran on one Helix Floor (2026-12-18, MNLFI and the mix with no options: the click, the mode, the buttons, again after a restart; on MNLFI also every sound, setting and Click To, a power cut, HX Edit backup and restore, and Restore Global Settings)",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); METRONOME=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"METRONOME\") in build_floor2.py, stage_full.py, stage_main.py and metro_settings.py"
@@ -20786,7 +21137,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:917",
+   "read_at": "helix-floor/floor/build_floor2.py:925",
    "offline_evidence": "test_stage_browse.py, test_browse_boot.py, test_browse_core.py, test_browse_presets.py, test_browse_draw.py, tests/test_floor_settings_browse.py",
    "floor_evidence": "none",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); BROWSE=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"BROWSE\") in build_floor2.py, browse_settings.py (wanted, which the stages ask)"
@@ -20802,6 +21153,30 @@
    "offline_evidence": "test_powercab_vol.py (the module in the emulator, with the link driver's callback, the EXP listeners and the cabs' reports), tests/test_floor_settings_powercab.py, tests/test_floor_web_build.py (test_powercab_volume_fits)",
    "floor_evidence": "an earlier build, with the module in the seg0 cave and its settings stored as plain values, ran on a Floor with two Powercab 112 Plus cabs (2026-12-02); the placement in the tables' hole and the settings on pack word 62 ran on a Floor with two Powercab 112 Plus cabs on EXP 3 (2026-12-26: level, Max Volume, a cab's own knob put back, Off, settings kept over a restart); EXP 1 and EXP 2 have not run on a Floor in this placement",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_PC_VOLUME=0 in the shell builds a --mix without it, to compare with"
+  },
+  {
+   "name": "NAM_3BAND_FIX",
+   "default": "on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); off in other PC builds",
+   "what": "A fault of the stock stereo 3-Band Comp (STOCK_3BAND.md): Lo X Freq never reached the left low band's first filter, which stayed at 1000 Hz. Presets with the block sound a little different on the left",
+   "needs": [],
+   "excludes": [],
+   "group": "everyday",
+   "read_at": "helix-floor/floor/build_floor2.py:1099",
+   "offline_evidence": "tests/test_3band_fix.py",
+   "floor_evidence": "the same word in another build ran on a Floor (2026-12-25): the stereo block's low band left = right, 0.0 dB; not yet from this branch",
+   "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_3BAND_FIX=0 in the shell builds a --mix with the block as in stock, to compare with"
+  },
+  {
+   "name": "NAM_HDRIVE_FIX",
+   "default": "on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); off in other PC builds",
+   "what": "A fault of the stock stereo Horizon Drive (STOCK_HORIZON_DRIVE.md): Gate Range never reached the left side's gate, which stayed on Authentic. Presets with the block on Extended gate harder on the left",
+   "needs": [],
+   "excludes": [],
+   "group": "everyday",
+   "read_at": "helix-floor/floor/build_floor2.py:1103",
+   "offline_evidence": "tests/test_hdrive_fix.py",
+   "floor_evidence": "the same blob in another build ran on a Floor (2026-12-25): left = right on both settings; not yet from this branch",
+   "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_HDRIVE_FIX=0 in the shell builds a --mix with the block as in stock, to compare with"
   },
   {
    "name": "BROWSE_COMPILE",
@@ -20856,7 +21231,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1181",
+   "read_at": "helix-floor/floor/build_floor2.py:1208",
    "offline_evidence": "test_amp_list.py, test_amp_list_live.py, test_nam_rail.py",
    "floor_evidence": "the kinds, tab filter and same-type pick on a Floor with NAM_VIOLET (2026-12-17/18, image c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20879,7 +21254,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1198",
+   "read_at": "helix-floor/floor/build_floor2.py:1225",
    "offline_evidence": "test_full_note.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20891,7 +21266,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1208-1209",
+   "read_at": "helix-floor/floor/build_floor2.py:1235-1236",
    "offline_evidence": "test_path_note.py",
    "floor_evidence": "none yet",
    "set_by": "read from the shell by build_floor2.py --mix (MIX_KEEP)"
@@ -20903,7 +21278,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1180",
+   "read_at": "helix-floor/floor/build_floor2.py:1207",
    "offline_evidence": "test_nam_violet.py, test_nam_rail.py",
    "floor_evidence": "on a Floor 2026-12-17 (image eb75e2d1) and with the tab filter 2026-12-18 (c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20915,7 +21290,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1206",
+   "read_at": "helix-floor/floor/build_floor2.py:1233",
    "offline_evidence": "test_version_knob.py, test_version_knob_knob3.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -20967,7 +21342,7 @@
    "order": 1,
    "script": "build_floor2.py flag gates",
    "entry_changed": [],
-   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:950-955)",
+   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:965-970)",
    "self_checks": "sys.exit",
    "in_builder": false
   },
@@ -21015,6 +21390,26 @@
   },
   {
    "order": 6,
+   "script": "helix-floor/floor/stage_3band_fix.py (NAM_3BAND_FIX=1: every --mix and web build)",
+   "entry_changed": [
+    5
+   ],
+   "what": "A fault of the stock stereo 3-Band Comp: one word of its model blob (393), so that Lo X Freq reaches the left low band's first filter",
+   "self_checks": "the blob is stock's word for word (SHA-256) and the known fixed one afterwards; no other entry changes",
+   "in_builder": true
+  },
+  {
+   "order": 7,
+   "script": "helix-floor/floor/stage_hdrive_fix.py (NAM_HDRIVE_FIX=1: every --mix and web build)",
+   "entry_changed": [
+    5
+   ],
+   "what": "A fault of the stock stereo Horizon Drive: one link more in its model blob's knob map (474), so that Gate Range reaches the left side's gate. The blobs up to it move four words down, into the end of the dead stock directory; Blob 0 stays",
+   "self_checks": "the blob is stock's word for word (SHA-256) and the known fixed one afterwards; every other blob reads the same through the directory; Entry 5 keeps its length; no other entry changes",
+   "in_builder": true
+  },
+  {
+   "order": 8,
    "script": "helix-floor/floor/stage_main.py",
    "entry_changed": [
     0
@@ -21024,7 +21419,7 @@
    "in_builder": true
   },
   {
-   "order": 7,
+   "order": 9,
    "script": "tools/l6ia_verify.py",
    "entry_changed": [],
    "what": "All checksums",
@@ -21032,7 +21427,7 @@
    "in_builder": true
   },
   {
-   "order": 8,
+   "order": 10,
    "script": "build_floor.py slots()",
    "entry_changed": [],
    "what": "Entries 0-5 against PART_SECTORS",
@@ -21040,7 +21435,7 @@
    "in_builder": false
   },
   {
-   "order": 9,
+   "order": 11,
    "script": "test_arm_guards.py, test_ir_title.py",
    "entry_changed": [],
    "what": "Guard rule and IR-title tests",
@@ -21048,18 +21443,18 @@
    "in_builder": false
   },
   {
-   "order": 10,
+   "order": 12,
    "script": "helix-floor/floor/stage_art.py (NAM_ART)",
    "entry_changed": [
     8,
     9
    ],
    "what": "Add pictures to the image store (map mode: Entry 9 only)",
-   "self_checks": "1093 items in map mode (stage_art.py:100)",
+   "self_checks": "1093 items in map mode (stage_art.py:97)",
    "in_builder": false
   },
   {
-   "order": 11,
+   "order": 13,
    "script": "helix-floor/floor/stage_dsp_opt.py (NAM_DSP_OPT=1; builder: every mix)",
    "entry_changed": [
     2
@@ -21069,7 +21464,7 @@
    "in_builder": true
   },
   {
-   "order": 12,
+   "order": 14,
    "script": "helix-floor/floor/stage_splash.py (NAM_SPLASH; builder S)",
    "entry_changed": [
     9
@@ -21079,7 +21474,7 @@
    "in_builder": true
   },
   {
-   "order": 13,
+   "order": 15,
    "script": "helix-floor/floor/stage_look.py (builder L; build_floor2.py --mix ...L)",
    "entry_changed": [
     0
@@ -21089,7 +21484,7 @@
    "in_builder": true
   },
   {
-   "order": 14,
+   "order": 16,
    "script": "helix-floor/floor/stage_metro.py (METRONOME=1: every --mix and web build)",
    "entry_changed": [
     0
@@ -21099,7 +21494,7 @@
    "in_builder": true
   },
   {
-   "order": 15,
+   "order": 17,
    "script": "helix-floor/floor/stage_browse.py (BROWSE=1: every --mix and web build)",
    "entry_changed": [
     0
@@ -21109,7 +21504,7 @@
    "in_builder": true
   },
   {
-   "order": 16,
+   "order": 18,
    "script": "build_floor2.py bf.report",
    "entry_changed": [],
    "what": "CHANGES_NAM2.txt",
@@ -21117,7 +21512,7 @@
    "in_builder": false
   },
   {
-   "order": 17,
+   "order": 19,
    "script": "helix-floor/floor/floor_hxf.py pack",
    "entry_changed": [],
    "what": "Pack the one-dinf .hxf with the stock file as donor",
@@ -21125,7 +21520,7 @@
    "in_builder": true
   },
   {
-   "order": 18,
+   "order": 20,
    "script": "build_floor2.py live.json",
    "entry_changed": [],
    "what": "<out>.hxf.live.json (builder hands it out as the developer file)",
@@ -21399,12 +21794,12 @@
  "builder_mixes": [
   {
    "mix": "SPMNLV",
-   "reference_md5": "c81841b53f4a230d5ccd060485ed49a0",
+   "reference_md5": "1dc4f65afb10e45c0616ec24ceaf0c09",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "fd944adc97081279d0f719da71e262dc",
+   "reference_md5": "d56ac240889638563def255b384fe75f",
    "tested_mark": false
   }
  ],

@@ -19,7 +19,7 @@ sys.path.insert(0, FLOOR)
 import floor_poke  # noqa: E402
 
 PICS = 0x29900000               # free SDRAM (boot test pattern) up to CODE
-CODE = 0x29f01000               # ram_img (the bulk write sits at 0x29f00800)
+CODE = 0x29f01000               # ram_img (the bulk write sits at 0x29f00900)
 FOCUS_IMG = 1082                # focus_img's offset in the DSP meter module (m4/floor_dsp_meter.bin)
 CENTRE_Y = 196                  # the middle of Focus View's area (y 52..340)
 

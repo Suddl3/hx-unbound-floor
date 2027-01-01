@@ -30,7 +30,8 @@ at most 64 bytes.
 
 layout id = the first 32 bits (int(sha1.hexdigest()[:8], 16)) of SHA-1 over the 13,495 table words as little-endian
 u32 with every value word (float and integer positions, including W[2]) set to 0. It identifies the structure the
-values are merged into.
+values are merged into. The self-check's limit is no part of it: the deadline words count as with fn1_layout.LIMIT_V1 and
+the word that evens out their sum (SUM_WORD) as 0, so the id, like the sum, is the same in every release.
 
 value-map id (vmap) = the first 32 bits (int(sha1.hexdigest()[:8], 16)) of SHA-1 over this little-endian u32 stream,
 and only this:
@@ -78,7 +79,9 @@ if HERE not in sys.path:
 import a2_ref  # noqa: E402
 import nam_full2_floor as K2  # noqa: E402
 import nam_full_floor as K1  # noqa: E402
-from fn1_layout import FN_BASE, S_WSUM_REF  # noqa: E402
+from fn1_layout import FN_BASE, LIMIT, LIMIT_V1, NL, S_WSUM_REF  # noqa: E402
+
+SUM_WORD = K1.MODEL_HDR + K1.RNG_WORDS             # the last, unused range's hi (nam_full_floor.model_table)
 
 
 class NamRawError(ValueError):
@@ -184,13 +187,17 @@ def template():
 
 
 def layout_id(table):
-    """First 32 bits of SHA-1 over the table's words (LE u32) with every value word zeroed (module docstring)."""
+    """First 32 bits of SHA-1 over the table's words (LE u32) with every value word zeroed and the self-check's limit
+    taken out (module docstring)."""
     vm = value_map()
     if len(table) != TABLE_WORDS:
         raise NamRawError(f"table has {len(table)} words, not {TABLE_WORDS}")
     t = list(table)
-    for i in vm.floats + vm.ints:
+    for i in vm.floats + vm.ints + [SUM_WORD]:
         t[i] = 0
+    for i, (sel, off) in _walk(t).items():
+        if sel == K1.SEL_ABS and K1.W_DL <= off <= K1.W_DL + NL:
+            t[i] = (t[i] - (LIMIT - LIMIT_V1)) & M32
     return int(hashlib.sha1(struct.pack("<%dI" % TABLE_WORDS, *t)).hexdigest()[:8], 16)
 
 

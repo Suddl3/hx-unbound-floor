@@ -159,7 +159,8 @@ replying. BP_LOCK has no priority inheritance (neither has the port mutex).
 last seq) is one for both ports: only one client should use `0x50`..`0x52` at a time. File transfers keep their
 state in a static object (`0x281d2b1c` for one of them): a file command should not run on both ports at once. The
 bridge's allowlist (`0x17`, `0x4f`, `0x50`) keeps clear of both, except that `0x50` sets the peek window HX Edit's
-own `0x52` would read.
+own `0x52` would read. The picture send's `0x1d` (`auto/floor_check.py`) is allowed too: it reads RAM, keeps its request and
+reply in one place in RAM, so one client at a time here as well, and replies through `0x280ed960`.
 
 ### How it is checked offline
 

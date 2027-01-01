@@ -9,7 +9,7 @@ HX Edit Unbound's link bridge (hx/hx_link.py: HX_LINK).
   floor_poke.py hword ADDR V [V ...]      write 16-bit values at ADDR
 
 One request carries one byte (a few ms each), the pointer takes three. `bulk` first uploads m4/live_bulk.bin and makes
-it command 0x50's params check: then a request carries 496 bytes (~157 KB/s measured; gone at the next restart).
+it command 0x50's params check: then a request carries BULK_CHUNK bytes (gone at the next restart).
   floor_poke.py bulk ADDR FILE            fast write of a file at ADDR Free RAM for uploaded code: SDRAM
 0x29900000..0x2a000000 still holds the boot's memory test pattern (0xaaaaaaaa / 0x55555555) after start-up.
 live.json beside this tool holds the addresses of the build on the unit ({"meter": the DSP meter module's base, ...}).
@@ -28,12 +28,20 @@ import hx_link  # noqa: E402
 CMD_PEEK = 0x50
 # m4/live_bulk.s assembled (test_live_bulk.py): the bulk write, made command 0x50's params check at run time
 BULK_BIN = bytes.fromhex(
-    "0a688b681a4412f8013bc42b0cd0d92b0ad0c52b01d0da2b12d112f8013b12f8010b40ea032301e012f8013b0b480168013b04d412"
-    "f801cb01f801cbf8e70160002070470648aff2480141f0010101607047034803490160704700bf00000000c4981c28fd770f28")
-BULK_SET, BULK_UNSET, BULK_PTR = 68, 82, 92
-BULK_AT = 0x29f00800
+    "10b50a688b688c891a4412f8013bc42b0cd0d92b0ad0c52b01d0da2b30d112f8013b12f8010b40ea032301e012f8013b22480168012c"
+    "4ff000040bd1083b1fd41ca112f801cb01f804c00134082cf8d1d1e90014083b08d352f804cb41f804cb52f804cb41f804cbf4e70833"
+    "013b04d412f801cb01f801cbf8e7016004b1a047002010bd0e48416882698a1aca2a0cd1c26a521a4c2a08d101f2b12107a21160aff2"
+    "a40141f00101816070470548064901607047000000000000000000000000bc981c28c4981c28fd770f28")
+BULK_SET, BULK_UNSET, BULK_PTR = 132, 172, 188
+BULK_AT = 0x29f00d00             # each byte of the upload is a request that runs the bulk write active by then: other code at the
+                                # same place hangs the Floor half-way. Changed code needs a place no version used (0x29f00800,
+                                # 0x29f00900 and 0x29f00b00 are used)
 RAM = ((0x10000000, 0x10020000), (0x10080000, 0x10092000), (0x20000000, 0x20010000), (0x28000000, 0x2A000000))
-BULK_CHUNK = 496                # an editor request is 512 bytes at most (longer ones are cut): 9 bytes of map + str16 header
+BULK_MAX = 496                  # an editor request is 512 bytes at most (longer ones are cut): 9 bytes of map + str16 header
+BULK_CHUNK = 479                # the tools' chunk: the most that goes in one frame. A frame takes 496 bytes and the message is
+                                # 17 more than the chunk (8 of header, 9 as above); the Floor's stream holds 512 before it must
+                                # say there is room again, so at 496 every request is two frames with a wait between them.
+                                # Any length and address will do for the copy (m4/live_bulk.s)
 LIVE = os.environ.get("HX_LIVE_JSON") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "live.json")
 
 
@@ -71,6 +79,9 @@ class Poke:
         self.ctl.ed.idle(seconds)               # (polls the link meanwhile: heartbeats, and the pipe keeps being read)
 
     def close(self):
+        unpacker = getattr(self, "unpacker", None)
+        if unpacker:
+            unpacker.close()
         if self.own:
             self.ctl.close()
 
@@ -140,16 +151,15 @@ class Poke:
 
     def enable_bulk(self, base=BULK_AT):
         """Upload m4/live_bulk.bin (byte by byte, ~3 s) and make it command 0x50's params check, so write_bulk works.
-        Gone at the next restart."""
-        code = bytearray(BULK_BIN)
-        struct.pack_into("<I", code, BULK_PTR, live()["fm_ptr"])
-        self.write(base, code)
+        It finds the poke pointer on the Floor itself: no live.json is needed. Where it does not (another firmware), and
+        after a restart, a bulk write is answered and does nothing: look at what arrived before using it."""
+        self.write(base, BULK_BIN)
         self.call(base + BULK_SET)
         self.bulk = True
 
     def write_bulk(self, addr, data, chunk=BULK_CHUNK):
         """Write data at addr, chunk bytes a request (enable_bulk first)."""
-        assert 32 <= chunk <= BULK_CHUNK, chunk     # under 32 msgpack makes a fixstr (not copied); a request is 512 B at most
+        assert 32 <= chunk <= BULK_MAX, chunk     # under 32 msgpack makes a fixstr (not copied); a request is 512 B at most
         self.check(addr, len(data))
         self.at(addr)
         ed = self.ctl.ed
@@ -164,6 +174,34 @@ class Poke:
                 self.pacer.request(ed.request, CMD_PEEK, part, timeout=5)
         finally:
             ed.seq = keep
+
+    def place(self, addr, data, call=0, between=None):
+        """write_bulk and then call, with no request more than the data's own: the first request names the address, the
+        last one the code to call (enable_bulk first). 24 bytes at least. between(): after every request."""
+        assert len(data) >= 24 and (not call or any(lo <= call < hi for lo, hi in RAM)), (len(data), hex(call))
+        self.check(addr, len(data))
+        ed, off, room = self.ctl.ed, 0, BULK_CHUNK - 8
+        keep = ed.seq
+        try:
+            while off < len(data):
+                left = len(data) - off
+                last = left <= (room if call else BULK_CHUNK) and off or left <= room
+                n = left if last else min(room if not off else BULK_CHUNK, left - 32)   # (32 bytes are left at least)
+                part = bytes(data[off:off + n])
+                if not off or last and call:             # (seq 1: a head goes first, m4/live_bulk.s)
+                    part, ed.seq = struct.pack("<2I", addr + off, call | 1 if last and call else 0) + part, 0
+                else:
+                    ed.seq = 0xFFFF
+                self.pacer.request(ed.request, CMD_PEEK, part, timeout=5)
+                off += n
+                if between:
+                    between()
+        finally:
+            ed.seq = keep
+
+    def screen(self):
+        """The peek window back on the screen (place's requests move it)."""
+        self._send(0)
 
 
 def main():

@@ -22,7 +22,7 @@
 @ of 0, settles the slot: when it is not of the block's class, the first slot of the class (from 1 up); with none
 @ of the class on the unit, the first empty slot (silent: never one of the other kind, so an IR block never plays a
 @ NAM capture as an IR); with no empty slot either it stays. So a new IR block starts on the first IR and a new NAM
-@ block on the first NAM capture. Blocks of other kinds see a step of 0 too, which changes nothing.
+@ block on the first NAM capture. Blocks of other kinds see a step of 0 too: knob 1 stays exact (the stock step rounds it).
 @ A knob turn with no slot of the class that way nor jumped over leaves the value as it is.
 @ Global Settings > Unbound "IR / Slot Filter" (settings.py, ID 61) switches the knob rule and the settle: Off
 @ (value 0) leaves both stock, the NAM Full block's knob too; any other value is On. if_send keeps the class table
@@ -158,6 +158,11 @@ if_step:                            @ jumped to from 0x2814ae30; sp is the calle
     cmp r12, #0
     beq if_back
 .endif
+    ldr r1, [sp, #F_DELTA]
+    cbnz r1, if_moved
+    ldr r1, [sp, #F_OLD]            @ a step of 0: the value as it was, not rounded to its display step
+    str r1, [sp, #F_NEW]
+if_moved:
     push {r0, r4-r7}
     ldrb r5, [r4, #5]               @ the parameter index (query + 4, read by bytes as the caller does)
     ldrb r6, [r4, #6]
@@ -226,6 +231,7 @@ if_filter:                          @ r7: the class wanted
     beq if_keep
 .endif
     movs r3, #0                     @ (r3 = 1 when settling; set before the compare: movs sets the flags)
+    movs r4, #1                     @ upwards (a turn down: if_turn)
     ldr r5, [sp, #SAVED + F_NEW]
     ldr r6, [sp, #SAVED + F_OLD]
     cmp r5, r6
@@ -242,14 +248,12 @@ if_filter:                          @ r7: the class wanted
     beq if_keep                     @ already on a slot of its class
 if_first:
     movs r5, #1                     @ from slot 1 upwards to the first of its class
-    movs r4, #1
     movs r3, #1                     @ (settling: with none of its class, an empty slot, never one of the other kind)
     b if_scan
 if_turn:
-    ite gt
-    movgt r4, #1                    @ the turn's direction
-    mvnle r4, #0
-    adr r0, if_cls
+    bgt 1f
+    negs r4, r4                     @ the turn's direction: down
+1:  adr r0, if_cls
 if_scan:                            @ r5 the slot tried, r4 the direction, r6 the value to keep when none is found
     cmp r5, #1
     blt if_none
@@ -294,6 +298,7 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     ldr r0, [r0]                    @ the store's state block (0: none in this build)
     cmp r0, #0
     beq if_keep
+    movs r4, #1                     @ upwards (a turn down: 2 below)
 .if LITE
     ldr r5, [sp, #SAVED + F_NEW]
     ldr r6, [sp, #SAVED + F_OLD]
@@ -329,11 +334,9 @@ if_fstep:                           @ a served block's Model (Full store: the NA
     bl if_okn
     bne if_keep                     @ already on a number that holds a capture of its kind
 1:  movs r5, #1                     @ from number 1 upwards to the first that holds a capture
-    movs r4, #1
     b 3f
-2:  ite gt
-    movgt r4, #1                    @ the turn's direction
-    mvnle r4, #0
+2:  bgt 3f
+    negs r4, r4                     @ the turn's direction: down
 3:  cmp r5, #1                      @ r5 the number tried, r4 the direction, r6 the value kept when none is found
     blt 5f
     cmp r5, #NCAP

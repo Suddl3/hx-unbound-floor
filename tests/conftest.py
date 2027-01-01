@@ -22,6 +22,11 @@ import hx_link  # noqa: E402
 LINK_SETTINGS = ("HX_LINK", "HX_LINK_HOST", "HX_LINK_PACE")
 
 
+# floor_check.py's way of checking a picture send: test_floor_check.py turns it on, the other tests are of the peek
+# windows. HX_FLOOR_CHECK=1 runs them with it (those that count windows, or say when a result is known, then fail).
+FLOOR_CHECK = os.environ.get("HX_FLOOR_CHECK", "0")
+
+
 def none_pipe():
     return r"\\.\pipe\hxu-test-none-" + uuid.uuid4().hex
 
@@ -67,6 +72,7 @@ def no_real_link_bridge(monkeypatch):
     monkeypatch.setenv("HXU_LINK_PIPE", none_pipe())
     for name in LINK_SETTINGS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HX_FLOOR_CHECK", FLOOR_CHECK)
     guard_links(monkeypatch)
 
 

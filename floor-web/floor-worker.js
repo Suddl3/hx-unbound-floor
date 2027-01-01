@@ -24,8 +24,8 @@ var SPLASH = "helix-floor/floor/splash/unbound_boot.png";
 // REFERENCE holds the two the page asks for (index.html's optionsFor; helix-floor/scripts/builder_references.py REFERENCE_MIXES);
 // any other mix reports reference "none" (not checked against a PC build).
 var REFERENCE = {        // mix -> MD5 of its PC build (build_floor2.py <stock> --mix <mix>): builder_references.py writes it
-  "SPMNLV": "c81841b53f4a230d5ccd060485ed49a0",
-  "SMNLFIV": "fd944adc97081279d0f719da71e262dc",
+  "SPMNLV": "1dc4f65afb10e45c0616ec24ceaf0c09",
+  "SMNLFIV": "d56ac240889638563def255b384fe75f",
 };
 var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor (the page's two only; none of the current builds yet)
 };
@@ -33,7 +33,7 @@ var TESTED = {          // mix -> MD5 of the build that was run on a Helix Floor
 // when REFERENCE was made.
 // tests/test_floor_web_build.py fails when they change: rebuild the table with helix-floor/scripts/builder_references.py
 // <stock .hxf> (about 3 minutes).
-var INPUTS_SHA256 = "50fe5d1eb6c0cfd90b356699780e6104ee4619a5ef2984154475e041ddd652d6";
+var INPUTS_SHA256 = "5d449b574adfbc05604b3352f554e10df13fb65ccae96c4bf4e7f8d83722ef8d";
 
 // Every build: the faster two-NAM kernel layout, the DSP rewrites, the editor's screen mirror, the stopped-clock fix,
 // the model tables in SDRAM, the metronome (helix-floor/floor/stage_metro.py; Off until it is switched on in Global
@@ -53,6 +53,8 @@ var BASE_ENV = {
   METRONOME: "1",
   BROWSE: "1",
   NAM_PC_VOLUME: "1",
+  NAM_3BAND_FIX: "1",      // a fault of the stock stereo 3-Band Comp, fixed (stage_3band_fix.py, docs/STOCK_3BAND.md)
+  NAM_HDRIVE_FIX: "1",     // a fault of the stock stereo Horizon Drive, fixed (stage_hdrive_fix.py, docs/STOCK_HORIZON_DRIVE.md)
 };
 var TOGGLE_ENV = {
   pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" },        // NAM Pedal, NAM Lite 16 and NAM Lite 14
@@ -129,6 +131,8 @@ var SOURCES = [
   "helix-floor/floor/stage_slots2.py",
   "helix-floor/floor/stage_model.py",
   "helix-floor/floor/stage_kernel.py",
+  "helix-floor/floor/stage_3band_fix.py",            // the stock stereo 3-Band Comp (every build)
+  "helix-floor/floor/stage_hdrive_fix.py",           // the stock stereo Horizon Drive (every build)
   "helix-floor/floor/stage_main.py",
   "helix-floor/floor/stage_dsp_opt.py",
   "helix-floor/floor/dsp_opt_port.py",
@@ -390,7 +394,7 @@ async function build(stock, options) {
     throw new Error("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do not fit in the firmware's free room together without the NAM store: with the store their modules move into the larger space the store build makes, so switch the NAM store on (or one of them off).");
   if (options.full) options = Object.assign({}, options, { store: false });   // NAM Full already includes the NAM store (no C)
   var mix = mixOf(options), n = 0;
-  var total = options.full ? 2 : 10 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
+  var total = options.full ? 2 : 12 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
   function step(text) { post({ type: "progress", step: ++n, of: total, text: text }); }
   step("Loading Python and the build tools (first time: about a minute)");
   if (!py) await boot();
@@ -440,6 +444,8 @@ async function build(stock, options) {
     stage("Making room in the DSP memory", function (a, b) { return [F + "stage_slots2.py", a, b]; });
     stage("Adding the NAM model", function (a, b) { return [F + "stage_model.py", a, b]; });
     stage("Assembling the NAM kernel", function (a, b) { return [F + "stage_kernel.py", a, b]; });
+    stage("Fixing the stereo 3-Band Comp", function (a, b) { return [F + "stage_3band_fix.py", a, b]; });
+    stage("Fixing the stereo Horizon Drive", function (a, b) { return [F + "stage_hdrive_fix.py", a, b]; });
     stage("Patching the main program", function (a, b) { return [F + "stage_main.py", a, b]; });
     try {
       var liveText = py.FS.readFile(cur + ".live.json", { encoding: "utf8" });

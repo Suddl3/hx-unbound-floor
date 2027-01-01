@@ -325,7 +325,8 @@ def label_check(diff):
     equ = sorted(k for k in ch if k not in code)
     sw = diff["switches"]
     want = ({"MODEL_AT", "MODEL_RNG", "MODEL_ITEMS", "MODEL_END", "FN_CAP", "S_LATCH_SYNC"} if sw["afb"] else set()) | \
-        ({"FLOOD_HOLD"} if sw["flood_ride"] else set())          # model_base, the cap / FLOOD_HOLD removed
+        ({"FLOOD_HOLD"} if sw["flood_ride"] else set()) | \
+        ({"EL_HOME", "E_TAIL"} if "EP_NH" in s else set())       # model_base, the cap / FLOOD_HOLD removed / apply_restart's words
     assert set(equ) == want, f"I2: FN6c changes symbols outside KCODE2's hole / EP0's text: {sorted(set(equ) ^ want)}"
     used, top = f0l_label_use()
     assert "*" not in used, "the F0L build iterates over the kernel symbols: every label counts as read"

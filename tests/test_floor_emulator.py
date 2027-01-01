@@ -26,7 +26,7 @@ HOST_SCRIPTS = [
 
 # These files contain pytest tests rather than a script entry point. Run them in a child process so their imports use
 # helix-floor/floor as the working directory, just like the standalone checks above.
-PYTEST_MODULES = ["test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_snapshot_store", "test_title_row", "test_io_pictures",
+PYTEST_MODULES = ["test_drawn", "test_draft_names", "test_pre_pedal", "test_screen_mirror_host", "test_snapshot_store", "test_title_row", "test_io_pictures",
                   "test_dsp_meter_notice"]
 SLOW_PYTEST_MODULES = ["test_nam_layers", "test_nam_pedal"]
 
@@ -55,6 +55,7 @@ HAND_RUN_SCRIPTS = [
     # the NAM amp list's, Look A's NAM rail / tabs and NAM in violet: each needs a built image (HX_FLOOR_BUILD,
     # HX_FLOOR_NAMRAIL, HX_FLOOR_NOTE, HX_FLOOR_TRIAL, BROWSE_IMAGE_HXF; see each file's head) and skips without it
     "test_amp_list", "test_amp_list_live", "test_amp_list_picker", "test_amp_list_wheel", "test_full_note",
+    "test_list_again_image",                    # (HX_FLOOR_HXF and a built image, HX_VK_IMAGE)
     "test_nam_rail", "test_nam_violet",
     # the Version knob's (HX_FLOOR_HXF; the image's and the trial's HX_VK_IMAGE / HX_VK_TRIAL) and cb_log's
     "test_version_knob", "test_version_knob_v7", "test_version_knob_guard", "test_version_knob_v9", "test_version_knob_live", "test_version_knob_knob3",

@@ -111,6 +111,8 @@ def parse_in_transfer(buf):
 # --------------------------------------------------------------------------- USB back ends
 
 class UsbLink:
+    quiet = False                       # True: no line a transfer (hx_ctl's sessions, which would drop them unread)
+
     def __init__(self, pid, timeout_ms, verbose):
         try:
             import usb.core
@@ -162,7 +164,8 @@ class UsbLink:
               % (VID_LINE6, pid, self.ep_out.bEndpointAddress, self.ep_in.bEndpointAddress, self.mtu))
 
     def write(self, data, what):
-        print('OUT ep 0x%02x %3d bytes  %-26s %s' % (self.ep_out.bEndpointAddress, len(data), what, hexs(data)))
+        if not self.quiet:
+            print('OUT ep 0x%02x %3d bytes  %-26s %s' % (self.ep_out.bEndpointAddress, len(data), what, hexs(data)))
         try:
             n = self.dev.write(self.ep_out, data, timeout=5000)      # Updater: 5000 ms
         except self.usb.core.USBError as e:
@@ -179,7 +182,7 @@ class UsbLink:
             if getattr(e, 'errno', None) in (60, 110) or 'timed out' in str(e).lower():
                 return b''
             raise ProtocolError('bulk IN failed: %s' % e)
-        if b:
+        if b and not self.quiet:
             print('IN  ep 0x%02x %3d bytes  %-26s %s' % (self.ep_in.bEndpointAddress, len(b), '', hexs(b)))
         return b
 

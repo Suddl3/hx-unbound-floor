@@ -72,6 +72,7 @@ POS_ENGINE, POS_OUT1A, OUT_2A = FR.POS_ENGINE, FR.POS_OUT1A, FR.OUT_2A
 FN = dict(FR.FN, rebuild=F_REBUILD, pathview=F_PATHVIEW, redraw=F_REDRAW)
 FN_STOCK = {**FR.FN_STOCK, F_REBUILD: "2de9f04f", F_PATHVIEW: "2de9f04f"}
 LAST_UNKNOWN = 0xFF
+CODE_HEAL = 0x4E46                      # AFB's own notice (LOCK_DOC_AFB): no stock code; its low byte is no stock kind
 
 LOCK_DOC = """\
 FULLNAM5 engine lock (fullnam_lock.py). "Locked" = DSP 0 holds a NAM block AND DSP 1 holds a
@@ -370,8 +371,8 @@ def build(base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin, nam_pid=NAM_P
     FN6a (LOCK_DOC_FN6A): nam_pid = NAM A2 Full's id (383: SCAN0, H4's 0x0E05), engine_pid = the engine's (517: CENS1,
     G3's blank, H1's 0x0E05 and its insert descriptor), own = PRE's OWN word (set around H1's setBlockModel).
     engine_pid None: FULLNAM5's module byte for byte.
-    hold (NAM_AFB, LOCK_DOC_AFB): the HOLD word (last in the pool) and H3's HOLD test. False: the module without
-    them, byte for byte.
+    hold (NAM_AFB, LOCK_DOC_AFB): the HOLD word (last in the pool), H3's HOLD test and WRAP2's and the rules' branch
+    for the watch's notice (CODE_HEAL). False: the module without them, byte for byte.
     release (LOCK_DOC_RELEASE; needs hold): MAP's first instruction and H1's default-Model branch as unconditional
     branches (two halfwords; same length and labels). False: the FN6c module, byte for byte.
     -> LockAsm (labels: g1n, g1q, g3, g2, g4, pre2, wrap2, locked, scan0, cens1, unlock, last, pool, ...; hold)."""
@@ -737,6 +738,24 @@ def build(base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin, nam_pid=NAM_P
     t("ldrh r5, [r0, #4]")                             # r5 = the code (read before stock runs)
     t("ldr r6, [r0, #8]")                              # r6 = the position
     t("ldr r7, [r0, #0x10]")                           # r7 = old preset id (0x0E05) / parameter index (0x1406)
+    if hold:                                           # NAM_AFB: AFB's notice, a Full without its engine
+        a.litw(3, "k_heal")
+        t("cmp r5, r3")
+        a.b("ne", "w_stock")
+        t("movs r0, #0")
+        t("str r0, [sp]")                              # the bus gets 0; the stock fan-out and WRAP never see it
+        a.litw(3, "last")
+        a.cbz("r3", "w_heal")
+        a.b("al", "w_ret")                             # no block edit since the last load, or locked: nothing
+        a.label("w_heal")
+        call("ready")
+        a.cbz("r0", "w_ret")
+        a.bt("rules")
+        a.label("w_ret")
+        t("ldr r0, [sp]")
+        t("add sp, #0xc")
+        t("pop {r4, r5, r6, r7, pc}")
+        a.label("w_stock")
     a.litw(4, "k_shadow")
     t("ldr r4, [r4]")                                  # r4 = FN4's SHADOW before WRAP refreshes it (H4)
     a.bla(wrap)                                        # FN4's WRAP: the stock fan-out, then FN4's reconcile
@@ -833,6 +852,10 @@ def build(base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin, nam_pid=NAM_P
     t("ldrb r3, [r3]")
     t("cmp r3, #0")
     a.b("ne", "r_ret")
+    if hold:
+        a.litw(3, "k_heal")
+        t("cmp r5, r3")
+        a.b("eq", "r_heal")                            # AFB's notice: H1
     a.litw(3, "k_1406")
     t("cmp r5, r3")
     a.b("eq", "r_param")
@@ -880,6 +903,7 @@ def build(base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin, nam_pid=NAM_P
     a.litw(3, "k_eng" if fn6a else "k_pid")            # (FN6a: the engine's id)
     t("cmp r7, r3")
     a.b("ne", "r_ret")                                 # ... of a NAM block
+    a.label("r_heal")
     t("movs r4, #1")                                   # r4 = 1: heal
     a.b("al", "r_lock")
     a.label("r_param")
@@ -1103,6 +1127,8 @@ def build(base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin, nam_pid=NAM_P
     if fn6a:
         a.word("k_eng", engine_pid)
         a.word("k_own", own)
+    if hold:
+        a.word("k_heal", CODE_HEAL)
     a.word("k_desc_a", 0)                                # (patched below: the address of k_desc0)
     a.word("k_last", 0)                                  # (patched below: the address of LAST)
     a.word("unlock", 0)                                  # run-time: the dev unlock word (0 at boot = locked)
@@ -1241,6 +1267,10 @@ reserve (nam_afb.py). Nothing else reads HOLD: H1's insert still sets map(path 1
 are unchanged. AFB writes HOLD (1 before its standby setParam, 0 before its MAP setParam). apply_e0's info gains
 hold (HOLD's address) and getm / setm / map / follow (the entries AFB calls, with scan0 / cens1). With NAM_AFB off
 the module is the one above, byte for byte.
+WRAP2 also takes AFB's own notice, code 0x4E46 (CODE_HEAL; nam_afb.py: a Full on path 1 without its engine, its block
+notice lost in a full event queue): neither WRAP nor the stock fan-out runs. With LAST 0 (a block edit since the last
+load, and not locked) and the core ready, the rules' own gates (UNLOCK, Spillover, then under the core lock state 2 and
+busy 0) lead to H1, which reads both DSPs again: a second notice finds the engine and does nothing. The bus gets 0.
 """
 
 

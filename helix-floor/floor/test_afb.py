@@ -30,6 +30,7 @@ import struct
 import sys
 import traceback
 
+import numpy as np
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_BLOCK
 from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4,
                                UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9,
@@ -41,7 +42,7 @@ import nam_afb as A  # noqa: E402
 import nam_store as NS  # noqa: E402
 import fullnam_lock as L  # noqa: E402
 import fullnam_route as FR  # noqa: E402
-from test_store_emmc import Skip as TS_Skip  # noqa: E402  (the release image's skip is this file's too)
+from test_store_emmc import fpu_on, Skip as TS_Skip  # noqa: E402  (the release image's skip is this file's too)
 
 R = A._raw_module()                          # nam_full_raw
 M32 = 0xFFFFFFFF
@@ -51,10 +52,11 @@ os.environ.pop("NAM_FULL_A2", None)          # the generator's built-in table: t
 # records (lock_args(): base, wrap, pre, shadow, st_add, st_del, st_ins, st_rin; lock_ids())
 LOCK_ARG_NAMES = ("base", "wrap", "pre", "shadow", "st_add", "st_del", "st_ins", "st_rin")
 LOCK_SIZE = 0x684                            # without HOLD
+HOLD_SIZE = 0x3C                             # HOLD and its test, WRAP2's and the rules' branch for the watch's notice
 
 # ---- firmware addresses (nam_afb.s)
 STUB = dict(TRYLOCK=0x28156C90, MUNLOCK=0x281569F8, EMMC_READ=0x1000504C, DSP_HOLD=0x1001068C, MSG11=0x1000E5A4,
-            USEC=0x10009BCC, UI_ADD=0x2808C1E4, GET_PARAM=0x2813AAB8, SET_PARAM=0x2813ABDC,
+            USEC=0x10009BCC, UI_ADD=0x2808C1E4, POST=0x2808F708, GET_PARAM=0x2813AAB8, SET_PARAM=0x2813ABDC,
             LOCK=0x2813E63C, UNLOCK=0x2813E654, READY=0x2813C454,
             FN_READ=0x20005000, CALLER=0x20001030, PIECE_RET=0x20001040, NOTICE_RET=0x20001050, FN_IDLE=0x20005010,
             FN_LITE=0x20005020, PRESET_OBJ=0x28114A1C, BLOCK_DESC=0x28148CCC)
@@ -139,7 +141,7 @@ def lock_module(hold=True, release=False):
 
 def lock_info(labels):
     return dict(scan0=labels["scan0"], cens1=labels["cens1"], getm=labels["getm"], setm=labels["setm"],
-                map=labels["map"], hold=labels["hold"], shadow=shadow())
+                map=labels["map"], hold=labels["hold"], shadow=shadow(), unlock=labels["unlock"], last=labels["last"])
 
 
 def afb_module(t=None, selm=0, lite=False, code=None):
@@ -166,6 +168,41 @@ def capture_raw():
         rng = random.Random(8)
         _CACHE["capture"] = raw_of_table(R._table([rng.uniform(-.5, .5) for _ in range(R.N_WEIGHTS)]))
     return _CACHE["capture"]
+
+
+def floats(ws):
+    return np.array(struct.unpack("<%df" % len(ws), struct.pack("<%dI" % len(ws), *ws)), np.float32)
+
+
+def merged(raw, base=None):
+    """The table AFB pushes for a capture: nam_full_raw's merge, its history filled with what it holds in silence (the same
+    float32 steps as rest_fill's, so bit for bit; test_rest_values has them from a2_ref) and the sum renewed."""
+    t = R.merge(R.template() if base is None else base, raw)
+    bias, head, layers = tab()["rest"]
+    u, h, slope = np.zeros(8, np.float32), np.zeros(8, np.float32), np.float32(0.01)
+
+    def put(p, v):
+        for k, x in enumerate(struct.unpack("<8I", struct.pack("<8f", *v))):
+            if (x >> 23 & 0xFF) <= 142:
+                t[p + k] = x
+
+    def times(out, p, v):
+        for i in range(8):
+            out = out + floats(t[p + 8 * i:p + 8 * i + 8]) * v[i]
+        return out
+    with np.errstate(all="ignore"):
+        for l, (taps, n, one, pat) in enumerate(layers):
+            put(pat, u)
+            z = floats(t[bias + 8 * l:bias + 8 * l + 8])
+            for k in range(n):
+                z = times(z, taps + 64 * k, u)
+            z = np.where(z < 0, z * slope, z).astype(np.float32)
+            h = h + z
+            if one:
+                u = times(u, one, z)
+    put(head, h)
+    t[2] = sum(t[3:]) & M32
+    return t
 
 
 def random_raw(seed):
@@ -208,6 +245,7 @@ class Rig:
         (self.lite_store: n -> (payload, kind | layer << 8) or an error code). cap0 / entries0: DSP 0's record
         (every rig has it; only the lite variant reads it). syms: the module's symbols (a mutant's)."""
         self.floor = floor
+        self.floor_tick_us = 10000                          # (0: the test moves the Floor's clock itself)
         self.release = release
         self.lite = lite
         if release:
@@ -215,6 +253,7 @@ class Rig:
             module = with_selm(module, 1, lite) if module else afb_module(selm=1, lite=lite)
         if floor is None:
             self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+            fpu_on(mu)
             for base, size in ((0x10000000, 0x100000), (0x20000000, 0x100000), (0x28000000, 0x2000000)):
                 mu.mem_map(base, size)
         else:
@@ -276,6 +315,7 @@ class Rig:
         self.pool = ({}, {})                  # per DSP: cache offset -> word, every push that returned >= 0
         self.lite_store, self.lite_busy = {}, 0
         self.sync_notice, self.in_follow, self.saved, self.stream = sync_notice, False, None, None
+        self.posts, self.post_lands = [], False         # the engine watch's notices (tick, record); True: H1 answers at once
         self.on_piece = None                  # a test's action in the middle of a push (after the first piece)
         self.lsn = None
         self.ticking = False
@@ -394,6 +434,14 @@ class Rig:
         elif name == "UI_ADD":
             name_b = bytes(uc.mem_read(a1, 12)).split(b"\0")[0]
             self.lsn = (a0, name_b, self.u32(a0 + 8), bytes(uc.mem_read(a0 + 0x10, 1))[0])
+            self.ret(0)
+        elif name == "POST":                            # the event queue copies the record in the call
+            self.posts.append((self.ntick, bytes(uc.mem_read(a0, 0xA8))))
+            self.log.append(("post", self.ntick, self.st()))
+            if self.post_lands:
+                self.set_record(16, ENGINE)
+            for x in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3):
+                uc.reg_write(x, 0xDEADBEEF)
             self.ret(0)
         elif name == "DSP_HOLD":
             assert a0 == CTX1 or (self.lite and a0 == CTX0), hex(a0)
@@ -572,6 +620,9 @@ class Rig:
 
     def tick(self):
         self.ntick += 1
+        self.clock += 10000                                 # (us: the UI tick)
+        if self.floor is not None:
+            self.floor.us += self.floor_tick_us
         self.log.append(("tick", self.ntick))
         before = collections.Counter(self.calls)
         self.blocks = 0
@@ -695,18 +746,56 @@ def test_boot_path():
 def test_merge_capture():
     raw = capture_raw()
     rig = started(sel=1, store={1: raw})                # number 1: a stored capture (not the blank table)
-    want = R.merge(R.template(), raw)
+    want = merged(raw)
     assert rig.reserve == want, "the pushed table != nam_full_raw.merge(template, the capture)"
-    assert rig.reserve == R.merge(tab()["builtin"], raw)
+    assert rig.reserve == merged(raw, tab()["builtin"])
     assert rig.sb(0x38) == 1 and rig.sb(0x2C) == 0 and rig.want_done() == 1
     assert rig.events("store_read")[-1][1] == 1
+
+
+def test_rest_values():
+    """The table's history is the capture's resting state: a2_ref's model, run on silence from it, does not move; and from an
+    all-zero history (the converter's own patterns) it does, which was the pop of a model change."""
+    import a2_ref
+    rng = random.Random(11)
+    w = [rng.gauss(0, .16) for _ in range(R.N_WEIGHTS)]
+    raw = raw_of_table(R._table(w))
+    rig = started(sel=1, store={1: raw})
+    got, model = rig.reserve, a2_ref.A2(w, 8, np.float64)
+    assert rig.sb(0x38) == 1 and rig.sb(0x2C) == 0 and got[2] == sum(got[3:]) & M32
+    _, head, layers = tab()["rest"]
+    offset, hist = np.zeros(8), []                  # a ring holds its input less the 1x1 biases before it
+    for l, (_, _, _, pat) in enumerate(layers):
+        hist.append(np.tile(floats(got[pat:pat + 8]) + offset, (model.lookback(l), 1)))
+        offset = offset + model.l1x1_b[l]
+    still, _ = model.run(np.zeros(40), (hist, np.tile(floats(got[head:head + 8]), (15, 1))))
+    moving, _ = model.run(np.zeros(400))
+    scale = np.abs(moving).max()
+    assert np.ptp(still) < 1e-4 * scale and np.ptp(moving) > 1e-1 * scale, (np.ptp(still), np.ptp(moving), scale)
+    came = R.merge(R.template(), raw)
+    changed = {p for p in range(3, len(got)) if got[p] != came[p]}
+    assert changed <= {p + k for p in [head] + [x[3] for x in layers] for k in range(8)}, "only the patterns change"
+
+
+def test_rest_values_too_large():
+    """A capture whose resting values run away: those words stay as they came, nothing not finite is pushed."""
+    rng = random.Random(12)
+    raw = raw_of_table(R._table([rng.uniform(-3, 3) for _ in range(R.N_WEIGHTS)]))
+    rig = started(sel=1, store={1: raw})
+    came, (_, head, layers) = R.merge(R.template(), raw), tab()["rest"]
+    kept = 0
+    for p in [head] + [x[3] for x in layers]:
+        for q in range(p, p + 8):
+            assert rig.reserve[q] == came[q] or abs(floats([rig.reserve[q]])[0]) < 65536
+            kept += rig.reserve[q] == came[q]
+    assert kept > 8 and rig.reserve == merged(raw)
 
 
 def test_merge_random():
     for seed in (1, 2, 3):
         raw = random_raw(seed)
         rig = started(sel=20 + seed, store={20 + seed: raw})
-        assert rig.reserve == R.merge(R.template(), raw), seed
+        assert rig.reserve == merged(raw), seed
         assert rig.sb(0x38) == 20 + seed and rig.sb(0x2C) == 0
 
 
@@ -823,10 +912,10 @@ def test_order_hold_standby_tick_push_map():
         elif e[0] == "set" and e[3] == "lock":
             seq.append(("H3", e[1], e[2], e[4]))
     kinds = [s[:2] if s[0] != "PUSH" else ("PUSH",) for s in seq]
-    assert kinds == [("HOLD", 1), ("SETM", 3), ("PUSH",), ("HOLD", 0), ("SETM", 4)], seq
-    t_hold, t_set3, t_push, t_clear, t_map = seq[0][2], seq[1][2], seq[2][1], seq[3][2], seq[4][2]
-    assert t_hold == t_set3 and t_push >= t_set3 + 2, seq          # one whole tick of standby before the push
-    assert t_clear == t_map and t_map > t_push, seq
+    assert kinds == [("PUSH",), ("HOLD", 1), ("SETM", 3), ("HOLD", 0), ("SETM", 4)], seq
+    t_push, t_hold, t_set3, t_clear, t_map = seq[0][1], seq[1][2], seq[2][2], seq[3][2], seq[4][2]
+    assert t_hold == t_set3 == t_push + 1, seq                     # the table is sent while the engine still plays
+    assert t_clear == t_map == t_set3 + 1, seq                     # one tick of standby: it starts again from the table
     assert rig.models[POS_ENG] == 4 and rig.hold() == 0 and rig.sb(0x38) == 8
     assert rig.events("cork")[-2:] == [("cork", 1, t_push), ("cork", 0, t_push)]
 
@@ -903,7 +992,7 @@ def test_fallbacks():
     rig.sb_w(0x14, A.RAW_BYTES)                         # PUT / COMMIT filled the staging; SELECT_STAGED
     rig.sb_w(0x10, 1)
     assert rig.run_until(lambda r: r.want_done() == 0xFF)
-    assert rig.reserve == R.merge(R.template(), random_raw(5)) and rig.sb(0x38) == 0xFF
+    assert rig.reserve == merged(random_raw(5)) and rig.sb(0x38) == 0xFF
     assert rig.events("store_read")[-1][1] == 0xFF
 
 
@@ -949,7 +1038,7 @@ def test_trylock_busy_next_tick():
     assert rig.run_until(lambda r: r.want_done() == 8)
     reads = rig.events("store_read")
     assert len(reads) == 4 and len({e[2] for e in reads}) == 4, reads      # one call a tick
-    assert rig.reserve == R.merge(R.template(), capture_raw())
+    assert rig.reserve == merged(capture_raw())
     rig.busy.add(CORE_MUTEX)                            # the core busy: no probe, no HOLD, no setParam
     rig.sb_w(0x0C, 9)
     rig.store[9] = random_raw(1)
@@ -967,13 +1056,13 @@ def test_trylock_busy_next_tick():
     rig.busy.clear()
     assert rig.run_until(lambda r: r.want_done() == 8)
     assert rig.hold() == 0 and rig.models[POS_ENG] == 4
-    # the core busy at the push (a preset load holds it): the push waits, HOLD kept, the engine on standby
+    # the core busy at the push (a preset load holds it): the push waits, the engine plays on
     rig.sb_w(0x0C, 9)
-    assert rig.run_until(lambda r: r.st() == 9)
+    assert rig.run_until(lambda r: r.st() == 7)
     rig.busy.add(CORE_MUTEX)
     n = len(rig.pushes)
     rig.run(10)
-    assert rig.st() == 9 and len(rig.pushes) == n and rig.hold() == 1 and rig.models[POS_ENG] == 3
+    assert rig.st() == 7 and len(rig.pushes) == n and rig.hold() == 0 and rig.models[POS_ENG] == 4
     rig.busy.clear()
     assert rig.run_until(lambda r: r.want_done() == 9)
     assert rig.hold() == 0 and rig.models[POS_ENG] == 4 and len(rig.pushes) == n + 1
@@ -1002,17 +1091,17 @@ def test_cache_reset_repush():
     rig.tick()
     assert rig.cap() == A.RESERVE_OFFSET
     assert rig.run_until(lambda r: r.want_done() == 8)
-    assert len(rig.pushes) == n + 1 and rig.reserve == R.merge(R.template(), capture_raw()) and rig.sb(0x38) == 8
+    assert len(rig.pushes) == n + 1 and rig.reserve == merged(capture_raw()) and rig.sb(0x38) == 8
     # a reset in the middle of a cycle (HOLD set, engine on standby): HOLD cleared, the cycle restarts
     rig.sb_w(0x0C, 9)
     rig.store[9] = random_raw(2)
-    assert rig.run_until(lambda r: r.st() == 8)         # WAIT
+    assert rig.run_until(lambda r: r.st() == 10)        # MAP
     assert rig.hold() == 1
     rig.w32(RC_DSP1 + 4, A.CAP_FULL)
     rig.tick()
     assert rig.hold() == 0 and rig.st() == 4 and rig.cap() == A.RESERVE_OFFSET
     assert rig.run_until(lambda r: r.want_done() == 9)
-    assert rig.reserve == R.merge(R.template(), random_raw(2)) and rig.models[POS_ENG] == 4
+    assert rig.reserve == merged(random_raw(2)) and rig.models[POS_ENG] == 4
 
 
 def test_bounded_per_tick():
@@ -1051,20 +1140,20 @@ def test_push_during_preset_load():
         assert rig.run_until(lambda r: r.st() == 4 and r.want_done() == expected_want(r))
         assert rig.sb(0x38) == have_of(want) and want == expected_want(rig), (rig.sb(0x38), want)
         assert rig.models[POS_ENG] == gmap(rig.models[POS1]), (rig.models, gmap(rig.models[POS1]))
-        assert rig.hold() == 0 and rig.reserve == (R.merge(R.template(), rig.store[want]) if want != 0
+        assert rig.hold() == 0 and rig.reserve == (merged(rig.store[want]) if want != 0
                                                    else rig.template)
 
-    # (a) path 1 4 -> 6 between HOLD and the push (a preset load / a read): H3 under HOLD keeps 3; MAP reads 6 -> 3
+    # (a) path 1 4 -> 6 between HOLD and MAP (a preset load / a read): H3 under HOLD keeps 3; MAP reads 6 -> 3
     rig = started()
     rig.store[8] = capture_raw()
     rig.sb_w(0x0C, 8)
-    assert rig.run_until(lambda r: r.st() == 8)
+    assert rig.run_until(lambda r: r.st() == 10)
     rig.models[POS1] = 6
     rig.follow(POS1)
     assert rig.models[POS_ENG] == 3
     check(rig, 8)
     # (b) a preset load replaces the engine during the push: the new engine comes up on 4 (FN4's insert) and no H3
-    # notice reaches it; MAP sees 4, stands it by again, one tick, then map: INIT after the whole table
+    # notice reaches it; HOLD stands it by, one tick, then map: INIT from the whole table
     rig = started()
     rig.store[8] = capture_raw()
     rig.sb_w(0x0C, 8)
@@ -1072,13 +1161,13 @@ def test_push_during_preset_load():
     def new_engine(r):
         r.models[POS_ENG] = 4
     rig.on_piece = new_engine
-    assert rig.run_until(lambda r: r.st() == 10)
+    assert rig.run_until(lambda r: r.st() == 8)
     rig.on_piece = None
     since = len(rig.log)
     check(rig, 8)
     sets = [(e[2], e[4]) for e in rig.log[since:] if e[0] == "set" and e[3] == "afb"]
     assert [m for m, _ in sets] == [3, 4] and sets[1][1] > sets[0][1], sets
-    # (b') the same with H3 delivering the insert's notice under HOLD (T = 3): standby at once, MAP goes on
+    # (b') the same with H3 delivering the insert's notice: no HOLD yet, so it maps the engine; HOLD stands it by
     rig = started()
     rig.store[8] = capture_raw()
     rig.sb_w(0x0C, 8)
@@ -1088,16 +1177,16 @@ def test_push_during_preset_load():
         r.pending = POS_ENG
     rig.on_piece = new_engine_h3
     rig.pending = None
-    assert rig.run_until(lambda r: r.st() == 10)
+    assert rig.run_until(lambda r: r.st() == 8)
     rig.on_piece = None
     rig.follow(rig.pending)
-    assert rig.models[POS_ENG] == 3, "H3 under HOLD must keep the engine on standby"
+    assert rig.models[POS_ENG] == gmap(rig.models[POS1]) and rig.hold() == 0
     check(rig, 8)
-    # (c) SEL changes between HOLD and MAP: the cycle ends with 8, the next brings 9
+    # (c) SEL changes between the merge and the push: the cycle ends with 8, the next brings 9
     rig = started()
     rig.store.update({8: capture_raw(), 9: random_raw(3)})
     rig.sb_w(0x0C, 8)
-    assert rig.run_until(lambda r: r.st() == 9)
+    assert rig.run_until(lambda r: r.st() == 7)
     rig.sb_w(0x0C, 9)
     check(rig, 9)
     assert [p["tick"] for p in rig.pushes][-2] < [p["tick"] for p in rig.pushes][-1]
@@ -1180,20 +1269,20 @@ def test_gen_repush():
     n = len(rig.pushes)
     rig.store[8] = random_raw(4)                        # the file under SEL changed, GEN not (yet): nothing
     rig.run(60)
-    assert len(rig.pushes) == n and rig.reserve == R.merge(R.template(), capture_raw())
+    assert len(rig.pushes) == n and rig.reserve == merged(capture_raw())
     gen_bump(rig)                                       # the REPLACE's GEN
     assert rig.run_until(lambda r: len(r.pushes) == n + 1 and r.st() == 4)
-    assert rig.reserve == R.merge(R.template(), random_raw(4)) and rig.sb(0x38) == 8 and rig.want_done() == 8
+    assert rig.reserve == merged(random_raw(4)) and rig.sb(0x38) == 8 and rig.want_done() == 8
     rig.run(60)
     assert len(rig.pushes) == n + 1, "a re-push without a GEN change"
     # GEN moves while a cycle runs (after its READ): this cycle ends, one more follows with the new capture
     rig.store[8] = random_raw(6)
     gen_bump(rig)
-    assert rig.run_until(lambda r: r.st() == 9)         # PUSH stage of the cycle for random_raw(6)
+    assert rig.run_until(lambda r: r.st() == 7)         # PUSH stage of the cycle for random_raw(6)
     rig.store[8] = capture_raw()
     gen_bump(rig)
     assert rig.run_until(lambda r: len(r.pushes) == n + 3 and r.st() == 4)
-    assert rig.reserve == R.merge(R.template(), capture_raw()) and rig.hold() == 0 and rig.models[POS_ENG] == 4
+    assert rig.reserve == merged(capture_raw()) and rig.hold() == 0 and rig.models[POS_ENG] == 4
     rig.run(60)
     assert len(rig.pushes) == n + 3
     # a SELECT that changes WANT and GEN together: one push
@@ -1260,16 +1349,17 @@ def test_h3_hold():
 
 
 def test_lock_bytes_gated():
-    """NAM_AFB off: the lock module is the plain one (0x684 B); on: HOLD is the pool's last word, the rest moved by
-    the 8 bytes of H3's test (and the word). The HOLD-on module built here is the one in the release image's Entry 0
+    """NAM_AFB off: the lock module is the plain one (0x684 B); on: HOLD is the pool's last word, the code from WRAP2 on
+    moved by the watch's notice and H3's test. The HOLD-on module built here is the one in the release image's Entry 0
     at its json's LOCK base, and its labels are the json's."""
     off, ll0 = lock_module(hold=False)
     on, ll1 = lock_module(hold=True)
-    assert len(off) == LOCK_SIZE and len(on) == LOCK_SIZE + 12
+    assert len(off) == LOCK_SIZE and len(on) == LOCK_SIZE + HOLD_SIZE
     assert ll1["hold"] == lock_args()[0] + len(on) - 4 and "hold" not in ll0
     for k in ("g1n", "g1q", "g3", "g2", "g4", "g5", "pre2", "wrap2", "locked", "scan0", "cens1", "getm", "setm",
-              "map", "follow", "sweep"):
+              "map"):
         assert ll0[k] == ll1[k], k
+    assert ll0["sweep"] < ll1["sweep"] and ll0["follow"] < ll1["follow"]
     # apply_e0's switch: NAM_AFB read from the environment at call time
     saved = os.environ.get("NAM_AFB")
     try:
@@ -1359,13 +1449,13 @@ def test_late_entry_off():
     rig = started(sel=8, store={8: capture_raw(), 9: random_raw(1)})
     n = len(rig.pushes)
     rig.sb_w(0x0C, 9)
-    assert rig.run_until(lambda r: r.st() == 8)
+    assert rig.run_until(lambda r: r.st() == 10)
     assert rig.hold() == 1 and rig.models[POS_ENG] == 3
     rig.set_entries(ents + [(0x3FC000, 0x1000)])
     rig.tick()
     assert rig.st() == 12 and rig.hold() == 0 and rig.sb(0x2C) == 10
     rig.run(3)
-    assert rig.models[POS_ENG] == 4 and rig.d(0x80) == 0 and len(rig.pushes) == n
+    assert rig.models[POS_ENG] == 4 and rig.d(0x80) == 0 and len(rig.pushes) == n + 1
 
 
 def test_cap_under_record_mutex():
@@ -1389,7 +1479,7 @@ def test_hold_budget():
     rig = started()
     rig.store[8] = capture_raw()
     rig.sb_w(0x0C, 8)
-    assert rig.run_until(lambda r: r.st() == 9)                 # PUSH, HOLD set, engine on standby
+    assert rig.run_until(lambda r: r.st() == 10)                # MAP, HOLD set, engine on standby
     rig.busy.add(CORE_MUTEX)                                    # a preset load that never ends
     t_hold = [e for e in rig.events("hold") if e[1] == 1][-1][3]
     assert rig.run_until(lambda r: r.hold() == 0, limit=HOLD_MAX + 5)
@@ -1403,12 +1493,12 @@ def test_hold_budget():
     rig.tick()
     assert rig.models[POS_ENG] == 4 and rig.d(0x80) == 0          # restored, in that tick
     assert rig.run_until(lambda r: r.want_done() == 8 and r.st() == 4)
-    assert rig.reserve == R.merge(R.template(), capture_raw()) and rig.models[POS_ENG] == 4 and rig.hold() == 0
+    assert rig.reserve == merged(capture_raw()) and rig.models[POS_ENG] == 4 and rig.hold() == 0
     # MAP stuck (path 1's Model unreadable): the budget too; the restore gives up after its own bound; 4 in a row: off
     rig = started()
     rig.store[8] = capture_raw()
     rig.sb_w(0x0C, 8)
-    assert rig.run_until(lambda r: r.st() == 9)
+    assert rig.run_until(lambda r: r.st() == 10)
     del rig.models[POS1]
     assert rig.run_until(lambda r: r.st() == 12, limit=4 * (2 * HOLD_MAX + 20))
     assert rig.sb(0x2C) == 8 and rig.sb(0x44) == 4 and rig.hold() == 0
@@ -1501,7 +1591,7 @@ def test_joint_real_store():
     assert rig.reserve == rig.template
     assert fl.op({1: 9, 11: 8})[0] == "ok" and fl.sb("SEL") == 8
     assert rig.run_until(lambda r: r.want_done() == 8 and r.st() == 4)
-    assert rig.reserve == R.merge(R.template(), cap) and rig.sb(0x38) == 8 and rig.sb(0x2C) == 0
+    assert rig.reserve == merged(cap) and rig.sb(0x38) == 8 and rig.sb(0x2C) == 0
     n = len(rig.pushes)
     # REPLACE at the selected index: GEN moves, WANT does not: one push of the new capture
     joint_upload(fl, 8, rnd, replace=True)
@@ -1517,7 +1607,7 @@ def test_joint_real_store():
     assert rig.st() == 5 and fl.reads == reads and len(rig.pushes) == n
     fl.ir_busy = False
     assert rig.run_until(lambda r: len(r.pushes) == n + 1 and r.st() == 4)
-    assert rig.reserve == R.merge(R.template(), rnd) and rig.sb(0x38) == 8
+    assert rig.reserve == merged(rnd) and rig.sb(0x38) == 8
     rig.run(30)
     assert len(rig.pushes) == n + 1
     # an empty number: the store's -60, the blank table pushed
@@ -1534,7 +1624,7 @@ def test_joint_real_store():
     rig2.init()
     rig2.mu.mem_write(APP_STARTED, b"\x01")
     assert rig2.run_until(lambda r: r.settled() and r.want_done() == 9)
-    assert rig2.reserve == R.merge(R.template(), rnd) and rig2.sb(0x38) == 9 and rig2.sb(0x2C) == 0
+    assert rig2.reserve == merged(rnd) and rig2.sb(0x38) == 9 and rig2.sb(0x2C) == 0
     assert not fl2.writes, "a card write while locked"
 
 
@@ -1555,7 +1645,7 @@ def test_want_encoding():
         assert expected_want(rig) == want and rig.want_done() == want, (sel, rig.want_done())
         assert rig.sb(0x38) == have_of(want) and rig.sb(0x2C) == 0, (sel, hex(rig.sb(0x38)), hex(rig.sb(0x2C)))
         if want:
-            assert rig.reserve == R.merge(R.template(), raw1 if want == 1 else raw128), sel
+            assert rig.reserve == merged(raw1 if want == 1 else raw128), sel
             assert [e[1] for e in rig.events("store_read")] == [want], sel
         else:
             assert rig.reserve == rig.template and not rig.events("store_read"), sel
@@ -1563,7 +1653,7 @@ def test_want_encoding():
     rig.sb_w(0x10, 1)
     rig.sb_w(0x14, A.RAW_BYTES)
     started(rig, sel=1, store={0xFF: raw128, 1: raw1})
-    assert rig.want_done() == 0xFF and rig.sb(0x38) == 0xFF and rig.reserve == R.merge(R.template(), raw128)
+    assert rig.want_done() == 0xFF and rig.sb(0x38) == 0xFF and rig.reserve == merged(raw128)
     rig = started(sel=1, store={1: raw1})                   # number 1 -> 0: the blank table, HAVE 0x100
     rig.sb_w(0x0C, 0)
     assert rig.run_until(lambda r: r.want_done() == 0 and r.st() == 4)
@@ -1624,13 +1714,13 @@ def test_release_model_selects_slot():
     raw3, raw7 = capture_raw(), random_raw(7)
     rig = rel_started(3, {3: raw3, 7: raw7})
     assert rig.sb(0x0C) == 3 and len(rig.pushes) == 1 and rig.sb(0x38) == 3 and rig.sb(0x2C) == 0
-    assert rig.reserve == R.merge(R.template(), raw3) and rig.models[POS_ENG] == 4 and rig.models[POS1] == 3
+    assert rig.reserve == merged(raw3) and rig.models[POS_ENG] == 4 and rig.models[POS1] == 3
     assert [e[1] for e in rig.events("store_read")] == [3]
     set_model(rig, 7)
     assert rig.models[POS_ENG] == 4, "the release MAP: the engine stays on 4 for every Model"
     assert rig.run_until(lambda r: r.want_done() == 7 and r.st() == ST_IDLE)
     assert len(rig.pushes) == 2 and rig.sb(0x38) == 7 and rig.sb(0x0C) == 7 and rig.d(0x0C) == 7
-    assert rig.reserve == R.merge(R.template(), raw7) and rig.models[POS1] == 7 and rig.models[POS_ENG] == 4
+    assert rig.reserve == merged(raw7) and rig.models[POS1] == 7 and rig.models[POS_ENG] == 4
     n = len(rig.pushes)
     for m in (0, 129, 255):
         set_model(rig, 7)
@@ -1700,7 +1790,7 @@ def test_release_full_appears_later():
     rig.set_record(0, FULL)
     rig.set_record(16, ENGINE)
     assert rig.run_until(lambda r: r.want_done() == 5 and r.st() == ST_IDLE)
-    assert len(rig.pushes) == 1 and rig.sb(0x38) == 5 and rig.reserve == R.merge(R.template(), capture_raw())
+    assert len(rig.pushes) == 1 and rig.sb(0x38) == 5 and rig.reserve == merged(capture_raw())
 
 
 def _idle_by_tick(rig, since):
@@ -1917,7 +2007,7 @@ def test_boot_standalone_plays_slot():
     assert [e for e in rig.events("emmc") if e[3] == first] == f0, "the mount tick read something else"
     assert fl.sb("MOUNT") == 1 and fl.sb("IDLE_ST") & 0xFF == NS.IDLE["MOUNTED"] and fl.sb("SEL") == 5
     assert len(rig.pushes) == 1 and rig.sb(0x38) == 5 and rig.sb(0x2C) == 0
-    assert rig.reserve == R.merge(R.template(), caps[5]) and rig.models[POS_ENG] == 4
+    assert rig.reserve == merged(caps[5]) and rig.models[POS_ENG] == 4
     for m, have, reason, raw in ((NS.HI, NS.HI, 0, caps[NS.HI]), (2, BLANK_HAVE, 0x13C, None), (1, 1, 0, caps[1]),
                                  (5, 5, 0, caps[5])):
         n = len(rig.pushes)
@@ -1925,7 +2015,7 @@ def test_boot_standalone_plays_slot():
         assert rig.run_until(lambda r: r.want_done() == m and r.st() == ST_IDLE), m
         assert len(rig.pushes) == n + 1 and rig.sb(0x38) == have, (m, hex(rig.sb(0x38)))
         assert not reason or rig.sb(0x2C) == reason, (m, hex(rig.sb(0x2C)))     # (REASON: the last refusal)
-        assert rig.reserve == (R.merge(R.template(), raw) if raw else rig.template), m
+        assert rig.reserve == (merged(raw) if raw else rig.template), m
     rig.run(50)
     assert len(rig.pushes) == 5 and len(file0_reads(rig)) == 3, "a remount or a push without a change"
     assert not fl.writes and fl.sb("WGATE") == 0 and not fl.replies
@@ -1939,13 +2029,13 @@ def test_boot_mount_gate():
     fl, rig, caps = boot_standalone(5, ir_busy_ticks=60)
     assert not rig.pushes and rig.st() == ST_IDLE and fl.sb("MOUNT") == 0
     assert rig.run_until(lambda r: r.want_done() == 5 and r.st() == ST_IDLE)
-    assert len(rig.pushes) == 1 and rig.sb(0x38) == 5 and rig.reserve == R.merge(R.template(), caps[5])
+    assert len(rig.pushes) == 1 and rig.sb(0x38) == 5 and rig.reserve == merged(caps[5])
     fl, rig, caps = boot_standalone(5, ir_busy_ticks=NS.IDLE_GATE + 40)
     assert fl.sb("MOUNT") == 0
     assert rig.run_until(lambda r: len(r.pushes) == 2 and r.st() == ST_IDLE, limit=600)
     assert rig.pushes[0]["data"] == struct.pack("<%dI" % A.TABLE_WORDS, *rig.template)
     assert rig.sb(0x38) == 5 and rig.want_done() == 5 and fl.sb("MOUNT") == 1
-    assert rig.reserve == R.merge(R.template(), caps[5])
+    assert rig.reserve == merged(caps[5])
     rig.run(50)
     assert len(rig.pushes) == 2 and not fl.writes
     fl, rig, caps = boot_standalone(5, release=False)
@@ -1964,7 +2054,7 @@ def test_commit_replays_playing_slot():
     joint_upload(fl, 5, new, replace=True)
     assert fl.sb("GEN") == gen + 1
     assert rig.run_until(lambda r: len(r.pushes) == n + 1 and r.st() == ST_IDLE)
-    assert rig.reserve == R.merge(R.template(), new) and rig.sb(0x38) == 5 and rig.sb(0x2C) == 0
+    assert rig.reserve == merged(new) and rig.sb(0x38) == 5 and rig.sb(0x2C) == 0
     rig.run(40)
     assert len(rig.pushes) == n + 1
     assert fl.arm() == ("ok", {14: 1})
@@ -1976,7 +2066,7 @@ def test_commit_replays_playing_slot():
     assert len(rig.pushes) == n + 2, "a COMMIT at another number pushed"
     set_model(rig, 6)
     assert rig.run_until(lambda r: r.want_done() == 6 and r.st() == ST_IDLE)
-    assert len(rig.pushes) == n + 3 and rig.reserve == R.merge(R.template(), six) and rig.sb(0x38) == 6
+    assert len(rig.pushes) == n + 3 and rig.reserve == merged(six) and rig.sb(0x38) == 6
     assert fl.sb("MOUNT") != 0 and len(file0_reads(rig)) == 3
 
 
@@ -1984,7 +2074,7 @@ def _relock_run(fl, rig, label):
     """Arm the store (one host request), then only AFB ticks, 50 ms apart: the gate stays open until ARM_TTL_US since
     the arm and is locked by the tick at that time; no tick writes the card."""
     assert fl.arm() == ("ok", {14: 1}) and fl.sb("WGATE") == 1
-    t0 = fl.us
+    t0, rig.floor_tick_us = fl.us, 0
     writes = len(fl.writes)
     while fl.us + 50_000 < t0 + NS.ARM_TTL_US:
         fl.us += 50_000
@@ -2067,6 +2157,180 @@ def test_bounded_per_tick_joint():
             worst[k] = max(worst[k], v)
     assert fl.sb("WGATE") == 0 and rig.want_done() == 2 and rig.sb(0x2C) == 0x13C
     _CACHE["bounds_joint"] = dict(worst)
+
+
+# ---- the engine watch (eng_watch)
+def watched(lite=False, last=0, idle_stub=False, **kw):
+    """A served rig (WANT == DONE, nothing asked) whose engine is gone while its Full stands; LAST as given."""
+    rig = started(Rig(release=True, lite=lite, idle_stub=idle_stub, **kw))
+    rig.run(3)
+    rig.w32(rig.ll["last"], last)
+    rig.set_record(16, -1)
+    assert not rig.posts and rig.sb(WATCH) == 0
+    return rig
+
+
+WATCH = NS.SB_OFF["WATCH"]
+
+
+def post_ticks(rig, since):
+    return [t - since for t, _ in rig.posts]
+
+
+def test_watch_posts():
+    """30 ticks without the engine: one notice, the record as the lock reads it; then every 100 ticks, 5 in all, then
+    given up; nothing more while nothing changes."""
+    for lite in (False, True):
+        rig = watched(lite)
+        t0 = rig.ntick
+        rig.run(700)
+        assert post_ticks(rig, t0) == [30, 130, 230, 330, 430], (lite, post_ticks(rig, t0))
+        for _, rec in rig.posts:
+            assert rec == struct.pack("<IHHI", 0, L.CODE_HEAL, 0, POS1) + bytes(0xA8 - 12)
+        assert rig.sb(WATCH) == 5 | 1 << 24, hex(rig.sb(WATCH))
+        assert all(e[2] == 4 for e in rig.events("post"))
+        rig.set_record(0, -1)                               # the Full gone and back: a new case
+        rig.run(2)
+        rig.set_record(0, FULL)
+        rig.run(40)
+        assert len(rig.posts) == 6
+        rig.set_record(0, -1)                               # ... moved: another
+        rig.set_record(3, FULL)
+        t0 = rig.ntick
+        rig.run(40)
+        assert len(rig.posts) == 7 and struct.unpack_from("<I", rig.posts[-1][1], 8)[0] == 4 and rig.posts[-1][0] - t0 == 31
+
+
+def test_watch_stops_when_the_engine_comes():
+    """The notice answered: counted, no second one, and the Full's table is served as ever."""
+    for lite in (False, True):
+        rig = watched(lite)
+        rig.post_lands = True
+        rig.run(300)
+        assert len(rig.posts) == 1 and rig.sb(WATCH) == 1 | 1 << 16, hex(rig.sb(WATCH))
+        rig.set_record(16, -1)                              # lost again: another case, counted alone
+        rig.run(300)
+        assert len(rig.posts) == 2 and rig.sb(WATCH) == 2 | 2 << 16, hex(rig.sb(WATCH))
+        rig.post_lands = False
+        rig.set_record(16, -1)                              # ... or a load brought it: not the watch's
+        rig.run(40)
+        assert len(rig.posts) == 3
+        rig.w32(rig.ll["last"], 0xFF)
+        rig.set_record(16, ENGINE)
+        rig.run(3)
+        assert rig.sb(WATCH) == 3 | 2 << 16, hex(rig.sb(WATCH))
+        n = len(rig.pushes)
+        gen_bump(rig)
+        assert rig.run_until(lambda r: len(r.pushes) == n + 1 and r.settled()), "no push after the watch"
+
+
+NO_POST = dict(
+    loaded=lambda r: r.w32(r.ll["last"], 0xFF), locked=lambda r: r.w32(r.ll["last"], 1), unlocked=lambda r: r.w32(r.ll["unlock"], 1),
+    spillover=lambda r: r.mu.mem_write(FR.SPILL, b"\x01"), state=lambda r: r.mu.mem_write(CORE + FR.STATE_OFF, b"\x01"),
+    busy=lambda r: r.mu.mem_write(BUSY, b"\x01"), no_core=lambda r: r.w32(CORE_PTR, 0), no_full=lambda r: r.set_record(0, -1),
+    own_block=lambda r: r.set_record(20, 100), engine=lambda r: r.set_record(16, ENGINE),
+    two=lambda r: (r.set_record(16, ENGINE), r.set_record(20, 100)))
+
+
+def test_watch_never_posts():
+    """Each condition alone keeps it silent; a stored Full without an engine (LAST 0xff after a load) above all."""
+    for lite in (False, True):
+        for why, change in NO_POST.items():
+            rig = watched(lite)
+            change(rig)
+            rig.run(150)
+            assert not rig.posts and rig.sb(WATCH) == 0, (lite, why, rig.posts[:1])
+
+
+def test_watch_in_a_row():
+    """A failed condition at tick 29 starts the 30 again. A busy blip keeps the case (its posts, their distance); a load
+    or an engine starts a new one."""
+    back = dict(unlocked=lambda r: r.w32(r.ll["unlock"], 0), spillover=lambda r: r.mu.mem_write(FR.SPILL, b"\0"),
+                state=lambda r: r.mu.mem_write(CORE + FR.STATE_OFF, b"\x02"), busy=lambda r: r.mu.mem_write(BUSY, b"\0"),
+                no_core=lambda r: r.w32(CORE_PTR, CORE), loaded=lambda r: r.w32(r.ll["last"], 0),
+                own_block=lambda r: r.set_record(20, -1))
+    for lite in (False, True):
+        for why, undo in back.items():
+            rig = watched(lite)
+            rig.run(29)
+            NO_POST[why](rig)
+            rig.tick()
+            undo(rig)
+            t0 = rig.ntick
+            rig.run(29)
+            assert not rig.posts, (lite, why)
+            rig.tick()
+            assert post_ticks(rig, t0) == [30], (lite, why)
+        rig = watched(lite)
+        t0 = rig.ntick
+        for _ in range(12):                                 # busy again and again: still 5 posts at most, 100 apart
+            rig.run(60)
+            NO_POST["busy"](rig)
+            rig.tick()
+            back["busy"](rig)
+        rig.run(200)
+        ts = post_ticks(rig, t0)
+        assert len(ts) == 5 and all(b - a >= 100 for a, b in zip(ts, ts[1:])) and rig.sb(WATCH) >> 24 == 1, ts
+        NO_POST["loaded"](rig)
+        rig.tick()
+        back["loaded"](rig)
+        rig.run(40)
+        assert len(rig.posts) == 6
+
+
+def test_watch_only_in_idle():
+    """No notice while a cycle runs or with AFB off; the watch leaves store_idle's calls as they are."""
+    rig = started(Rig(release=True))
+    rig.w32(rig.ll["last"], 0)
+    gen_bump(rig)
+    assert rig.run_until(lambda r: r.st() == 7), "no push stage"
+    rig.set_record(16, -1)
+    for st in (5, 6, 7, 8, 10, 12):
+        rig.w32(afb_base() + rig.syms["afb_data"], st)
+        before = [rig.d(o) for o in range(WD, WD + 16, 4)]
+        rig.call(rig.lsn[2] & ~1, 3, 0)
+        assert not rig.posts and [rig.d(o) for o in range(WD, WD + 16, 4)] == before, st
+    for lite in (False, True):
+        rig = watched(lite, idle_stub=True)
+        t0, n = rig.ntick, len(rig.log)
+        rig.run(60)
+        calls = _idle_by_tick(rig, n)
+        assert len(rig.posts) == 1 and all(calls[t] == [0, 1] for t in range(t0 + 1, t0 + 61)), calls
+
+
+WD = 0x88                                    # the watch's words in the Full-alone variant (D_WTICK)
+
+
+def test_watch_beside_the_lite_feed():
+    """Lites waiting for both pools: the same sends in the same ticks and the same pools with the watch at work as with
+    LAST 0xff (the watch silent)."""
+    out = []
+    for last in (0xFF, 0):
+        rig = watched(lite=True, last=last)
+        rng = random.Random(3)
+        for n in range(1, 9):
+            rig.lite_store[n] = (bytes(rng.randrange(256) for _ in range(NS.LITE_PLEN)), 2)
+        rig.sb_w(NS.SB_OFF["TREADY"], 1)
+        for i in range(8):
+            rig.mu.mem_write(NS.TITLE + 64 * i, struct.pack("<I", NS.TITLE_TAG << 24 | 1 << 8 | 1 | 1 << 2))
+        for o in range(4):
+            rig.sb_w(NS.SB_OFF["LDIRTY"] + 4 * o, M32)
+        t0, n0 = rig.ntick, len(rig.pushes)
+        rig.run(600)
+        out.append(([(p["tick"] - t0, p["dsp"], p["hdr"], p["data"]) for p in rig.pushes[n0:]], rig.pool, len(rig.posts),
+                    rig.sb(NS.SB_OFF["LCNT"])))
+    assert out[0][2] == 0 and out[1][2] == 5 and len(out[0][0]) >= 8 * 2, (out[0][2], out[1][2], len(out[0][0]))
+    assert out[0][0] == out[1][0] and out[0][1] == out[1][1] and out[0][3] == out[1][3]
+
+
+def test_watch_info_word():
+    """INFO 37's 7th word (nam_store.build with NAM_AFB): two bytes of the lite command module, no other, and none in a
+    build without NAM_AFB."""
+    env = {k: "1" for k in ("NAM_STORE_CMD", "NAM_STORE_EMMC", "NAM_STORE_LITE")}
+    plain, full = (NS.build(0x10020000, 0x10030000, e)[0] for e in (env, dict(env, NAM_AFB="1")))
+    feat = NS.load("cmd", True)[1]["nc_feat"]
+    diff = [(a, b) for i, (a, b) in enumerate(zip(plain, full)) if a != b and not feat <= i < feat + 4]
+    assert len(plain) == len(full) and sorted(diff) == [(0, WATCH), (0x96, 0x97)], diff
 
 
 TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]

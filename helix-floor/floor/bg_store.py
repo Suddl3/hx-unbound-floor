@@ -65,21 +65,27 @@ def sectors_per_bg(rows=ROWS):
     return (rows * W * 2 + 511) // 512
 
 
+FIVE = [v >> 3 for v in range(256)]
+
+
+def packed555(r, g, b):
+    """Three "L" pictures of 0..31 -> little-endian RGB555 bytes (a bytearray), whole pictures at a time."""
+    from PIL import ImageChops
+    out = bytearray(2 * r.width * r.height)
+    out[0::2] = ImageChops.add(g.point([(v & 7) << 5 for v in range(256)]), b).tobytes()
+    out[1::2] = ImageChops.add(r.point([v << 2 & 255 for v in range(256)]), g.point(FIVE)).tobytes()
+    return out
+
+
 def rgb555(img, x0=0, y0=0):
     """RGB image -> little-endian RGB555 bytes, the ordered dither anchored at absolute frame coordinates (x0, y0) of its
     top left pixel, so a gear picture composited on a background crop dithers exactly like the background around it."""
     from PIL import Image, ImageChops
     img = img.convert("RGB")
     w, h = img.size
-    tile = Image.new("L", (w, h))
-    px = tile.load()
-    for y in range(h):
-        row = BAYER4[(y + y0) & 3]
-        for x in range(w):
-            px[x, y] = row[(x + x0) & 3] // 2           # 0..7: up to a 5-bit step (8.2) less one
-    lut = [min(31, v // 8) for v in range(256)]         # v + a dither of 0..7: unbiased (white stays 31)
-    r, g, b = (ImageChops.add(c, tile).point(lut).tobytes() for c in img.split())
-    return b"".join(struct.pack("<H", (rr << 10) | (gg << 5) | bb) for rr, gg, bb in zip(r, g, b))
+    rows = [(bytes(BAYER4[(y + y0) & 3][(x + x0) & 3] // 2 for x in range(4)) * (w // 4 + 1))[:w] for y in range(4)]
+    tile = Image.frombytes("L", (w, h), b"".join(rows[y & 3] for y in range(h)))    # 0..7: up to a 5-bit step (8.2) less one
+    return bytes(packed555(*(ImageChops.add(c, tile).point(FIVE) for c in img.split())))   # (unbiased: white stays 31)
 
 
 def scene_rgb(path):
@@ -196,16 +202,15 @@ def cutout(gear, size):
     """The gear picture at size x size as RGB555 with bit 15 set on every see-through pixel (alpha below 128): the firmware
     leaves the background there (a hard edge) so one picture sits on any scene. Opaque pixels keep their own colour."""
     from PIL import Image
-    g = gear.convert("RGBA").resize((size, size), Image.LANCZOS)
-    px = g.load()
-    out = bytearray()
-    for y in range(size):
-        for x in range(size):
-            r, gg, b, a = px[x, y]
-            if a < 128:
-                out += struct.pack("<H", 0x8000)
-            else:
-                out += struct.pack("<H", (r >> 3) << 10 | (gg >> 3) << 5 | b >> 3)
+    r, g, b, a = gear.convert("RGBA").resize((size, size), Image.LANCZOS).split()
+    clear = a.point([255 if v < 128 else 0 for v in range(256)])
+    five = [c.point(FIVE) for c in (r, g, b)]
+    for c in five:
+        c.paste(0, mask=clear)
+    out = packed555(*five)
+    high = Image.frombytes("L", (size, size), bytes(out[1::2]))
+    high.paste(0x80, mask=clear)
+    out[1::2] = high.tobytes()
     return bytes(out)
 
 

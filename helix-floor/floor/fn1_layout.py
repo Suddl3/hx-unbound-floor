@@ -76,16 +76,20 @@ the fade, the W3 wait), from the stall model and the DMA timeline (the budget si
 up; DL[l] = LIMIT - REM[l], which INIT copies into the kernel's work words (W_DL). The factor: that block's
 timeline is 108,456 cycles, 107,483 of them from layer 0's hook, so a factor f trips it at layer 0 with no
 slowness at all once 108,456 + (f - 1) 107,483 > LIMIT. A block slower than the model by x trips once
-(1 + x) (cycles so far) + REM[l] > LIMIT: with LIMIT 118,000 the worst block at about x = 8.9 %, a steady one
-(106,462) at about 11 % (the chip: x 1.04 plus the ~2,400-cycle interrupt, measured blocks up to 116,000). (Built with the hot-load hooks in: a CALL and an RTS at 27 points
+(1 + x) (cycles so far) + REM[l] > LIMIT: with LIMIT 122,000 the worst block at about x = 12.8 %, a steady one
+(106,462) at about 15 % (the chip: x 1.04 plus the ~2,400-cycle interrupt, measured blocks up to 116,000). (Built with the hot-load hooks in: a CALL and an RTS at 27 points
 a block.)
 
-SELF-CHECK numbers: LIMIT 118,000 cycles from entry (78.7 % of the 150,000-cycle block). Set from the
-unit (2026-12-05): the chip runs every layer x 1.04 the model, and one stock interrupt of
-about 2,400 cycles lands in layer 13 every block, so blocks take 107,700..116,000 cycles (mean 108,800); with this
-limit (the hot-load patch serialize_lim: DL + 7,000 and the entry check at 118,000) 209,095 blocks played with no
+SELF-CHECK numbers: LIMIT 122,000 cycles from entry (81.3 % of the 150,000-cycle block). Set from the
+unit (2026-12-05 with 118,000, 2026-12-28): the chip runs every layer x 1.04 the model, and one stock interrupt of
+about 2,400 cycles lands in layer 13 every block, so blocks take 107,700..116,000 cycles (mean 108,800); with 118,000
+(the hot-load patch serialize_lim: DL + 7,000 and the entry check) 209,095 blocks played with no
 trip, stock SKIPPED 0, the idle word at entry at least 8.7 %. 111,000 tripped every block; 114,500 every few
-hundred ms (at layer 14, just after the interrupt); IDLE_TRIP 3.0 % (the idle word at entry); OUT_MAX 8.0 (|sample|);
+hundred ms (at layer 14, just after the interrupt). That run was 70 s: 118,000 tripped too, once in 4 to 15 minutes, a
+0.5 s dropout each (2026-12-28: 11 dropouts in recordings to the sample; four more on a test image whose silence tells the cause:
+all at layer 8, 0..255 cycles past its deadline); with 122,000 none in 45 minutes. Each 3,500 cycles more make a trip about 1,000 times rarer: 122,000. Stock's own
+load is about 28,200 cycles a block (the idle word 8.7 % with blocks of 108,800), so a block at LIMIT about fills the 150,000 once,
+and the next one catches up; a DSP that stays too slow still trips, here or on IDLE_TRIP. IDLE_TRIP 3.0 % (the idle word at entry); OUT_MAX 8.0 (|sample|);
 HOLD_BLOCKS 1,500 (0.5 s) after a trip; LATCH_TRIPS 8 trips each within RETRY_WINDOW 3,000 blocks of the last
 resume: LATCHED. INIT_WORDS 512 SDRAM words a call in INIT, WSUM_WORDS 128 weight words a call for the rolling
 checksum, FADE_SAMPLES 512, PLAY_SLOT 2 (the Model knob value that plays). STOCK_BASE_PCT: DSP 1's stock load with
@@ -94,7 +98,8 @@ one block on path 2 (79.2 % idle with the NAM Lite block, [unit]).
 import struct
 
 # ---------------------------------------------------------------------------------------------- self-check, modes
-LIMIT = 118000
+LIMIT = 122000
+LIMIT_V1 = 118000        # the first releases': the captures stored on units carry their table's sum (nam_full_floor.BUILTIN_SUM)
 IDLE_TRIP = 3.0
 OUT_MAX = 8.0
 HOLD_BLOCKS = 1500

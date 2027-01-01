@@ -18,6 +18,16 @@ import sys
 RES = os.environ.get("HX_EDIT_RES", r"C:\Program Files (x86)\Line6\HX Edit\res")
 
 
+def picture_file(rel, res=None):
+    """The file open_picture takes. HX_ART_DIR: a replacement set with HX Edit's file names (HX Edit Unbound's
+    src/helix_model_icons/hxedit), without the sprite sheets."""
+    import re
+    alt = os.environ.get("HX_ART_DIR")
+    if alt and os.path.exists(os.path.join(alt, os.path.basename(rel))) and not re.search(r"%\d+\.png$", rel):
+        return os.path.join(alt, os.path.basename(rel))
+    return os.path.join(res or RES, rel)
+
+
 def open_picture(rel, res=None):
     """The picture as a PIL image. HX Edit's I/O icons are sprite sheets named "..._%N.png" (N frames of a square
     stacked top to bottom, one per I/O choice, e.g. icon-outputs_%14.png is 72 x 1008): frame 0 is empty and frame 1
@@ -25,10 +35,7 @@ def open_picture(rel, res=None):
     else the first frame with something drawn."""
     import re
     from PIL import Image
-    alt = os.environ.get("HX_ART_DIR")          # a replacement set with HX Edit's file names (HX Edit Unbound's src/helix_model_icons/hxedit)
-    if alt and os.path.exists(os.path.join(alt, os.path.basename(rel))) and not re.search(r"%\d+\.png$", rel):
-        return Image.open(os.path.join(alt, os.path.basename(rel)))
-    im = Image.open(os.path.join(res or RES, rel))
+    im = Image.open(picture_file(rel, res))
     m = re.search(r"%(\d+)\.png$", rel)
     if m and im.height >= int(m.group(1)) * im.width // 2:
         h = im.height // int(m.group(1))

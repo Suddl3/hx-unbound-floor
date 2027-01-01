@@ -82,12 +82,13 @@ The reconcile, in order (nothing else, ever):
     (its bits 8..15, an adopted engine's old Model, kept);
     then only if the code is 0x0A05 / 0x2F05 / 0x0E05 at a DSP 0 position (< 20), Preset Spillover is off, the core
     state is 2 and the busy byte is 0:
-      INSERT  a NAM block appeared at that position (0x0A05 / 0x2F05, before = none, now = the position) and path 2
-              (DSP 1, blocks 16..31) is empty: setBlockModel(0, 21, {0, 380, -1}) (NAM A2 Full at path 2A); only when
+      INSERT  a NAM block stands at that position (0x0A05 / 0x2F05, now = the position; before is not asked: a notice
+              still waiting from an earlier edit can have made it the position already) and path 2 (DSP 1, blocks
+              16..31) is empty: setBlockModel(0, 21, {0, 380, -1}) (NAM A2 Full at path 2A); only when
               it returns 0: setParam Model = 4 on the engine, Model = 4 on the path 1 block only when it reads the
               default 1, and setPathOutput(0, 9, 2) (path 1A -> Path 2A). A refusal (-0x132 does not fit, -0x133
-              busy) gives up for this edit: no retry.
-      ADOPT   the same, but path 2 holds exactly one block, a NAM block (an engine left on standby after a read, or
+              busy) gives up for this notice; the next one at the position tries again.
+      ADOPT   the same, but before = none and path 2 holds exactly one block, a NAM block (an engine left on standby after a read, or
               placed by hand): its Model 1 / 3 / 6 (standby on path 2) -> 4, the old Model kept in SHADOW bits 8..15;
               4 -> as it is; then path 1's Model 1 -> 4 and path 1A -> Path 2A as an insert. Its Model 2 (FULLNAM1
               play), 5 (loop test), 7 or anything else: nothing.
@@ -571,9 +572,8 @@ def build(base, nam_pid=NAM_PID, stereo=False, engine_pid=None, own=None, releas
     a.i(*sp_ld(1, F_BEFORE))                                         # r1 = before
     a.i("cmp r4, #0xff", ag.cmpi(4, 0xFF))
     a.b("eq", "k_del")
-    # INSERT: before none, a 0x0A05 / 0x2F05 at the position where the NAM block now is, path 2 empty
-    a.i("cmp r1, #0xff", ag.cmpi(1, 0xFF))
-    a.b("ne", "out1")
+    # INSERT: a 0x0A05 / 0x2F05 at the position where the NAM block now is, path 2 empty; whatever before is: a notice
+    # still waiting from an earlier edit finds this block in the records already and makes it before
     a.i("cmp r7, #2", ag.cmpi(7, 2))
     a.b("ne", "out1")
     a.i("cmp r6, r4", ag.cmpr(6, 4))
@@ -647,7 +647,10 @@ def build(base, nam_pid=NAM_PID, stereo=False, engine_pid=None, own=None, releas
     # ADOPT: path 2 holds exactly one block, a NAM block (an engine left on standby, a hand-built one): its Model
     # 1 / 3 / 6 (standby on path 2) -> 4, the old Model kept in SHADOW bits 8..15 for the delete; already 4 -> as is;
     # 2 (FULLNAM1 play), 5 (loop test), 7 and anything else: nothing. Then path 1 and the routing as an insert.
+    # Only with before none: else the engine is ours, on 3 while a capture is changed.
     a.label("k_adopt")
+    a.i("cmp r1, #0xff", ag.cmpi(1, 0xFF))
+    a.b("ne", "out1")
     a.i("cmp r0, #1", ag.cmpi(0, 1))
     a.b("ne", "out1")                                                # path 2 holds another block: nothing
     engine_model("out1")

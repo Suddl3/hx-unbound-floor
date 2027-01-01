@@ -189,6 +189,6 @@ a = [("pictures", 1, b"x" * 512), ("scene table", 2, b"a" * 512), ("header", 3, 
 b = [("pictures", 1, b"x" * 512), ("scene table", 2, b"c" * 512), ("header", 3, b"d" * 512)]
 assert plan_id(a) == plan_id(b) and plan_id(a) != plan_id([("pictures", 1, b"y" * 512)] + a[1:])
 src = open(os.path.join(HERE, "auto", "floor_look.py"), encoding="utf-8").read()
-assert 'what.encode() if what in ("header", "scene table", "icon header", "block table")' in src, \
-    "floor_look.plan hashes the plan this way"
+assert set(fl.TABLES) == {"header", "scene table", "icon header", "block table"} \
+    and "what.encode() if what in TABLES" in src, "floor_look.plan hashes the plan this way"
 print("floor_look: resume after a look change: OK")

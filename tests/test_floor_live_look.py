@@ -65,7 +65,7 @@ def test_a_change_needs_no_reads_and_shows_at_once(world):
     f = world.floor
     f.windows = f.requests = 0
     w.read()
-    assert f.windows == 3, "the state read: the eMMC, Focus View's RAM, the chain icons' RAM"
+    assert f.windows == 1, "the state read: the eMMC, Focus View's RAM and the chain icons' RAM in one"
     st = events(world)[-1]
     assert st["event"] == "state" and st["ram"] == "live" and st["icons_ram"] == "live" and st["bulk"] is True
     f.windows = f.requests = 0
@@ -342,7 +342,7 @@ def test_the_worker_through_the_bridge(world):
     assert ram_slots(world) == {1} and emmc_slots(world) == {1}
     only_the_bridge(f)
     peeks = [k for k in f.pokes if k[2] == "peek"]
-    assert len([c for c in f.commands if c == 0x52]) == 5, "3 windows to read, 2 to save"
+    assert len([c for c in f.commands if c == 0x52]) == 3, "1 window to read, 2 to save"
     assert peeks
     assert not any(world.floor.mem[LOOK_A[0] - LO:LOOK_A[1] - LO])
 
@@ -701,7 +701,7 @@ def test_paint_layer_calls_only_a_stub_the_state_read_saw(world, monkeypatch):
     w.paint = "layer"
     f.windows = 0
     w.read()
-    assert f.windows == 3, "the stub checked in the read's first window"
+    assert f.windows == 1, "the stub checked in the read's window"
     assert w.st.paint_ok
     w.look()
     assert f.paints == ["layer"] and events(world)[-1]["painted"] == "layer"

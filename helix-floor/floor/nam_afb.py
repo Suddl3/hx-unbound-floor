@@ -25,7 +25,7 @@ tick that runs it and nothing of AFB's: build_host(nc_init) writes its one build
 entries (the boot hook's target afb_boot, afb_init, the listener's handler afb_tick), boot_tramp(target) is the boot
 site's jump. That path uses neither the lock nor the generator (no nam_full_raw / nam_full_floor import).
 
-The behaviour (one bounded stage a tick; never waits on a lock) is described at the top of m4/nam_afb.s and in
+The behaviour (one bounded stage a tick; every lock but the event queue's own by try-lock) is described at the top of m4/nam_afb.s and in
 AFB_DOC below. AFB writes no store word but FLIP_REQ (cleared after a flipped push, as the interface says) and, with
 C_SELM, SEL; it calls the store's store_idle (SB_FN_IDLE) from IDLE and OFF.
 """
@@ -97,6 +97,8 @@ FEED_OFF = {1: "its capacity word is not 0x400000 (DSP 0: nor the feed's POOL_CA
 HOST_FEED_OFF = {1: "its capacity word is neither 0x400000 nor the feed's own POOL_CAP",
                  2: "an entry ends above POOL_CAP at the cap", 3: "a later entry ends above POOL_CAP",
                  4: "4 sends to the DSP failed in a row"}
+WATCH_REC = 0xD300                              # the watch's notice (0xa8 B): its offset in MRGBUF, after the table
+assert 4 * TABLE_WORDS <= WATCH_REC and MRGBUF + WATCH_REC + 0xA8 <= NS.SB + NS.TITLE_OFF
 HOST_D_SIZE = 0x60                              # the host's run-time words (nam_afb.s D_SIZE with FULL 0)
 
 STATE_INIT, STATE_ON, STATE_OFF = 0, 1, 2
@@ -109,7 +111,7 @@ SB_EQU = {"SB_MAGIC": "MAGIC", "SB_SEL": "SEL", "SB_SELST": "SELST", "SB_STLEN":
           "SB_TREADY": "TREADY", "SB_LDIRTY": "LDIRTY", "SB_LMIR0": "LMIR0",
           "SB_LMIR1": "LMIR1", "SB_LSTEP": "LSTEP", "SB_LREQ": "LREQ", "SB_LRES": "LRES", "SB_LCNT": "LCNT",
           "SB_LSTALE0": "LSTALE0", "SB_LSTALE1": "LSTALE1", "SB_LFAIL": "LFAIL", "SB_LDSP": "LDSP",
-          "SB_FNVREAD": "FN_VREAD", "SB_MOUNT": "MOUNT"}
+          "SB_FNVREAD": "FN_VREAD", "SB_WATCH": "WATCH", "SB_MOUNT": "MOUNT"}
 REASONS = {1: "cap: the capacity word is not 0x400000", 2: "cap: an entry ends above 0x3FCB00 (or a bad count)",
            3: "template: card read failed 3 times", 4: "template: magic", 5: "template: count",
            6: "template: W[2] != sum", 7: "template: hash", 8: "push / bounce failed 4 times in a row",
@@ -135,6 +137,14 @@ TPL: 106 sectors from 0x101AD, 16 a tick, under the card mutex by try-lock. TCHK
 build's hash; any miss: AFB off (the Full stays silent, never wrong data). Then AFB on.
 IDLE: first store_idle(0) through the store's SB_FN_IDLE (0x50; only with MAGIC FN6C and the entry set): 1 = it read the
 card this tick or its boot mount is pending (at most nam_store.IDLE_GATE busy tries): nothing else this tick. With
+The engine watch (eng_watch, first in every IDLE tick; it never ends the tick): a Full on path 1 whose engine is missing
+because its block notice was lost in a full event queue. Static reads only: SCAN0 != 0, CENS1 = 0 (DSP 1 empty), the
+lock's LAST = 0 (a block edit since the last load: a stored Full without an engine stays as stored), UNLOCK 0, Spillover
+off, core state 2, busy 0. All of it for 30 ticks in a row with the Full at one position: the notice 0x4E46
+(fullnam_lock.CODE_HEAL) posted as stock posts a core notice (0x2808f708: copied into the event queue, whose short mutex it
+takes; a full queue drops it), and the lock's H1 places the engine in the event task. At most 5 posts a case, 100 ticks
+apart, then given up. A case ends when the Full goes or moves, DSP 1 is not empty, or LAST is not 0 (a load); anything
+else only starts the 30 ticks again. Counts: nam_store.SB_OFF["WATCH"].
 C_SELM (release): every MODEL_POLL (5) IDLE ticks, path 1's Full Model read under the core mutex (try-lock): SEL := the
 Model if 1..128 else 0; no Full on path 1, the core busy or a refused read: SEL kept and the poll stays due; a poll
 tick does nothing else. Every IDLE tick that starts no cycle ends with store_idle(1); OFF calls store_idle(1) every
@@ -148,17 +158,22 @@ starts a cycle: only WANT / GEN / FLIP_REQ / a reset do.
 READ (1..128, 0xff with STAGED_LEN > 0): store_read_capture(WANT, CAPBUF, 48428): 48,428 = the capture; -64 = again
 next tick; else the built-in (AFB_REASON 0x100 + code, or 0x201). MERGE: template -> MRGBUF; the capture by the
 run table; W[2] == sum W[3..], the 30 rolling runs == their references, sum of references == S_WSUM_REF, else the
-built-in (0x202..0x204); FLIP_REQ: one structure word XOR 1 in the merge buffer.
-HOLD: under the core mutex, the engine still ours: the lock's HOLD := 1, then SETM(engine, 3) unless already 3.
-WAIT: one tick. PUSH: record valid, ctx set, the core mutex by try-lock (else wait); 0x1001068c(ctx, 1);
+built-in (0x202..0x204); then rest_fill: the history the engine starts from (each ring's pattern) becomes what the
+capture holds in silence, worked out from its weights, and W[2] the sum with it: from zeros it swings for up to 75 ms, a
+pop at every change. A value of 65,536 or more, or not a number, stays as it came. FLIP_REQ: one structure word XOR 1 in
+the merge buffer.
+PUSH, the engine playing on (it reads the table only in its INIT, which sums all of it before it writes anything): under
+the core mutex, the engine still ours (else IDLE, probed again later): record valid, ctx set, the core mutex by try-lock (else wait); 0x1001068c(ctx, 1);
 msg11(ctx + 0x10, {key, 0x3FCB00, 13495}, the RAM stream, 53,980, token -2); 0x1001068c(ctx, 0); PUSH_US; a negative
 send = a failure. HAVE := the table's source (0x100 the built-in table, or the number / 0xff; a flipped table too,
 FLIP_REQ := 0: it stays until GEN moves). HAVE 0: nothing pushed.
-MAP: under the core mutex: no Full / no engine / not ours: HOLD := 0, done. Engine off 3 (a new engine from a preset
+HOLD: under the core mutex: the lock's HOLD := 1, then SETM(engine, 3) unless already 3. The engine gone since the
+push: done, the next one starts from the table. The silence of a change is from here to the end of the engine's INIT.
+MAP: from the next tick, 3 ms after HOLD at the earliest (the engine must miss a block to start again), under the core mutex: no Full / no engine / not ours: HOLD := 0, done. Engine off 3 (a new engine from a preset
 load, or a missed H3): SETM 3 again, one tick, MAP again (3 times at most, then a failure). On 3: T = map(GETM(path 1)),
 HOLD := 0, SETM(engine, T) unless 3; DONE := the cycle's WANT, with its GEN. Busy core or a failed GETM: the same
 stage next tick.
-HOLD budget: HOLD set for more than 300 ticks (WAIT .. WAIT2: a push or MAP that cannot finish): a failure (reason 9).
+HOLD budget: HOLD set for more than 300 ticks (MAP, WAIT2: a MAP that cannot finish): a failure (reason 9).
 A failure (send < 0, SETM < 0, too many re-bounces, the HOLD budget): HAVE := 0, HOLD := 0, PUSH_FAILS + 1, DONE :=
 none (retried); the 4th failure in a row: AFB off (reason 8). A cycle given up or AFB off from HOLD .. WAIT2: the
 engine's restore, one try a tick (core by try-lock), at most 300 ticks: our engine on 3 goes to map(path 1's Model).
@@ -279,6 +294,8 @@ STOCK = (
     (0x1000F224, "a5e50010", "the DSP client vtable's msg11 slot (+0x5c)"),
     (0x10009BCC, "0120fff77fbf", "the microsecond clock"),
     (0x2808C1E4, "10b582b00446", "ui_addListenerNamed"),
+    (0x2808F708, "0146a822012068f0efba", "the core notice's post: (record) -> post(1, record, 0xa8)"),
+    (0x280F7CF0, "10b584b04ff0020c", "the event queue's post (the record copied; a full queue drops it)"),
     (0x28114A1C, "32f050bd", "the current preset (b.w to its body): the Lite feed's block-type read"),
 )
 # (The feed's other preset call, the block descriptor 0x28148ccc, is stock where the feed host runs (dsp_meter.STOCK checks
@@ -347,7 +364,7 @@ def _raw_module():
 def tables():
     """The run tables and table constants from the generator's value map (nam_full_raw), self-checked:
     -> dict(runs=[(pos, len)] (floats then integers, the raw payload's order), roll=[(pos, len, refpos)],
-    wsum_pos, flip_pos, builtin (the built-in table's 13,495 words), hash (of builtin))."""
+    wsum_pos, flip_pos, builtin (the built-in table's 13,495 words), hash (of builtin), rest (rest_table()))."""
     R = _raw_module()
     import nam_full_floor as K1
     from fn1_layout import FN_BASE, S_WSUM_REF
@@ -374,7 +391,50 @@ def tables():
         for p, n, r in roll:
             assert (sum(t[p:p + n]) & M32) == t[r]
         assert (sum(t[r] for _, _, r in roll) & M32) == t[wsum_pos]
-    return dict(runs=runs, roll=roll, wsum_pos=wsum_pos, flip_pos=flip_pos, builtin=list(src), hash=tpl_hash(src))
+    return dict(runs=runs, roll=roll, wsum_pos=wsum_pos, flip_pos=flip_pos, builtin=list(src), hash=tpl_hash(src),
+                rest=rest_table(R, inv))
+
+
+def rest_table(R, inv):
+    """What rest_fill (nam_afb.s) needs of the table's layout, from the generator: (the first layer's bias, the head ring's
+    pattern, [(taps, how many, 1x1 or 0, pattern)] a layer), all table positions. Found by packing weights that are their own
+    numbers, so each table word says which weight it is; a layout rest_fill does not know is refused here."""
+    import a2_ref
+    import nam_full_floor as K1
+    from fn1_layout import FAR, NL
+    C, first = R.CHANNELS, 1 << 16                   # (whole numbers a float32 holds exactly)
+    t = R._table([float(first + i) for i in range(R.N_WEIGHTS)])
+    at = {}
+    for p in range(K1.ITEMS_OFF, TABLE_WORDS):
+        at.setdefault(struct.unpack("<f", struct.pack("<I", t[p]))[0], p)
+    n, layers, prev = C, [], None                    # n: the weight's number (after the C input weights)
+    matrix = lambda f: [at[float(first + f(o, i))] for i in range(C) for o in range(C)]
+    for l, K in enumerate(a2_ref.KERNEL):
+        taps = [p for k in range(K) for p in matrix(lambda o, i: n + (o * C + i) * K + k)]
+        assert taps == list(range(taps[0], taps[0] + K * C * C)), f"layer {l}'s taps"
+        n += K * C * C + 2 * C                       # (the bias and the input's weights)
+        one = 0
+        if l < NL - 1:                               # (the last layer's 1x1 is not used)
+            ones = matrix(lambda o, i: n + o * C + i)
+            assert ones == list(range(ones[0], ones[0] + C * C)), f"layer {l}'s 1x1"
+            one = ones[0]
+        n += C * C + C
+        layers.append([taps[0], K, one])
+    bias = at[float(first + C + a2_ref.KERNEL[0] * C * C)]      # layer 0's (its history has no offset: as in the file)
+    fills = []
+    i = K1.ITEMS_OFF
+    while i < TABLE_WORDS:                           # each fill's pattern: the 8 words of the item before it
+        h, m = t[i], t[i + 1]
+        if h & K1.F_FILL:
+            fills.append(prev)
+            i += 2
+        else:
+            prev = i + 2
+            i += 2 + m
+    order = [l for l in range(NL) if l not in FAR] + [None] + [l for l in range(NL) if l in FAR]
+    assert len(fills) == len(order)
+    where = dict(zip(order, fills))
+    return bias, where[None], [(*row, where[l]) for l, row in enumerate(layers)]
 
 
 def _variant(lite=False, host=False, debug=False):
@@ -397,7 +457,7 @@ def preamble(lite=False, host=False, debug=False):
           ("LITE_PLEN", NS.LITE_PLEN), ("LITE_NW", NS.LITE_NW), ("RC0", RC_DSP0), ("LBUF", LBUF),
           ("STAGING", NS.STAGING), ("SESS_KIND", NS.REGION["SESS"][0] + NS.SESS["S_KIND"]), ("TITLE", NS.TITLE),
           ("T_SHIFT", NS.TITLE_ENTRY.bit_length() - 1), ("T_TAG", NS.TITLE_TAG), ("T_VER", NS.TITLE_VER), ("IR_MUTEX_A", NS.IR_MUTEX_A),
-          ("KIND_LITE", NS.KIND_LITE), ("KIND_PEDAL", NS.KIND_PEDAL), ("VT", VT))
+          ("KIND_LITE", NS.KIND_LITE), ("KIND_PEDAL", NS.KIND_PEDAL), ("VT", VT), ("WATCH_REC", WATCH_REC))
     return "".join(f".equ {k}, {v:#x}" + "\n" for k, v in eq)
 
 
@@ -449,8 +509,8 @@ def assemble(*, check=False, update_symbols=False, lite=False, source_text=None,
                     undef.append(name)
                 if name.startswith(("afb_", "st_", "t_", "m_", "fd_")) or name in (
                         "cap_check", "entries_ok", "lost", "go_off", "fail_cycle", "want", "core_enter",
-                        "core_leave", "adopted", "engine_ours", "copy_tpl", "scatter", "verify_merge", "rc_unlock",
-                        "ent_last", "ent_mark", "ent_watch", "abandon", "restore", "idle_call", "model_poll"):
+                        "core_leave", "adopted", "engine_ours", "copy_tpl", "scatter", "verify_merge", "rc_unlock", "rest_fill",
+                        "eng_watch", "ent_last", "ent_mark", "ent_watch", "abandon", "restore", "idle_call", "model_poll"):
                     syms[name] = val
     assert not undef, f"nam_afb.s uses symbols this variant does not define: {sorted(undef)}"
     syms = dict(sorted(syms.items()))
@@ -480,7 +540,7 @@ def load(lite=False, host=False, debug=False):
 
 # the build's words, in afb_cfg order (nam_afb.s C_*)
 CFG = ("scan0", "cens1", "getm", "setm", "map", "hold", "shadow", "tpl_sector", "tpl_off", "tpl_nsec", "tpl_hash",
-       "nruns", "nroll", "wsum_pos", "flip_pos", "key", "selm")
+       "nruns", "nroll", "wsum_pos", "flip_pos", "key", "selm", "unlock", "last")
 
 
 def check_template(template, tab=None):
@@ -494,26 +554,28 @@ def check_template(template, tab=None):
     assert (sum(t[3:]) & M32) == t[2], "the template's W[2]"
     for p, n, r in tab["roll"]:
         assert (sum(t[p:p + n]) & M32) == t[r], "the template's rolling runs"
-    assert R.layout_id(t) == R.layout_id(tab["builtin"]), "the template's layout differs from the generator's"
+    assert R.layout_id(t) == R.layout_id(tab["builtin"]) and t[R.SUM_WORD] == tab["builtin"][R.SUM_WORD], \
+        "the template's layout differs from the generator's"
     return tpl_hash(t)
 
 
 def config(lock, tpl_sector=TPL_SECTOR, tpl_off=TPL_OFF, tab=None, template=None, selm=0):
     """The build's words. lock: the lock module's addresses (fullnam_lock.apply_e0's info with NAM_AFB=1: scan0,
-    cens1, getm, setm, map, hold) and FN4's SHADOW (info "shadow"). selm: C_SELM (1 the release, 0 the debug twin)."""
+    cens1, getm, setm, map, hold, unlock, last) and FN4's SHADOW (info "shadow"). selm: C_SELM (1 the release, 0 the debug twin)."""
     assert selm in (0, 1), selm
     tab = tab or tables()
     nsec = -(-(tpl_off + 4 * TABLE_WORDS) // 512)
     assert tpl_off % 4 == 0 and 0 <= tpl_off < 512 and nsec * 512 <= MRGBUF - TPLBUF, (tpl_off, nsec)
     for k in ("scan0", "cens1", "getm", "setm", "map"):
         assert lock[k] % 2 == 0, k
-    assert lock["hold"] % 4 == 0 and lock["shadow"] % 4 == 0
+    assert all(lock[k] % 4 == 0 for k in ("hold", "shadow", "unlock", "last"))
     return dict(scan0=lock["scan0"] | 1, cens1=lock["cens1"] | 1, getm=lock["getm"] | 1, setm=lock["setm"] | 1,
                 map=lock["map"] | 1, hold=lock["hold"], shadow=lock["shadow"], tpl_sector=tpl_sector,
                 tpl_off=tpl_off, tpl_nsec=nsec,
                 tpl_hash=tab["hash"] if template is None else check_template(template, tab),
                 nruns=len(tab["runs"]), nroll=len(tab["roll"]),
-                wsum_pos=tab["wsum_pos"], flip_pos=tab["flip_pos"], key=KEY, selm=selm)
+                wsum_pos=tab["wsum_pos"], flip_pos=tab["flip_pos"], key=KEY, selm=selm,
+                unlock=lock["unlock"], last=lock["last"])
 
 
 def build(lock, tpl_sector=TPL_SECTOR, tpl_off=TPL_OFF, tab=None, template=None, selm=0, lite=False, code=None):
@@ -534,6 +596,8 @@ def build(lock, tpl_sector=TPL_SECTOR, tpl_off=TPL_OFF, tab=None, template=None,
         out += struct.pack("<I", p | n << 16)
     for p, n, r in tab["roll"]:
         out += struct.pack("<II", p | n << 16, r)
+    bias, head, layers = tab["rest"]
+    out += struct.pack("<2H", bias, head) + b"".join(struct.pack("<4H", *row) for row in layers)
     assert len(out) % 4 == 0
     return bytes(out)
 

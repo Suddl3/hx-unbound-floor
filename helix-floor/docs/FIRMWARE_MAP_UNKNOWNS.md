@@ -88,7 +88,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
    - **Needs:** Offline reading; a Floor, and a person (the owner) to run the reset.
    - **Source:** FINDINGS.md:954, :953; PICTURE_STORE.md; FINDINGS.md has no factory reset recorded.
 
-10. **Where exactly are the user IR store, the preset store and the global settings on the eMMC?**
+10. **Where exactly are the user IR store and the global settings on the eMMC?** (The presets: `emmc-preset-store`.)
     - **Why it matters / what it unlocks:** Would let a guard or backup protect user data, and settles what FOCUS11
       overwrote on 2026-11-15 (including whether Sample Rate was also reset).
     - **How to answer:** Trace the IR import and preset save paths in the stock main program to their sector
@@ -126,7 +126,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       the firmware's own bounds check.
     - **How to answer:** Read the card struct's `+0x250` on another Floor, or have the tools read it live.
     - **Needs:** A Floor (savedadodo's, per the source).
-    - **Source:** FINDINGS.md:937; helix-floor/floor/auto/floor_emmc.py:50, 59.
+    - **Source:** FINDINGS.md:937; helix-floor/floor/auto/floor_emmc.py:102, 139.
 
 15. **Where should `floor_sharc.py`'s dev image area (`0x29a00000`, up to 1.06 MiB) go, given it lies on the icon store's
     RAM copy (`0x29a00000`..`0x29f00000`) that the picture module reads at every paint?**
@@ -313,7 +313,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
       with the mirror off; builder images have 3250 with the mirror on, those with NAM Full too (the Full-only fallback 3600).
     - **How to answer:** Read the `DSP_COST` default in `stage_main`; decide which wording is true.
     - **Needs:** Offline reading; a person (the owner).
-    - **Source:** FINDINGS.md:881; helix-floor/README.md:31; floor-web/floor-worker.js:48-56.
+    - **Source:** FINDINGS.md:881; helix-floor/README.md:31; floor-web/floor-worker.js:48-58.
 
 42. **What are SHARC heaps d, e, f and g for (heap e is about 21K words in Block 1)?**
     - **Why it matters / what it unlocks:** Heap e is the only large unexplained on-chip memory. If over-sized it could
@@ -407,13 +407,14 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
     - **Needs:** A Floor.
     - **Source:** m4/focus_emmc.s:40; FINDINGS.md:1051.
 
-54. **Why does a picture send now run at about 36 KB/s when November's writes ran at about 96-98 KB/s, and how fast
-    would a firmware "write sectors" command be?**
-    - **Why it matters / what it unlocks:** A full send takes about 34 minutes. The plan for a firmware write command
-      exists only in an artifact, not in the repo.
-    - **How to answer:** Time `floor_emmc` pieces with and without the pre-write peek checks; write the plan down.
-    - **Needs:** A Floor.
-    - **Source:** FINDINGS.md:959, 962.
+54. **Can a picture send carry more than 148 KB/s?**
+    - **Why it matters / what it unlocks:** A piece of 250 KB takes about 2.0 s, 1.6 s of it the transfer in 479 byte
+      requests. The check on the Floor (command `0x1d`) takes 0.27 s for 256 KB and the card writes 512 sectors in about
+      0.02 s, so a full send (73 MB, about 12 minutes) is nearly all transfer. Compressed pieces or a larger receive
+      buffer on the stream port would shorten it.
+    - **How to answer:** Measure how well the pieces compress; read how the port's buffer size (`0x200`) is used.
+    - **Needs:** The tools, then a Floor.
+    - **Source:** auto/floor_emmc.py; m4/floor_check.s; m4/bridge_port.s.
 
 55. **Should icons of 39..44 px be allowed? The firmware and tools accept them; Look A ignores sizes over 38.**
     - **Why it matters / what it unlocks:** A player choosing 40 px icons would silently lose Look A's tiles.
@@ -471,7 +472,7 @@ and `NAM_TABLES_SDRAM` are headnoodle's.
 
 | Question | Needs | Source |
 | --- | --- | --- |
-| Do the guards behave correctly with `NAM_MAX_BLOCKS=16` (shipped value)? Tests only run the 13-block rules. | Offline reading | floor/build_floor2.py:1059 |
+| Do the guards behave correctly with `NAM_MAX_BLOCKS=16` (shipped value)? Tests only run the 13-block rules. | Offline reading | floor/build_floor2.py:1078 |
 | Units of the task sleep at `0x1008971c`: microseconds, ticks x 10, or milliseconds (three sources differ)? | Offline reading | floor/m4/floor_mirror.s:47 |
 | LCD init address: `0x2808ab8a` or `0x2808ab56` (call site versus function)? | Offline reading | floor_mirror.s:29 |
 | Can `GET_VALUE` `0x28150828` fail at run time for the meter's two settings (vids 0xCC/0xCD; the meter keeps the last value)? | Offline reading | m4/floor_dsp_meter.s:42 |
