@@ -28,8 +28,8 @@ HEADER, TRAILER = 76, 12
 
 
 class Mirror:
-    def __init__(self, ctl=None, swap=False):
-        self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0)
+    def __init__(self, ctl=None, swap=False, pid=None):
+        self.ctl = ctl or hx_ctl.HxCtl(pid=pid, timeout=10.0)   # pid None: the one connected HX (Floor or LT)
         self.img, self.swap, self.last = None, swap, None
 
     def frame(self):

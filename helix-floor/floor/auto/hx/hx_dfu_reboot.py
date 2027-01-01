@@ -43,6 +43,7 @@ Use --dry-run to print every transfer without touching USB.
 """
 
 import argparse
+import os
 import struct
 import sys
 import time
@@ -50,7 +51,46 @@ import time
 VID_LINE6 = 0x0E41
 PID_HX_STOMP = 0x4246          # "P33"
 PID_HX_STOMP_XL = 0x4253       # "P36"; Line 6's updater in RAM also comes up as 4253, on either unit
+PID_HX_FLOOR = 0x4248
+PID_HX_LT = 0x424A
+# The editor devices pid=None may mean: whichever one is connected (the Floor tools used to hardcode the Floor's).
+EDITOR_PIDS = (PID_HX_STOMP, PID_HX_FLOOR, PID_HX_LT, PID_HX_STOMP_XL)
 VID_DFU, PID_DFU = 0x1FC9, 0x000C
+
+
+def hx_pid(env=None):
+    """The USB product id in HX_PID (hex, with or without 0x), or None when unset. A bad value stops the tool."""
+    raw = (os.environ if env is None else env).get("HX_PID")
+    if not raw:
+        return None
+    try:
+        pid = int(raw, 0)
+    except ValueError:
+        try:
+            pid = int(raw, 16)
+        except ValueError:
+            sys.exit('error: HX_PID %r is not a USB product id' % raw)
+    if not 0 <= pid <= 0xFFFF:
+        sys.exit('error: HX_PID %r is not a USB product id' % raw)
+    return pid
+
+
+def resolve_pid(pid=None, found=(), env=None):
+    """The pid UsbLink opens: an explicit pid unchanged; else HX_PID (hex, e.g. 0x424A); else the one editor device
+    among `found` (the idProducts usb enumerated); several -> stop and say so, none -> stop: no device to open."""
+    if pid is not None:
+        return pid
+    env = hx_pid(env)
+    if env is not None:
+        return env
+    devs = [p for p in found if p in EDITOR_PIDS]
+    if len(devs) > 1:
+        sys.exit('error: several Line 6 devices (%s); pick one with --pid or HX_PID'
+                 % ', '.join('%04x' % p for p in devs))
+    if not devs:
+        sys.exit('error: no Line 6 HX device found (0e41:%s; is the unit on and running its normal firmware?)'
+                 % ', 0e41:'.join('%04x' % p for p in EDITOR_PIDS))
+    return devs[0]
 
 LOCAL_ADDR = 0x1001            # ConnectionParameters[0]: 10 00 01 02 | 03 ed ef f0
 REMOTE_ADDR = 0x03EF           # librarian port; host masks dst with 0x3ff on the wire
@@ -122,13 +162,8 @@ class UsbLink:
         self.usb = usb
         self.verbose = verbose
         self.timeout_ms = timeout_ms
-        if pid is None:                 # the one HX Stomp or HX Stomp XL there
-            devs = [d for d in usb.core.find(find_all=True, idVendor=VID_LINE6)
-                    if d.idProduct in (PID_HX_STOMP, PID_HX_STOMP_XL)]
-            if len(devs) > 1:
-                sys.exit('error: several Line 6 devices (%s); pick one with --pid'
-                         % ', '.join('%04x' % d.idProduct for d in devs))
-            pid = devs[0].idProduct if devs else PID_HX_STOMP
+        self.pid = resolve_pid(pid, [d.idProduct for d in usb.core.find(find_all=True, idVendor=VID_LINE6)])
+        pid = self.pid
         dev = usb.core.find(idVendor=VID_LINE6, idProduct=pid)
         if dev is None:
             if usb.core.find(idVendor=VID_DFU, idProduct=PID_DFU) is not None:
@@ -445,7 +480,7 @@ def wait_for_dfu(seconds):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--pid', type=lambda s: int(s, 0), default=None,
-                    help='USB product id of the running unit (default: the one HX Stomp 0x4246 or HX Stomp XL 0x4253)')
+                    help='USB product id of the running unit (default: HX_PID, else the one connected HX device)')
     ap.add_argument('--dry-run', action='store_true', help='print every transfer, touch no USB device')
     ap.add_argument('--mtu', type=int, default=512, help='bulk IN wMaxPacketSize to assume in --dry-run')
     ap.add_argument('--timeout', type=float, default=3.0, help='seconds to wait for each reply (default 3)')

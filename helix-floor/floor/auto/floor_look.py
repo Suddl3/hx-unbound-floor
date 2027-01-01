@@ -386,12 +386,15 @@ def connect(bulk=True):
 
 def enable_bulk(p):
     try:
+        fea.floor_poke.reject_lt_write(p, "writing to the Floor")
         p.enable_bulk()
     except hx_link.BridgeError:
         p.close()
         raise
     except (Exception, SystemExit) as e:        # noqa: BLE001
         p.close()
+        if isinstance(e, SystemExit):
+            raise
         raise Stop(1, f"The Floor did not take the fast transfer ({e}). Is HX Unbound firmware with the screen mirror on it, "
                       f"and is it a version these tools know?", why="no-developer-file") from None
 
@@ -1361,6 +1364,7 @@ def paint_once(how):
         raise Stop(1, "paint takes --paint layer or --paint all", why="error")
     p = connect(bulk=False)
     try:
+        fea.floor_poke.reject_lt_write(p, "painting the Floor")
         if how == "layer":
             paint_stub(p)
             pk = floor_peek.Peek(p.ctl)
@@ -1786,6 +1790,11 @@ def live_connect(st):
     """A link for one burst (a change and its save are each one): connect() without the upload, the fast transfer as the
     state knows it."""
     p = connect(bulk=False)
+    try:
+        fea.floor_poke.reject_lt_write(p, "the live look")
+    except SystemExit:
+        p.close()
+        raise
     p.bulk = bool(st and st.bulk)
     return p
 
@@ -2508,6 +2517,7 @@ def _backfill(p, out, rec, hdr, ihdr):
         return
     if out["manifest_state"] == "foreign":
         raise Stop(1, "The Floor's manifest sectors hold something else: no back-fill.", why="error")
+    fea.floor_poke.reject_lt_write(p, "back-filling the Floor")
     try:
         p.enable_bulk()
     except hx_link.BridgeError:

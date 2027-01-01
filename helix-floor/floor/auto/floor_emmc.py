@@ -93,6 +93,7 @@ class Writer:
     the Floor writes it if what it has is that. What goes wrong there goes the way above, from the start of the piece."""
 
     def __init__(self, p, done=None):
+        floor_poke.reject_lt_write(p, "writing to the eMMC")
         self.p, self.done = p, done
         self.turn = 0
         self.last = None                    # the piece called and not yet known written: (slot, its bytes, name, notes)
@@ -273,6 +274,7 @@ def write_many(p, spans, expect=(), pause=None, between=None, commit=None):
     "put-off": nothing is written, nothing was called). Both let the caller use the link for other requests meanwhile (the live
     look's changes), which must not touch BUF. Same bounds as write(): WRITE_LO and up, below the card's end, the buffer
     below Look A. Needs the fast transfer (p.bulk)."""
+    floor_poke.reject_lt_write(p, "writing to the eMMC")
     expect = list(expect)
     assert 0 < len(spans) and len(spans) + len(expect) <= 24
     offs, at = [], 0

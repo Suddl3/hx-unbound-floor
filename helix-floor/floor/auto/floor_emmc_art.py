@@ -218,6 +218,7 @@ def write(size, scenes=None, assign=None, theme=None, cutout=False):
             raise SystemExit(f"the backgrounds at {bg_store.BG_STORE:#x}..{end:#x} do not fit between the icon store and the card")
     t = time.time()
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         probe = floor_emmc.read(p, STORE, 1) + floor_emmc.read(p, STORE + HDR_SECTORS + total, 8)      # a store of ours, or blank
         if any(probe) and probe[:4] != MAGIC:
@@ -407,6 +408,7 @@ def icons_write(size=ICON_SIZE):
     total = len(data) // 512
     print(f"icon store: {total} sectors ({len(data) / 1e6:.2f} MB) of {size} x {size} pictures at {ICON_STORE + ICON_HDR:#x}")
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         probe = floor_emmc.read(p, ICON_STORE, 8) + floor_emmc.read(p, ICON_STORE + total + ICON_HDR, 8)
         if any(probe) and probe[:4] != b"HXPI":
@@ -442,6 +444,7 @@ def icons_live():
     mpatch, focus_fill = focus_emmc.patches(meter, mcode)
     code = focus_emmc.with_literals(focus_emmc.load(), meter + json_sym("dm_cfg"), focus_fill)
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         _need_modules(p)
         p.enable_bulk()
         site = focus_emmc.hook_site(mcode)                       # the module may be running: take the call out of dm_paint first
@@ -474,6 +477,7 @@ def bg_live():
     code = focus_emmc.with_literals(focus_emmc.load(), meter + json_sym("dm_cfg"), _focus_fill(meter))
     veneer = lambda target: bytes.fromhex("dff800f0") + struct.pack("<I", target | 1)      # ldr.w pc, [pc]; .word target
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         _need_modules(p)
         p.enable_bulk()
         assert LIVE_VA + len(code) <= floor_emmc.BUF, "the live focus module would reach the transfer buffer"
@@ -496,6 +500,7 @@ def bg_test(scenes, assign):
     import bg_store
     names, _ = None, None
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         hdr = floor_emmc.read(p, STORE, HDR_SECTORS)
         if hdr[:4] != MAGIC:
@@ -539,6 +544,7 @@ def stored_write(assign, theme=None, clear=False):
         names = list(assign["scenes"]) + [x for x in (theme or {}).get("scenes", []) if x not in assign["scenes"]]
         data = bg_store.stored_table(assign.get("stored"), names)
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         cur = floor_emmc.read(p, bg_store.STORED_SEC, 2)
         if any(cur) and cur[:4] != bg_store.STORED_MAGIC:
@@ -558,6 +564,7 @@ def bg_mode(mode, installed=False):
     import bg_store
     import focus_emmc
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         hdr = bytearray(floor_emmc.read(p, STORE, HDR_SECTORS))
         if hdr[bg_store.BG_HDR:bg_store.BG_HDR + 4] != bg_store.MAGIC:
@@ -578,6 +585,7 @@ def bg_off():
     """Dev mode: remove the background section from the header (the backgrounds stay, never read)."""
     import bg_store
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         hdr = floor_emmc.read(p, STORE, HDR_SECTORS)
         if struct.unpack_from("<I", hdr, 20)[0] < STORE + HDR_SECTORS:
@@ -596,6 +604,7 @@ def json_sym(name):
 
 def erase():
     with floor_poke.Poke() as p:
+        floor_poke.reject_lt_write(p, "writing pictures to the Floor")
         p.enable_bulk()
         floor_manifest.invalidate(p, floor_emmc)
         floor_emmc.write(p, STORE, bytes(HDR_SECTORS * 512))

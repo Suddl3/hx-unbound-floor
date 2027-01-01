@@ -35,8 +35,8 @@ PRESS, RELEASE, RELEASE_HELD, HOLD = 1, 2, 3, 5
 
 
 class Input:
-    def __init__(self, ctl=None):
-        self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0)
+    def __init__(self, ctl=None, pid=None):
+        self.ctl = ctl or hx_ctl.HxCtl(pid=pid, timeout=10.0)   # pid None: the one connected HX (Floor or LT)
 
     def event(self, cls, code, value):
         if cls == KEY and code >= 64:               # keys 64..255 ride in classes 0, 3, 4 (fm_input adds 64, 128, 192)

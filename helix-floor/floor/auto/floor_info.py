@@ -69,7 +69,7 @@ def firmware(reply):
 
 
 def main():
-    with hx_ctl.HxCtl(pid=0x4248, timeout=10.0) as ctl:
+    with hx_ctl.HxCtl(timeout=10.0) as ctl:   # pid None: the one connected HX (Floor or LT)
         got = identify(ctl)
     if got is None:
         print("no answer to 0x4f: stock firmware, or an image built before 0x4f was on by default")

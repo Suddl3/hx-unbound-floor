@@ -712,18 +712,22 @@ class HxCtl:
 
     def __init__(self, verbose=False, timeout=3.0, pid=None, link=None, connect=None):
         self.verbose, self.timeout = verbose, timeout
+        self.pid = pid
         if link is None:
             link = hx_link.choose()
         elif isinstance(link, str):
             link = hx_link.choose(dict(os.environ, HX_LINK=link))
         self.link_kind = link.kind
         if link.kind == 'bridge':
+            self.pid = pid if pid is not None else hxu.hx_pid()     # the bridge has no USB pid: HX_PID names the unit
             self._open_bridge(link, connect)
             return
         with _Quiet(verbose):
             self.link = hxu.UsbLink(pid, int(timeout * 1000), verbose)
             self.link.quiet = not verbose
             self.link.purge(0.5)
+        resolved = getattr(self.link, "pid", None)                  # the pid UsbLink resolved (explicit, HX_PID or the one device)
+        self.pid = resolved if isinstance(resolved, int) else pid
         self.ed = Channel(self.link, verbose=verbose, timeout=timeout, **EDITOR)
         self._lib = None
         # HX Edit keeps the notify stream open: 0x14/0x15 complete there, ~9 messages a preset write
@@ -891,7 +895,8 @@ def main(argv=None):
     ap.add_argument('--from-file', help='with --dry-run: use this preset (.json from get-preset or raw .bin) instead of the unit')
     ap.add_argument('--verbose', action='store_true', help='print every USB transfer')
     ap.add_argument('--timeout', type=float, default=3.0)
-    ap.add_argument('--pid', type=lambda s: int(s, 0), default=None)
+    ap.add_argument('--pid', type=lambda s: int(s, 0), default=None,
+                    help='USB product id of the running unit (default: HX_PID, else the one connected HX device)')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     sub.add_parser('status', help='current setlist/preset/name and the blocks in the edit buffer')

@@ -58,16 +58,45 @@ def live():
     return out
 
 
+def unit_pid(p):
+    """The unit's USB pid as far as p knows it (Poke.unit_pid; fake tools in tests may not carry one)."""
+    getter = getattr(p, "unit_pid", None)
+    if callable(getter):
+        return getter()
+    pid = getattr(p, "pid", None)
+    if isinstance(pid, int):
+        return pid
+    ctl = getattr(p, "ctl", None)
+    for o in (ctl, getattr(ctl, "link", None), getattr(getattr(ctl, "link", None), "dev", None)):
+        pid = getattr(o, "pid", None)
+        if isinstance(pid, int):
+            return pid
+        pid = getattr(o, "idProduct", None)
+        if isinstance(pid, int):
+            return pid
+    return hx_ctl.hxu.hx_pid()
+
+
+def reject_lt_write(p, what="writing to the Floor"):
+    """Refuse a write when the unit is known to be a Helix LT (0x424A): the Floor write stubs and card places have only
+    been checked on a Helix Floor. An unknown unit (bridge without HX_PID) is treated as a Floor, as before."""
+    if unit_pid(p) == hx_ctl.hxu.PID_HX_LT:
+        raise SystemExit(f"error: {what} refused: the connected unit is a Helix LT (0e41:424a), and these Floor tools "
+                         f"have only been checked writing to a Helix Floor")
+
+
 class Poke:
-    def __init__(self, ctl=None, link=None, pace=None):
+    def __init__(self, ctl=None, link=None, pace=None, pid=None):
         """ctl: a shared session; else one of its own, on the link HX_LINK chooses or `link` (hx_ctl.HxCtl's).
+        pid: the USB product id (hx_dfu_reboot.resolve_pid: None finds the one connected HX, Floor or LT).
         pace: the duty of the writes (hx_link.pace_duty: --pace, else HX_LINK_PACE, else 0.5 through HX Edit's link
         bridge and 1.0, no pause, on USB). Every write request (the pointer, a byte, a call, a bulk chunk) is followed
         by a pause as long as took * (1 - duty) / duty, so HX Edit's requests get the Floor's command queue between
         ours. Reads (the peek windows, floor_peek) are not paced."""
         self.own = ctl is None
+        self.pid = pid
         self.bulk = False
-        self.ctl = ctl or hx_ctl.HxCtl(pid=0x4248, timeout=10.0, link=link)
+        self.ctl = ctl or hx_ctl.HxCtl(pid=pid, timeout=10.0, link=link)
         try:
             duty = hx_link.pace_duty(getattr(self.ctl, "link_kind", "usb"), pace)
         except hx_link.LinkSettingError:
@@ -77,6 +106,21 @@ class Poke:
 
     def _idle(self, seconds):
         self.ctl.ed.idle(seconds)               # (polls the link meanwhile: heartbeats, and the pipe keeps being read)
+
+    def unit_pid(self):
+        """The connected unit's USB pid when known here: this Poke's pid argument, else its session's (HxCtl.pid, the
+        USB link's pid or opened device), else HX_PID. None: unknown here (e.g. the bridge without HX_PID)."""
+        if isinstance(self.pid, int):
+            return self.pid
+        ctl = getattr(self, "ctl", None)
+        for o in (ctl, getattr(ctl, "link", None), getattr(getattr(ctl, "link", None), "dev", None)):
+            p = getattr(o, "pid", None)
+            if isinstance(p, int):
+                return p
+            p = getattr(o, "idProduct", None)
+            if isinstance(p, int):
+                return p
+        return hx_ctl.hxu.hx_pid()
 
     def close(self):
         unpacker = getattr(self, "unpacker", None)
@@ -153,6 +197,7 @@ class Poke:
         """Upload m4/live_bulk.bin (byte by byte, ~3 s) and make it command 0x50's params check, so write_bulk works.
         It finds the poke pointer on the Floor itself: no live.json is needed. Where it does not (another firmware), and
         after a restart, a bulk write is answered and does nothing: look at what arrived before using it."""
+        reject_lt_write(self, "the fast transfer")
         self.write(base, BULK_BIN)
         self.call(base + BULK_SET)
         self.bulk = True
@@ -210,6 +255,7 @@ def main():
         sys.exit(__doc__)
     cmd, addr = a[0], int(a[1], 0)
     with Poke() as p:
+        reject_lt_write(p, "the poke write")
         if cmd == "write":
             p.write(addr, bytes.fromhex(a[2]))
         elif cmd == "load":
