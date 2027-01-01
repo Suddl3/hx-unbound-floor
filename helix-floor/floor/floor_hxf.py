@@ -37,6 +37,13 @@ def pack(payload, donor_raw, guard=True):
         print(os.linesep.join(lines))
         if bad:
             sys.exit("PARTITION GUARD: " + "; ".join(bad) + " - no .hxf written")
+        import value_guard                        # never change a block's number of values (presets with it come up empty)
+        stock = zlib.decompress([b for c, p, s, b in chunks if c == b'data'][0])
+        bad, lines = value_guard.check_data(payload, stock)
+        print(os.linesep.join(lines))
+        if bad:
+            sys.exit("VALUE GUARD: " + "; ".join(bad) + ": presets saved with another number of values come up empty. A new "
+                     "layout needs a new preset id (value_guard.py) - no .hxf written")
     struct.pack_into('>I', head, 16, len(payload))
     head[20:36] = hashlib.md5(payload).digest()
     struct.pack_into('>I', dinfs[0], 12, len(payload))

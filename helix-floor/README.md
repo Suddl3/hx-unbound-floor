@@ -288,6 +288,12 @@ experimental model layout. Keep independent NAM-preserving records and check the
 - With `NAM_LB_B0=2` placement (your installed FOCUS27 build) the pedal build lets the block chains fall back to R3, and `NAM_SCREEN_MIRROR` puts the mirror module after segment 1 (the seg0 cave is full otherwise).
 - Unit test (2026-11-17, FOCUS27 flags + pedal, `FOCUS28_NAMPEDAL`): NAM block unchanged, pedal block plays a pedal model (level within 0.3 dB of `ped_ref`, odd harmonics only), refuses NAM captures and NAM blocks refuse pedal models, NAM + pedal on one DSP steady for 30 s. Cost measured on the unit (cycles a call, median / worst): 9,888 / 12,448 against 47,272 / 56,656 for a NAM block at cost 3250, so the default cost is 750 (`NAM_PEDAL_COST`).
 
+## A block keeps its number of values
+
+`floor_hxf.py pack` refuses a build in which a block has another number of values than in stock or in earlier builds
+(`value_guard.py`): the Floor drops every block of a preset saved with more values than the block has now. A new layout
+needs a new preset id and a line in `value_guard.OURS`.
+
 ## Layout
 
 | Folder | What |
