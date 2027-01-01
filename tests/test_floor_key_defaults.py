@@ -19,9 +19,9 @@ CARD_READ, CARD_WRITE = 0x1000504C, 0x10005194
 START, SECTORS, NEXT = 0x1A0D0D, 0x640, 0x1A134D        # the file's area; Line 6's next partition begins right behind it
 AMPS, AMP_SECTORS = 0x2A377E, 0x488                    # the file of the amp + cab pairs
 ROOM = (SECTORS * 512 - 0x18) // 2                     # each of the two copies
-SIZE, MAX, COUNT = 0x122, 868, 869
+SIZE, MAX, COUNT, COUNT_WAS = 0x122, 872, 873, 869       # (COUNT_WAS: builds before 2027-01-01)
 BLANK = b"\x08\xff\xff\xff\xff" + bytes(SIZE - 5)
-NEW = [*range(834, 869)]
+NEW = [*range(834, COUNT)]
 
 
 class PowerCut(Exception):
@@ -153,10 +153,10 @@ def card(e0s):
 
 @pytest.mark.firmware
 def test_the_room_is_the_files_own(e0s, card):
-    """Both copies with 869 records lie in the file's area, and nothing is ever written outside of it."""
+    """Both copies with all records lie in the file's area, and nothing is ever written outside of it."""
     assert START + SECTORS == NEXT and 0x18 + COUNT * SIZE <= ROOM and ROOM // SIZE == 1412
     floor = Floor(e0s[2], mi.ITEMS, dict(card[0]))
-    for n in (834, 868, 835, 832, 0, 868, 834):        # both copies get the longer file
+    for n in (834, MAX, 835, 832, 0, MAX, 834):        # both copies get the longer file
         floor.save(n, record(n))
     area = range(START, NEXT)
     assert floor.changed and all(s in area or s in range(AMPS, AMPS + AMP_SECTORS) for s in floor.changed)
@@ -169,7 +169,7 @@ def test_new_numbers_save_read_and_clear(e0s, card):
     floor = Floor(e0s[2], mi.ITEMS, dict(card[0]))
     old = floor.all()
     assert old == {n: card[1].get(n, BLANK) for n in range(833)}
-    assert all(floor.read(n) == BLANK for n in [833, *NEW, 869, 900, 1411, 1412, 0xFFFF])                     # before the first save
+    assert all(floor.read(n) == BLANK for n in [833, *NEW, COUNT, 900, 1411, 1412, 0xFFFF])                   # before the first save
     assert floor.length() == 833 * SIZE                # reading makes the file no longer
     floor.save(835, record(835))                       # 835 first: 834 must not turn up as junk
     assert floor.length() == COUNT * SIZE
@@ -178,9 +178,9 @@ def test_new_numbers_save_read_and_clear(e0s, card):
         floor.save(n, record(n))
     floor.boot()                                       # (a power cycle)
     assert floor.all(NEW) == {n: record(n) for n in NEW} and floor.all() == old and floor.read(833) == BLANK
-    floor.save(834, record(834, 9)); floor.clear(868); floor.clear(850)
+    floor.save(834, record(834, 9)); floor.clear(MAX); floor.clear(850)
     floor.boot()
-    assert floor.all(NEW) == {**{n: record(n) for n in NEW}, 834: record(834, 9), 868: BLANK, 850: BLANK}
+    assert floor.all(NEW) == {**{n: record(n) for n in NEW}, 834: record(834, 9), MAX: BLANK, 850: BLANK}
     assert floor.all() == old
 
 
@@ -212,7 +212,7 @@ def test_a_file_from_older_firmware(e0s, count):
     """The first save must not leave a gap between the file's end and 833, whatever is saved or cleared first."""
     card, saved = short_card(e0s, count)
     want = {n: saved.get(n, BLANK) for n in range(COUNT)}
-    for first in (834, 868, count - 1, count, count + 1, 0) if count == 812 else (834, count - 1):
+    for first in (834, MAX, count - 1, count, count + 1, 0) if count == 812 else (834, count - 1):
         for what in ("save", "clear"):
             floor = Floor(e0s[2], mi.ITEMS, dict(card))
             assert floor.all(range(COUNT)) == want
@@ -225,6 +225,32 @@ def test_a_file_from_older_firmware(e0s, count):
             some = [0, 3, 584, *range(count - 3, COUNT)]
             assert floor.all(some) == {n: new[n] for n in some}, (count, first, what)
             assert floor.length() in (COUNT * SIZE, (COUNT + 1) * SIZE)         # (+ 1: the last one was saved; never read)
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize("last", [865, 868])
+def test_a_file_from_our_earlier_builds(e0s, card, last):
+    """Builds before 2027-01-01 made the file 869 records long: what is saved above 832 stays when it gets the four more. With the last one
+    saved (868: no block had it) the file ends with a record of junk, which must not turn up as a saved default of 869."""
+    short = bytearray(e0s[2])                          # the same build with that build's end of the file
+    end, was = (struct.pack("<II", SIZE * n, SIZE * COUNT_WAS) for n in (COUNT, COUNT_WAS))
+    assert short.count(end) == 1
+    k = short.find(end); short[k:k + 8] = was
+    old = Floor(bytes(short), mi.ITEMS, dict(card[0]))
+    saved = {n: record(n) for n in (834, 850, last)}
+    for n, rec in saved.items():
+        old.save(n, rec)
+    assert old.length() == (COUNT_WAS + (last == 868)) * SIZE
+    want = {**old.all(), 833: BLANK, **{n: saved.get(n, BLANK) for n in NEW}}
+    for what, n in (("save", 870), ("save", 5), ("save", 869), ("clear", 866), ("clear", 850)):
+        floor = Floor(e0s[2], mi.ITEMS, dict(old.card))
+        if what == "save":
+            floor.save(n, record(n, 1))
+        else:
+            floor.clear(n)
+        floor.boot()
+        assert floor.length() in (COUNT * SIZE, (COUNT + (last == 868)) * SIZE)          # (+ 1: junk behind the last number, never read)
+        assert floor.all(range(COUNT)) == {**want, n: record(n, 1) if what == "save" else BLANK}, (what, n)
 
 
 @pytest.mark.firmware
@@ -257,19 +283,19 @@ def test_stock_numbers_save_as_before(e0s, card):
 def test_no_block_and_far_numbers_change_nothing(e0s, card):
     floor = Floor(e0s[2], mi.ITEMS, dict(card[0]))
     floor.save(834, record(834))
-    was, length = floor.all(range(870)), floor.length()
-    for n in (833, 869, 870, 1411, 1412, 4096, 0xFFFF):
+    was, length = floor.all(range(COUNT + 1)), floor.length()
+    for n in (833, COUNT, COUNT + 1, 1411, 1412, 4096, 0xFFFF):
         floor.save(n, record(n)); floor.clear(n)
         assert floor.length() == length
     floor.boot()
-    assert floor.all(range(870)) == was
+    assert floor.all(range(COUNT + 1)) == was
 
 
 @pytest.mark.firmware
 def test_power_cut_at_any_write(e0s, card):
     """The first save of a new number, cut off after each count of written sectors: the file is the old or the new one, never a mix."""
     base = Floor(e0s[2], mi.ITEMS, dict(card[0]))
-    some = [0, 1, 120, 422, 700, 831, 832, 833, 834, 835, 868]
+    some = [0, 1, 120, 422, 700, 831, 832, 833, 834, 835, MAX]
     old, new = base.all(some), {**base.all(some), 834: record(834)}
     before = dict(base.card)
     base.sectors = 0; base.save(834, record(834))
@@ -297,7 +323,7 @@ def test_power_cut_at_any_write(e0s, card):
 def test_back_to_stock_and_forth(e0s, card):
     """Stock firmware on a card with the longer file: every stock default is there, saves work; and ours are still there after it."""
     ours = Floor(e0s[2], mi.ITEMS, dict(card[0]))
-    ours.save(834, record(834)); ours.save(868, record(868))
+    ours.save(834, record(834)); ours.save(MAX, record(MAX))
     old = ours.all()
     for k, items in ((0, mi.OLD_ITEMS), (1, mi.ITEMS)):                         # stock, and the numbers only
         other = Floor(e0s[k], items, dict(ours.card))
@@ -306,18 +332,18 @@ def test_back_to_stock_and_forth(e0s, card):
         want = {**old, 300: record(300), 1: BLANK, 832: record(832)}
         assert other.all() == want
         back = Floor(e0s[2], mi.ITEMS, other.card)
-        assert back.all() == want and back.read(834) == record(834) and back.read(868) == record(868) and back.read(835) == BLANK
+        assert back.all() == want and back.read(834) == record(834) and back.read(MAX) == record(MAX) and back.read(835) == BLANK
 
 
 @pytest.mark.firmware
 def test_reset_clears_them_too(e0s, card):
-    """The start-up that makes the file anew (first start, or the reset keys): 869 blank records."""
+    """The start-up that makes the file anew (first start, or the reset keys): a blank record for every number."""
     fresh = Floor(e0s[2], mi.ITEMS, {})
-    assert fresh.length() == COUNT * SIZE and all(v == BLANK for v in fresh.all(range(869)).values())
+    assert fresh.length() == COUNT * SIZE and all(v == BLANK for v in fresh.all(range(COUNT)).values())
     floor = Floor(e0s[2], mi.ITEMS, dict(card[0]))
     floor.save(834, record(834))
     floor.boot(reset=True)
-    assert all(v == BLANK for v in floor.all(range(869)).values())
+    assert all(v == BLANK for v in floor.all(range(COUNT)).values())
 
 
 @pytest.mark.firmware
@@ -333,4 +359,4 @@ def test_flags():
     for env in ({"NAM_KEY_NEW_DEFAULTS": "1"}, {"NAM_KEY_NEW_IDS": "1", "NAM_KEY_NEW_DEFAULTS": "1", "NAM_KEY_STUDIO": "1"}):
         r = subprocess.run([sys.executable, "-c", "import more_ids as m; print(len(m.code()[0]), m.DEFAULTS, len(m.sites()))"],
                            cwd=t.FLOOR, env={**os.environ, **env}, capture_output=True, text=True)
-        assert r.stdout.split() == ["252", "True", "5"], r.stderr
+        assert r.stdout.split() == ["264", "True", "5"], r.stderr

@@ -83,7 +83,9 @@ KEY_CUT_OFF = os.environ.get("NAM_KEY_CUT_OFF") == "1"     # the key's cuts leav
 KEY_TITLE = os.environ.get("NAM_KEY_TITLE") == "1"     # picker names Model.picker; title / icon: key_title_arm.py
 FOLDER = (3, "Sidechain" if KEY_TITLE else "Sidechain/Key")   # category 3 = Dynamics (Mono, Stereo, Legacy): its 4th
 #                                              folder
-# Preset id: fixed (saved presets name it). Ids must be <= 832 (a reverse map of 833 entries, FINDINGS.md); stock
+# Preset id: fixed (saved presets name it). The builder (K) sets NAM_KEY_NEW_IDS_ALL=1: there every block but Hard Gate Key's mono one (382) has a
+# number above stock's (more_ids.py), and no stock model goes. The numbers in this file are the ones without it. Those
+# must be <= 832 (a reverse map of 833 entries, FINDINGS.md); stock
 # leaves 380..383, 516..518, 572, 605, 768 free; NAM takes 380 (A2 Lite), 383 / 517 (A2 Full), 516, 572 (Lite 16 / 14), 768 (Pedal).
 # With those gone, a model takes the id of a stock Legacy model (RECLAIM; not with
 # NAM_KEY_NEW_IDS_ALL=1, which has numbers of our own for them): the stock model's Table 1 row goes, so its name has no preset id, and its item leaves the browser
@@ -99,7 +101,8 @@ RECLAIM = {435: "HD2_DM4VettaComp", 436: "HD2_DM4VettaJuice",
            428: "HD2_DM4OctaveFuzz", 429: "HD2_DM4Overdrive", 431: "HD2_DM4Screamer", 434: "HD2_DM4TubeDrive",
            453: "HD2_M1380AFlanger", 454: "HD2_M13ACFlanger",
            455: "HD2_MM4AnalogChorus", 456: "HD2_MM4AnalogFlanger", 457: "HD2_MM4BarberpolePhaser", 458: "HD2_MM4BiasTremolo"}
-# Ids of stock models that no menu shows: the Key model takes its own stock model's id (Transient Shaper, never released).
+# Ids of stock models that no menu shows: the Key model takes its own stock model's id (Transient Shaper, never released; not with
+# NAM_KEY_NEW_IDS_ALL=1).
 HIDDEN = {586: "HD2_CompressorTransientShaperMono", 587: "HD2_CompressorTransientShaperStereo"}
 COST_PRE = 10                                 # Front's added copy or sum (one 16-sample loop)
 COST_TAP, COST_FILT = 25, 55                  # InputTap at most 315 instructions a call (~0.2% of a DSP, ~19 units

@@ -4,7 +4,7 @@ Needs the stock Floor 3.80.0 file (HX_FLOOR_HXF) and unicorn. Entry 0 is built w
 runs on both (and on stock), for every number: 0..832, 833 ("no block"), the new ones, the unused ones behind them, and far too large ones.
 With NAM_KEY_NEW_DEFAULTS=1 in the environment the build with that flag is checked the same way.
 HX_MORE_IDS_PAIR=without.hxf:with.hxf checks two finished builds instead (every Sidechain block in them, not LA Studio Comp alone).
-With NAM_KEY_NEW_IDS_ALL=1 in the environment all 32 blocks are on numbers of their own: the same checks for each.
+With NAM_KEY_NEW_IDS_ALL=1 in the environment 37 blocks are on numbers of their own, as in the builder's K: the same checks for each.
 """
 import os
 import struct
@@ -25,7 +25,7 @@ ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_SIDECHAIN": "1",
        "NAM_KEY_STUDIO": "1", "NAM_TABLES_SDRAM": "1", "BROWSE": "1"}      # (BROWSE: an Unbound page, as every mix has)
 if mi.ALL:
     ENV.update({f"NAM_{x}": "1" for x in ("KEY_COMP", "KEY_ENVF", "KEY_SWELL", "KEY_HORIZON", "KEY_ROCHESTER", "KEY_KINKY", "KEY_SQUEEZE", "KEY_3BAND",
-                                          "KEY_OPTO", "KEY_DELAY", "KEY_FLANGER", "KEY_SWELL_DELAY", "DB_PACK")})
+                                          "KEY_OPTO", "KEY_DELAY", "KEY_FLANGER", "KEY_SWELL_DELAY", "KEY_NOISE", "KEY_TRANSIENT", "DB_PACK")})
 # our number: (the number the block had, the stock block it is made from)
 MOVED = {834: (422, 120), 835: (423, 125)}             # LA Studio Comp Key; Fuzz Pi, Heavy Dist; the stock LA Studio Comp
 if mi.ALL:                                             # Deluxe Comp, Mutant, Mystery, Autofilter, Autoswell, Horizon Gate, Rochester, Kinky,
@@ -33,8 +33,9 @@ if mi.ALL:                                             # Deluxe Comp, Mutant, My
         (435, 119), (436, 124), (449, 137), (450, 139), (442, 138), (443, 140), (451, 300), (452, 301), (415, 361), (416, 362),
         (430, 597), (433, 598), (420, 557), (421, 558), (418, 476), (419, 477), (424, 121), (425, 126), (426, 367), (427, 368),
         (428, 651), (429, 652), (431, 77), (434, 85), (453, 304), (454, 305), (455, 345), (456, 346), (457, 347), (458, 348)])})
+    MOVED.update({866: (381, 123), 867: (605, 128), 868: (518, 127), 869: (586, 586), 870: (587, 587)})    # Noise Gate, Hard Gate Stereo, Transient Shaper
 OURS, LEGACY, SRC = tuple(MOVED), tuple(x for x, _ in MOVED.values()), tuple(x for _, x in MOVED.values())
-FAR = [869, 870, 1023, 1024, 4096, 0xFFFF, 0x10000, 0x7FFFFFFF, 0xFFFFFFFF]
+FAR = [mi.COUNT, mi.COUNT + 1, 1023, 1024, 4096, 0xFFFF, 0x10000, 0x7FFFFFFF, 0xFFFFFFFF]
 OLD = [n for n in range(834) if n not in LEGACY] + FAR  # every number that has to answer as before: 833 and the far ones too
 SPARE = list(range(max(OURS) + 1, mi.COUNT))                     # known to the tables now, no block's: as the free numbers below 833
 BODY = 0x20004000                                      # scratch for the emulated code
@@ -176,11 +177,11 @@ def test_the_code_without_firmware():
     capstone = pytest.importorskip("capstone")
     md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_THUMB | capstone.CS_MODE_MCLASS)
     for rn in range(6):
-        for v in (832, 868):
+        for v in (832, mi.MAX):
             (i,) = md.disasm(mi.cmp_w(rn, v), 0)
             assert (i.mnemonic, i.op_str) == ("cmp.w", f"r{rn}, #{v:#x}")
     blob, at = mi.code()
-    assert (len(blob), len(at)) == ((252, 5) if mi.DEFAULTS else (188, 6)) and list(at) == list(mi.sites())
+    assert (len(blob), len(at)) == ((264, 5) if mi.DEFAULTS else (188, 6)) and list(at) == list(mi.sites())
     assert len(mi.LIMITS) + len(mi.SMALL) + len(mi.AMP_FILE) + 3 == 32
     assert sorted(mi.IDS.values()) == list(OURS) and mi.NONE not in mi.IDS.values() and max(mi.IDS.values()) <= mi.MAX
     assert mi.pid("HD2_CompressorLAStudioCompKeyMono", 422) == (834 if mi.ENABLED else 422)
@@ -191,8 +192,9 @@ def test_the_code_without_firmware():
                                        cwd=FLOOR, env={**os.environ, "NAM_SIDECHAIN": "1", **env}, capture_output=True, text=True, check=True).stdout))
     old, new = ask({**flags, "NAM_KEY_NEW_IDS": "0", "NAM_KEY_NEW_IDS_ALL": "0"}), ask(flags)
     got = {new[n][0]: old[n] for n in new if new[n][0] != old[n][0]}
-    assert sorted(got) == list(range(834, 866)) and all(got[k] == (a, b if a not in (435, 436) else None) for k, (a, b) in MOVED.items())
-    assert sorted(p for p, _ in new.values() if p < 833) == [381, 382, 518, 586, 587, 605]             # (518: 383 with upstream's NAM blocks. These were free, or are the block's own)
+    first = (435, 436, 381, 605, 518)                  # (the first blocks don't name their stock model's number)
+    assert sorted(got) == list(range(834, 871)) and all(got[k] == (a, b if a not in first else None) for k, (a, b) in MOVED.items())
+    assert [p for p, _ in new.values() if p < 833] == [382]                                            # (Hard Gate Key: free in stock)
 
 
 @pytest.mark.firmware
@@ -248,8 +250,8 @@ def test_start_up_fills_the_tables_at_home(units):
     t1 = on.u32(sm.TAB1_BASE_PTRS[0]) - 0x28000000
     assert all(t1 <= i < t1 + 12 * 1000 or mi.HOME - 0x28000000 <= i < mi.HOME_END - 0x28000000 for i in changed), "a stray write"
     for n in range(833):
-        if n in LEGACY:                              # the Legacy effects have their numbers again
-            assert on.map[n] == stock.map[n] and on.kind[n][:14] == stock.kind[n][:14] and off.map[n] != on.map[n]
+        if n in LEGACY:                              # the Legacy effects have their numbers again; 381, 518, 605 are free, 586 and 587 in no menu
+            assert on.map[n] == stock.map[n] and (on.kind[n] or b"")[:14] == (stock.kind[n] or b"")[:14] and off.map[n] != on.map[n]
         else:
             assert (on.map[n], on.kind[n]) == (off.map[n], off.kind[n]), n
     for new, old in zip(OURS, LEGACY):
@@ -401,7 +403,7 @@ def test_saved_defaults_of_amps_and_cabs(units):
         for n in range(0, 833, 7):
             assert defaults(on, fn, n, 0, *args) == defaults(off, fn, n, 0, *args), (hex(fn), n)
         assert defaults(on, fn, amp, 0, *args)[0]      # (a preamp's: the file is asked)
-        for n in (*OURS, 866, 868, 869):
+        for n in (*OURS, *SPARE, mi.COUNT):
             for second in (0, 833):
                 asked, rec = defaults(on, fn, n, second, *args)
                 assert asked == [] and rec == (NO_DEFAULT if fn == 0x28126FDC else b"\xaa" * 0x122)

@@ -35,8 +35,8 @@ Comp more (4 and 7%), since its crossover filters are there twice.
 
 | Folder | Block | Mono | Cost | Stereo | Cost |
 |---|---|---|---|---|---|
-| Dynamics | Hard Gate | 382 | 115 → 250 | 518 | 218 → 353 |
-| Dynamics | Noise Gate | 381 | 150 → 285 | 605 | 190 → 325 |
+| Dynamics | Hard Gate | 382 | 115 → 250 | 868 | 218 → 353 |
+| Dynamics | Noise Gate | 866 | 150 → 285 | 867 | 190 → 325 |
 | Dynamics | Deluxe Comp | 836 | 175 → 320 | 837 | 297 → 497 |
 | Dynamics | Autoswell | 844 | 180 → 325 | 845 | 215 → 415 |
 | Dynamics | Horizon Gate | 846 | 300 → 445 | 847 | 500 → 700 |
@@ -46,7 +46,7 @@ Comp more (4 and 7%), since its crossover filters are there twice.
 | Dynamics | Red Squeeze | 852 | 897 → 1042 | 853 | 1223 → 1423 |
 | Dynamics | 3-Band Comp | 854 | 400 → 765 | 855 | 800 → 1440 |
 | Dynamics | Ampeg Opto Comp | 856 | 600 → 755 | 857 | 950 → 1170 |
-| Dynamics | Transient Shaper | 586 | 2150 → 2295 | 587 | 3950 → 4150 |
+| Dynamics | Transient Shaper | 869 | 2150 → 2295 | 870 | 3950 → 4150 |
 | Filter | Mutant Filter | 838 | 179 → 324 | 839 | 263 → 463 |
 | Filter | Mystery Filter | 840 | 181 → 326 | 841 | 261 → 461 |
 | Filter | Autofilter | 842 | 280 → 425 | 843 | 425 → 625 |
@@ -56,10 +56,13 @@ Comp more (4 and 7%), since its crossover filters are there twice.
 | Delay | Vintage Swell | 864 | 405 → 550 | 865 | 730 → 930 |
 
 - **Numbers above 832** are new. Stock knows 0 to 832, and 833 means "no block"; the free ones below are nearly all in use by the NAM blocks. The builder
-  moves the two tables that are indexed by the number and raises the checks (`more_ids.py`); saved user defaults work for them too. The first four numbers
-  are free ones of stock (381, 382, 518, 605).
-- **Transient Shaper** (586, 587) is a finished block of Line 6's that no list of the Floor shows. The Sidechain version takes its two numbers, the
-  only stock blocks that go. In the stereo one Attack and Sustain worked on the left side only; here they work on both.
+  moves the two tables that are indexed by the number and raises the checks (`more_ids.py`); saved user defaults work for them too. Only Hard Gate's mono
+  block has a free number of stock's (382).
+- **Five numbers moved on 2027-01-01**, because HXtra bass has blocks on the old ones: Noise Gate (was 381, stereo 605), Hard Gate Stereo (518),
+  Transient Shaper (586, stereo 587). A preset saved with one of these five on an earlier build doesn't find it on a later one: take the block out of the preset
+  before the update, and put it in again after it.
+- **Transient Shaper** is a finished block of Line 6's (586, 587) that no list of the Floor shows; it stays as it is. In the stereo one Attack and Sustain
+  work on the left side only; in the Sidechain version they work on both.
 - **3-Band Comp Stereo** is a copy of the stock block after the builder has fixed its fault ([STOCK_3BAND.md](STOCK_3BAND.md)), so here too the low
   band's crossover follows Lo X Freq on both sides.
 

@@ -5,7 +5,7 @@ Stock 3.80.0 knows the numbers 0..832; 833 (0x341) means "no block" (a cab slot 
   MAP    0x284c8758  number -> the model's name index: filled with -1, then from Table 1 at start-up (0x28134d84)
   ITEMS  0x284e575c  number -> the model's menu item, 0 = none: .bss, filled from the menus at start-up (0x2813e6f4)
 Both have 833 words, with other variables behind them. Here they move to HOME, in seg2's unused copy of Entry 2 (as the model tables,
-NAM_TABLES_SDRAM=1), with 869 words: 0..MAX. ITEMS starts as zeros there, as in .bss.
+NAM_TABLES_SDRAM=1), with 873 words: 0..MAX. ITEMS starts as zeros there, as in .bss.
 
 The uses of a number that check it, `cmp.w rN, #832; bhi` (32 of them):
   LIMITS   22 get MAX for 832. 833 gets past them now, and finds item 0: each goes on where the bhi went (tests/test_floor_more_ids.py)
@@ -35,16 +35,22 @@ import save_guard_arm as sg
 ENABLED = os.environ.get("NAM_KEY_NEW_IDS") == "1"
 DEFAULTS = os.environ.get("NAM_KEY_NEW_DEFAULTS") == "1"                              # saved defaults for them too (needs ENABLED)
 ALL = os.environ.get("NAM_KEY_NEW_IDS_ALL") == "1"                                    # the other 30 blocks too (needs ENABLED)
-STOCK_MAX, NONE, MAX = 832, 833, 868                  # (MAX: a Thumb-2 immediate; 834..865 for all 32 blocks on Legacy numbers)
+STOCK_MAX, NONE, MAX = 832, 833, 872                  # (MAX: a Thumb-2 immediate; 834..870 are in use)
 COUNT = MAX + 1
+COUNT_WAS = 869                                        # the defaults' file as builds before 2027-01-01 made it (MAX 868)
 # saved presets name them: fixed
 IDS = {"HD2_CompressorLAStudioCompKeyMono": 834, "HD2_CompressorLAStudioCompKeyStereo": 835}
 # NAM_KEY_NEW_IDS_ALL=1: the other blocks that took a Legacy effect's number, mono and stereo, 836..865
 REST = ("CompressorDeluxeComp", "FilterMutantFilter", "FilterMysterFilter", "FilterAutoFilter", "CompressorAutoSwell", "GateHorizonGate",
         "CompressorRochesterComp", "CompressorKinkyComp", "CompressorRedSqueeze", "Compressor3BandComp", "CompressorOptoComp",
         "DelayDuckedDelay", "FlangerDynamixFlanger", "DelaySwellAdriatic", "DelaySwellVintageDigital")
+# ... and the five on stock's free or hidden numbers 381, 605, 518, 586, 587, moved on 2027-01-01: HXtra bass has blocks of its own there
+# (https://github.com/Suddl3/hx-unbound/pull/14). Hard Gate's mono one stays on 382, which it doesn't use
+FIVE = {"HD2_GateNoiseGateKeyMono": 866, "HD2_GateNoiseGateKeyStereo": 867, "HD2_GateHardGateKeyStereo": 868,
+        "HD2_CompressorTransientShaperKeyMono": 869, "HD2_CompressorTransientShaperKeyStereo": 870}
 if ALL:
     IDS.update({f"HD2_{n}Key{w}": 836 + 2 * k + s for k, n in enumerate(REST) for s, w in enumerate(("Mono", "Stereo"))})
+    IDS.update(FIVE)
 OLD_MAP, OLD_ITEMS = 0x284C8758, 0x284E575C
 HOME, HOME_END = 0x28011000, 0x28013000                # after the model tables' region (docs/firmware_map.json)
 MAP, ITEMS = HOME, HOME + 0x1000
@@ -148,7 +154,8 @@ def _defaults(a):
     blank records ("none saved") from the file's end up to MAX, in the same open file: the file changes as a whole or not at all, as with any
     save. NUM2 began at 833 whatever the length: 812..832 became zeros, and a record that begins with 0 is "one is saved" (stock leaves such
     a gap too when a number far behind the end is saved). It begins at 833 at the latest: stock lets a file grow by a record of junk when its
-    last one is saved. Reading needs nothing: behind the end of the file is "none saved"."""
+    last one is saved. A file of an earlier build of ours (COUNT_WAS records) keeps them all: there the blank ones begin behind its last. Reading
+    needs nothing: behind the end of the file is "none saved"."""
     PC = 15
     a.label("W"); a.raw(sg.mov(1, 5)); a.ldr_lit(2, "W_va"); a.raw(bytes.fromhex("01e0"))                # b over the next two
     a.label("K"); a.raw(sg.mov(1, 4)); a.ldr_lit(2, "K_va")
@@ -157,6 +164,7 @@ def _defaults(a):
     a.ldr_lit(0, "end"); a.raw(eg.cmp_reg(1, 0)); a.bcc(HS, "refuse")
     a.raw(bytes.fromhex("76b5"))                       # push {r1, r2, r4, r5, r6, lr}
     a.ldr_lit(4, "out"); a.raw(bytes.fromhex("256b")); a.raw(eg.cmp_reg(5, 0)); a.bcc(HS, "long")        # ldr r5, [r4, #0x30]: the length
+    a.ldr_lit(6, "end_was"); a.raw(eg.cmp_reg(5, 6)); a.bcc(LO, "older"); a.raw(sg.mov(3, 6)); a.label("older")
     a.raw(eg.cmp_reg(5, 3)); a.bcc(LO, "short"); a.raw(sg.mov(5, 3)); a.label("short")                   # r5 where the blank ones begin
     a.ldr_lit(6, "blank"); a.raw(sg.mov(0, 6)); a.raw(sg.movs(1, 0)); a.raw(sg.movw(2, RECORD)); a.ldr_lit(3, "memset"); a.raw(sg.blx(3))
     a.raw(sg.movs(0, 8)); a.raw(eg.strb(0, 6, 0)); a.raw(sg.movs(0, 0xFF))
@@ -172,7 +180,7 @@ def _defaults(a):
     a.raw(sg.movs(2, 0)); a.ldr_lit(0, "out"); a.ldr_lit(PC, "seek_va")
     a.label("refuse"); a.raw(bytes.fromhex("0c32" "1047"))                            # adds r2, #12; bx r2: to the close
     for name, v in (("W_va", 0x28126FB0 | 1), ("K_va", 0x281271C0 | 1), ("end833", RECORD * STOCK_COUNT), ("end", RECORD * COUNT),
-                    ("out", OUT), ("memset", MEMSET | 1), ("seek_va", SEEK | 1), ("write", WRITE | 1)):
+                    ("end_was", RECORD * COUNT_WAS), ("out", OUT), ("memset", MEMSET | 1), ("seek_va", SEEK | 1), ("write", WRITE | 1)):
         a.word(name, v)
 
 
