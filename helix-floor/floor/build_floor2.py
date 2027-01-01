@@ -116,6 +116,8 @@ Every mix has a fault of the stock stereo 3-Band Comp fixed (stage_3band_fix.py:
 NAM_3BAND_FIX=0 builds the mix with the block as in stock (the name ends in _NO3BANDFIX).
 Every mix has a fault of the stock stereo Horizon Drive fixed (stage_hdrive_fix.py: Gate Range reaches the left side too).
 NAM_HDRIVE_FIX=0 builds the mix with the block as in stock (the name ends in _NOHDRIVEFIX).
+Every mix has two USB faults of Line 6's fixed (stage_usb_fix.py: the stall and the click with an editor connected).
+NAM_USB_FIX=0 builds the mix with the audio core as in stock (the name ends in _NOUSBFIX).
 Every mix with NAM Full and the new screens (nam_features: F and L) also has the NAM features, NAM_FEATURES: the NAM
 amp list (amp_list.py), "Used by NAM Full" (full_note.py), NAM in violet (Look A's violet parts) and the version knob
 (version_knob.py). Any of them =0 in the shell builds such a mix without it and what needs it (nam_features_off), to
@@ -235,7 +237,8 @@ MIX_BASE_ENV = {"NAM_KERNEL": "nam_floor5", "NAM_MAX_BLOCKS": "16", "NAM_DIAG": 
                 "BROWSE": "1",               # browsing settings (stage_browse.py): likewise, each at Default until changed
                 "NAM_PC_VOLUME": "1",        # the Powercab volume (powercab_vol.py): likewise, Off until a cab's source is set
                 "NAM_3BAND_FIX": "1",       # the stock stereo 3-Band Comp: Lo X Freq reaches the left side too (stage_3band_fix.py)
-                "NAM_HDRIVE_FIX": "1"}       # the stock stereo Horizon Drive: Gate Range reaches the left side too (stage_hdrive_fix.py)
+                "NAM_HDRIVE_FIX": "1",       # the stock stereo Horizon Drive: Gate Range reaches the left side too (stage_hdrive_fix.py)
+                "NAM_USB_FIX": "1"}          # two USB faults of the stock audio core, fixed (stage_usb_fix.py)
 MIX_TOGGLE_ENV = {"P": {"NAM_PEDAL": "1", "NAM_LAYERS": "1"},
                   "M": {k: _STORE_ENV[k] for k in ("NAM_DSP_METER", "NAM_FOCUS_VIEW", "NAM_EMMC_ART")},
                   "N": {"NAM_NAMES": _STORE_ENV["NAM_NAMES"]},
@@ -252,7 +255,8 @@ MIX_KEEP = ("NAM_STAGE_DIR", "NAM_AMP_LIST", "NAM_FULL_NOTE", "NAM_VIOLET",    #
             "NAM_PATH_NOTE",                 # (path_note.py: "Used by NAM Full" on the stock's screens; =0 leaves it out)
             "NAM_PC_VOLUME",                                                   # (powercab_vol.py: =0, a mix without it)
             "NAM_3BAND_FIX",                                                  # (stage_3band_fix.py: =0, the block as in stock)
-            "NAM_HDRIVE_FIX")                                                  # (stage_hdrive_fix.py: =0, the block as in stock)
+            "NAM_HDRIVE_FIX",                                                  # (stage_hdrive_fix.py: =0, the block as in stock)
+            "NAM_USB_FIX")                                                     # (stage_usb_fix.py: =0, USB as in stock)
 # The NAM features: the NAM amp list (amp_list.py: NAM's captures in the model list, its own row in Look A's rail), "Used
 # by NAM Full" on path 2 (full_note.py), NAM in violet (Look A's nam_note_violet parts) and the version knob
 # (version_knob.py). On in every mix that can carry them, nam_features: NAM Full (F: the amp list takes over the boot
@@ -919,8 +923,8 @@ def _main():
                        and not (twin and k == fn_overlay.ENV))
         for k in shell:
             del os.environ[k]
-        no_metro, no_browse, no_pcvol, no_fix3, no_fixh = (os.environ.get(k) == "0" for k in (
-            "METRONOME", "BROWSE", "NAM_PC_VOLUME", "NAM_3BAND_FIX", "NAM_HDRIVE_FIX"))
+        no_metro, no_browse, no_pcvol, no_fix3, no_fixh, no_usbfix = (os.environ.get(k) == "0" for k in (
+            "METRONOME", "BROWSE", "NAM_PC_VOLUME", "NAM_3BAND_FIX", "NAM_HDRIVE_FIX", "NAM_USB_FIX"))
         nam_asked = [k for k in NAM_FEATURES if os.environ.get(k) == "1"]
         if nam_asked and not nam_features(mix):
             sys.exit(NAM_FEATURES_NEED.format(asked=", ".join(k + "=1" for k in nam_asked),
@@ -948,6 +952,9 @@ def _main():
         if no_fixh:                          # NAM_HDRIVE_FIX=0: the stereo Horizon Drive as in stock
             os.environ["NAM_HDRIVE_FIX"] = "0"
             print("build_floor2: NAM_HDRIVE_FIX=0: this mix with the stock stereo Horizon Drive")
+        if no_usbfix:                        # NAM_USB_FIX=0: the audio core's USB code as in stock
+            os.environ["NAM_USB_FIX"] = "0"
+            print("build_floor2: NAM_USB_FIX=0: this mix with stock's USB faults")
         print(f"build_floor2: --mix {mix or 'none'} (the web builder's environment)" +
               (f"; removed from the shell's: {', '.join(shell)}" if shell else ""))
     elif any(os.environ.get(k) == "1" for k in NAM_FEATURES):
@@ -1033,6 +1040,8 @@ def _main():
         out = out[:-4] + "_NO3BANDFIX.hxf"
     if mix is not None and os.environ.get("NAM_HDRIVE_FIX") == "0" and "-o" not in argv:
         out = out[:-4] + "_NOHDRIVEFIX.hxf"
+    if mix is not None and os.environ.get("NAM_USB_FIX") == "0" and "-o" not in argv:
+        out = out[:-4] + "_NOUSBFIX.hxf"
     b = os.path.join(ROOT, "build", FN6C_BUILDS[FULL_FLAG][2]) if fn6c else os.path.join(ROOT, "build")
     if fn6c:
         sys.stdout = _Tee(sys.stdout, open(out + ".log", "w", encoding="utf-8"))
@@ -1248,6 +1257,10 @@ def _main():
     if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
         import stage_browse                  # sites must still not have touched
         print(stage_browse.apply_l6ia(s4, s4))
+    if os.environ.get("NAM_USB_FIX") == "1":     # two USB faults of the stock audio core (stage_usb_fix.py, docs/STOCK_USB.md),
+        import stage_usb_fix                 # after the metronome, which appends to that core's segment
+        print(stage_usb_fix.apply_l6ia(s4, s4))
+        assert "ALL OK" in bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)

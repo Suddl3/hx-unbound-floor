@@ -4441,6 +4441,26 @@
    "evidence_note": "EMU: test_metro_boot.py on the METRONOME=1 MNLFI image; MNLFI and the mix with no options ran on a Floor (2026-12-18)"
   },
   {
+   "id": "usb-fix-code",
+   "space": "arm",
+   "start": "0x20000140",
+   "end": "0x2000016c",
+   "owner": "usb-fix",
+   "what": "The USB click fix's three pieces (44 B), called from the audio core's USB and I2S interrupts, in an empty stretch of segment 3 (0x20000128..0x20000400: zeros; nothing in the audio core points to the 44 bytes)",
+   "kind": "fixed",
+   "within": "seg3-stock",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "persist": "image",
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "code_check": {
+    "file": "helix-floor/floor/stage_usb_fix.py",
+    "regex": "^CODE, ROOM = (0x[0-9A-Fa-f]+)",
+    "field": "start"
+   }
+  },
+  {
    "id": "metro-m0-engine",
    "space": "arm",
    "start": "0x20006754",
@@ -4807,6 +4827,118 @@
    "evidence": "STOCK",
    "evidence_note": "EMU test_look_boot.py sound()",
    "stock_sha": "21dc599ede2b67e6"
+  },
+  {
+   "id": "usb-fix-request-reader",
+   "space": "arm",
+   "addr": "0x2000137c",
+   "len": 100,
+   "stock": "the audio core's reader of a USB control request (whole function)",
+   "becomes": "the reader again, but a request the controller no longer holds is not answered; and `pending`, called from the two checks",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "decf7f5561cf24c9"
+  },
+  {
+   "id": "usb-fix-one-more-1",
+   "space": "arm",
+   "addr": "0x200019ba",
+   "len": 4,
+   "stock": "ldrb r3, [r5]; cmp r3, #0 (control task: one more request?)",
+   "becomes": "bl 0x200013ba (pending: only while the controller holds one)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "e1b3ea8ac7081f6c"
+  },
+  {
+   "id": "usb-fix-one-more-2",
+   "space": "arm",
+   "addr": "0x200019ec",
+   "len": 4,
+   "stock": "ldrb r3, [r5]; cmp r3, #0 (control task: one more request?)",
+   "becomes": "bl 0x200013ba (pending: only while the controller holds one)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "e1b3ea8ac7081f6c"
+  },
+  {
+   "id": "usb-fix-packet-in",
+   "space": "arm",
+   "addr": "0x20001696",
+   "len": 4,
+   "stock": "lsls r3, r3, #1; str r1, [r2, r3] (USB interrupt: a finished packet from the computer)",
+   "becomes": "bl 0x20000140 (the same, then let the I2S interrupt in)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "36135f58df4e98e6"
+  },
+  {
+   "id": "usb-fix-packet-out",
+   "space": "arm",
+   "addr": "0x20001700",
+   "len": 4,
+   "stock": "lsls r3, r3, #1; str r1, [r2, r3] (USB interrupt: a finished packet to the computer)",
+   "becomes": "bl 0x20000140 (the same, then let the I2S interrupt in)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "36135f58df4e98e6"
+  },
+  {
+   "id": "usb-fix-more-work",
+   "space": "arm",
+   "addr": "0x200015b4",
+   "len": 4,
+   "stock": "movs r2, #0xa2; movs r3, #0xa4 (USB interrupt: any more work?)",
+   "becomes": "bl 0x2000014e (let the I2S interrupt in, then the same)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "74a15f32f5bf819e"
+  },
+  {
+   "id": "usb-fix-frame-mark",
+   "space": "arm",
+   "addr": "0x20004716",
+   "len": 4,
+   "stock": "ldr r3, [r4, #0xc]; str r2, [r4, #0x14] (I2S interrupt: the first frame mark)",
+   "becomes": "bl 0x2000015c (three empty words into the queue, then the same)",
+   "owner": "usb-fix",
+   "when": "NAM_USB_FIX=1 (every --mix and web build)",
+   "installed": "build",
+   "asserts_stock": true,
+   "source": "helix-floor/floor/stage_usb_fix.py",
+   "evidence": "EMU",
+   "evidence_note": "the audio core's code in an emulator (tests/test_usb_fix.py); the same bytes on stock ran on a Floor (2026-12-24)",
+   "stock_sha": "cea65d92c3a26a86"
   },
   {
    "id": "look-a-home-paint",
@@ -19644,7 +19776,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1180",
+   "read_at": "helix-floor/floor/build_floor2.py:1189",
    "offline_evidence": "test_dsp_opt.py; tests/test_dsp_opt.py (jump_faults)",
    "floor_evidence": "24 groups held up on a Floor, 2 h soak (DSP_OPT.md:7; git b4b3c2a); the Non-Linear pair (nonlin_taps_a/_b) froze a Floor and was dropped 2026-12-08"
   },
@@ -19666,7 +19798,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1191",
+   "read_at": "helix-floor/floor/build_floor2.py:1200",
    "offline_evidence": "test_stage_splash.py",
    "floor_evidence": "boot screen on the test Floor 2026-11-27 (git 09c84fe)"
   },
@@ -19821,7 +19953,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1175",
+   "read_at": "helix-floor/floor/build_floor2.py:1184",
    "offline_evidence": "",
    "floor_evidence": "FOCUS6-14 (FINDINGS.md:924-931), FOCUS17 map 44 px (FINDINGS.md:979), FOCUS26/27"
   },
@@ -19834,7 +19966,7 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1182",
+   "read_at": "helix-floor/floor/build_floor2.py:1191",
    "offline_evidence": "",
    "floor_evidence": "44 in FOCUS26/27"
   },
@@ -20050,10 +20182,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1182-1184",
+   "read_at": "helix-floor/floor/build_floor2.py:1191-1193",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1182-1184"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1191-1193"
   },
   {
    "name": "NAM_DSP_OPT_WITHOUT",
@@ -20064,10 +20196,10 @@
    ],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1182-1184",
+   "read_at": "helix-floor/floor/build_floor2.py:1191-1193",
    "offline_evidence": "",
    "floor_evidence": "",
-   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1182-1184"
+   "set_by": "read through a loop variable, os.environ.get(name), at build_floor2.py:1191-1193"
   },
   {
    "name": "NAM_MAX_STEADY",
@@ -20145,7 +20277,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1061",
+   "read_at": "helix-floor/floor/build_floor2.py:1070",
    "offline_evidence": "",
    "floor_evidence": "meter images 2026-11-06/07 (FINDINGS.md:632,705); 88762000 on the test Floor 2026-11-29",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20157,7 +20289,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:972",
+   "read_at": "helix-floor/floor/build_floor2.py:979",
    "offline_evidence": "fn_meter_proof.py (simulator: same work, exact frames, window = release + 4)",
    "floor_evidence": "",
    "set_by": "build_floor2.py --meter with F sets it for the images stages (images_stage_env); read in fn6_relink.py and fn6b_f0l.py"
@@ -20169,7 +20301,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1060",
+   "read_at": "helix-floor/floor/build_floor2.py:1069",
    "offline_evidence": "",
    "floor_evidence": "diag v1-v4 2026-11-02/03 (FINDINGS.md:571-586)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20181,7 +20313,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1062",
+   "read_at": "helix-floor/floor/build_floor2.py:1071",
    "offline_evidence": "",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20193,7 +20325,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1063",
+   "read_at": "helix-floor/floor/build_floor2.py:1072",
    "offline_evidence": "",
    "floor_evidence": "PROFILE PAIR 2026-11-11 (FINDINGS.md:826)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20205,7 +20337,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1064",
+   "read_at": "helix-floor/floor/build_floor2.py:1073",
    "offline_evidence": "",
    "floor_evidence": "PROFILE 2 2026-11-08 c1fb07a6 (FINDINGS.md:757)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20217,7 +20349,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1065",
+   "read_at": "helix-floor/floor/build_floor2.py:1074",
    "offline_evidence": "",
    "floor_evidence": "2026-11-10 (FINDINGS.md:801)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20229,7 +20361,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1066",
+   "read_at": "helix-floor/floor/build_floor2.py:1075",
    "offline_evidence": "",
    "floor_evidence": "CH1_METER hangs the Floor 2026-11-06 (FINDINGS.md:687)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20241,7 +20373,7 @@
    "needs": [],
    "excludes": [],
    "group": "test-image",
-   "read_at": "helix-floor/floor/build_floor2.py:1046",
+   "read_at": "helix-floor/floor/build_floor2.py:1055",
    "offline_evidence": "",
    "floor_evidence": "hybrid failed 2026-11-07 (stage_main.py:128-129)",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -20255,7 +20387,7 @@
    ],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1187",
+   "read_at": "helix-floor/floor/build_floor2.py:1196",
    "offline_evidence": "test_fn_release.py (test_store_dsp_opt)",
    "floor_evidence": "",
    "set_by": "CLI argument of build_floor2.py (argv), not an environment variable"
@@ -21086,7 +21218,7 @@
    "needs": [],
    "excludes": [],
    "group": "tool",
-   "read_at": "helix-floor/floor/build_floor2.py:1055",
+   "read_at": "helix-floor/floor/build_floor2.py:1064",
    "offline_evidence": "test_fn_release.py",
    "floor_evidence": ""
   },
@@ -21097,7 +21229,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:956",
+   "read_at": "helix-floor/floor/build_floor2.py:963",
    "offline_evidence": "test_stage_metro.py, test_metro_core.py, test_metro_boot.py",
    "floor_evidence": "ran on one Helix Floor (2026-12-18, MNLFI and the mix with no options: the click, the mode, the buttons, again after a restart; on MNLFI also every sound, setting and Click To, a power cut, HX Edit backup and restore, and Restore Global Settings)",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); METRONOME=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"METRONOME\") in build_floor2.py, stage_full.py, stage_main.py and metro_settings.py"
@@ -21137,7 +21269,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:922-923",
+   "read_at": "helix-floor/floor/build_floor2.py:922",
    "offline_evidence": "test_stage_browse.py, test_browse_boot.py, test_browse_core.py, test_browse_presets.py, test_browse_draw.py, tests/test_floor_settings_browse.py",
    "floor_evidence": "none",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); BROWSE=0 in the shell builds a --mix without it, to compare with; read as os.environ.get(\"BROWSE\") in build_floor2.py, browse_settings.py (wanted, which the stages ask)"
@@ -21161,7 +21293,7 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1092",
+   "read_at": "helix-floor/floor/build_floor2.py:1101",
    "offline_evidence": "tests/test_3band_fix.py",
    "floor_evidence": "the same word in another build ran on a Floor (2026-12-25): the stereo block's low band left = right, 0.0 dB; not yet from this branch",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_3BAND_FIX=0 in the shell builds a --mix with the block as in stock, to compare with"
@@ -21173,10 +21305,22 @@
    "needs": [],
    "excludes": [],
    "group": "everyday",
-   "read_at": "helix-floor/floor/build_floor2.py:1096",
+   "read_at": "helix-floor/floor/build_floor2.py:1105",
    "offline_evidence": "tests/test_hdrive_fix.py",
    "floor_evidence": "the same blob in another build ran on a Floor (2026-12-25): left = right on both settings; not yet from this branch",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_HDRIVE_FIX=0 in the shell builds a --mix with the block as in stock, to compare with"
+  },
+  {
+   "name": "NAM_USB_FIX",
+   "default": "on in every builder mix (build_floor2.py --mix's MIX_BASE_ENV, floor-worker.js's BASE_ENV); off in other PC builds",
+   "what": "Two faults of the stock audio core's USB code, both only with an editor session open (STOCK_USB.md): USB stops for about 5 s, and a click in USB playback",
+   "needs": [],
+   "excludes": [],
+   "group": "everyday",
+   "read_at": "helix-floor/floor/build_floor2.py:1260",
+   "offline_evidence": "tests/test_usb_fix.py",
+   "floor_evidence": "the same bytes on stock, and in a build of the mix SPMN, ran on a Floor (2026-12-24): 0 stalls, 0 clicks; a build of this branch has not",
+   "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_USB_FIX=0 in the shell builds a --mix with USB as in stock, to compare with"
   },
   {
    "name": "BROWSE_COMPILE",
@@ -21231,7 +21375,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1201",
+   "read_at": "helix-floor/floor/build_floor2.py:1210",
    "offline_evidence": "test_amp_list.py, test_amp_list_live.py, test_nam_rail.py",
    "floor_evidence": "the kinds, tab filter and same-type pick on a Floor with NAM_VIOLET (2026-12-17/18, image c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -21254,7 +21398,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1218",
+   "read_at": "helix-floor/floor/build_floor2.py:1227",
    "offline_evidence": "test_full_note.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -21266,7 +21410,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1228-1229",
+   "read_at": "helix-floor/floor/build_floor2.py:1237-1238",
    "offline_evidence": "test_path_note.py",
    "floor_evidence": "none yet",
    "set_by": "read from the shell by build_floor2.py --mix (MIX_KEEP)"
@@ -21278,7 +21422,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1200",
+   "read_at": "helix-floor/floor/build_floor2.py:1209",
    "offline_evidence": "test_nam_violet.py, test_nam_rail.py",
    "floor_evidence": "on a Floor 2026-12-17 (image eb75e2d1) and with the tab filter 2026-12-18 (c2eff10d)",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -21290,7 +21434,7 @@
    "needs": [],
    "excludes": [],
    "group": "experimental",
-   "read_at": "helix-floor/floor/build_floor2.py:1226",
+   "read_at": "helix-floor/floor/build_floor2.py:1235",
    "offline_evidence": "test_version_knob.py, test_version_knob_knob3.py",
    "floor_evidence": "none yet",
    "set_by": "build_floor2.py --mix (mix_env, NAM_FEATURES) and the web builder's worker (NAM_FEATURES) for a mix with F and L; =0 in the shell builds such a mix without it and what needs it (nam_features_off), to compare with; =1 on another mix or without --mix is refused up front (NAM_FEATURES_NEED)"
@@ -21342,7 +21486,7 @@
    "order": 1,
    "script": "build_floor2.py flag gates",
    "entry_changed": [],
-   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:962-967)",
+   "what": "NAM_PEDAL needs PAIR+NOSENT; NAM_LAYERS needs PEDAL (build_floor2.py:969-974)",
    "self_checks": "sys.exit",
    "in_builder": false
   },
@@ -21505,6 +21649,16 @@
   },
   {
    "order": 18,
+   "script": "helix-floor/floor/stage_usb_fix.py (NAM_USB_FIX=1: every --mix and web build)",
+   "entry_changed": [
+    0
+   ],
+   "what": "Two faults of the stock audio core's USB code: the stall and the click with an editor connected",
+   "self_checks": "each place holds the stock bytes and, afterwards, the new ones; Entry 0 keeps its size; no other entry changes",
+   "in_builder": true
+  },
+  {
+   "order": 19,
    "script": "build_floor2.py bf.report",
    "entry_changed": [],
    "what": "CHANGES_NAM2.txt",
@@ -21512,7 +21666,7 @@
    "in_builder": false
   },
   {
-   "order": 19,
+   "order": 20,
    "script": "helix-floor/floor/floor_hxf.py pack",
    "entry_changed": [],
    "what": "Pack the one-dinf .hxf with the stock file as donor",
@@ -21520,7 +21674,7 @@
    "in_builder": true
   },
   {
-   "order": 20,
+   "order": 21,
    "script": "build_floor2.py live.json",
    "entry_changed": [],
    "what": "<out>.hxf.live.json (builder hands it out as the developer file)",
@@ -21794,12 +21948,12 @@
  "builder_mixes": [
   {
    "mix": "SPMNLV",
-   "reference_md5": "1dc4f65afb10e45c0616ec24ceaf0c09",
+   "reference_md5": "a1d6bb85f86d7aefab8569738a69bef0",
    "tested_mark": false
   },
   {
    "mix": "SMNLFIV",
-   "reference_md5": "d56ac240889638563def255b384fe75f",
+   "reference_md5": "a78af74ebad4d54a2c80c9b7c2f447ae",
    "tested_mark": false
   }
  ],

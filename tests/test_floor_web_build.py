@@ -670,7 +670,7 @@ def test_full_mix_is_the_store_mix():
             if k in mix_store and k != "NAM_NAMES":
                 assert v == mix_store[k], (mix, k)
     page_only = {"NAM_KERNEL", "NAM_MAX_BLOCKS", "NAM_DIAG", "NAM_TABLES_SDRAM", "NAM_STORE_CMD", "NAM_STORE_EMMC",
-                 "METRONOME", "METRO_MIX", "BROWSE", "NAM_PC_VOLUME", "NAM_3BAND_FIX", "NAM_HDRIVE_FIX",
+                 "METRONOME", "METRO_MIX", "BROWSE", "NAM_PC_VOLUME", "NAM_3BAND_FIX", "NAM_HDRIVE_FIX", "NAM_USB_FIX",
                  *b.NAM_FEATURES}
     assert ({k: v for k, v in b.mix_env("MNLFI").items() if k not in page_only} == mix_store)
     assert ({k: v for k, v in b.mix_env("MNLF").items() if k not in page_only}
@@ -708,6 +708,14 @@ def test_every_mix_has_the_hdrive_fix():
     for mix in page_mixes():
         assert b.mix_env(mix)["NAM_HDRIVE_FIX"] == worker_env(mix)["NAM_HDRIVE_FIX"] == "1", mix
     assert "helix-floor/floor/stage_hdrive_fix.py" in listed()
+
+
+def test_every_mix_has_the_usb_fix():
+    """The stock audio core's two USB faults (NAM_USB_FIX=1, stage_usb_fix.py) are fixed in every build, with no box and no letter."""
+    b = build_floor2()
+    for mix in page_mixes():
+        assert b.mix_env(mix)["NAM_USB_FIX"] == worker_env(mix)["NAM_USB_FIX"] == "1", mix
+    assert "helix-floor/floor/stage_usb_fix.py" in listed()
 
 
 FULL_HAS_PEDAL = "NAM Full already includes NAM Pedal and Lite blocks: switch NAM Pedal and Lite blocks off."
@@ -1010,8 +1018,8 @@ def test_worker_runs_each_mix():
             assert names == ["hxf.py", "stage_slots2.py", "stage_model.py", "stage_kernel.py", "stage_3band_fix.py",
                              "stage_hdrive_fix.py", "stage_main.py",
                              "l6ia_verify.py", "stage_dsp_opt.py"] + ["stage_splash.py"] * ("S" in mix) + \
-                ["stage_look.py"] * ("L" in mix) + ["stage_metro.py", "stage_browse.py", "floor_hxf.py"], (mix, names)
-            assert len(steps) == 12 + ("S" in mix) + ("L" in mix)
+                ["stage_look.py"] * ("L" in mix) + ["stage_metro.py", "stage_browse.py", "stage_usb_fix.py", "floor_hxf.py"], (mix, names)
+            assert len(steps) == 13 + ("S" in mix) + ("L" in mix)
         assert env == worker_env(mix), mix
         assert set(b["left"]) <= {"/work/names.csv"}, (mix, b["left"])
     assert sum(m not in short for m in mixes) == 194 - len(short)
@@ -1066,6 +1074,10 @@ for item in plan:                                    # floor-worker.js build(), 
         if env["BROWSE"] == "1":                         # (likewise)
             nxt = os.path.join(w, f"s{k + 2}.l6ia")
             g["run"]([F + "stage_browse.py", cur, nxt])
+            cur = nxt
+        if env["NAM_USB_FIX"] == "1":                    # (likewise)
+            nxt = os.path.join(w, f"s{k + 3}.l6ia")
+            g["run"]([F + "stage_usb_fix.py", cur, nxt])
             cur = nxt
         g["run"]([F + "floor_hxf.py", "pack", cur, out, "--donor", stock])
     res[mix] = hashlib.md5(open(out, "rb").read()).hexdigest()
