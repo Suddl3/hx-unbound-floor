@@ -22546,7 +22546,7 @@
   {
    "name": "NAM_KEY_NOISE",
    "default": "off (builder K)",
-   "what": "Noise Gate, mono and stereo: 381, 605",
+   "what": "Noise Gate, mono and stereo: 866, 867",
    "needs": [
     "NAM_SIDECHAIN"
    ],
@@ -22729,7 +22729,7 @@
   {
    "name": "NAM_KEY_TRANSIENT",
    "default": "off (builder K)",
-   "what": "Transient Shaper, a stock block that no list shows, on its own numbers, mono and stereo: 586, 587",
+   "what": "Transient Shaper, a copy of a stock block that no list shows, mono and stereo: 869, 870",
    "needs": [
     "NAM_SIDECHAIN",
     "NAM_KEY_PAIRS",
@@ -22828,7 +22828,7 @@
   {
    "name": "NAM_KEY_NEW_IDS_ALL",
    "default": "off (builder K)",
-   "what": "All blocks but the first four on numbers above 832; without it 30 of them would take numbers of stock Legacy effects",
+   "what": "All blocks but the mono Hard Gate (382) on numbers above 832; without it 32 of them would take numbers of stock Legacy effects, and five the numbers HXtra bass has blocks on",
    "needs": [
     "NAM_KEY_NEW_IDS"
    ],
