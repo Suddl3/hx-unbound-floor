@@ -7,8 +7,9 @@ Stages (as build_floor.py, with):
   2. stage_model   NAM_KERNEL=nam_floor4: the instance sizes and SDRAM (0x5800) of the 2-slot kernel
   3. stage_kernel  NAM_KERNEL=nam_floor4: weights streamed on EP DMA channel 1 (KernelCheck first)
   4. stage_main    NAM_MAX_BLOCKS=16: no block cap (all 16 slots stay), max 2 big-slot blocks per DSP
+  (--tag TAG: stage_build_tag, the tag on the boot screen and in Global Settings; docs/BUILD_TAG.md)
 
-usage: build_floor2.py <stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf> [-o out.hxf]
+usage: build_floor2.py <stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf> [-o out.hxf] [--tag TAG]
 
 --full = the FN6c image: NAM A2 Full beside NAM A2 Lite on path 1 (the Full on DSP 0's F0L state, route B), the Full's
 tone knobs and Polarity, the flood ride-out, no host POKE (DSP 0) and the captures store (DSP 1's model_base, ARM 0x13,
@@ -903,6 +904,8 @@ def _main():
     if "--mix" in argv:
         val = argv[argv.index("--mix") + 1]
         if val == "all" or "," in val:
+            if "--tag" in argv:
+                sys.exit("build_floor2: --tag is for one build, not --mix all / A,B,... (the REFERENCE table is untagged)")
             return _mix_builds(stock, page_mixes() if val == "all" else
                                [mix_check("" if m == "none" else m) for m in val.split(",")], argv)
         assert not set(argv) & {FULL_FLAG, "--fn6c", "--diag", "--probe", "--profile", "--profile2", "--cal",
@@ -968,6 +971,10 @@ def _main():
         sys.exit("NAM_LAYERS=1 needs NAM_PEDAL=1 too: the layer code is laid out for the pedal kernel (its saves and spare words); "
                  "a layers build without the pedal is not written or tested yet (only F0L's, in the FN6c images "
                  "stage: FN_F0L_FLAGS)")
+    tag = argv[argv.index("--tag") + 1] if "--tag" in argv else None   # build tag (docs/BUILD_TAG.md)
+    if tag is not None:
+        import stage_build_tag
+        stage_build_tag.check_tag(tag)       # before the long stages
     assert hashlib.md5(open(stock, "rb").read()).hexdigest() == bf.STOCK_MD5, "not the stock Floor 3.80.0 file"
     fn6c = FULL_FLAG in argv or "F" in (mix or "")   # the FN6c image: NAM A2 Full beside Lite, tone knobs, captures store
     assert not (fn6c and any(a in argv for a in ("--diag", "--probe", "--profile", "--profile2", "--cal",
@@ -1248,6 +1255,11 @@ def _main():
     if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
         import stage_browse                  # sites must still not have touched
         print(stage_browse.apply_l6ia(s4, s4))
+    if tag is not None:                      # last, on the finished image: Entry 0's two version strings only
+        bf.run(os.path.join(HERE, "stage_build_tag.py"), s4, s4 + ".tag", "--tag", tag)   # (it checks that)
+        os.replace(s4 + ".tag", s4)
+        if "-o" not in argv:
+            out = out[:-len(".hxf")] + "_" + "".join(c if c.isalnum() else "-" for c in tag) + ".hxf"
     # (the partition guard runs inside floor_hxf.pack below and prints its table into this log)
     rep = bf.report(s0, s4)
     print(rep)
