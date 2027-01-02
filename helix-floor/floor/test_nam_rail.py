@@ -151,7 +151,6 @@ class Floor:
         self.block_pid = None                                    # the block's model (its preset id) as the amp list
         u.hook_add(UC_HOOK_CODE, self.desc, begin=0x28148CCC, end=0x28148CCC)     # reads it; None: no description
         u.hook_add(UC_HOOK_CODE, self.hook)
-        u.hook_add(UC_HOOK_MEM_WRITE, lambda uc, acc, a, n, v, _: self.writes is not None and self.writes.append((a, n)))
         for dsp in (0, 1):
             for cat in range(19):
                 self.w32(TYPE_BITS + 4 * (19 * dsp + cat), nam_bits if cat == 12 else bits)
@@ -171,6 +170,13 @@ class Floor:
             # (a call out of an IT block leaves its state set, and the emulator would skip instructions later)
             uc.reg_write(UC_ARM_REG_XPSR, uc.reg_read(UC_ARM_REG_XPSR) & ~0x0600FC00)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+
+    def watch_writes(self):
+        """self.writes from here on: every write's (address, bytes). Only where a test asks: with this hook on, the emulator
+        goes wrong after the stock's stores inside an IT block (its page rule near a long list's end, 0x280c932e)"""
+        if self.writes is None:
+            self.u.hook_add(UC_HOOK_MEM_WRITE, lambda uc, acc, a, n, v, _: self.writes is not None and self.writes.append((a, n)))
+        self.writes = []
 
     def r0(self, v):
         self.u.reg_write(UC_ARM_REG_R0, v & 0xFFFFFFFF)
@@ -282,15 +288,19 @@ class Floor:
     def store(self, caps):
         for n in range(1, NS.NCAP + 1):
             self.entry(n, NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["EMPTY"], "")
-        kinds = {"lite": (2, 0), "l16": (2, 1), "l14": (2, 2), "pedal": (3, 0)}
+        kinds = {"lite": (2, 0, 0), "l16": (2, 1, 0), "l14": (2, 2, 0), "pedal": (3, 0, 0), "full": (1, 0, 0),
+                 "full+lite": (1, 0, 0x02), "full+lite+pedal": (1, 0, 0x12)}    # (kind, class, the places of its versions)
         for n, (kind, name) in caps.items():
-            k, cls = kinds[kind]
+            k, cls, places_ = kinds[kind]
             self.entry(n, NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | (k - 1) << 2 | cls << 4, name)
+            self.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([places_]))
         self.w32(NS.SB, NS.FN6C_MAGIC)
         self.w32(NS.SB + NS.SB_OFF["TREADY"], 1)
         self.w32(0x2818C21C, 1)
         self.w32(0x28175358, 0)
         self.u.mem_write(0x28185321, b"\x01")                   # the app started
+        place = settings.registry("version_knob.auto_max")      # "Auto NAM / Largest" A2 Full: the list shows every capture
+        self.w32(settings.RECORDS + settings.RECORD * place.word + settings.VALUE, settings.PACK_WORD | 1 << place.lsb)
         if True:
             assert self.call(self.base + self.syms["al_fill"]) == 1
         self.w32(0x2818C21C, 0)
@@ -721,12 +731,12 @@ class TestRail(unittest.TestCase):
         f = Floor(CAPS)
         f.open(0, 13, 0, top=7)
         f.u.mem_write(VIEW + 0x47, bytes([6]))                      # the stock's page turned
-        f.writes = []
+        f.watch_writes()
         f.call(f.places["nam_rail"])
         view_words = [a for a, n in f.writes if VIEW <= a < VIEW + 0x5C]
         self.assertEqual(view_words, [], [hex(a) for a in view_words])
         assert f.writes, "the rows were rewritten"
-        f.writes = []
+        f.watch_writes()
         f.call(f.places["nam_rail"])
         ours = range(f.places["nam_tab"] - 0x40, f.places["nam_top"] + 0x40)       # its own words (the same values)
         self.assertEqual([a for a, n in f.writes if not STACK - 0x1000 <= a < STACK and a not in ours], [],
@@ -1072,6 +1082,54 @@ class TestKindTabs(unittest.TestCase):
                 f.cur = lst[to][0x29]
                 f.call(f.places["nam_open"])
                 self.assertEqual(f.full_chosen(), to if pid[to] in (380, 516, 572) else n - 1)
+
+    def test_a_fulls_engine_leaves_the_mark_on_the_capture(self):
+        """A Full's pick adds its engine on path 2, and the list gets a block-model notice: the stock looks for the block's
+        preset id in the folder as it is then (a tab's part) and marks its first entry, or with none there leaves the list on
+        None. Ours: the mark on the capture the block plays, in its tab, in the grid and in the list view"""
+        few = {1: ("lite", "Cap 01"), 2: ("full", "Cap 02"), 3: ("full", "Cap 03"), 4: ("lite", "Cap 04"),
+                5: ("pedal", "Cap 05"), 8: ("full+lite+pedal", "Cap 08"), 9: ("full+lite", "Cap 09")}
+        # (a tab of 14: past the eight shown, and on its last page)
+        many = {n: ("full+lite" if n % 3 else "full", f"Cap {n:02d}") for n in range(11, 25)}
+        for grid, number, pid in [(g, n, 383) for g in (1, 0) for n in (2, 3, 9, 8, 15, 17, 23)] + [
+                (1, 9, 380), (1, 8, 380), (1, 17, 516), (1, 5, 768), (1, 1, 380)]:     # the last five: the engine went
+            with self.subTest(grid=grid, number=number, pid=pid):
+                caps = many if number > 10 else few
+                tab = PEDALS_TAB if number in (5, 8) else AMPCAB
+                f = Floor(caps, kinds={n: 3 if n in (5, 8) else 2 for n in caps})
+                f.w32(0x2808E570, lp.VA + lp.HOOKS["picture"][1] | 1)      # (Look A's own paint hook, as its start puts it)
+                f.w32(lp.PACK_AT, lp.word(grid=grid) | FILTER_OFF)
+                lst = f.full_list()
+                to = next(i for i, it in enumerate(lst) if it[0x29] == number and it[0x2A:0x2C] == bytes(al.TAG))
+
+                def info():
+                    out = f.regs(3)[2]
+                    pids = [struct.unpack_from("<H", it, 12)[0] for it in f.nam_list()]
+                    f.u.mem_write(out, bytes(1) + struct.pack("<I", pid) + bytes(7))
+                    f.u.mem_write(out + 0xC, bytes([12, 2, 0, 0]) if pid in pids else bytes(4))
+                    f.w32(out + 0x10, pids.index(pid) if pid in pids else 0)
+                    f.r0(0)
+                f.stubs.update({f.u32(f.base + f.syms["al_data"] + al.D["OLDDESC"]) & ~1: info, 0x28104C9C: f.zero, 0x280B2A38: lambda: f.r0(0xFFFF),
+                                0x28114A1C: lambda: f.r0(0x28700000)})
+                f.open(2, 12, 2, top=7, chosen=[struct.unpack_from("<H", it, 12)[0] for it in lst].index(pid), mtop=0)
+                f.w32(lp.VA + lp.ML_ON_AT, 1)
+                f.cur = number
+                f.call(f.places["nam_open"])
+                self.assertEqual(f.full_chosen(), to, "the list opened on it")
+                f.paint()
+                top = f.state()["mtop"]
+                self.assertEqual(f.u32(VIEW + 0x38), 0x280C9D79, "the view's word lp_notice takes, as the stock fills it")
+                f.picks.clear()
+                f.u.mem_write(EV + 0x100, bytes(4) + bytes([5, 0x0A]) + bytes(10))
+                for _ in range(2):                              # (a second notice: the same)
+                    f.u.mem_write(VIEW + 0x4A, bytes(1))
+                    f.call(f.places["lp_notice"], VIEW, EV + 0x100)
+                    f.paint()
+                    s = f.state()
+                    self.assertEqual((s["cat"], s["type"], f.full_chosen(), s["mtop"]), (12, 2, to, top))
+                    if grid:
+                        self.assertEqual(f.u32(f.places["nam_tab"]), tab, number)
+                self.assertEqual(f.picks, [], "nothing picked")
 
     def test_the_list_view_opens_on_the_blocks_own_capture(self):
         """The grid off: the same choice in the whole list, no part of it, from the row the stock's own rule (0x280c921c) shows

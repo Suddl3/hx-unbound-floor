@@ -3,8 +3,8 @@ image the trial is for (test_amp_list.Floor without the module: the unit as it b
 floor_poke replaced by the machine's memory (reads only in floor_peek's SDRAM range; writes only in floor_poke's RAM
 ranges; patch_atomic word aligned, at most 16 bytes; a call runs the code). Nothing touches USB.
 
-Needs HX_FLOOR_HXF (stock) and HX_FLOOR_TRIAL (the image on the unit, e.g. the all-in-one SMNLFIV_3250 .hxf; else
-HX_FLOOR_BUILD); skipped without them.
+Needs HX_FLOOR_HXF (stock) and HX_FLOOR_TRIAL (the image on the unit, without the amp list and with the pinned Look A far
+part, amp_list.FAR_MD5; else HX_FLOOR_BUILD); skipped without them.
 """
 import contextlib
 import io
@@ -12,6 +12,7 @@ import os
 import struct
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,6 +57,7 @@ class Unit:
 class TestTrial(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.grid, cls.named = (site + 4 for site in al.PIC_SITES)     # Look A's two picture calls
         cls.plan = live.Plan(TRIAL)
 
     def unit(self, **ready):
@@ -82,6 +84,7 @@ class TestTrial(unittest.TestCase):
         self.assertNotIn("floor_poke", sys.modules)
         self.assertIn("READS", out.getvalue())
 
+    @mock.patch.object(T, "look", lambda: dict(al.LOOK_PLAIN, picture_of_name=al.PON | 1, row_name=al.ROW_SITE | 1))
     def test_reads_then_on(self):
         f, u = self.unit()
         ok, lines = live.reads(self.plan, u.read)
@@ -126,7 +129,7 @@ class TestTrial(unittest.TestCase):
         for kw, poke in ((dict(models=1), None), (dict(home=0), None), (dict(tready=0), None),
                          (dict(), lambda f: f.w32(al.FOLDER_CNT, 6)),
                          (dict(), lambda f: f.u.mem_write(live.TBASE + 8, b"\x01")),
-                         (dict(), lambda f: f.u.mem_write(0x29F9347C, b"\0\0\0\0")),
+                         (dict(), lambda f: f.u.mem_write(self.named, b"\0\0\0\0")),
                          (dict(), lambda f: f.u.mem_write(al.AL_VENEER, bytes(range(1, 17)))),
                          (dict(), lambda f: f.u.mem_write(al.AL_VENEER + 64, bytes(range(256)))),
                          (dict(), lambda f: f.u.mem_write(self.plan.info["folder"] + 0x29, b"\x07")),
@@ -165,8 +168,8 @@ class TestTrial(unittest.TestCase):
                       al.TRAMP + struct.pack("<I", (live.TBASE + syms["al_pic_r3"]) | 1))
         self.assertEqual(f.call(live.TBASE + syms["al_fillnow"]), 1)
         f.w32(al.ASSIGN_WORD, (live.TBASE + syms["al_assign"]) | 1)
-        f.u.mem_write(0x29F91946, al.bl(0x29F91946, al.AL_VENEER))
-        f.u.mem_write(0x29F9347C, al.bl(0x29F9347C, al.AL_VENEER + 8))
+        f.u.mem_write(self.grid, al.bl(self.grid, al.AL_VENEER))
+        f.u.mem_write(self.named, al.bl(self.named, al.AL_VENEER + 8))
 
     def test_an_earlier_trial_still_on(self):
         """The first trial left on (no restart since): `state` names it, `on` refuses, `off` takes it out (every

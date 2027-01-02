@@ -46,12 +46,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import amp_list as al  # noqa: E402
+import nam_store as NS  # noqa: E402
 
-TBASE, TITEMS = 0x28060000, 0x28061000          # the trial's module and list (e2-copy, clear of the tables and bridge)
-TNAMES, TEND = 0x28062900, 0x28063900           # its NAMES (133 x 26 B), and the end of what it may use
+TBASE, TITEMS = 0x28060000, 0x28061400          # the trial's module and list (e2-copy, clear of the tables and bridge)
+TNAMES, TEND = 0x28062D00, 0x28063D00           # its NAMES (133 x 26 B), and the end of what it may use
 MARK = b"nam_alist\0Capture "                    # in every version of the module (al_lname, al_cap)
-SITE_NAMES = {0x29F91946: "Look A grid picture call", 0x29F9347C: "Look A name picture call",
-              0x29F9329C: "Look A row_name entry", 0x29F91A78: "Look A preview name"}
+SITE_NAMES = {**{site + 4: f"Look A {what} picture call" for site, what in zip(al.PIC_SITES, ("grid", "name"))},
+              al.ROW_SITE: "Look A row_name entry", al.PNAME_SITE: "Look A preview name"}
 FREE_AROUND = 1024                              # the bytes from AL_VENEER on that must look never written
 
 
@@ -150,8 +151,10 @@ def preview(title):
         state, kind, cls = w & 3, (w >> 2) & 3, (w >> 4) & 3
         if state not in (1, 3):
             continue
-        pid = {(1, 0): 380, (1, 1): 516, (1, 2): 572, (2, 0): 768}.get((kind, cls))
-        if not pid or len(out) >= al.MAXN - 5:
+        lites = e[NS.TITLE_MASK] & 0xE
+        vers = {0: lites or e[NS.TITLE_MASK] & 0x10, 1: lites | 2 << cls if cls < 3 else 0, 2: 0 if cls else 0x10}.get(kind, 0)
+        pid = al.VERS_PIDS[vers.bit_length() - 1]       # the smallest of its versions (only a Full: not in the trial's list)
+        if not vers or len(out) >= al.MAXN - 5:
             continue
         name = e[4:].split(b"\0")[0].decode("latin-1") if state == 1 else ""
         out.append((n, pid, al.cut_name(name) if name else f"Capture {n}"))

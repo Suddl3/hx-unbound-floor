@@ -59,6 +59,10 @@ CORE_DATA = ("magic", "ticks", "app", "restored", "on", "k", "step", "mask", "bo
              "chained", "waits", "dest_skip", "saves", "stalled", "linked", "started", "tx_bad", "edits")
 # mp_data's (m4/metro_preset.c's struct data): the edit buffer's section, its value, and the state
 PRESET_OFF = {"sec": 0, "value": 24, "busy": 28, "loads": 32, "done": 36}
+# The Auto marks' functions in metro_preset.c, in build()'s symbols for the modules that call them (a Thumb call: | 1):
+# mp_mark(block, preset id) -> 0 / 1; the others -> 0 refused, 1 done, 2 a newer version's section:
+# mp_mark_set(block, preset id, on), mp_mark_clear(block), mp_mark_move(from, to), mp_mark_copy(from, to)
+MARK_FUNCTIONS = ("mp_mark", "mp_mark_set", "mp_mark_clear", "mp_mark_move", "mp_mark_copy")
 PRESET_NUMBER = settings.PRESET_METRONOME                   # the editor's number for it (0x18 / 0x19)
 CORE_OFF = {n: 4 * i for i, n in enumerate(CORE_DATA)}
 STEPS = ("block", "tx", "follow", "tap", "fsp", "send", "post")
@@ -102,7 +106,7 @@ def _u32(b, o=0):
 
 
 ALIGN = 16                              # each part starts 16-byte aligned
-MODE_ROOM, PRESET_ROOM, CORE_ROOM = 6576, 1856, 4048   # the C parts' lengths, padded to them: the compiler's own
+MODE_ROOM, PRESET_ROOM, CORE_ROOM = 6576, 2208, 4048   # the C parts' lengths, padded to them: the compiler's own
 #                                         change by a few bytes with the addresses they build, and the module's length
 #                                         must be one for every `at`
 # Stand-ins compiled where the image's words go; build() puts the image's words in their place (one compile per place)
@@ -132,7 +136,7 @@ def _compile(at, target=None):
     code2 += bytes(MODE_ROOM - len(code2))
     ap = a2 + len(code2)
     codep, sp = lb.compile_(os.path.join(lb.M4, "metro_preset.c"), _flags() + [f"-DNUMBER={PRESET_NUMBER}u", "-Wl,-e,mp_commands"],
-                            ap, ("mp_commands", "mp_set", "mp_get", "mp_put", "mp_load", "mp_data",
+                            ap, ("mp_commands", "mp_set", "mp_get", "mp_put", "mp_load", "mp_data", *MARK_FUNCTIONS,
                                  *(n for _, _, n in PRESET_SITES)))
     assert len(codep) <= PRESET_ROOM, f"metro_preset.c: {len(codep)} B, room {PRESET_ROOM} (metronome.PRESET_ROOM)"
     codep += bytes(PRESET_ROOM - len(codep))

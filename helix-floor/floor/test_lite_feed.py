@@ -1188,10 +1188,10 @@ def put_blocks(r, dsp0=(), dsp1=()):
 
 def test_joint_versions_per_dsp():
     """#76 part 3, the per-DSP rule through the real store (store_read_version): number 3 holds an A2 Lite (file n) and
-    the Lite 16, Lite 14 and Pedal versions. Each DSP's pool gets, for every number, the heaviest net all the Lite
-    blocks on its path play (the lightest type sets the limit), file n first at a tie; a Pedal alone: place 4; a Pedal
-    beside a Lite, or no NAM block: file n (as before versions). A version DELETE rescans its number (LDIRTY) and the
-    DSP moves to the next lighter version. Every block descriptor read holds the core mutex (the rig asserts it); the
+    the Lite 16, Lite 14 and Pedal versions. One Lite type on a DSP: its pool gets, for every number, that very type's net
+    or nothing, also beside a Pedal; several Lite types: the heaviest net they all play (the lightest type sets the limit);
+    a Pedal alone: place 4; no NAM block: file n. A version DELETE rescans its number (LDIRTY) and the DSP's pool gives the
+    number up. Every block descriptor read holds the core mutex (the rig asserts it); the
     core mutex busy: no type read. A number without versions (5, a Lite 16 file) is never sent again."""
     import test_store_lite as TL
     import test_store_versions as TV
@@ -1224,8 +1224,10 @@ def test_joint_versions_per_dsp():
             want = a2 if src == 1 else ver[src - 1]
             assert vt(r, f"PMIR{d}", 3) == src and slot(r, d, 3) == dsp_words(want) and flag(r, d, 3) == 1, \
                 (dsp0, dsp1, d, vt(r, f"PMIR{d}", 3), src)
-        assert not [p for p in feed_pushes(r, n0) if p[2] == 5], "a number without versions sent again"
-        return feed_pushes(r, n0)
+        for d, types in ((0, dsp0), (1, dsp1)):             # (number 5: a Lite 16 alone)
+            lites = set(types) - {"PEDAL"}
+            assert flag(r, d, 5) == int(lites in (set(), {"L16"}) or len(lites) > 1), (types, d)
+        return [p for p in feed_pushes(r, n0) if p[2] == 3]
 
     t0 = r.taken[TA.CORE_MUTEX]
     assert expect(("L16",), (), 3, 1) == [(0, "off", 3), (0, "data", 3), (0, "on", 3)]
@@ -1233,46 +1235,96 @@ def test_joint_versions_per_dsp():
     expect(("L16",), ("L14",), 3, 4)
     expect(("A2", "L14"), ("PEDAL",), 4, 5)                 # the lightest type sets the limit; a Pedal alone: place 4
     expect(("A2",), ("A2", "L16"), 1, 3)                    # an A2 Lite alone plays file n (23 layers, the heaviest)
-    expect(("PEDAL", "L16"), (), 1, 1)                      # a Pedal beside a Lite: file n; no NAM block: file n
+    expect(("PEDAL", "L16"), (), 3, 1)                      # a Pedal beside a Lite: the Lite's; no NAM block: file n
     expect(("L16",), ("PEDAL",), 3, 5)
     pushes = expect(("L16",), ("PEDAL",), 3, 5)
     assert pushes == [], "the same types: nothing sent"
-    # a version deleted: its number rescanned, the next lighter version
+    # a version deleted: its number rescanned, and nothing in its place
     assert fl.arm() == ("ok", {14: 1})
     assert fl.op({1: 6, 11: 3, 17: 2, 9: TV.vcid(TL.K2, 16, 2)})[0] == "ok"
     settle_feed(r)
-    assert vt(r, "MASK", 3) == 0b11000 and vt(r, "PMIR0", 3) == 4 and slot(r, 0, 3) == dsp_words(ver[3])
+    assert vt(r, "MASK", 3) == 0b11000 and vt(r, "PMIR0", 3) == 0 and flag(r, 0, 3) == 0
     assert vt(r, "PMIR1", 3) == 5
     # the core mutex busy: no type read (TYPES kept), the feed goes on
     r.busy.add(TA.CORE_MUTEX)
     put_blocks(r, (), ())
     for _ in range(30):
         tick_checked(r)
-    assert vt(r, "TYPES") == 1 << 31 | 2 | 8 << 8 and vt(r, "PMIR0", 3) == 4
+    assert vt(r, "TYPES") == 1 << 31 | 2 | 8 << 8 and vt(r, "PMIR0", 3) == 0
     r.busy.discard(TA.CORE_MUTEX)
     expect((), (), 1, 1)                                    # no NAM block again: file n everywhere
 
 
+def test_joint_versions_ready_before_the_block():
+    """A number with versions only, an A2 Lite's among them: an A2 Lite put on an empty path, or in a Pedal's place, finds
+    its net in the pool, so nothing is read or sent and it plays at once. A lighter block still gets its own version."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl, r = joint()
+    settle_feed(r)
+    for n, kinds in ((8, ((TL.K2, 0), (TL.K2, 14))), (9, ((TL.K2, 0), (TL.K3, 0)))):
+        for kind, layer in kinds:
+            assert TV.vupload(fl, n, TV.AMP_A, kind, layer, seed=n)[0] == "ok", (n, kind, layer)
+
+    def then(dsp0, n_src):
+        put_blocks(r, dsp0)
+        n0 = len(r.pushes)
+        settle_feed(r)
+        for _ in range(12):
+            tick_checked(r)
+        settle_feed(r)
+        assert {n: vt(r, "PMIR0", n) for n in n_src} == n_src, dsp0
+        return [p for p in feed_pushes(r, n0) if p[0] == 0]
+
+    then((), {8: 2, 9: 2})
+    assert then(("A2",), {8: 2, 9: 2}) == []
+    assert then((), {8: 2, 9: 2}) == []
+    assert {p[2] for p in then(("PEDAL",), {8: 2, 9: 5})} == {9}
+    assert {p[2] for p in then(("A2",), {8: 2, 9: 2})} == {9}
+    assert {p[2] for p in then(("L14",), {8: 4, 9: 0})} == {8, 9}
+
+
+def test_joint_versions_pedal_file():
+    """A number whose own file is a Pedal and that has an A2 Lite's version too: a Pedal block alone plays file n, an A2
+    Lite its version, and with no block the A2 Lite's is ready."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl, r = joint()
+    settle_feed(r)
+    pedal = TL.lpay(4, TL.K3)
+    assert TL.lupload(fl, pedal, kind=TL.K3, idx=6, cid=TL.lite_cid(4))[0] == "ok"
+    assert TV.vupload(fl, 6, TV.AMP_A, TL.K2, 0, seed=6)[0] == "ok"
+    for blocks, src in (((), 2), (("PEDAL",), 1), (("A2",), 2), (("PEDAL",), 1)):
+        put_blocks(r, blocks)
+        for _ in range(3):
+            settle_feed(r)
+            for _ in range(12):
+                tick_checked(r)
+        settle_feed(r)
+        assert (vt(r, "PMIR0", 6), slot(r, 0, 6) == dsp_words(pedal)) == (src, src == 1), blocks
+
+
 def test_joint_versions_without_region():
-    """A store whose version region is blank: the first scan's -65 sets every mask to 0 in one tick; every DSP plays
-    file n whatever its blocks (no Lite 16 version to pick), as before versions."""
+    """A store whose version region is blank: the first scan's -65 sets every mask to 0 in one tick; file n, an A2 Lite, goes
+    to the DSP of the A2 Lite block and to no Lite 14 block's."""
     import test_store_lite as TL
     fl, r = joint()
     run_checked(r, lambda r: vt(r, "SCAN") == 0, 20)
     assert vt(r, "SCAN") == 0 and all(vt(r, "MASK", n) == 0 for n in range(1, 129))
     d = TL.lpay(1)
     assert TL.lupload(fl, d, idx=3, cid=TL.lite_cid(1))[0] == "ok"
-    put_blocks(r, ("L16",), ("L14",))
+    put_blocks(r, ("A2",), ("L14",))
     settle_feed(r)
     for _ in range(12):
         tick_checked(r)
     settle_feed(r)
-    assert slot(r, 0, 3) == slot(r, 1, 3) == dsp_words(d) and vt(r, "PMIR0", 3) == vt(r, "PMIR1", 3) == 1
+    assert slot(r, 0, 3) == dsp_words(d) and (flag(r, 0, 3), flag(r, 1, 3)) == (1, 0)
+    assert (vt(r, "PMIR0", 3), vt(r, "PMIR1", 3)) == (1, 0)
 
 
 def test_joint_versions_scan_late():
     """The host arms the gate before the boot's version scan, and the name pass, have read anything (the region not
-    mounted: each mask read -64, the names from file n alone): the feed goes on with masks 0 (file n); once the gate locks, the scan
+    mounted: each mask read -64, the names from file n alone): the feed goes on with masks 0 (nothing for a Lite 16 block); once the gate locks, the scan
     reads the masks, and a number whose mask changed is stale again: DSP 0 (a Lite 16 block) moves to the Lite 16
     version. (Without an early arm, the boot's name pass mounts the region read-only first.)"""
     import test_store_lite as TL
@@ -1286,7 +1338,8 @@ def test_joint_versions_scan_late():
     settle_feed(r)
     for _ in range(12):
         tick_checked(r)
-    assert vt(r, "SCAN") != 0 and vt(r, "MASK", 3) == 0 and slot(r, 0, 3) == dsp_words(a2) and vt(r, "PMIR0", 3) == 1
+    assert vt(r, "SCAN") != 0 and vt(r, "MASK", 3) == 0
+    assert (vt(r, "PMIR0", 3), flag(r, 0, 3)) == (0, 0) and slot(r, 1, 3) == dsp_words(a2) and vt(r, "PMIR1", 3) == 1
     assert fl.arm(False)[0] == "ok"
     assert run_checked(r, lambda r: vt(r, "SCAN") == 0, 300)
     settle_feed(r)
@@ -1296,8 +1349,9 @@ def test_joint_versions_scan_late():
 
 def test_joint_versions_only():
     """Numbers that hold only versions, through the real store: their name cache entry is a version's (nc_names), marked
-    nam_store.TITLE_VER, and file n is empty, so the feed must never pick file n for them: the heaviest version every
-    Lite block on the DSP plays, else nothing. A capture then stored at file n takes the mark off (file n first at a
+    nam_store.TITLE_VER, and file n is empty, so the feed must never pick file n for them: a Lite block's
+    own version, else nothing. Without a Lite block there the heaviest Lite version is ready for the block
+    to come (it starts without the card's read), a Pedal's where there is no other. A capture then stored at file n takes the mark off (file n first at a
     tie), and its DELETE brings it back."""
     import test_store_lite as TL
     import test_store_versions as TV
@@ -1324,15 +1378,85 @@ def test_joint_versions_only():
                 else:
                     assert src == 0 and flag(r, d, n) != 1, (dsp0, dsp1, d, n, src, flag(r, d, n))
 
-    expect(("L16",), ("A2",), (7, 9), (7, 8, 9))
-    expect(("L14",), ("PEDAL",), (9,), (10,))
-    expect(("A2", "L14"), ("PEDAL", "L16"), (9,), ())       # (a Pedal beside a Lite: file n, and there is none)
+    expect((), (), (7, 8, 9, 10), (7, 8, 9, 10))
+    expect(("L16",), ("A2",), (7,), (8,))
+    expect(("L14",), ("PEDAL",), (9,), (7, 8, 9, 10))
+    expect(("L14",), (), (9,), (7, 8, 9, 10))
+    expect(("A2", "L14"), ("PEDAL", "L16"), (9,), (7, 10))  # (a Pedal beside a Lite: what either has)
     a2 = TL.lpay(3)
     assert TL.lupload(fl, a2, idx=8, cid=TL.lite_cid(3))[0] == "ok"
-    expect(("A2",), ("A2",), (7, 9), (7, 9), files={8: dsp_words(a2)})
+    expect(("A2",), ("A2",), (), (), files={8: dsp_words(a2)})
     assert fl.arm() == ("ok", {14: 1})
     assert fl.op({1: 6, 11: 8, 9: TL.lite_cid(3)})[0] == "ok"
-    expect(("L16",), ("A2",), (7, 9), (7, 8, 9))
+    expect(("L16",), ("A2",), (7,), (8,))
+
+
+def test_joint_versions_own_type():
+    """fd_src over every mix of block types on a DSP and everything a number can hold: with one Lite type there the pool holds
+    that type's net or nothing, so no block plays another type's; what has it, file n or a place, is fed."""
+    r = lrig()
+    src = TA.afb_base() + (MUT.get("code") or A.load(True))[1]["fd_src"]
+    entry = lambda c: NS.TITLE_TAG << 24 | 1 << 8 | (NS.TITLE_STATE["EMPTY"] if c is None else NS.TITLE_STATE["NAMED"] | (
+        0 if c == "FULL" else 2 << 2 if c == 3 else 1 << 2 | c << 4))
+    for types in range(16):
+        lites = [c for c in range(3) if types >> c & 1]
+        r.mu.mem_write(A.VT + VT_OFF["TYPES"], struct.pack("<I", 1 << 31 | types))
+        for file in (None, "FULL", 0, 1, 2, 3):
+            r.mu.mem_write(NS.TITLE + 8 * NS.TITLE_ENTRY, struct.pack("<I", entry(file)))
+            for mask in range(16):
+                r.mu.mem_write(A.VT + 8, bytes([mask << 1]))
+                got = r.call(src, 9, 0)
+                net = None if got == 0 else file if got == 1 else got - 2
+                has = {c for c in range(4) if mask >> c & 1} | ({file} if file in range(4) else set())
+                assert net is None or net in has, (types, file, mask, got)
+                if len(lites) == 1:
+                    c, pedal = lites[0], bool(types & 8)
+                    assert net in ((c, 3, None) if pedal else (c, None)), (types, file, mask, got)
+                    if c in has and (file != 3 or not pedal):
+                        assert net == c, (types, file, mask, got)
+                    if pedal and 3 in has and (c not in has or file == 3):
+                        assert net == 3, (types, file, mask, got)
+                    continue
+                own = file in range(4)
+                if lites and types & 8:                     # several beside a Pedal: file n
+                    want = int(own)
+                elif not lites and types & 8 and 3 in has:
+                    want = 5 if mask & 8 else 1
+                else:                                       # several: the heaviest they all play; none: the heaviest there is
+                    k = next((k for k in range(max(lites, default=0), 3) if k in has), None)
+                    want = (1 if file == k else k + 2) if k is not None else 1 if own else 5 if mask & 8 and not lites else 0
+                assert got == want, (types, file, mask, got)
+
+
+def test_joint_versions_type_steps():
+    """The type of the block on a number changed, step by step, with every other type on other numbers: at each tick the pool
+    holds for it a net of the old type, of the new one, or nothing, and in the end the new type's or nothing."""
+    import test_store_lite as TL
+    import test_store_versions as TV
+    fl, r = joint()
+    settle_feed(r)
+    nets = {"A2": (TL.K2, 0), "L16": (TL.K2, 16), "L14": (TL.K2, 14), "PEDAL": (TL.K3, 0)}
+    for n, name in ((7, "L16"), (8, "A2"), (9, "L14"), (10, "PEDAL")):
+        assert TV.vupload(fl, n, TV.AMP_A, *nets[name], seed=n)[0] == "ok", n
+    src = {k: TV.PLACE[v] + 1 for k, v in nets.items()}
+    has = {7: "L16", 8: "A2", 9: "L14", 10: "PEDAL"}
+    order = ("A2", "L16", "L14", "PEDAL", "L14", "L16", "A2")
+    put_blocks(r, ("A2",))
+    for _ in range(40):
+        tick_checked(r)
+    settle_feed(r)
+    for was, name in zip(order, order[1:]):
+        put_blocks(r, (name,))
+        for _ in range(60):
+            tick_checked(r)
+            for n in has:
+                assert vt(r, "PMIR0", n) in (0, src[has[n]]), (was, name, n)
+                if flag(r, 0, n) == 1:
+                    assert slot(r, 0, n) == dsp_words(TV.vdata(*nets[has[n]], n)), (was, name, n)
+        settle_feed(r)
+        for n, k in has.items():
+            # (a Pedal block alone: the pool is ready for a Lite's, which a Pedal does not play)
+            assert flag(r, 0, n) == int(k == name or name == "PEDAL"), (was, name, n)
 
 
 HOST_CALLS = {"TRYLOCK", "MUNLOCK", "DSP_HOLD", "MSG11", "UI_ADD", "FN_IDLE", "FN_LITE", "EMMC_READ", "PRESET_OBJ",
@@ -2159,10 +2283,10 @@ VERSION_MUTANTS = [  # (old, new, what): the per-DSP rule's code (#76 part 3), a
     ("    ldr r1, [r2, r4]\n    orrs r1, r0\n    str r1, [r2, r4]", "    nop\n    nop\n    nop", "LDIRTY not into VSCAN"),
     ("    clz r1, r1\n    rsb r1, r1, #31", "    rbit r1, r1\n    clz r1, r1", "the heaviest type sets the limit"),
     ("4:  cmp r3, r1\n    beq 5f", "4:  cmp r3, r1\n    nop", "file n not first at a tie"),
-    ("    movs r0, #5                     @ a Pedal block", "    movs r0, #1                     @ a Pedal block",
+    ("    movne r0, #5                    @ a Pedal block", "    movne r0, #1                    @ a Pedal block",
      "a Pedal alone: file n"),
     ("    bne 2b                          @ a Pedal beside", "    nop                             @ a Pedal beside",
-     "a Pedal beside a Lite: the Lite rule"),
+     "a Pedal beside several Lites: the Lite rule"),
     ("5:  strb r0, [r2, r6]\n    b w_next", "5:  nop\n    b w_next", "PMIR not kept"),
     ("    cbz r1, 5f\n    ldr r3, [r10, #SB_FNVREAD]", "    b 5f\n    ldr r3, [r10, #SB_FNVREAD]", "always file n"),
     ("4:  lsrs r2, r7, #4\n    lsls r2, r2, #3", "4:  movs r2, #0\n    lsls r2, r2, #3", "every block on DSP 0"),
@@ -2171,7 +2295,16 @@ VERSION_MUTANTS = [  # (old, new, what): the per-DSP rule's code (#76 part 3), a
     ("    cmp r3, r1\n    beq 1f\n    movs r0, #SB_LSTALE0", "    cmp r3, r1\n    b 1f\n    movs r0, #SB_LSTALE0",
      "a mask change stales nothing"),
     ("    cmp r0, #768\n    bne 5f", "    cmp r0, #772\n    bne 5f", "the Pedal's id"),
+    ("    beq 7f                          @ no NAM", "    beq 2f                          @ no NAM", "no NAM block: file n or nothing"),
+    ("    tst r2, #(1 << 4)\n    itt ne", "    tst r2, #0xFF\n    itt ne", "a Pedal alone without a Pedal's: nothing"),
+    ("    popne {r4, r5, pc}\n    cmp r3, #3\n    beq 5f", "    popne {r4, r5, pc}\n    cmp r3, #3\n    nop",
+     "a Pedal alone, file n a Pedal: the number's Lite"),
+    ("    tst r5, #7\n    bne 8f", "    nop\n    nop", "a Lite block: a Pedal's net"),
     ("    tst r0, #T_VER\n    bne 1f", "    tst r0, #T_VER\n    nop", "a version's entry taken for file n"),
+    ("    beq 9f\n    tst r5, #8", "    nop\n    tst r5, #8", "one Lite type: a lighter version"),
+    ("9:  cmp r3, r1                      @ one Lite type: file n, its own\n    beq 5b", "9:  cmp r3, r1\n    nop", "one Lite type: its own file n left out"),
+    ("    beq 91f\n    cmp r3, #3\n    beq 5b", "    beq 91f\n    cmp r3, #3\n    nop", "a Pedal beside a Lite: file n, a Pedal's, left out"),
+    ("    and r5, r5, r2, lsr #4", "    mov.w r5, #0", "a Pedal beside a Lite: place 4 left out"),
 ]
 
 

@@ -124,7 +124,8 @@ class TestEmptySlotStock(unittest.TestCase):
 @unittest.skipUnless(tvk.HAVE, "HX_FLOOR_HXF (the stock 3.80.0 .hxf) is not set")
 class TestDraw(unittest.TestCase):
     def test_lite_family_page_2_draws_version(self):
-        for pid, want in zip(LITE, ((b"A2 Lite", 0), (b"Lite 16", 0x3F000000), (b"Lite 14", 0x3F800000))):
+        for pid, want in zip(LITE + (383, 768), ((b"A2 Lite", 0x3E800000), (b"Lite 16", 0x3F000000), (b"Lite 14", 0x3F400000),
+                                               (b"A2 Full", 0), (b"Pedal", 0x3F800000))):
             f = lite(pid)
             calls = f.slot()
             self.assertEqual(drawn(calls), want + (b"Version",), pid)
@@ -136,8 +137,8 @@ class TestDraw(unittest.TestCase):
             self.assertNotIn(("visible", 2, 0), calls)
 
     def test_hidden_elsewhere(self):
-        for what, kw in (("Full", dict(pid=383)), ("Pedal", dict(pid=768)), ("an amp", dict(pid=tvk.AMP)),
-                         ("page 1", dict(page=0)), ("a second model", dict(path=1))):
+        for what, kw in (("an amp", dict(pid=tvk.AMP)), ("page 1", dict(page=0)),
+                         ("a second model", dict(path=1))):
             f = lite(**kw)
             self.assertEqual(f.slot(), [("visible", 2, 0)], what)
         f = lite()
@@ -189,8 +190,7 @@ class TestLockAndPress(unittest.TestCase):
         self.assertEqual((f.state(), f.vstate()), ("locked", "unlocked"))
 
     def test_press_on_page_1_or_other_blocks_is_stock(self):
-        for what, kw in (("page 1", dict(page=0)), ("Full", dict(pid=383)), ("Pedal", dict(pid=768)),
-                         ("an amp", dict(pid=tvk.AMP))):
+        for what, kw in (("page 1", dict(page=0)), ("an amp", dict(pid=tvk.AMP))):
             f = lite(**kw)
             f.short_press(2)
             self.assertIsNone(f.vstate(), what)
@@ -274,18 +274,15 @@ class TestTurn(unittest.TestCase):
             f.short_press(2)
             self.assertEqual(f.vstate(), "unlocked", n)
 
-    def test_full_and_pedal_knob_3_turns_go_to_the_stock(self):
-        """Review 4: knob 3 on page 2 of a Full or Pedal block: the stock's turn runs (its parameter adjust)."""
-        for pid in (383, 768):
-            f = lite(vlock=0, pid=pid)
-            self.assertEqual(kinds(f.turn(2, 1)), ["adjust"], pid)
+    def test_another_blocks_knob_3_turns_go_to_the_stock(self):
+        """Review 4: knob 3 on page 2 of a block that is no NAM: the stock's turn runs (its parameter adjust)."""
+        f = lite(vlock=0, pid=tvk.AMP)
+        self.assertEqual(kinds(f.turn(2, 1)), ["adjust"])
 
     def test_other_knobs_pages_blocks_stock(self):
         f = lite(vlock=0, page=0)
         self.assertNotIn("change", kinds(f.turn(2, 1)), "page 1's knob 3: the stock")
         self.assertEqual(f.blocks[5], 380)
-        f = lite(vlock=0, pid=383)
-        self.assertNotIn("change", kinds(f.turn(2, 1)), "a Full block's knob 3: the stock")
         f = lite(vlock=0)
         self.assertNotIn("change", kinds(f.turn(1, 1)), "knob 2 on page 2: the stock")
 
@@ -549,8 +546,8 @@ class TestNoFlash(unittest.TestCase):
         f.panel(page=0)
         self.assertEqual(self.full(f), 1, "page 1")
         f.panel(page=1)
-        f.select(5, 0, 383)
-        self.assertEqual(self.full(f), 1, "not of the Lite family any more")
+        f.select(5, 0, tvk.AMP)
+        self.assertEqual(self.full(f), 1, "not a block with versions any more")
         f.select(6, 0, 516)
         self.assertEqual(self.full(f), 1, "another block")
         self.assertEqual(self.full(stepper()), 1, "no step")

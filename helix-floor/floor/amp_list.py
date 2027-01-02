@@ -1,16 +1,31 @@
 """NAM amp list on the Floor (env NAM_AMP_LIST=1; on in every --mix with NAM Full and Look A, build_floor2.nam_features).
 
 After the store's name cache is ready, the Amp > NAM folder shows one entry per store number that holds a healthy
-Lite or Pedal capture, with the capture's name, then the block types as they are today (NAM A2 Lite, NAM A2 Full, NAM
+capture, with the capture's name, then the block types as they are today (NAM A2 Lite, NAM A2 Full, NAM
 Pedal, NAM Lite 16, NAM Lite 14). The captures go by group, then by number. The groups come from the kind table, the
 icon store header's 128 bytes at 2176 (KIND_TAB; one a store number: 0 not known, 1 amp, 2 amp + cab, 3 pedal, 4
 other; above 4 counts as 0), read once from the card before the first fill (al_kinds, KBUF): amps, amps with cab,
 pedals (a NAM Pedal file of kind 0 too), other (4 and 0). Without a table (no icon store, the NAM marker 0, a failed
 read, the card busy for KBOUND ticks) or with every byte 0: the Lite captures, then the Pedal captures, as before.
 Each entry of ours carries its group at +0x27 (KIND_AT, the name field's last byte; 0 without a table), which Look
-A's NAM tabs read (Amps, Amp+Cab, Pedals, Other; without: Amps, Pedals, Blocks). Picking an entry inserts its block (A2 Lite 380, Lite 16
-516, Lite 14 572, Pedal 768, by the file's kind and layer class) and sets the Model to the entry's store number. With
-no capture the folder is as before. Look A shows each entry's picture by its store number, or its type's drawing
+A's NAM tabs read (Amps, Amp+Cab, Pedals, Other; without: Amps, Pedals, Blocks), and the versions its number holds at
++0x26 (VERS_AT). Picking an entry inserts the first of them that the firmware takes there, in the order A2 Full 383, A2
+Lite 380, Lite 16 516, Lite 14 572, Pedal 768, and sets the Model to the entry's store number: a capture with a Full
+plays as the Full where that fits (path 1, path 2 empty, Preset Spillover off), else as its next version. Picking
+the capture a block plays already leaves the block as it is. The entry's own block type is the smallest of its versions;
+where that does not fit, the availability pass asks once more for the Full (al_fits), so an entry is greyed only when none
+fits. With no capture the folder
+is as before.
+
+With the Version knob and the Auto marks (--metro: the metronome's module, metro_preset.c) two settings of
+version_knob_settings.py count here. "NAM List / Largest" (never below "Auto NAM / Largest"; Pedals always): a number with
+larger versions only is not listed; a change of a setting writes the list again on the home screen. A pick for an empty
+place, a block of another kind or a NAM block on Auto takes the largest version "Auto NAM / Largest" allows that fits and
+puts the block on Auto; where none of those does, the largest the list's setting allows, fixed. A NAM block that is fixed
+keeps its version where the number has it, else takes the largest the list's setting allows that fits (a Pedal only with
+no Lite among them), and stays fixed. An entry is
+greyed by the same rule for the selected block. Without them (--metro 0) nothing of this.
+ Look A shows each entry's picture by its store number, or its type's drawing
 (look_panel.c card_picture) when the store has none for it.
 
 m4/amp_list.s (position independent, its bytes and symbols checked in like knob_lock's) holds the code. Patches:
@@ -39,7 +54,7 @@ below the lowest module at its top; the list (ITEMS, 133 x 48 B) and NAMES go to
 
     python amp_list.py --assemble [--update-symbols]   write m4/amp_list.bin and m4/amp_list.json
     python amp_list.py --check                         verify them without changing them
-    python amp_list.py --l6ia IN.l6ia OUT.l6ia         the patch step on a built image
+    python amp_list.py --l6ia IN.l6ia OUT.l6ia [--metro ADDRESS]    the patch step on a built image
 """
 import hashlib
 import json
@@ -57,15 +72,19 @@ BIN = os.path.join(HERE, "m4", "amp_list.bin")
 SYMS = os.path.join(HERE, "m4", "amp_list.json")
 SYMBOLS = ("al_init", "al_tick", "al_fill", "al_kinds", "al_assign", "al_stock_assign", "al_pic_r4", "al_pic_r3", "al_pic",
            "al_cutlen", "al_putname", "al_rowitem", "al_row", "al_pname",
-           "al_fillnow", "al_desc", "al_model", "al_find", "al_plain", "al_favname",
-           "al_next", "al_prev", "al_here", "al_search", "al_jassign", "al_stock_jassign", "al_desc_rest", "al_lname", "al_cap", "al_trim", "al_data", "al_end")
-CODE_SYMBOLS = 27                       # the first 27: code (Thumb, even offsets)
+           "al_fillnow", "al_desc", "al_model", "al_find", "al_plain", "al_favname", "al_fits",
+           "al_next", "al_prev", "al_here", "al_search", "al_jassign", "al_stock_jassign", "al_byhand", "al_desc_rest",
+           "al_again", "al_key", "al_field", "al_bit", "al_wants", "al_lname", "al_cap", "al_trim", "al_pids", "al_syms", "al_data", "al_end")
+CODE_SYMBOLS = 34                       # the first 34: code (Thumb, even offsets)
 D = dict(ITEMS=0, ANCHOR=4, NTYPES=8, OLDINIT=12, OLDASSIGN=16, SPIC=20, ANC=24, STATE=40, COUNT=44, LSN=48, NAMES=76,
          NAMED=80, PICTURED=84, PON=88, KSTATE=92, KBUSY=96, KMODE=100, KINDS=104, RET4=232, OLDDESC=236,
-         WDESC=240, OLDJ=244, HERE=248, PLACED=252, PBLOCK=256, PPID=260, PMODEL=264, PSTORED=268)
+         WDESC=240, OLDJ=244, HERE=248, PLACED=252, PBLOCK=256, PPID=260, PMODEL=264, PSTORED=268, ANCF=272, FITS=276, GIVE=280,
+         MCLR=284, MGET=288, MSET=292, ONA=296, ONL=300, FLDA=304, FLDL=310, KEY=316, FLEFT=320)
 # the kind table (m4/amp_list.s al_kinds): the icon store header's sectors 0..4 read into KBUF (free SDRAM between the
 # editor info manifest's buffer, 0x29904000..0x29905000, and Focus View's picture cache at 0x29910000)
 ICON_STORE, KSECS, NAM_MARK, KIND_TAB, KBUF, KBOUND, KIND_AT = 0x440000, 5, 1912, 2176, 0x29905000, 500, 0x27
+# an entry's versions (+0x26), by bit: their preset ids in the order a pick tries them (m4/amp_list.s al_pids)
+VERS_AT, VERS_PIDS = 0x26, (383, 380, 516, 572, 768)
 GROUPS = ("Amps", "Amp+Cab", "Pedals", "Other")       # group 1..4 (Look A's tab names with the kind table)
 TAG = (0xA1, 0x5E)                      # +0x2a, +0x2b of an entry of ours; +0x29 its store number
 MAXN, ISIZE, ROOM = 128, 48, 25         # store numbers; ROOM: the names Look A draws (NAMES, 26 B each)
@@ -75,7 +94,7 @@ SROOM, SCUTMIN = 16, 8                  # the item's own name (+0xe): what the s
 # (browse.BASE). The image holds the stock copy there (BLOCK_MD5, checked before anything is written); the boot loader
 # copies it into SDRAM with the rest of segment 2, and nothing writes it at run time (every 12-18 SDRAM dump). In it:
 # ITEMS and NAMES (zeroed by the build, filled by al_fill), the version knob module (version_knob.HOME..HOME_END), and
-# from BLOCK_FREE on nothing yet. Look A takes a list in 0x28000000..0x29000000 (look_panel.c's list checks).
+# from BLOCK_FREE on auto_follow's module. Look A takes a list in 0x28000000..0x29000000 (look_panel.c's list checks).
 BLOCK, BLOCK_END = 0x28040000, 0x28050000
 BLOCK_MD5 = "ee30963209b65e4104e6b0e44bd87815"          # 3.80.0's bytes at BLOCK..BLOCK_END
 ITEMS_AT = BLOCK                                        # MAXE x ISIZE = 6,384 B
@@ -102,6 +121,9 @@ CALL_SITES = tuple((at, BLOCK_NAME, "al_favname") for at in FAVNAME_SITES) + (  
     (0x28092252, 0x28149580, "al_next"), (0x280921DC, 0x28149E30, "al_prev"),
     (0x281491B6, 0x281272C0, "al_search"), (0x28149BB2, 0x281272C0, "al_search"),
     (LABEL_SITE, BLOCK_NAME, "al_favname"))
+# The availability pass: its store of the budget check's answer for an item -> al_fits (and the code from PASS_CHECK to it)
+PASS_CHECK, PASS_SITE = 0x2814B7EA, 0x2814B7FE
+PASS_STOCK = bytes.fromhex("0e9b9bf80000d96a0f9bc91a049b1944e9f739fc8df83700")
 # the assign stub the wheel (and the editor's set-model command) calls: al_jassign
 JASSIGN_STUB, JASSIGN_STOCK = 0x28148A8C, bytes.fromhex("0123fff73bbf00bf")     # movs r3, #1; b.w 0x28148908; nop
 TRAMP = bytes.fromhex("dff800f0")                              # ldr.w pc, [pc]
@@ -109,6 +131,7 @@ RETS = (0x280CA499, 0x280CAAB3, 0x280CAB8F)                    # the browser's t
 # model symbol -> preset id, the NAM blocks (Table 1 is asserted to agree); the engine (517) is never an entry
 SYMBOL_PID = {0x1094: 380, 0x1097: 383, 0x109B: 768, 0x109D: 516, 0x109F: 572, 0x1099: 517}
 ANCHOR_PIDS = (380, 516, 572, 768)      # D_ANC: Lite class 0, 1 (16), 2 (14), Pedal
+FULL_PID = 383                          # D_ANCF
 VISIBLE = (380, 383, 768, 516, 572)     # the folder's block types as built (the engine hidden behind them)
 
 # Look A's far part (m4/look_panel_far.bin at 0x29f90000, as stage_look adds it): its two calls of stored_picture
@@ -236,13 +259,15 @@ def group(kinds, number, pedal):
 
 def check_layout(code, syms):
     assert set(syms) == set(SYMBOLS), sorted(set(SYMBOLS) ^ set(syms))
-    assert syms["al_data"] % 4 == 0 and syms["al_end"] == len(code) == syms["al_data"] + D["PSTORED"] + 4
+    assert syms["al_data"] % 4 == 0 and syms["al_end"] == len(code) == syms["al_data"] + D["FLEFT"] + 4
     assert D["KINDS"] + MAXN == D["RET4"]
     assert MAXE == MAXN + len(VISIBLE) and MAXE * ISIZE <= 0x1900 < MAXE * ISIZE + ISIZE      # (al_*: ISPAN)
     assert not any(code[syms["al_data"]:]), "al_data is zeros in the binary"
     assert code[syms["al_lname"]:syms["al_lname"] + 10] == b"nam_alist\0"
     assert code[syms["al_cap"]:syms["al_cap"] + 8] == b"Capture "
     assert code[syms["al_trim"]:syms["al_trim"] + 7] == b" -_,/(\0"
+    assert struct.unpack_from("<5H", code, syms["al_pids"]) == VERS_PIDS
+    assert [SYMBOL_PID[s] for s in struct.unpack_from("<5H", code, syms["al_syms"])] == list(VERS_PIDS)
     for name in SYMBOLS[:CODE_SYMBOLS]:
         assert syms[name] % 2 == 0
 
@@ -261,9 +286,10 @@ def nam_looks():
 
 
 def with_data(code, syms, base, items, anchor, ntypes, oldinit, oldassign, spic, anc, names, look=None, ret4=0,
-              olddesc=0, wdesc=0, oldj=0):
+              olddesc=0, wdesc=0, oldj=0, ancf=0, marks=(0, 0, 0)):
     """The module's bytes with al_data's build words written. look: Look A's far part's places (LOOK_PLAIN, or a
-    NAM_AMP_LIST far part's, look_a_nam.json)."""
+    NAM_AMP_LIST far part's, look_a_nam.json). marks: mp_mark, mp_mark_set and mp_mark_clear (version_knob.marks_of); zeros:
+    no Auto, and the two settings (auto_words) count for nothing."""
     check_layout(code, syms)
     look = look or LOOK_PLAIN
     c = bytearray(code)
@@ -272,7 +298,23 @@ def with_data(code, syms, base, items, anchor, ntypes, oldinit, oldassign, spic,
     struct.pack_into("<4I", c, o + D["ANC"], *anc)
     struct.pack_into("<4I", c, o + D["NAMES"], names, look["named"], look["pictured"], look["picture_of_name"] | 1)
     struct.pack_into("<4I", c, o + D["RET4"], ret4, olddesc, wdesc, oldj)
+    struct.pack_into("<I", c, o + D["ANCF"], ancf)
+    if any(marks):
+        struct.pack_into("<I", c, o + D["MCLR"], marks[2])
+        struct.pack_into("<2I", c, o + D["MGET"], *marks[:2])
+        struct.pack_into("<2I12B", c, o + D["ONA"], *auto_words())
     return bytes(c)
+
+
+def auto_words():
+    """D_ONA .. D_FLDL: "Auto NAM / Largest" and "NAM List / Largest" (version_knob_settings.py): their pack words' value
+    addresses, then their fields, as version_knob.switch_words has them."""
+    import settings
+    import version_knob_settings as VS
+    both = [next(s for s in VS.SETTINGS if s.key == key) for key in ("version_knob.auto_max", "version_knob.list_max")]
+    places = [settings.registry(s.key) for s in both]
+    return [settings.RECORDS + settings.RECORD * p.word + settings.VALUE for p in places] + \
+        [b for s, p in zip(both, places) for b in (p.lsb, (1 << p.width) - 1, s.default - s.min, s.min, s.max, s.default)]
 
 
 # Browsing's picker (browse.py, BROWSE=1) holds a pick (Blocks on Click, or a delay) and makes it later itself: its
@@ -481,7 +523,7 @@ def place(im, size):
     base = (top - size) & ~7
     assert lo <= base - 256, "amp list: no room in the tables' hole"
     assert not any(im.rd(base - 256, top - (base - 256))), f"amp list: {base - 256:#x}..{top:#x} is not zeros"
-    assert NAMES_AT + MAXE * (ROOM + 1) <= CALLS_AT and CALLS_AT + 8 * len(CALL_SITES) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
+    assert NAMES_AT + MAXE * (ROOM + 1) <= CALLS_AT and CALLS_AT + 8 * (len(CALL_SITES) + 1) <= LISTS_END <= BLOCK_FREE <= BLOCK_END
     if hashlib.md5(im.rd(BLOCK, BLOCK_END - BLOCK)).hexdigest() != BLOCK_MD5:
         raise SystemExit(f"amp list: {BLOCK:#x}..{BLOCK_END:#x}, the NAM block, no longer holds the stock bytes: "
                          "something else in this build is there")
@@ -518,8 +560,9 @@ def rebuild(e0, segdata):
     return bytes(out)
 
 
-def apply_e0(e0, code=None, syms=None):
-    """Entry 0 -> (Entry 0 with the amp list, info, log)."""
+def apply_e0(e0, code=None, syms=None, metro=0):
+    """Entry 0 -> (Entry 0 with the amp list, info, log). metro: the metronome's module in it, whose Auto marks the picks
+    set and the two NAM settings go with (version_knob.marks_of); 0: a build without the Version knob or the marks."""
     import stage_main as sm
     from upstream import TOOLS
     sys.path.insert(0, TOOLS)
@@ -535,6 +578,7 @@ def apply_e0(e0, code=None, syms=None):
     assert hide[0] == FOLDER_CNT and pids[:hide[1]] == list(VISIBLE) and pids[hide[1]:] == [517], \
         f"amp list: the NAM folder is not the build's ({pids}, shown {hide[1]})"
     anc = [next(a for a, _, p in items_in if p == want) for want in ANCHOR_PIDS]
+    ancf = next(a for a, _, p in items_in if p == FULL_PID)
     base, items, top, names = place(im, len(code))
     w = im.rd(ASSIGN_STUB, 8)
     if w[:4] == TRAMP:
@@ -583,8 +627,15 @@ def apply_e0(e0, code=None, syms=None):
         assert im.rd(at, 4) == bl(at, stock), f"amp list: {at:#x} is not the stock's call of {stock:#x}"
         jump = CALLS_AT + 8 * k
         calls[at], calls[jump] = bl(at, jump), TRAMP + struct.pack("<I", (base + syms[to]) | 1)
+    assert im.rd(PASS_CHECK, len(PASS_STOCK)) == PASS_STOCK, f"amp list: {PASS_CHECK:#x}, the availability pass, is not stock"
+    jump = CALLS_AT + 8 * len(CALL_SITES)
+    calls[PASS_SITE], calls[jump] = bl(PASS_SITE, jump), TRAMP + struct.pack("<I", (base + syms["al_fits"]) | 1)
+    marks = (0, 0, 0)
+    if metro:
+        import version_knob
+        marks = version_knob.marks_of(e0, metro)
     mod = with_data(code, syms, base, items, arr, hide[1], inits[-1][1], oldassign, spic, anc, names, look, ret4,
-                    olddesc, wdesc, oldj)
+                    olddesc, wdesc, oldj, ancf, marks)
     patches = {base: mod, pool_word: struct.pack("<I", (base + syms["al_init"]) | 1), **assign_patch, **desc_patch, **calls,
                items: bytes(MAXE * ISIZE), names: bytes(MAXE * (ROOM + 1))}      # (the lists start as zeros)
     for va, b in patches.items():
@@ -598,7 +649,8 @@ def apply_e0(e0, code=None, syms=None):
            f"a fourth caller of the stub: {ret4:#x} ({ret4_from}); "
            f"the block description {DESC_SITE:#x} -> al_desc for Browsing's calls and the wheel's (then {olddesc:#x}); "
            f"the wheel reads the block at {wdesc:#x}, its assign {JASSIGN_STUB:#x} -> al_jassign (then {oldj:#x}); "
-           f"the stock's calls {', '.join(f'{a:#x} -> {t}' for a, _, t in CALL_SITES)} by jumps at {CALLS_AT:#x}"]
+           f"the stock's calls {', '.join(f'{a:#x} -> {t}' for a, _, t in CALL_SITES)} by jumps at {CALLS_AT:#x}; "
+           f"the Auto marks {marks[0]:#x} / {marks[1]:#x} / {marks[2]:#x} (0: no Auto, no largest version)"]
     segdata = [bytearray(im.b[p:p + l]) for _, p, l, _, _ in im.segs]
     if far:
         a, wn, q = far
@@ -625,7 +677,7 @@ def apply_e0(e0, code=None, syms=None):
     info = dict(base=base, items=items, names=names, syms=syms, pool_word=pool_word, assign=assign_patch, far=bool(far),
                 nam_rail=look is not LOOK_PLAIN,
                 anchors=anc, folder=arr, ntypes=hide[1], oldinit=inits[-1][1], oldassign=oldassign, size=len(code), ret4=ret4,
-                desc=desc_patch, olddesc=olddesc, calls=calls)
+                desc=desc_patch, olddesc=olddesc, calls=calls, marks=marks)
     return out, info, log
 
 
@@ -660,12 +712,12 @@ def verify_e0(new, old, info):
     return f"amp list read back: {changed} bytes changed in Entry 0's segments, all in the module and its patches"
 
 
-def apply_l6ia(src, dst):
+def apply_l6ia(src, dst, metro=0):
     import stage_main as sm
     pa, l6ia = sm.pa, sm.l6ia
     data, _ = pa.load_l6ia_from_any(src)
     e0 = pa.get_entry_swapped(data, 0)
-    new, info, log = apply_e0(e0)
+    new, info, log = apply_e0(e0, metro=metro)
     log.append(verify_e0(new, e0, info))
     img, _, _ = l6ia.rebuild_archive(data, {0: new})
     assert pa.get_entry_swapped(img, 0) == new
@@ -679,7 +731,7 @@ if __name__ == "__main__":
     if "--assemble" in sys.argv or "--check" in sys.argv:
         code, syms = assemble(check="--check" in sys.argv, update_symbols="--update-symbols" in sys.argv)
         print(f"{len(code)} bytes; {syms}")
-    elif sys.argv[1:2] == ["--l6ia"] and len(sys.argv) == 4:
-        print("\n".join(apply_l6ia(sys.argv[2], sys.argv[3])))
+    elif sys.argv[1:2] == ["--l6ia"] and len(sys.argv) in (4, 6) and sys.argv[4:5] in ([], ["--metro"]):
+        print("\n".join(apply_l6ia(sys.argv[2], sys.argv[3], *(int(v, 0) for v in sys.argv[5:]))))
     else:
         sys.exit(__doc__)

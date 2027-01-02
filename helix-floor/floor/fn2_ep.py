@@ -20,7 +20,7 @@ In order:
      mode is 4: DSP 1 stays on 4).
   5. LATCHED, or a flood's hold (R5 > 0): marker 0, zeros out, mirror (silent, never dry).
   6. The hook, interrupts off: both pointers ours: go on. Both stock: the first install only in the ARM_BLOCKS-th
-     call in a row on a link value (before: ARMING, marker 0, mirror, fn_peek), later ones at once (E_LOST + 1);
+     call in a row on a link value (before: ARMING, marker 0, mirror, zeros out), later ones at once (E_LOST + 1);
      install = the wrapper, then the callback; E_INSTALLS + 1. Anything else: E_STATE FOREIGN, reason
      FOREIGN, nothing written to the pointers, marker 0, zeros. E_FOUND93 / 95 = what it found.
   7. R12 > FLOOD_MAX: E_FLOOD + 1, E_HOLD = FLOOD_HOLD, reason FLOOD, state WAIT, streak 0, marker 0, zeros.
@@ -249,7 +249,7 @@ ep_arming:
     DM(E_BASE + E_STATE) = R0;
     CALL ep_mk0;
     CALL ep_mirror;
-    JUMP fn_peek;                       // still the kernel's path (a knob scrolled past 4 / 5 does nothing)
+    JUMP ep_silent;                     // silent until the Full answers: the guitar never passes through unplayed
 ep_new:
     R0 = DM(E_BASE + E_INSTALLS);
     R0 = PASS R0;

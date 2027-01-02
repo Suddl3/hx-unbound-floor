@@ -72,9 +72,36 @@ stores a setting in the same bits, shows it under the same vid, on the same page
 | `powercab_vol.max` | 0xEB | 62 | 18 | 4 | Unbound: Powercab, slot 3 | - |
 | `metronome.start_open` | 0xEC | 62 | 22 | 1 | Unbound: Metronome, page 2, slot 5 | - |
 | `metronome.per_preset` | 0xED | 62 | 23 | 2 | Unbound: Metronome, page 2, slot 6 | - |
+| `version_knob.auto_max` | 0xEF | 62 | 25 | 2 | Unbound: NAM Knobs, slot 3 | - |
+| `version_knob.list_max` | 0xF0 | 63 | 0 | 3 | Unbound: NAM Knobs, slot 4 | - |
+| `version_knob.place` | 0xF1 | 63 | 3 | 1 | Unbound: NAM Knobs, slot 5 | - |
+| `version_knob.types` | 0xF2 | 63 | 4 | 1 | Unbound: NAM Knobs, slot 6 | - |
 
 Word 62's bits 1..7 and vids 0xE2 and 0xE3 stay free (`settings.KEPT_VIDS`): a unit may hold a trial build's values there.
 Vid 0xEE is no setting: it is the editor's number for the current preset's own beats and accent (Per Preset, below).
+
+**NAM Knobs' two "Largest" settings.** Versions from largest to smallest: A2 Full, A2 Lite, Lite 16, Lite 14.
+**Auto NAM / Largest** (default A2 Lite) is the largest version of a capture that Auto loads by itself. It limits only
+Auto: a version chosen on the Version knob is not limited, and Pedals always count. The Version knob's first position,
+left of A2 Full, puts a block on Auto ("Auto: A2 Lite"); any other position takes it off. Where the block keeps its version
+the Floor tells a program on USB with its notice of a footswitch's look (kind 37, footswitch 0), nothing on the Floor itself. **NAM List / Largest** (default Same
+as Auto) is the largest version whose captures the NAM list shows. The list never shows less than Auto can use. A capture
+whose only versions are larger than Auto's largest is added fixed on that version.
+
+**Version Knob / Place** (Second Page or Double Press, default Second Page) is where a NAM block's Version knob is. Second
+Page: knob 3 of the block's second page. Double Press: the second page has no Version knob, and two short presses of the
+Model knob on the first page make it the Version knob there, the next two the Model knob again. The knob's name is then
+"Model/Version" with the current one bold and the other grey, and the padlock beside it is the current one's. A second press
+counts when it goes down within 0.3 s of the first one's release; otherwise the first is a single press and changes the lock
+of what the knob shows. A turn of 4 counts (one number, one version) in that time ends the wait: the press takes effect,
+then the whole turn. Fewer are a finger's slip. Holding the knob is the Controller Assign as ever. Which knob it is lives in
+RAM only: the Model knob at every block selection, preset load and return to the home screen. With Second Page a short press
+acts at once.
+
+**Version Knob / Types** (default In Capture). In Capture: the Version knob stops only on versions that every number the block can
+have (its snapshots', its controller's ends) has. All: it stops on every NAM type the DSP has room for. The number stays, and
+the block is silent where the capture has not that type. Auto never takes a missing type. Back to In Capture: a block on a
+missing type stays as it is until a knob is turned.
 
 Storage is taken in a fixed order: the pack words 58, 59, 62, 63, 120, 121, 123, 124, 125, 129, 130, 131 and 132 (351
 bits), then the IDs settings were stored at before the packs (61, 74, 122, 118, 119). Every build with the module gives
@@ -85,7 +112,7 @@ no change to `m4/settings.s`: a registry line and a declaration are enough.
 owner's decision. A freed ID is never used again as a plain setting. HX Edit's backup leaves out 118..125 and 132
 (GLOBAL_SETTINGS.md), so a setting in one of those words would not be in a backup. Words 58 and 59 come back whole from a
 backup (checked on a Floor); 62, 63, 130 and 131 are in it, their restore with a value not checked. No setting may use 129
-(`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 324 bits.
+(`settings.NO_SETTINGS_IN`): it is in the backup, but HX Edit's restore leaves 1 there. That leaves 323 bits.
 
 Pages: the Unbound pages come in the groups' fixed order (`GROUPS`; `PAGE_AFTER`: Look A's behind the interface's), each setting in its fixed slot. A build without a
 feature leaves its page out (no blank page) and leaves its bits alone.
@@ -96,7 +123,7 @@ feature leaves its page out (no blank page) and leaves its bits alone.
    to use (width: the bits for max - min, `settings.bits(max - min)`):
 
    ```python
-   Place("my_feature.mode", "my_feature", 62, 25, 2, 0xEF, 0),  # word, lsb, width, vid, slot on its page
+   Place("my_feature.mode", "my_feature", 63, 5, 2, 0xF3, 0),  # word, lsb, width, vid, slot on its page
    ```
 
    A new feature also gets a name in `GROUPS` (appended) and its module in `GROUP_MODULES`. That module is imported by
@@ -228,8 +255,8 @@ small by reading right before each write, and reads back after it.
   behind the metronome's, and never after segment 1.
   The Powercab volume module (`powercab_vol.py`, in every `--mix` build) sits right behind the settings module, in the
   same room; in a store-off build without the metronome (`METRONOME=0`) that room is the hole's start when the cave is full.
-- **Next setting:** words 58 and 59 are full; 62 comes next, from bit 25, with vid 0xEF (`next_place` gives the place). Its bits
-  0 and 8..24 are taken, and 1..7 stay free.
+- **Next setting:** words 58, 59 and 62 are full; 63 comes next, from bit 5, with vid 0xF3 (`next_place` gives the place). Word
+  62's bits 1..7 stay free.
 
 ## Worked example: the DSP meter (`NAM_DSP_METER=1`)
 
@@ -307,12 +334,18 @@ its table of sections and passes over this one. 26 bytes: the key 13, `0xB8`, th
 |---|---|
 | 0..3 | `HXUM` |
 | 4 | version, 1 |
-| 5 | which values are set: bit 0 beats and accent; bits 1 to 3 kept free for sound, level and values per snapshot. 0: none, said on purpose |
+| 5 | which values are set: bit 0 beats and accent; bit 1 the Auto marks; bits 2 and 3 kept free for other values. 0: none, said on purpose |
 | 6 | beats - 2 (0..10) |
 | 7 | accent, 0 or 1 |
-| 8..22 | free for those other values; kept as they are |
+| 8..19 | the Auto marks, with bit 1 only |
+| 20..22 | free for other values; kept as they are |
 | 23 | the low byte of the sum of bytes 0..22 |
 
+- **The Auto marks** say which NAM blocks choose their capture's version themselves. Three bits for each of the preset's
+  32 block places, the lowest first (block number b, 0..39: place 8 x (b / 10) + b % 10 - 1; a b % 10 of 0 or 9 is no
+  block place): 0 none, 1..5 a mark made while the block was A2 Lite, Lite 16, Lite 14, Full or Pedal (preset ids 380,
+  516, 572, 383, 768). A mark counts only while the block in that place is still that version. Six and seven count as
+  none. A firmware that knows only the metronome's values keeps the marks through a load, a change and a save.
 - **The preset's table** keeps its 12 words. The last two are where section 12 begins, or the preset's end
   without one: then they move behind the section. The count in front of the sections is one higher.
 - **From a slot:** no valid section means no values of its own. **A whole preset from the computer:** without a section the

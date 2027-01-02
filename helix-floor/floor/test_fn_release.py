@@ -1386,7 +1386,8 @@ for item in plan:
             cur, live = os.path.join(w, "s0.l6ia"), os.path.join(w, "live.json")
             log += g["run"](["tools/hxf.py", "unpack", stock, cur])
             k = 0
-            for step in (["stage_slots2.py"], ["stage_model.py"], ["stage_kernel.py"], ["stage_main.py"], "verify",
+            for step in (["stage_slots2.py"], ["stage_model.py"], ["stage_kernel.py"], ["stage_3band_fix.py"],
+                         ["stage_hdrive_fix.py"], ["stage_main.py"], "verify",
                          ["stage_dsp_opt.py", F + "dsp_opt_floor.json"], ["stage_splash.py", F + "splash/unbound_boot.png"],
                          ["stage_look.py", "--live", live], ["stage_metro.py", "--live", live], ["stage_browse.py"]):
                 if step == "verify":
@@ -2498,6 +2499,11 @@ if "title" in pl:                                       # NAM_STORE_TITLE: the s
 want["filter"] = fcode
 fin = sm.Image(pa.get_entry_swapped(pa.load_l6ia_from_any(sys.argv[6])[0], 0))     # (the page's file: every later stage in it)
 final = {k: fin.rd(listed[k][0], len(b)) == b for k, b in want.items()}
+import struct, version_knob as VK
+at = VK.settle_word()                                      # (the Version knob's one word in the filter: into its module)
+held = fin.rd(listed["filter"][0], len(fcode))
+word = struct.unpack_from("<I", held, at)[0]
+settle = [held[:at] + held[at + 4:] == fcode[:at] + fcode[at + 4:], word & 1 == 1 and VK.HOME <= word < VK.HOME_END]
 content = {k: im.rd(listed[k][0], len(b)) == b and r4(listed[k][1] - listed[k][0]) == r4(len(b)) for k, b in want.items()}
 tail = [("lock", LK["end"] - LK["base"])] + [(k, ARM["table_slot"] if k == "table" else sz[k]) for k in pl]
 place = R.fn6a_place(syms, ids["full"], ids["engine"], tail)
@@ -2507,7 +2513,7 @@ for a, b, _k in inside + [(hi, hi, None)]:
     nonzero += sum(1 for x in im.rd(at, a - at) if x)
     at = b
 print("HOLE " + json.dumps(dict(hole=[hex(lo), hex(hi)], size=hi - lo, inside=[[hex(a), hex(b), k] for a, b, k in inside],
-                                content=content, final=final, place={k: hex(v) for k, v in place.items()},
+                                content=content, final=final, settle=settle, place={k: hex(v) for k, v in place.items()},
                                 end=hex(ARM["end"]), left=ARM["left"], room=R.filter_room(LT),
                                 filter_place=hex(R.filter_place(hi, LT)), info_room=R.info_room(),
                                 info_place=hex(R.info_place(hi, LT)), slot=ARM["table_slot"], lite_slot=sf.table_slot(LT),
@@ -2522,7 +2528,7 @@ print("HOLE " + json.dumps(dict(hole=[hex(lo), hex(hi)], size=hi - lo, inside=[[
 # stage_full.table_slot(True) bytes and the store title module
 FN_HOLE = (("guard", 0x100119A4, 0x10011AE8), ("PRE", 0x10011AE8, 0x10011EA4), ("route", 0x10011EA4, 0x100122B4),
            ("lock", 0x100122B4, 0x10012974), ("cmd", 0x10012974, 0x1001493C), ("emmc", 0x1001493C, 0x10015888),
-           ("afb", 0x10015888, 0x100178CC))
+           ("afb", 0x10015888, 0x1001790C))
 FN_METRO = 0x10018000
 # The hole's end (fullnam_route.fn_hole): the settings module and the Powercab volume, the editor info module filling its room
 # (FN6c's variant), then the IR filter (the lite variant) in the hole's last bytes
@@ -2564,6 +2570,7 @@ def test_lite_hole_contents():
     assert (tuple(got[-2]), tuple(got[-1])) == (FN_INFO, FN_FILTER) and at["pcvol"][1] == FN_INFO[1], got
     assert set(d["content"]) == set(at) - {"settings", "pcvol"} and all(d["content"].values()), d["content"]
     assert sorted(k for k, same in d["final"].items() if not same) == sorted(LATER), d["final"]
+    assert d["settle"] == [True, True], d["settle"]        # (the filter: that word alone, and into the knob's module)
     want = {"guard": at["guard"][0], "pre": at["PRE"][0], "route": at["route"][0], "end": at["route"][1],
             **{k: at[k][0] for k in ("lock", "cmd", "emmc", "afb", "metro", "stub", "table", "title")}, "tail_end": at["title"][1]}
     assert d["place"] == {k: hex(v) for k, v in want.items()}, d["place"]
@@ -2576,8 +2583,10 @@ def test_lite_hole_contents():
     print(f"    hole {d['hole']} ({d['size']} B): {d['inside']} as built ({d['left']} B free); zeros elsewhere")
 
 
-LATER = ("stub",)                                          # the modules a later stage writes into: the NAM amp list chains its
-#                                                            init behind the boot stub's last one (amp_list.py)
+LATER = ("stub", "filter")                                 # the modules a later stage writes into: the NAM amp list chains its
+#                                                            init behind the boot stub's last one (amp_list.py), and the
+#                                                            Version knob points one word of the filter, its settle's call,
+#                                                            at its own module (version_knob.settle_patch)
 
 
 _FPIDS = r"""

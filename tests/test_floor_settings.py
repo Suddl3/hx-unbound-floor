@@ -318,7 +318,7 @@ def test_filter_switch_with_full(monkeypatch):
     assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4003FF and S.groups_mask(decl) == 0x3FF
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
                                                                ("Unbound: IR Filter", [0xCE]),
-                                                               ("Unbound: NAM Knobs", [0xDC, 0xE1]),
+                                                               ("Unbound: NAM Knobs", [0xDC, 0xE1, 0xEF, 0xF0, 0xF1]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB), 0xEC, 0xED]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
