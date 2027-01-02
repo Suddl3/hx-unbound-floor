@@ -35,7 +35,15 @@ One lock for each DSP, held for a whole message.
 
 ## Tested on a Floor
 
-[TO FILL IN]
+2027-01-02. After each start Headphones Monitor was written twice over USB as soon as the Floor was back, then both paths were measured with a tone:
+
+| Build | Starts with a silent path |
+|---|---|
+| Stock 3.80.0 | 0 of 6 |
+| `main` d9c0908d + the USB fix (mix SMNLFIV) | 5 of 5 |
+| The same + the message lock | **0 of 10** |
+
+`main`'s build without that write: 0 of 8. Ten minutes after a start: 0 of 1. The build with the lock also has the USB fix; this branch's own build has not been on a Floor.
 
 ## In an emulator
 
