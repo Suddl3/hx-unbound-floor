@@ -21223,7 +21223,7 @@
    "group": "everyday",
    "read_at": "helix-floor/floor/build_floor2.py:1260",
    "offline_evidence": "tests/test_msg_lock.py",
-   "floor_evidence": "",
+   "floor_evidence": "the same code in a build that also has the USB fix and a build tag (2027-01-02): 0 of 10 starts with a silent path (5 of 5 without the lock), 0 of 10 runs froze (6 of 10)",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_MSG_LOCK=0 in the shell builds a --mix without it, to compare with"
   },
   {
