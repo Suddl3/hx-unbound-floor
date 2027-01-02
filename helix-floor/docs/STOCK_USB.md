@@ -48,7 +48,9 @@ for something about every 4 ms, every sample that came back checked, one-minute 
 - **HX Edit 3.82 on a Mac: not shown to be a problem.** Making backup after backup, stock clicked once in 10 minutes, the fixed build not at all, which
   proves nothing either way. USB never stopped in 2,000 audio starts on stock. So the faults matter for programs that talk to the Floor all the time.
 - The two halves of the click fix were only tested together.
-- An HX Unbound build with the same bytes (mix SPMN, einkahumor's fork) also ran there: 0 stalls in 9,000 reads. **This branch's builds have not.**
+- An HX Unbound build with the same bytes (mix SPMN, einkahumor's fork) also ran there: 0 stalls in 9,000 reads.
+- **This branch's build** (mix SMNLFIV and a build tag, 2027-01-01): 0 stalls in 27,000 reads, no click in 7 one-minute runs, NAM and the presets as before. 20 more
+  one-minute runs with an editor session on the same code plus another fix (2027-01-02): no click.
 
 ## In an emulator
 
@@ -66,5 +68,5 @@ Cycle counts are estimates, and the operating system is a stand-in.
 ## Not fixed by this
 
 - In some runs USB 5/6 are one frame late from the start of the stream.
-- A setting changed over USB can freeze the Floor until it is switched off; one change can be enough. Stock does it too. Whether these fixes change how
-  often is not tested.
+- A setting changed over USB can freeze the Floor until it is switched off; one change can be enough. Stock does it too: in 4 of 10
+  runs right after a start, this branch's build in 6 of 10. Ten runs each can't tell these apart.

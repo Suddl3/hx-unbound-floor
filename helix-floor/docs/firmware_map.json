@@ -21319,7 +21319,7 @@
    "group": "everyday",
    "read_at": "helix-floor/floor/build_floor2.py:1260",
    "offline_evidence": "tests/test_usb_fix.py",
-   "floor_evidence": "the same bytes on stock, and in a build of the mix SPMN, ran on a Floor (2026-12-24): 0 stalls, 0 clicks; a build of this branch has not",
+   "floor_evidence": "the same bytes on stock, and in a build of the mix SPMN, ran on a Floor (2026-12-24): 0 stalls, 0 clicks; this branch's SMNLFIV with a build tag too (2027-01-01)",
    "set_by": "build_floor2.py --mix (MIX_BASE_ENV) and the web builder's worker (BASE_ENV); NAM_USB_FIX=0 in the shell builds a --mix with USB as in stock, to compare with"
   },
   {
