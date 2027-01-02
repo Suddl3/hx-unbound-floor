@@ -650,6 +650,9 @@ __attribute__((naked, used)) void lp_window(void)
 #define TURN_SLOT 0x28188ec0u           /* the model list view's routine for the joystick's turn (event 7, the steps) */
 #define TURN_STOCK 0x280cb749u
 FAR static void lp_turn(u32 event, u32 view);
+#define NOTICE_SLOT 0x28188ef0u         /* the model list view's routine for the core's notices */
+#define NOTICE_STOCK 0x280c9d79u
+FAR static u32 lp_notice(u32 view, u32 notice);
 #endif
 
 /* a list shown: its keys come to ours, if the stock's routine is there */
@@ -660,6 +663,8 @@ FAR static void take_keys(void)
 #ifdef NAM_RAIL
     if ((R32(MODELS_NODE) & 1) && R32(TURN_SLOT) == TURN_STOCK)
         R32(TURN_SLOT) = (u32)lp_turn;
+    if ((R32(MODELS_NODE) & 1) && R32(NOTICE_SLOT) == NOTICE_STOCK)
+        R32(NOTICE_SLOT) = (u32)lp_notice;
 #endif
     if (R32(HOME_VIEW) == 1 && R32(HOME_KEYS_SLOT) == HOME_KEYS_STOCK)
         R32(HOME_KEYS_SLOT) = (VA + 164) | 1;
@@ -1977,6 +1982,7 @@ FAR static u32 favorite_picture(int row)
 #define TAG0 0xa1                       /* an amp list entry's mark (+0x2a, +0x2b) */
 #define TAG1 0x5e
 #define PEDAL_PID 768                    /* the NAM Pedal's preset id: its captures' entries carry it */
+#define VERS_AT 0x26                    /* its number's versions (m4/amp_list.s) */
 #define KIND_AT 0x27                    /* an amp list entry's group, 1..4, with the kind table; 0 without */
 #define TABS_NAM 5                      /* the tabs by group (0..3) and, without the kind table, Blocks (4) */
 #define CAT_INFO 0x280f87d4u            /* the stock's categories, 0x2c each: the name, +0x1c / +0x20 the colour with and
@@ -2283,14 +2289,14 @@ FAR static void nam_bar_cards(int column, int *top, int *n)
 
 FAR static void nam_place(u32 view, int dsp, int moved);
 
-/* a preset id, A2 Lite's for Lite 16 / 14: a number's entry carries its first version's, the block may be on another
- * (the Version knob) */
-FAR static u32 nam_one(u32 pid)
+/* a block's preset id -> the versions it plays, as an entry's VERS_AT has its number's (bit 0 a Full, 1..3 Lite, 4 a
+ * Pedal): a number has one entry, the block may be on any of its versions (a pick, the Version knob) */
+FAR static u32 nam_versions(u32 pid)
 {
-    return pid == 516 || pid == 572 ? 380 : pid;
+    return pid == 383 ? 1 : pid == 768 ? 16 : pid == 380 || pid == 516 || pid == 572 ? 14 : 0;
 }
 
-/* the capture at the block's Model among the n entries from e, in any of its Lite versions (pid: the block's preset id);
+/* the capture at the block's Model among the n entries from e, in any of its versions (pid: the block's preset id);
  * none: the plain block's entry, else `chosen` */
 FAR static int nam_at_model(u32 e, int n, int chosen, u32 pid, u32 id)
 {
@@ -2308,7 +2314,7 @@ FAR static int nam_at_model(u32 e, int n, int chosen, u32 pid, u32 id)
     }
     for (int i = 0; i < n; i++) {
         u32 m = e + 48 * i;
-        if (nam_one(*(volatile u16 *)(m + 12)) == nam_one(pid) && nam_ours(m) && model - 1 < 128 && R8(m + 0x29) == model)
+        if (nam_ours(m) && (R8(m + VERS_AT) & nam_versions(pid)) && model - 1 < 128 && R8(m + 0x29) == model)
             return i;
     }
     return plain;
@@ -2370,6 +2376,36 @@ FAR static void nam_place(u32 view, int dsp, int moved)
         return;
     ((void (*)(u32))0x280c9acd)(view);
     ((void (*)(int, int))0x2808a061)(1, 0);
+}
+
+/* In place of the list's routine for the core's notices, which it calls. Blocks changed (a Full's engine comes or goes on
+ * path 2): the stock places the list again as when it opens, by the block's preset id in the folder's words as they are, a
+ * tab's part: on the first entry of that id, or on None when the part has none. Then ours: the whole list, the stock's
+ * choice in it, and the block's own capture on its tab and page (nam_open). In the bar or the rail the tab shown stays. A
+ * notice that placed nothing (the list's own pick, or one waiting in Browsing): nothing */
+FAR __attribute__((used)) static u32 lp_notice(u32 view, u32 notice)
+{
+    u32 which = 0;
+    SEL_BLOCK(&which);
+    u32 dsp = which & 0xff, d = dsp < 2 ? dsp : 0, at = view + 0x54 + 4 * d;
+    u32 chosen = R32(at), cat = R8(view + 0x4f + d), type = R8(view + 0x51 + d), top = R8(view + 0x49);
+    int nam = ML_ON && dsp < 2 && cat == AMP_CAT && type == NAM_TYPE;
+    u32 result = ((u32 (*)(u32, u32))NOTICE_STOCK)(view, notice);
+    if (!nam || (R32(at) == chosen && R8(view + 0x4f + d) == cat && R8(view + 0x51 + d) == type && R8(view + 0x49) == top))
+        return result;
+    u32 tab = nam_tab, keep = (u32)nam_keep;
+    if (nam_win_e) {
+        nam_window(view, -1);
+        ((void (*)(u32))0x280c921d)(view);
+    }
+    nam_open();
+    if (R8(view + 0x43) != 2) {
+        nam_tab = tab;
+        nam_keep = keep;
+    }
+    ((void (*)(u32))0x280c9acd)(view);
+    ((void (*)(int, int))0x2808a061)(1, 0);
+    return result;
 }
 
 /* before each of the list's paints: the folder's words the whole list's off NAM's models (any way the joystick left

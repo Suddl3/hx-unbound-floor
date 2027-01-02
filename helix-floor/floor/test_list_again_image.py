@@ -17,6 +17,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "auto"))
 sys.path.insert(0, os.path.join(HERE, "auto", "hx"))
 import amp_list as al  # noqa: E402
+import settings  # noqa: E402
 import test_amp_list as T  # noqa: E402
 
 IMAGE = os.environ.get("HX_VK_IMAGE", "")
@@ -70,6 +71,8 @@ class TestImage(unittest.TestCase):
         image()
         f = self.f = T.Floor(path=IMAGE)
         f.ready()
+        place = settings.registry("version_knob.auto_max")      # "Auto NAM / Largest" A2 Full: the list shows every capture
+        f.w32(settings.RECORDS + settings.RECORD * place.word + settings.VALUE, settings.PACK_WORD | 1 << place.lsb)
         f.store({n: c[:4] for n, c in T.KIND_CAPS.items()})
         f.kinds(OLD)
         f.call(f.sym("al_tick"), 0, 0)

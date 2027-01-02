@@ -123,6 +123,10 @@ REGISTRY = (
     Place("powercab_vol.max", "powercab_vol", 62, 18, 4, 0xEB, 2),
     Place("metronome.start_open", "metronome", 62, 22, 1, 0xEC, 10),
     Place("metronome.per_preset", "metronome", 62, 23, 2, 0xED, 11),
+    Place("version_knob.auto_max", "version_knob", 62, 25, 2, 0xEF, 2),
+    Place("version_knob.list_max", "version_knob", 63, 0, 3, 0xF0, 3),
+    Place("version_knob.place", "version_knob", 63, 3, 1, 0xF1, 4),
+    Place("version_knob.types", "version_knob", 63, 4, 1, 0xF2, 5),
 )
 PRESET_METRONOME = 0xEE              # not a setting: the editor's number for the current preset's own beats and accent
 #                                      (m4/metro_preset.c answers 0x18 / 0x19 for it); in no table, no 0x55 / 0x56

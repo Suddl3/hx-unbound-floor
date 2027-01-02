@@ -2,7 +2,7 @@
 the image's main program over the stock's, its own module run through its own hook words (not the rig's), with
 test_version_knob_v7's stand-ins for the controller table, the assignment, the row's send and the footswitch Type
 call. It shows the image carries this commit's module with its build words (the lock at pack word 59 bit 11, the
-controllers kept 0x3ffc6), the Model lock's press, a version change (two knobs, step 1: the browser's block-type card,
+controllers kept 0x7fffe), the Model lock's press, a version change (two knobs, step 1: the browser's block-type card,
 Floor.vturn) that brings back an EXP entry with its bounds and one that brings back a Momentary footswitch. What it cannot show is everything test_version_knob_v7 names: the
 firmware's own assignment, send and engine.
 
@@ -94,7 +94,7 @@ class TestImage(unittest.TestCase):
         self.assertEqual(img[:syms["vk_bound"]], p.module[:syms["vk_bound"]], "the committed module, its build words")
         self.assertFalse(p.lock_moved, "the lock where this registry has it")
         self.assertEqual(struct.unpack_from("<I", img, syms["vk_on"])[0], tvk.LOCK_WORD, "pack word 59")
-        self.assertEqual(struct.unpack_from("<I", img, syms["vk_emask"])[0], vk.KEEP_ALL, "EXP 1, EXP 2, FS1..FS12")
+        self.assertEqual(struct.unpack_from("<I", img, syms["vk_emask"])[0], vk.KEEP_ALL, "every controller but the snapshots")
 
     def test_lock_press(self):
         f = ImageFloor()                                    # the lock setting On (ImageFloor writes it)

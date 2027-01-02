@@ -318,7 +318,7 @@ def test_filter_switch_with_full(monkeypatch):
     assert struct.unpack("<30I", S.words(decl))[2 * S.WORD_IDS.index(60)] == 0x2F4003FF and S.groups_mask(decl) == 0x3FF
     assert S.read_blob(lambda va, n: im.rd(va, n))["pages"] == [("Unbound: DSP Meter", [0xCC, 0xCD]),
                                                                ("Unbound: IR Filter", [0xCE]),
-                                                               ("Unbound: NAM Knobs", [0xDC, 0xE1]),
+                                                               ("Unbound: NAM Knobs", [0xDC, 0xE1, 0xEF, 0xF0, 0xF1, 0xF2]),
                                                                ("Unbound: Metronome", [*range(0xD1, 0xD7)]),
                                                                ("Unbound: Metronome", [*range(0xD7, 0xDB), 0xEC, 0xED]),
                                                                ("Unbound: Browsing", [*range(0xDD, 0xE1)]),
@@ -352,5 +352,9 @@ def test_filter_switch_with_full(monkeypatch):
     ktab = ktab[:[k[0] for k in ktab].index(0)]
     assert ktab == [(380, 2, 1), (383, 1, 1), (768, 3, 1), (516, 2, 2), (572, 2, 4)], ktab
     assert ktab == [(p,) + IF.KTAB[p] for p in stage_full.filter_ktab()] and 517 not in [k[0] for k in ktab], ktab
-    assert im.rd(base, len(code)) == code, "the lite filter, as stage_main builds it"
+    import version_knob as VKN  # noqa: E402
+    at, held = VKN.settle_word(), im.rd(base, len(code))    # (the Version knob's one word in the filter: into its module)
+    word = struct.unpack_from("<I", held, at)[0]
+    assert held[:at] + held[at + 4:] == code[:at] + code[at + 4:], "the lite filter, as stage_main builds it"
+    assert word & 1 and VKN.HOME <= word < VKN.HOME_END, hex(word)
     assert im.segs[0][3] + im.segs[0][2] <= 0x1001FF00, hex(im.segs[0][3] + im.segs[0][2])

@@ -103,9 +103,15 @@ class Floor:
             anc.append(ITEMS + 48 * i if pid in versions else 0)
         it = bytearray(48)
         struct.pack_into("<IIi", it, 0, 0, SYM[383], -1)
+        struct.pack_into("<H", it, 0xC, 383)
         u.mem_write(ITEMS + 48 * 3, bytes(it))
+        anc.append(ITEMS + 48 * 3 if 383 in versions else 0)
+        struct.pack_into("<IIi", it, 0, 0, SYM[768], -1)    # and the Pedal
+        struct.pack_into("<H", it, 0xC, 768)
+        u.mem_write(ITEMS + 48 * 4, bytes(it))
+        anc.append(ITEMS + 48 * 4 if 768 in versions else 0)
         u.mem_write(0x281342E8, struct.pack("<I", ITEMS))
-        u.mem_write(0x281342E8 + 0x130, struct.pack("<I", 4))
+        u.mem_write(0x281342E8 + 0x130, struct.pack("<I", 5))
         self.versions, self.base = versions, BASE
         self.code, self.syms = vk.build(anc, OLD)
         if hooked:
@@ -321,7 +327,7 @@ class Floor:
         if change:
             self.u.mem_write(self.base + self.syms["vk_old"], struct.pack("<I", CHANGE | 1))
         frame = STACK - 0x100
-        self.u.mem_write(frame + 116, struct.pack("<I", ret))   # al_assign's caller's lr in its frame
+        self.u.mem_write(frame + 124, struct.pack("<I", ret))   # al_assign's caller's lr in its frame
         key = 0x20005000
         k = bytearray(20)
         k[0xC], k[0xD] = 12, 2
@@ -1083,17 +1089,16 @@ class TestVersionStep(unittest.TestCase):
         r = [x for x in f.trace() if x[1] == 0x25 and x[2] == 0]
         self.assertTrue(r and r[-1][5] == 7, r)
 
-    def test_full_and_pedal_never_version(self):
-        for pid in (383, 768):
-            f = self.version(pid)
-            self.assertNotIn("change", kinds(f.step(1)))
-            self.assertNotIn("change", kinds(f.vturn(1)))
+    def test_pedal_never_version(self):
+        f = self.version(768)
+        self.assertNotIn("change", kinds(f.step(1)))
+        self.assertNotIn("change", kinds(f.vturn(1)))
 
     def test_versions_without_the_store_every_version(self):
-        """vk_sb 0 (a build without the Lite store: store_sb()): vk_needs offers every version, nothing read."""
+        """vk_sb 0 (a build without the Lite store: store_sb()): vk_needs refuses nothing, nothing read."""
         f = Floor()
         f.u.mem_write(f.base + f.syms["vk_sb"], bytes(4))
-        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (1, 9, 128)], [7, 7, 7])
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (1, 9, 128)], [63, 63, 63])
         im, _ = segs()
         self.assertEqual(vk.store_sb_of(im.rd), 0, "the stock image: no lite filter")
 
@@ -1183,9 +1188,9 @@ class TestBrowserCard(unittest.TestCase):
         self.assertEqual(f.params[5], before, "the Lite 16 card keeps the number and values")
 
     def test_build_writes_vk_ret4(self):
-        code, syms = vk.build([1, 2, 3], OLD, ret4=0x28050EC3)
+        code, syms = vk.build([1, 2, 3, 4, 5], OLD, ret4=0x28050EC3)
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_ret4"])[0], 0x28050EC3)
-        self.assertEqual(struct.unpack_from("<I", vk.build([1, 2, 3], OLD)[0], syms["vk_ret4"])[0], 0)
+        self.assertEqual(struct.unpack_from("<I", vk.build([1, 2, 3, 4, 5], OLD)[0], syms["vk_ret4"])[0], 0)
 
 
 class TestHome(unittest.TestCase):
@@ -1288,11 +1293,21 @@ class TestFrameHook(unittest.TestCase):
 
 class TestModule(unittest.TestCase):
     def test_build(self):
-        code, syms = vk.build([1, 2, 3], OLD)
+        code, syms = vk.build([1, 2, 3, 4, 5], OLD)
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_on"])[0], LOCK_WORD)
-        self.assertEqual(struct.unpack_from("<4I", code, syms["vk_old"]), (OLD, 1, 2, 3))
+        self.assertEqual(struct.unpack_from("<5I", code, syms["vk_old"]), (OLD, 1, 2, 3, 4))
         self.assertEqual(code[syms["vk_fld"]:syms["vk_fld"] + 6], bytes([PLACE.lsb, 1, 1, 0, 1, 1]))
         self.assertEqual(struct.unpack_from("<I", code, syms["vk_pnext"])[0], vk.PRESENT | 1)
+
+    def test_the_callers_place_in_the_lists_frame(self):
+        """AL_LR, where vk_assign reads al_assign's caller, is what al_assign's own prologue makes it."""
+        import re
+        m4 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "m4")
+        with open(os.path.join(m4, "amp_list.s"), encoding="utf-8") as f:
+            regs, frame = re.search(r"^al_assign:.*\n\s+push \{(.*), lr\}\n\s+sub sp, #(\d+)", f.read(), re.M).groups()
+        with open(os.path.join(m4, "version_knob.s"), encoding="utf-8") as f:
+            at = int(re.search(r"^\.equ AL_LR, (\d+)", f.read(), re.M)[1])
+        self.assertEqual(at, int(frame) + 4 * len(regs.split(",")))
 
     def test_registry_line(self):
         self.assertEqual((PLACE.word, PLACE.lsb, PLACE.width, PLACE.vid), (59, 11, 1, 0xDC))

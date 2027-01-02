@@ -8,8 +8,8 @@ default: without --go it opens no connection and prints the reads it would make 
   version_knob_live.py state IMAGE.hxf --go     the reads only: the hook words, the trial's range, the trace ring
   version_knob_live.py on    IMAGE.hxf --go [--emask MASK]   the reads, then the module (bulk) and the hook words,
                                                 one at a time; MASK the v7 controllers kept (bit c: controller c;
-                                                default a v7 image's own, else 0x6 = EXP 1 + EXP 2; 0x3ffc6
-                                                with the footswitches; 0 the v7 part off)
+                                                default a v7 image's own, else 0x6 = EXP 1 + EXP 2; 0x7fffe
+                                                every one but the snapshots; 0 the v7 part off)
   version_knob_live.py off   IMAGE.hxf --go     the hook words as the image has them (the module's bytes stay)
   version_knob_live.py trace IMAGE.hxf --go     read the trace ring (0x29f04000, 1 KB) and decode it
   (any command) --sb SB                         vk_sb for the trial (nam_store.SB or 0) instead of the image's (the
@@ -19,16 +19,17 @@ IMAGE.hxf is the image on the unit (its .live.json beside it, or HX_LIVE_JSON). 
 words (the release table word is its vk_key | 1) and checked against V2_SYMS (the symbol map that image was built
 with, commit e844ff8): every hook word, the module's size, its words.
 
-Where it goes: the module at TBASE (0x28064000, 4 KB reserved to 0x28065000), in the unused copy of the DSP program in
+Where it goes: the module at TBASE (0x28064000, 16 KB reserved to 0x28068000), in the unused copy of the DSP program in
 SDRAM (FIRMWARE_MAP e2-copy): above amp_list_live's range (0x28060000..0x28063800), below the bridge port
 (0x28078000), clear of the NAM tables (0x28001000..0x28010a68). Every Floor dump of 2026-12-18 (v1 G1, v2 P1..P3)
-holds the image's own bytes there: nothing writes it at run time. floor_peek can read it back (the build's place,
+holds the image's own bytes in its first 4 KB (the rest is not checked against them): nothing writes those at run
+time. floor_peek can read it back (the build's place,
 local SRAM 0x1001...., it cannot). The trace ring stays where the module writes it (version_knob.TRACE, 0x29f04000,
 1 KB; never written before the first trial: power-on noise; after one, its magic 'VKTR').
 
 The trial module carries its own state (Locked / Amp / Version, the drawn mark, the number memory, the pending
 restore); it is built with the image module's words (vk_on: the lock setting's pack word in the settings table,
-vk_fld, vk_anc: the folder's three items, vk_old: the amp list's old assign target), each read from the image (the
+vk_fld, vk_anc: the folder's five items (three in an older module), vk_old: the amp list's old assign target), each read from the image (the
 lock's words as the image has them: the v6 image keeps it at pack word 58 bit 6, the v7 registry at 59 bit 11), and
 vk_emask the image module's (a v7 image) or 0x6 (EXP 1 + EXP 2), unless --emask.
 
@@ -93,9 +94,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import version_knob as vk  # noqa: E402
 
-TBASE, TEND = 0x28064000, 0x28067000            # the trial's module (e2-copy; amp_list_live uses 0x28060000..0x28063800;
-#                                                 v7.3: 8 KB, the module is 4232 B; v9 5316 B; 2026-12-21 12 KB: the notice
-#                                                 makes it 10,040 B; the copy is unclaimed to 0x28078000)
+TBASE, TEND = 0x28064000, 0x28068000            # the trial's module (e2-copy; amp_list_live uses 0x28060000..0x28063800;
+#                                                 v7.3: 8 KB, the module is 4232 B; v9 5316 B; the notice makes it
+#                                                 10,040 B, knob 1's "Model/Version" 12.5 KB: 16 KB; the copy is unclaimed to
+#                                                 0x28078000)
 HOME_VIEW = 0x2818C21C
 V2_SYMS = {"vk_key": 0, "vk_turn": 168, "vk_sel": 284, "vk_text8": 336, "vk_text7": 340, "vk_name": 460,
            "vk_on": 1996, "vk_old": 2000, "vk_anc": 2004, "vk_fld": 2024, "vk_buf": 2116}
@@ -154,6 +156,7 @@ V12_SYMS = {"vk_key": 0, "vk_turn": 128, "vk_sel": 196, "vk_text8": 294, "vk_tex
 V13_SYMS = {"vk_key": 0, "vk_turn": 120, "vk_sel": 188, "vk_text8": 286, "vk_text7": 290, "vk_on": 4024, "vk_old": 4028, "vk_anc": 4032, "vk_fld": 4052, "vk_emask": 4244, "vk_ret4": 4240, "vk_key3": 7530, "vk_slot": 7284, "vk_rst": 6286, "vk_redraw": 8276, "size": 8612}
 V14_SYMS = {"vk_key": 0, "vk_turn": 120, "vk_sel": 188, "vk_text8": 290, "vk_text7": 294, "vk_on": 4028, "vk_old": 4032, "vk_anc": 4036, "vk_fld": 4056, "vk_emask": 4256, "vk_ret4": 4252, "vk_key3": 7732, "vk_slot": 7352, "vk_rst": 6298, "vk_redraw": 8512, "size": 8900}
 V15_SYMS = {"vk_key": 0, "vk_turn": 120, "vk_sel": 188, "vk_text8": 290, "vk_text7": 294, "vk_on": 4112, "vk_old": 4116, "vk_anc": 4120, "vk_fld": 4140, "vk_emask": 4340, "vk_ret4": 4336, "vk_key3": 7816, "vk_slot": 7436, "vk_rst": 6382, "vk_redraw": 8596, "size": 8984}
+V16_SYMS = {"vk_key": 0, "vk_turn": 130, "vk_sel": 198, "vk_text8": 300, "vk_text7": 304, "vk_on": 4144, "vk_old": 4148, "vk_anc": 4152, "vk_fld": 4180, "vk_emask": 4400, "vk_ret4": 4388, "vk_key3": 8458, "vk_slot": 8076, "vk_rst": 6522, "vk_redraw": 9296, "vk_adj": 9704, "vk_tick": 11536, "size": 12788}
 IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS), ("v7 (v7.2 in the build)", V7_SYMS),
               ("v7.3 (segment 2)", V73_SYMS), ("v8 (the snapshot guard)", V8_SYMS), ("v9 (the snapshot keep)", V9_SYMS),
               ("v9.1 (the keep in the step's draw)", V91_SYMS), ("v9.2 (entries found by row)", V92_SYMS),
@@ -163,8 +166,11 @@ IMAGE_SYMS = (("v2 (commit e844ff8)", V2_SYMS), ("v6 (commit 8db891d)", V6_SYMS)
               ("two knobs, step 2 (the Version knob)", V12_SYMS),
               ("two knobs, a press may slip two detents", V13_SYMS),
               ("two knobs, one twist one step", V14_SYMS),
-              ("two knobs, a late type's values kept, number 128", V15_SYMS))
+              ("two knobs, a late type's values kept, number 128", V15_SYMS),
+              ("two knobs, A2 Full on the Version knob", V16_SYMS))
 V2_SIZE = V2_SYMS["vk_buf"] + 32                # 2148 B
+# The tick's word is read when the knob panel is shown: a new one counts from the next show, and after `off` the panel still calls
+# the trial's vk_tick until then. Leave Home and come back before other code goes into the trial's range.
 # The hooks in the order `on` moves them (`off`: reversed): (what, the word's address, the symbol it names, its form:
 # "tramp" the literal of an `ldr.w pc, [pc]` the image put there, "word" a table word, "bl" a bl, "bw" a b.w at that address)
 HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel", "tramp"), ("value text (r8)", vk.TEXT8 + 4, "vk_text8", "tramp"),
@@ -174,10 +180,13 @@ HOOKS = (("selection store", vk.SEL_STORE + 4, "vk_sel", "tramp"), ("value text 
          ("press (release table, code 14)", vk.KEY_WORD3, "vk_key3", "word"),
          ("press (release table, code 12)", vk.KEY_WORD, "vk_key", "word"),
          ("page reset (class 5 code 0x0a)", vk.RST_WORDS[0], "vk_rst", "word"),
-         ("page reset (class 5 code 0x0f)", vk.RST_WORDS[1], "vk_rst", "word"), ("turn", vk.TURN + 4, "vk_turn", "tramp"))
+         ("page reset (class 5 code 0x0f)", vk.RST_WORDS[1], "vk_rst", "word"),
+         ("the knob panel's tick", vk.TICK_WORD, "vk_tick", "word"),
+         ("the turn's adjust (Auto)", vk.TURN_ADJ, "vk_adj", "bl"), ("turn", vk.TURN + 4, "vk_turn", "tramp"))
 # a hook's word as the stock has it, for the hooks an older image's module has not (step 2's)
 STOCK_WORDS = {vk.KEY_WORD3: struct.pack("<I", vk.KEY_STOCK), vk.SLOT_BL: vk.bl(vk.SLOT_BL, vk.VISIBLE),
-               vk.REDRAW: vk.REDRAW_STOCK,
+               vk.REDRAW: vk.REDRAW_STOCK, vk.TURN_ADJ: vk.bl(vk.TURN_ADJ, vk.ADJUST),
+               vk.TICK_WORD: struct.pack("<I", vk.TICK_STOCK | 1),
                **{w: struct.pack("<I", vk.RST_CASE | 1) for w in vk.RST_WORDS}}
 
 
@@ -246,7 +255,8 @@ class Plan:
                 assert im.rd(a, 4) == STOCK_WORDS[a], f"{what}: {im.rd(a, 4).hex()} at {a:#x} is not stock"
         old = im.rd(base, isyms["size"] if "size" in isyms else isyms["vk_buf"] + 32)
         on_w, old_w = struct.unpack_from("<2I", old, isyms["vk_on"])
-        anc = list(struct.unpack_from("<3I", old, isyms["vk_anc"]))
+        anc = list(struct.unpack_from("<5I", old, isyms["vk_anc"])) if isyms is V16_SYMS else \
+            list(struct.unpack_from("<3I", old, isyms["vk_anc"])) + [0, 0]  # (an older module: no A2 Full, no Pedal on the knob)
         # v7: the controllers kept as the image's module has them (a v7 image), else EXP 1 + EXP 2 (the v7 trials')
         mask = struct.unpack_from("<I", old, isyms["vk_emask"])[0] if "vk_emask" in isyms else 0x6
         # v7.3: Browsing's pick as the image's module has it (else 0: an image without one has no Browsing picker)
@@ -261,7 +271,8 @@ class Plan:
             f"its store's places mask ({NS.SB:#x} in an image that has it)"
         self.sb, self.sb_found = (found_sb if sb is None else sb), found_sb
         sb = self.sb
-        code, syms = vk.build(anc, old_w, mask=mask, ret4=ret4, sb=sb)
+        marks = struct.unpack("<3I", im.rd(mb + vk.load()[1]["vk_mget"], 12)) if mb is not None else (0, 0, 0)
+        code, syms = vk.build(anc, old_w, mask=mask, ret4=ret4, sb=sb, marks=marks)     # (Auto: as in the image)
         # the lock setting where the image's settings code keeps it: the v6 image's registry had it at pack word 58
         # bit 6 (vid 0xd1); the v7 registry moved it to word 59 bit 11 (vid 0xdc). The trial reads the image's word and
         # field, with this build's default (two knobs: Off), so the stored field reads as a new image would read it.

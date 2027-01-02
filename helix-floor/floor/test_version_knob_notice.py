@@ -39,7 +39,7 @@ LONG = "REVV GENERATOR 120 (RED) MKIII  REVV120 RED -...THM 3"   # as the stock 
 FRAME = os.environ.get("HX_VK_NOTICE_FRAME",
                        r"E:\Dev\HelixNam\firmware-tests\two-knobs-20261221\floor6\n4-try-up-again.png")
 LITE16 = {9: 0b111, 10: 0b111, 11: 0b101, 12: 0b011}     # 11 lacks Lite 16, 12 lacks Lite 14
-EXP1, EXP2, FS = 0x100, 0x200, 0x400
+EXP1, EXP2, FS, EXP3, CTL = 0x100, 0x200, 0x400, 0x800, 0x1000
 UNREAD = "Amps not read yet"
 SNAP_EDITS = settings.RECORDS + settings.RECORD * 73 + settings.VALUE     # Snapshot Edits: 0 Recall, 1 Discard
 
@@ -202,6 +202,14 @@ class TestText(unittest.TestCase):
         f.step(1)
         self.assertEqual((refused(f), up(f)), ([(EXP1, 2)], "EXP 1 amp has no Lite 14"))
 
+    def test_every_other_kept_controller_is_named(self):
+        for c, bit, who in ((3, EXP3, "EXP 3 amp"), (4, CTL, "Controller amp"), (5, CTL, "Controller amp"),
+                            (18, CTL, "Controller amp"), (6, FS, "Footswitch amp"), (17, FS, "Footswitch amp")):
+            with self.subTest(c):
+                f = ctlfloor([ctl(c, 12, 12)], {9: 0b101, 12: 0b011})
+                f.step(1)
+                self.assertEqual((refused(f), up(f)), ([(bit, 2)], f"{who} has no Lite 14"))
+
     def test_a_version_not_in_the_folder_is_not_named(self):
         f = snapfloor([9, 9, 11, 9, 9, 9, 9, 9], {9: 0b111, 11: 0b001}, versions=(380, 572))
         f.step(1)
@@ -284,7 +292,8 @@ class TestText(unittest.TestCase):
     def test_the_controllers_amps(self):
         """Review 7 G1: the min and max amps of the Model on EXP 1 / 2 or a footswitch."""
         P = {9: 0b111, 10: 0b111, 11: 0b001}
-        for which, bit, name in ((1, EXP1, "EXP 1"), (2, EXP2, "EXP 2"), (6, FS, "Footswitch"), (17, FS, "Footswitch")):
+        for which, bit, name in ((1, EXP1, "EXP 1"), (2, EXP2, "EXP 2"), (3, EXP3, "EXP 3"), (4, CTL, "Controller"),
+                                 (5, CTL, "Controller"), (6, FS, "Footswitch"), (17, FS, "Footswitch"), (18, CTL, "Controller")):
             for lo, hi in ((11, 10), (10, 11), (11, 11)):
                 f = ctlfloor([ctl(which, lo, hi)], P)
                 self.assertNotIn("change", kinds(f.step(1)), (which, lo, hi))
@@ -295,8 +304,7 @@ class TestText(unittest.TestCase):
             f = ctlfloor([ctl(which, 9, 10)], P)
             f.step(1)
             self.assertEqual((f.blocks[5], refused(f)), (516, []), "both have it")
-        for row in (ctl(1, 11, 11, block=6), ctl(1, 11, 11, slot=3), ctl(3, 11, 11), ctl(5, 11, 11), ctl(18, 11, 11),
-                    ctl(1, 11, 11, t=3)):
+        for row in (ctl(1, 11, 11, block=6), ctl(1, 11, 11, slot=3), ctl(1, 11, 11, t=3)):
             f = ctlfloor([row], P)
             f.step(1)
             self.assertEqual((f.blocks[5], refused(f)), (516, []), row)
@@ -343,26 +351,26 @@ class TestText(unittest.TestCase):
             return f.call(f.base + f.syms["vk_needs"], n)
         LITE = T | S["NAMED"] | 1 << NS.TITLE_KIND_SHIFT
         for n in (1, 32, 33, 128):
-            self.assertEqual(needs(n), 7, "empty")
-            self.assertEqual(needs(n, places=1 << 5), 7, "a Full place alone: nothing plays it yet")
-            self.assertEqual(needs(n, places=1 << 4), 0, "a Pedal place")
+            self.assertEqual(needs(n), 63, "empty")
+            self.assertEqual(needs(n, places=1 << 5), 63, "a Full place alone: nothing plays it yet")
+            self.assertEqual(needs(n, places=1 << 4), 0b10000, "a Pedal place")
             self.assertEqual(needs(n, places=1 << 2), 0b010, "a Lite 16 place")
             self.assertEqual(needs(n, LITE | NS.TITLE_VER | 1 << 4, 1 << 2), 0b010, "a version-only number: its Lite 16")
             self.assertEqual(needs(n, LITE | NS.TITLE_VER | 1 << 4, 1 << 2 | 1 << 3), 0b110, "its Lite 16 and Lite 14")
-            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2 | NS.TITLE_VER, 1 << 4), 0, "a Pedal version only")
-            self.assertEqual(needs(n, T | S["NAMED"]), 0, "a Full in file n")
-            self.assertEqual(needs(n, T | S["NAMED"], 1 << 1), 0b001, "a Full in file n, an A2 Lite version")
-            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2), 0, "a Pedal in file n")
+            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2 | NS.TITLE_VER, 1 << 4), 0b10000, "a Pedal version only")
+            self.assertEqual(needs(n, T | S["NAMED"]), 0b1000, "a Full in file n")
+            self.assertEqual(needs(n, T | S["NAMED"], 1 << 1), 0b1001, "a Full in file n, an A2 Lite version")
+            self.assertEqual(needs(n, T | S["NAMED"] | 2 << 2), 0b10000, "a Pedal in file n")
             self.assertEqual(needs(n, T | S["NONAME"] | 3 << 4 | 1 << 2), 0, "a Lite of no known class")
             self.assertEqual(needs(n, 0), 0, "not read yet")
             self.assertEqual(needs(n, S["EMPTY"]), 0, "no tag: not read")
             self.assertEqual(needs(n, LITE, dirty=1), 0, "changed, not read again yet")
             self.assertEqual(needs(n, LITE, dirty=(1 << 128) - 1 >> n - 1 ^ 1), 0b001, "later numbers' bits only")
             f.u.mem_write(NA.VT, bytes([0xFF]) * 0x200)     # nam_afb's VMASK and VSCAN: not read
-            self.assertEqual(needs(n), 7)
+            self.assertEqual(needs(n), 63)
             self.assertEqual(needs(n, LITE), 0b001)
             f.u.mem_write(NA.VT, bytes(0x200))
-        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (0, 129)], [7, 7])
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (0, 129)], [63, 63])
 
     def test_an_entry_rewritten_while_read(self):
         """The word changes between its two reads (nc_names writes the word cleared, the entry, the new word): read

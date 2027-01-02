@@ -408,7 +408,7 @@ class TestKeep(unittest.TestCase):
         f.vturn(1)
         f.select(6, 0, 380)
         frame = tvk.STACK - 0x100
-        f.u.mem_write(frame + 116, struct.pack("<I", 0x280CA499))
+        f.u.mem_write(frame + 124, struct.pack("<I", 0x280CA499))
         key = 0x20005000
         k = bytearray(20)
         k[0xC], k[0xD] = 12, 2
@@ -428,7 +428,7 @@ class TestKeep(unittest.TestCase):
         self.assertNotEqual(f.byte(tvk.BASE + f.syms["vk_ents"]), 0, "pending")
         f.select(6, 0, 380)
         frame = tvk.STACK - 0x100
-        f.u.mem_write(frame + 116, struct.pack("<I", 0x280CA499))
+        f.u.mem_write(frame + 124, struct.pack("<I", 0x280CA499))
         key = 0x20005000
         k = bytearray(20)
         k[0xC], k[0xD] = 12, 2
@@ -837,8 +837,8 @@ class TestRecordingG(unittest.TestCase):
 
 def store(f, places):
     """The Lite store in the unit's RAM as vk_needs reads it, vk_sb written: `places` {n: the versions n has (bit 0
-    A2 Lite, 1 Lite 16, 2 Lite 14)}: the lowest as file n's class in the name cache, the rest as version places
-    in its entry's mask byte, as nc_names writes them; every other number EMPTY; all of them read (no dirty bit)."""
+    A2 Lite, 1 Lite 16, 2 Lite 14, 3 A2 Full, 4 Pedal)}: the Full, else the lowest, as file n's kind and class in the name cache, the
+    rest as version places in its entry's mask byte, as nc_names writes them; every other number EMPTY; all of them read (no dirty bit)."""
     import nam_store as NS
     u = f.u
     u.mem_write(f.base + f.syms["vk_sb"], struct.pack("<I", NS.SB))
@@ -849,12 +849,17 @@ def store(f, places):
     for n in range(1, NS.NCAP + 1):
         m = places.get(n, 0)
         word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["EMPTY"]
-        if m:
+        if m & 8:
+            m &= ~8
+            word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"]
+        elif m == 16:
+            m, word = 0, NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | 2 << NS.TITLE_KIND_SHIFT
+        elif m:
             c = (m & -m).bit_length() - 1
             word = NS.TITLE_TAG << 24 | 1 << 8 | NS.TITLE_STATE["NAMED"] | 1 << NS.TITLE_KIND_SHIFT | c << NS.TITLE_CLASS_SHIFT
             m &= ~(1 << c)
         u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", word))
-        u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([m << 1]))
+        u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1) + NS.TITLE_MASK, bytes([(m & 7) << 1 | m & 16]))
 
 
 @unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
@@ -873,10 +878,11 @@ class TestVersionsOffered(unittest.TestCase):
 
     def test_the_store_answers_for_the_number(self):
         f = self.plain({9: 0b101})
-        for n, m in ((9, 0b101), (10, 7)):
+        for n, m in ((9, 0b101), (10, 63)):
             self.assertEqual(f.call(f.base + f.syms["vk_needs"], n), m, n)
-        store(f, {9: 0b110, 10: 0b111, 128: 0b010})
-        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (9, 10, 128, 0, 129)], [6, 7, 2, 7, 7], "0 and 129: no number")
+        store(f, {9: 0b110, 10: 0b111, 11: 0b1000, 12: 0b1101, 13: 0b10000, 14: 0b11001, 128: 0b010})
+        self.assertEqual([f.call(f.base + f.syms["vk_needs"], n) for n in (9, 10, 11, 12, 13, 14, 128, 0, 129)],
+                         [6, 7, 8, 13, 16, 25, 2, 63, 63], "0 and 129: no number")
 
     def test_skips_a_version_the_amp_lacks_both_ways_stubbed_body(self):
         f = self.plain({9: 0b101})                          # 9: A2 Lite and Lite 14, no Lite 16
@@ -896,7 +902,7 @@ class TestVersionsOffered(unittest.TestCase):
         self.assertEqual(codes(f, 0x39), [], "no error")
 
     def test_the_store_words_checked(self):
-        """Review 4: vk_needs reads file n only when its word is a capture of kind 2 (not a Full or Pedal), named or
+        """Review 4: vk_needs reads file n only when its word is a capture of kind 1 (the Full's), 2 or 3 (a Pedal), named or
         without a name, of class 0..2 (class 3: none); without the tag, or before the store's
         boot init, it is not read (none: refused)."""
         import nam_store as NS
@@ -908,7 +914,7 @@ class TestVersionsOffered(unittest.TestCase):
         for n, w in words.items():
             f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), struct.pack("<I", w))
         got = [f.call(f.base + f.syms["vk_needs"], n) for n in sorted(words)]
-        self.assertEqual(got, [0b010, 0b100, 0, 0, 0, 7, 0, 0])
+        self.assertEqual(got, [0b010, 0b100, 0b1000, 0b10000, 0, 63, 0, 0])
         f.u.mem_write(NS.SB, struct.pack("<I", NS.FN6C_MAGIC ^ 1))
         f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * 9, struct.pack("<I", T | S["EMPTY"]))
         self.assertEqual(f.call(f.base + f.syms["vk_needs"], 10), 0, "no store yet: not read")
@@ -930,7 +936,7 @@ class TestVersionsOffered(unittest.TestCase):
         f = self.plain({})
         self.unit_bytes(f)
         got = [f.call(f.base + f.syms["vk_needs"], n) for n in (99, 100, 101, 102, 103)]
-        self.assertEqual(got, [7, 0b001, 0b111, 0b111, 7])
+        self.assertEqual(got, [63, 0b001, 0b111, 0b111, 63])
 
     def test_the_units_bytes_100_and_102_offer_nothing_stubbed_body(self):
         """Snapshot 1 on 100 (A2 Lite only), snapshot 2 on 102 (all three): the knob offers nothing; with both on 101
@@ -995,6 +1001,117 @@ class TestLayout(unittest.TestCase):
         self.assertEqual(code[syms["vk_skeep"]], 1, "the keep on by default")
         self.assertLessEqual(syms["vk_svals"] + 8 * 8 * 4, syms["vk_frame"], "the values, then the padlock's part")
         self.assertLessEqual(len(code), vk.HOME_END - vk.HOME)
+
+
+@unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
+class TestFull(unittest.TestCase):
+    """A2 Full on the Version knob, before A2 Lite: offered where the number's own file is a Full."""
+    ALL = (380, 516, 572, 383)
+
+    def full(self, places, pid=383, rows=(), values=None, **kw):
+        f = floor(list(rows), values or {}, versions=self.ALL, **kw)
+        f.blocks[5] = pid
+        store(f, places)
+        return f
+
+    def walk(self, f, *ways):
+        out = []
+        for w in ways:
+            f.step(w)
+            for _ in range(3):
+                f.draw(0, f.blocks[5])
+            out.append(f.blocks[5])
+        return out
+
+    def test_down_and_up_stubbed_body(self):
+        f = self.full({9: 0b1111})
+        before = list(f.params[5])
+        self.assertEqual(self.walk(f, 1, 1, 1, 1), [380, 516, 572, 572], "Full, A2 Lite, Lite 16, Lite 14, the end")
+        self.assertEqual(self.walk(f, -1, -1, -1, -1), [516, 380, 383, 383], "and back, the Full first")
+        self.assertEqual(f.params[5], before, "the number and every knob as they were")
+
+    def test_only_versions_the_number_has_stubbed_body(self):
+        self.assertEqual(self.walk(self.full({9: 0b1010}), 1, 1, -1, -1), [516, 516, 383, 383], "a Full and a Lite 16")
+        self.assertEqual(self.walk(self.full({9: 0b1000}), 1, -1), [383, 383], "only a Full")
+        self.assertEqual(self.walk(self.full({9: 0b0111}, pid=380), -1), [380], "no Full: A2 Lite is the first")
+
+    def test_no_full_in_the_image_stubbed_body(self):
+        f = floor([], {})
+        store(f, {9: 0b1111})
+        self.assertEqual(self.walk(f, -1), [380])
+
+    def test_a_refused_full_stays_and_says_so_stubbed_body(self):
+        """Path 2 in use (or no DSP): the stock's check refuses the type change; the block stays, the notice says why."""
+        f = self.full({9: 0b1111}, pid=380)
+        before = list(f.params[5])
+        f.refuse = True
+        calls = f.step(-1)
+        self.assertEqual((f.blocks[5], f.params[5]), (380, before))
+        shown = [c for c in calls if c[0] == "msgshow"]
+        self.assertEqual(len(shown), 1)
+        at = f.base + f.syms["vk_nt"]
+        self.assertEqual(bytes(f.u.mem_read(at, 64)).split(b"\0")[0], b"Not enough DSP for A2 Full")
+
+    def test_a_snapshot_without_a_full_stubbed_body(self):
+        """Snapshot 3 plays a number that has no Full: not offered, and named."""
+        f = self.full({9: 0b1111, 11: 0b0111}, pid=380, rows=[SNAP_MODEL], values={0: [9, 9, 11, 9, 9, 9, 9, 9]}, now=0)
+        f.step(-1)
+        self.assertEqual(f.blocks[5], 380)
+        at = f.base + f.syms["vk_nt"]
+        self.assertEqual(bytes(f.u.mem_read(at, 64)).split(b"\0")[0], b"Snapshot 3 has no A2 Full")
+
+    def test_the_cards_from_and_to_a_full_are_the_stocks(self):
+        for idx, pid in ((3, 380), (0, 383), (1, 383)):
+            f = self.full({9: 0b0111}, pid=pid)
+            self.assertEqual(kinds(f.card(idx, change=False)), ["old"], (idx, pid))
+
+
+@unittest.skipUnless(tvk.HAVE, "needs HX_FLOOR_HXF (the stock 3.80.0 .hxf)")
+class TestPedal(TestFull):
+    """Pedal on the Version knob, after Lite 14: offered only where the block's number has a Pedal (the Full's tests run
+    with it in the folder too)."""
+    ALL = TestFull.ALL + (768,)
+
+    def notice(self, f):
+        return bytes(f.u.mem_read(f.base + f.syms["vk_nt"], 64)).split(b"\0")[0]
+
+    def test_it_is_the_last_stubbed_body(self):
+        f = self.full({9: 0b11111})
+        before = list(f.params[5])
+        self.assertEqual(self.walk(f, 1, 1, 1, 1, 1), [380, 516, 572, 768, 768])
+        self.assertEqual(self.walk(f, -1, -1, -1, -1, -1), [572, 516, 380, 383, 383])
+        self.assertEqual(f.params[5], before, "the number and every knob as they were")
+
+    def test_only_with_a_pedal_stubbed_body(self):
+        self.assertEqual(self.walk(self.full({9: 0b11001}), 1, 1, 1, -1, -1), [380, 768, 768, 380, 383], "as file 8 on a Floor")
+        self.assertEqual(self.walk(self.full({9: 0b00001}, pid=380), 1), [380], "an A2 Lite alone")
+        self.assertEqual(self.walk(self.full({9: 0b10000}, pid=768), 1, -1), [768, 768], "a Pedal alone")
+
+    def test_an_empty_number_has_none_stubbed_body(self):
+        self.assertEqual(self.walk(self.full({}, pid=572), 1), [572])
+        f = self.full({}, pid=768)
+        self.assertEqual(self.walk(f, -1), [572], "away from it goes as ever")
+
+    def test_a_snapshot_without_a_pedal_stubbed_body(self):
+        f = self.full({9: 0b10100, 11: 0b00100}, pid=572, rows=[SNAP_MODEL], values={0: [9, 9, 11, 9, 9, 9, 9, 9]}, now=0)
+        f.step(1)
+        self.assertEqual((f.blocks[5], self.notice(f)), (572, b"Snapshot 3 has no Pedal"))
+
+    def test_a_snapshot_on_an_empty_number_refuses_nothing_stubbed_body(self):
+        f = self.full({9: 0b10001}, pid=380, rows=[SNAP_MODEL], values={0: [9, 9, 11, 9, 9, 9, 9, 9]}, now=0)
+        f.step(1)
+        self.assertEqual(f.blocks[5], 768)
+
+    def test_no_room_says_so_stubbed_body(self):
+        f = self.full({9: 0b10001}, pid=380)
+        f.refuse = True
+        f.step(1)
+        self.assertEqual((f.blocks[5], self.notice(f)), (380, b"Not enough DSP for Pedal"))
+
+    def test_the_cards_from_and_to_a_pedal_are_the_stocks(self):
+        for idx, pid in ((4, 380), (0, 768), (1, 768)):
+            f = self.full({9: 0b10111}, pid=pid)
+            self.assertEqual(kinds(f.card(idx, change=False)), ["old"], (idx, pid))
 
 
 if __name__ == "__main__":

@@ -166,11 +166,11 @@ def test_one_source_for_the_base():
 # limit, a card error failing the version LIST / SUMMARY, LDIRTY after a failed version DELETE and a repaired version file,
 # the name cache reading the version places (the places mask in an entry's last byte: no new SDRAM), and AFB's rest_fill
 # (a capture's history starts at what it holds in silence: the merge buffer only) and engine watch (eng_watch: its notice after
-# the merge buffer's table, WATCH in the state block); nam_store.py /
+# the merge buffer's table, WATCH in the state block), and what the pool holds on a DSP without a Lite block and for one Lite type alone, its own version or nothing (fd_src); nam_store.py /
 # nam_afb.py --check.)
 SOURCE_SHA256 = {"nam_store_cmd.s": "606d800082c77babd9b0ab128631361bc635967a24d56ad538345ce6f4e1c95c",
                  "nam_store_emmc.s": "45f167721f910fcafbe2b333a5fc29642c335bd4c7f3a0bcf36d29911723eee3",
-                 "nam_afb.s": "70fb21dd6366dea3da996719087321dea9b7dda626495b982cc43dfbcc47456e"}
+                 "nam_afb.s": "d201236f421692e5213aa7a4d7401ad51918de240a6fdcbae1117f8174d654c9"}
 SDRAM_EQU = re.compile(r"\.equ (SB|CAPBUF|TPLBUF|MRGBUF),")
 
 

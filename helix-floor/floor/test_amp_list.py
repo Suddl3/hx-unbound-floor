@@ -59,7 +59,7 @@ EMMC_READ, TRYLOCK, MUNLOCK, CARD_MUTEX = 0x1000504C, 0x28156C90, 0x281569F8, 0x
 KEPT = (UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9, UC_ARM_REG_R10,
         UC_ARM_REG_R11)
 KINDS = {"lite": (2, 0), "l16": (2, 1), "l14": (2, 2), "pedal": (3, 0), "full": (1, 0)}
-PID = {"lite": 380, "l16": 516, "l14": 572, "pedal": 768}
+PID = {"lite": 380, "l16": 516, "l14": 572, "pedal": 768, "full": 383}
 NAME_CASES = [                          # (the name cache's name, Look A's (NAMES, 25), the item's own (16))
     ("Plexi", "Plexi", "Plexi"),
     ("Exactly twenty-five chars", "Exactly twenty-five chars", "Exactly twenty-f"),   # no space from 8 on: the room
@@ -455,7 +455,7 @@ class TestFill(unittest.TestCase):
              4: ("pedal", 0, "NAMED", "Pedal"), 5: ("full", 0, "NAMED", "Full one"), 6: ("lite", 3, "NAMED", "Class 3"),
              7: ("pedal", 1, "NAMED", "Pedal 16"), 8: ("lite", 0, "EMPTY", "damaged"), 9: ("lite", 1, "NONAME", ""),
              128: ("l14", 2, "NAMED", "Last")}
-        self.check(e, [(1, 380, "A2"), (2, 516, "Sixteen"), (3, 572, "Fourteen"), (9, 516, "Capture 9"),
+        self.check(e, [(1, 380, "A2"), (2, 516, "Sixteen"), (3, 572, "Fourteen"), (5, 383, "Full one"), (9, 516, "Capture 9"),
                        (128, 572, "Last"), (4, 768, "Pedal")])     # the Lite captures, then the Pedal ones (NAM's tabs)
 
     def real(self):
@@ -466,13 +466,17 @@ class TestFill(unittest.TestCase):
         return NC
 
     def test_numbers_with_versions(self):
-        """On the entries the store writes: a Lite or Pedal at file n is listed as itself; a number that holds only
-        versions as its first one (places 1..4); a Full with a Lite or Pedal version as the first of those; a Full, or a
-        number with only a Full version (place 5), not at all."""
+        """On the entries the store writes: every number with a capture the Floor plays is listed once, as the smallest of its
+        versions, and knows all of them; a Full stored as a version (place 5) plays
+        nothing yet: not one of them, and no entry of its own."""
         NC = self.real()
-        self.check(None, [(n, pid, NC.name(n).decode()) for n, pid in
-                          ((2, 380), (3, 516), (4, 572), (21, 380), (22, 516), (23, 572), (26, 380), (27, 516), (30, 516),
-                           (5, 768), (24, 768), (28, 768), (31, 768))])
+        F, L, S, X, P = 1, 2, 4, 8, 16                       # A2 Full, A2 Lite, Lite 16, Lite 14, Pedal
+        want = {1: (383, F), 2: (572, L | X), 3: (516, S | L), 4: (572, X), 21: (380, L), 22: (516, S), 23: (572, X),
+                26: (572, L | S | X), 27: (516, F | S), 29: (383, F), 30: (572, S | X),
+                5: (768, P), 24: (768, P), 28: (768, F | P), 31: (768, P)}
+        its = self.check(None, [(n, pid, NC.name(n).decode()) for n, (pid, _) in want.items()])
+        self.assertEqual({i[0x29]: i[al.VERS_AT] for i in its if i[0x29]}, {n: v for n, (_, v) in want.items()})
+        self.assertTrue(all(i[al.VERS_AT] == 0 for i in its if not i[0x29]))
 
     def test_a_full_rewritten_before_its_mask(self):
         """The entry rewritten between its word and its mask: the list is not written now; the next fill lists it."""
@@ -565,6 +569,8 @@ class TestFill(unittest.TestCase):
                 kinds.append("data")
             elif data + al.D["KSTATE"] <= a < data + al.D["KINDS"] + al.MAXN:
                 kinds.append("kinds")                           # (al_kinds, before any entry)
+            elif a == data + al.D["KEY"]:
+                kinds.append("settings")                        # (what the entries were chosen by)
             else:
                 self.fail(f"a write at {a:#x}")
         self.assertNotIn("kinds", kinds[kinds.index("item"):])
@@ -791,6 +797,140 @@ class TestAssign(unittest.TestCase):
                 self.assertEqual((with_m[0], calls), without, kw)
                 self.assertEqual(len(with_m[1]) - len(calls), kw.get("idx") == 3, kw)
 
+    # numbers with several versions, as the store writes them (test_cache_cases): 27 a Full with a Lite 16 (and a Pedal,
+    # which a Lite hides), 28 a Full with a Pedal, 26 the three Lites, 1 only a Full, 4 only a Lite 14
+    def versions(self, refused=(), on=0, model=0):
+        """The filled list; the block on preset id `on` (0: empty) at Model `model`; the body refuses the ids `refused`.
+        -> (the machine, [each id the body was asked for])"""
+        import test_cache_cases as NC
+        f, asked = Floor(), []
+        f.ready()
+        for n, e in NC.entries().items():
+            f.u.mem_write(NS.TITLE + NS.TITLE_ENTRY * (n - 1), e)
+        self.assertEqual(f.fill(), 1)
+
+        def desc():
+            if on:
+                f.u.mem_write(f.u.reg_read(UC_ARM_REG_R2), bytes(1) + struct.pack("<I", on))
+            f.u.reg_write(UC_ARM_REG_R0, 0 if on else 0xFFFFFFFF)
+
+        def body():
+            _, _, key, _ = f._regs(UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+            k = f.rd(key, 0x20)
+            if k[0xC:0xE] == bytes([12, 2]):                 # the browser's own key: the folder's item
+                pid = pid_of(f.items()[struct.unpack_from("<I", k, 0x10)[0]])
+            else:                                            # by the model, as the joystick's
+                self.assertEqual((k[0], k[3:5], k[5:9], k[9:0x14]), (0, bytes(2), b"\xff" * 4, bytes(11)))
+                pid = struct.unpack_from("<H", k, 1)[0]
+            asked.append(pid)
+            f.body_ret = -306 if pid in refused else 0
+            f._body()
+        f.stubs[0x28148CCC], f.stubs[BODY] = desc, body
+        f.at = {i[0x29]: k for k, i in enumerate(f.items()) if i[0x29]}
+        f.cur = model
+        return f, asked
+
+    def pick(self, n, run=None, ret=None, model=0, **kw):
+        f, asked = self.versions(model=model, **kw)
+        r, calls = (run or self.run_assign)(f, ret or al.RETS[0], idx=f.at[n], cur=model)
+        turns = [c[4] for c in calls if c[0] == "adjust"]
+        return r, asked, turns
+
+    def test_a_pick_takes_the_full_where_it_fits_else_the_next_version(self):
+        for run, ret in ((self.run_assign, al.RETS[0]), (self.run_jassign, 0x28092269), (self.run_jassign, 0x28050EC3)):
+            for n, refused, want in (
+                    (27, (), [383]), (27, (383,), [383, 516]), (28, (), [383]), (28, (383,), [383, 768]),
+                    (26, (), [380]), (26, (380,), [380, 516]), (26, (380, 516), [380, 516, 572]), (1, (), [383]), (4, (), [572])):
+                for on in (0, 100):
+                    r, asked, turns = self.pick(n, run, ret, refused=refused, on=on, model=9)
+                    self.assertEqual((r, asked, turns), (0, want, [n - 9]), (n, refused, on))
+
+    def test_a_pick_nothing_fits(self):
+        for n, asked in ((27, [383, 516]), (1, [383]), (26, [380, 516, 572])):
+            r, got, turns = self.pick(n, refused=(383, 380, 516, 572, 768), on=100, model=9)
+            self.assertEqual((r, got, turns), (-306, asked, []), n)
+
+    def test_a_pick_on_a_nam_block(self):
+        """The block on the version to load already: the number only (its assignments stay). The capture it plays already, in
+        any version the number has: nothing (another version is the Version knob's, and the list opens on that entry)."""
+        for on, model, refused, want in ((383, 5, (), ([], [22])), (383, 27, (), ([], [])), (516, 27, (), ([], [])),
+                                         (380, 27, (), ([383], [])), (768, 27, (), ([383], [])), (516, 3, (383,), ([383], [24]))):
+            r, asked, turns = self.pick(27, on=on, model=model, refused=refused)
+            self.assertEqual((r, (asked, turns)), (0, want), (on, model, refused))
+
+    def test_another_error_is_no_reason_for_a_smaller_version(self):
+        """Not ready (-0x2c) or busy (-0x133): the pick fails as the stock's does, no Lite in place of a Full that fits."""
+        f, asked = self.versions(model=9)
+        body = f.stubs[BODY]
+        for err in (-0x2C, -0x133):
+            def fails():
+                body()
+                f.u.reg_write(UC_ARM_REG_R0, err & 0xFFFFFFFF)
+            f.stubs[BODY] = fails
+            asked.clear()
+            r, calls = self.run_assign(f, al.RETS[0], idx=f.at[27], cur=9)
+            self.assertEqual((r, asked, [c for c in calls if c[0] == "adjust"]), (err, [383], []))
+
+    def test_a_full_gone_since_the_list_was_written(self):
+        """File 27 is empty or a Lite now, the list not written again: no Full block on it; not read yet: as listed."""
+        for w, want in ((word("full", state="EMPTY"), [516]), (word("lite", 1), [516]), (0, [383]), (word("full", state="NONAME"), [383])):
+            f, asked = self.versions(model=9)
+            f.w32(NS.TITLE + NS.TITLE_ENTRY * 26, w)
+            r, _ = self.run_assign(f, al.RETS[0], idx=f.at[27], cur=9)
+            self.assertEqual((r, asked), (0, want), hex(w))
+
+    def test_an_entry_fits_where_any_of_its_versions_does(self):
+        """The stock's availability pass from the item's cost on, its budget check a stand-in that says which symbols fit."""
+        from unicorn.arm_const import (UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R8, UC_ARM_REG_R11)
+        f, _ = self.versions()
+        items, dsp, total, own = f.folder()[0], 0x20006000, 5000, 700
+        sym = {p: s for s, p in al.SYMBOL_PID.items()}
+        full = f.data("ANCF")
+        f.w32(full + 0x2C, 100)
+        f.u.mem_write(dsp, b"\0")
+        for n, other, fits, want in (
+                (27, 516, (516,), 1), (27, 516, (383,), 1), (27, 516, (), 0), (27, 516, (383, 516), 1), (1, 383, (383,), 1),
+                (1, 383, (), 0), (28, 768, (383,), 1), (28, 768, (768,), 1), (26, 572, (383,), 0), (26, 572, (572,), 1),
+                (4, 572, (383,), 0), (None, 380, (383,), 0), (None, 383, (383,), 1)):
+            k = f.at[n] if n else next(i for i, e in enumerate(f.items()) if not e[0x29] and pid_of(e) == other)
+            item, asked = items + al.ISIZE * k, []
+            f.w32(item + 0x2C, 2800)
+
+            def check():
+                r0, r1, lr, sp = f._regs(UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_LR, UC_ARM_REG_SP)
+                self.assertEqual((r0, lr, sp % 8), (0, al.PASS_SITE | 1, 0), "the budget hook knows the pass by its return")
+                it = f.u32(sp + 0x38)
+                asked.append(it)
+                self.assertEqual(r1, total - own + f.u32(it + 0x2C))
+                f.u.reg_write(UC_ARM_REG_R0, int(f.u32(it + 4) in [sym[p] for p in fits]))
+            f.stubs[0x28135070] = check
+            stack = [0] * 0x2C
+            stack[0x38 // 4], stack[0x3C // 4], stack[0x10 // 4], stack[0x34 // 4] = item, own, total, 0x01223344
+            f.call(al.PASS_CHECK, stack=stack, lr=al.PASS_SITE + 4 | 1, regs={
+                UC_ARM_REG_R5: k, UC_ARM_REG_R6: 0, UC_ARM_REG_R8: 0x11, UC_ARM_REG_R11: dsp})
+            sp = STACK - 4 * len(stack)
+            self.assertEqual((f.u32(sp + 0x38), f._regs(UC_ARM_REG_R0)[0], f.u32(sp + 0x34)),
+                             (item, want, want << 24 | 0x223344), (n, other, fits))
+            self.assertEqual(f.data("FITS"), 0, "nothing waits after the item")
+            self.assertEqual(asked, [item] if want and other in fits or not n or n in (1, 26, 4)
+                             else [item, full], (n, other, fits))
+
+    def test_the_wheel_back_on_a_capture_in_any_version(self):
+        """The wheel back on the entry the block plays leaves it on its version (no jump from a Lite to the Full)."""
+        for n, on, nothing in ((27, 516, True), (27, 383, True), (27, 380, True), (27, 768, False), (1, 383, True), (1, 380, False), (28, 383, True), (28, 768, True),
+                               (26, 383, False)):
+            r, asked, turns = self.pick(n, self.run_jassign, 0x28092269, on=on, model=n)
+            self.assertEqual((r, not asked and not turns), (0, nothing), (n, on))
+
+    def test_the_entry_a_block_is_on(self):
+        """al_find: a Full block at a number with a Full is on its entry, whatever block type that carries."""
+        f, _ = self.versions()
+        items = f.folder()[0]
+        for pid, n, there in ((383, 27, 1), (516, 27, 1), (380, 27, 1), (768, 27, 0), (383, 28, 1), (768, 28, 1), (380, 28, 0),
+                              (383, 1, 1), (380, 1, 0), (383, 26, 0), (572, 26, 1), (383, 25, 0), (100, 1, 0), (517, 1, 0)):
+            want = items + al.ISIZE * f.at[n] if there else 0
+            self.assertEqual(f.call(f.sym("al_find"), pid, n), want, (pid, n))
+
     def test_without_module_no_number(self):
         f = self.filled(False)
         r, calls = self.run_assign(f, al.RETS[0], idx=0)
@@ -1003,8 +1143,8 @@ KIND_CAPS = {1: ("lite", 0, "NAMED", "Plexi", 1), 2: ("lite", 0, "NAMED", "Delux
              5: ("lite", 0, "NAMED", "Leslie", 4), 6: ("lite", 0, "NAMED", "Unknown", 0), 7: ("l14", 2, "NAMED", "Junk", 9),
              8: ("pedal", 0, "NAMED", "Pedal file, amp", 1), 9: ("lite", 0, "NONAME", "", 1),
              10: ("full", 0, "NAMED", "A Full", 1), 11: ("pedal", 0, "NAMED", "Fuzz", 3)}
-KIND_ORDER = [1, 8, 9, 2, 3, 4, 11, 5, 6, 7]            # by group, then number (the Full: never an entry)
-KIND_GROUP = {1: 1, 8: 1, 9: 1, 2: 2, 3: 3, 4: 3, 11: 3, 5: 4, 6: 4, 7: 4}
+KIND_ORDER = [1, 8, 9, 10, 2, 3, 4, 11, 5, 6, 7]        # by group, then number
+KIND_GROUP = {1: 1, 8: 1, 9: 1, 10: 1, 2: 2, 3: 3, 4: 3, 11: 3, 5: 4, 6: 4, 7: 4}
 
 
 @NEED
@@ -1033,7 +1173,7 @@ class TestKinds(unittest.TestCase):
         self.assertEqual([pid_of(i) for i in its[len(KIND_ORDER):]], list(al.VISIBLE), "then the block types")
         self.assertTrue(all(i[al.KIND_AT] == 0 for i in its[len(KIND_ORDER):]))
         pid = {n: pid_of(i) for n, i in ((i[0x29], i) for i in its[:len(KIND_ORDER)])}
-        self.assertEqual((pid[3], pid[4], pid[8], pid[7]), (516, 768, 768, 572), "each by its file's block")
+        self.assertEqual((pid[3], pid[4], pid[8], pid[7], pid[10]), (516, 768, 768, 572, 383), "each by its file's block")
         self.assertEqual([self.f_name(i) for i in its[:3]], ["Plexi", "Pedal file, amp", "Capture 9"])
         self.assertEqual([f.long_name(k) for k in range(3)], ["Plexi", "Pedal file, amp", "Capture 9"])
         self.assertEqual([c for c in f.calls if c[0] in ("trylock", "read", "unlock")],
@@ -1059,7 +1199,7 @@ class TestKinds(unittest.TestCase):
 
     def test_no_table_as_before(self):
         """No store, a wrong magic, the NAM marker 0, every byte 0 or junk, a failed read: the order of before"""
-        before = [1, 2, 3, 5, 6, 7, 9, 4, 8, 11]                    # the Lite captures by number, then the Pedals
+        before = [1, 2, 3, 5, 6, 7, 9, 10, 4, 8, 11]                # the Full and Lite captures by number, then the Pedals
         cases = [dict(none=True), dict(magic=b"HXPC"), dict(marker=0), dict(raw=bytes(128)),
                  dict(raw=bytes([5, 9, 0xFF, 200] * 32)), dict(read_fails=True)]
         for kw in cases:

@@ -1212,8 +1212,10 @@ def _main():
         os.environ.update(env_now)
         os.replace(s4 + ".look", s4)
     if os.environ.get("NAM_AMP_LIST") == "1":   # the NAM amp list (amp_list.py): the store's captures in Amp > NAM; last,
-        bf.run(os.path.join(HERE, "amp_list.py"), "--l6ia", s4, s4 + ".al")   # into the tables' hole's zeros (and
-        os.replace(s4 + ".al", s4)                                           # Look A's reset copy, with Look A)
+        marks = finfo["metro"]["at"] if fn6c and "metro" in finfo and os.environ.get("NAM_VERSION_KNOB") == "1" else 0
+        bf.run(os.path.join(HERE, "amp_list.py"), "--l6ia", s4, s4 + ".al",   # into the tables' hole's zeros (and
+               "--metro", f"{marks:#x}")                                      # Look A's reset copy, with Look A); with the
+        os.replace(s4 + ".al", s4)                                           # Auto marks and the largest versions' settings
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v
         bf.slots(s4)
@@ -1236,8 +1238,9 @@ def _main():
         assert os.environ.get("NAM_AMP_LIST") == "1", "NAM_VERSION_KNOB=1 needs NAM_AMP_LIST=1"   # below its NAMES
         import nam_store
         store_lite = store_lite or os.environ.get("NAM_STORE_LITE") == "1"   # vk_sb: the Lite store's state block
+        marks = finfo["metro"]["at"] if fn6c and "metro" in finfo else 0     # the Auto marks: the metronome's module keeps them
         bf.run(os.path.join(HERE, "version_knob.py"), "--l6ia", s4, s4 + ".vk", "--sb",
-               f"{nam_store.SB if store_lite else 0:#x}")
+               f"{nam_store.SB if store_lite else 0:#x}", "--metro", f"{marks:#x}")
         os.replace(s4 + ".vk", s4)
         v = bf.run(os.path.join(TOOLS, "l6ia_verify.py"), s4)
         assert "ALL OK" in v
@@ -1245,6 +1248,9 @@ def _main():
     if os.environ.get("METRONOME") == "1":   # the metronome after Look A (stage_metro.py): NAM Full placed its module;
         import stage_metro                   # without it, the room stage_main reserved (s4's live.json)
         print(stage_metro.apply_l6ia(s4, s4, finfo if fn6c else None))
+        if os.environ.get("NAM_VERSION_KNOB") == "1":    # the Auto marks go with their blocks (auto_follow.py): the
+            import auto_follow                           # mixes with the marks and the knob that makes them (NAM Full's)
+            print(auto_follow.apply_l6ia(s4, s4, finfo["metro"]["at"]))
     if os.environ.get("BROWSE") == "1":      # browsing settings (stage_browse.py), after the stages whose bytes its
         import stage_browse                  # sites must still not have touched
         print(stage_browse.apply_l6ia(s4, s4))

@@ -468,7 +468,7 @@ A value above 4 counts as 0.
 - Order: by group, then by capture number. Amps (1), Amp+Cab (2), Pedals (3, and a NAM Pedal file of kind 0), Other (4 and 0,
   then the NAM block types). A tab with nothing in it is not shown.
 - **No table:** no icon store, a wrong magic, the marker 0, a failed read, or every byte 0 (after values above 4 count as 0).
-  Then the tabs of before: Amps (the Lite captures), Pedals (the Pedal captures), Blocks.
+  Then the tabs of before: Amps (the Full and Lite captures), Pedals (the Pedal captures), Blocks.
 
 ## The NAM blocks' pictures
 

@@ -519,6 +519,8 @@ def listed_as(g, model, pid):
     at = [e for e in range(len(CAPS)) if g.r.read(items + 48 * e + 0x29, 1)[0] == model]
     assert len(at) == 1
     g.r.mu.mem_write(items + 48 * at[0] + 0xC, struct.pack("<H", pid))
+    if pid in (383, 768):                               # (the number holds that one only)
+        g.r.mu.mem_write(items + 48 * at[0] + al.VERS_AT, bytes([1 << al.VERS_PIDS.index(pid)]))
 
 
 @pytest.mark.parametrize("mode", ["click", 1000, "now"])

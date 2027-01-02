@@ -152,10 +152,13 @@ NAM Pedal and Lite blocks and the IR/NAM filter with real-gear names or live loo
 the NAM blocks' **Model** value is the store number. Send, list and delete captures with HX Edit Unbound's NAM library
 (a release that reads the `kinds` marker of the Floor's 0x4f `store` map; its release notes name the version). The store
 keeps both kinds in the same numbering: a Full is an A2 8-channel capture, a Lite is an A2 Lite capture (layer 23, 16 or
-14) and a Pedal capture is a third kind. A block plays only the numbers that hold a capture of its own kind; on any
-other number it is silent and its title shows EMPTY (on a Floor whose store was never written, the block's own name),
-and with the IR/NAM filter in the build its knob always skips them (Global Settings > Unbound > IR Filter is the IR blocks'). Lite captures no longer come from User IR
-slots in these builds, so HX Edit's own IR import does not reach a Lite block.
+14) and a Pedal capture is a third kind. A block plays only captures of its own type (A2 Full, A2 Lite, Lite 16, Lite 14 or
+Pedal); on a number without one it is silent and its title shows EMPTY (on a Floor whose store was never written, the
+block's own name). Two or three different Lite types on one DSP are the exception: each number has one place a DSP, which
+then gets the version the lightest of those types plays (`docs/CAPTURE_VARIANTS.md`).
+With the IR/NAM filter in the build the Model knob always skips the numbers without the block's type (Global Settings > Unbound > IR Filter is the IR blocks'). Lite captures no longer come from User IR
+slots in these builds, so HX Edit's own IR import does not reach a Lite block. When a preset brings in a NAM Full, its
+path is silent until the Full is loaded.
 
 **Upgrading from a build that read Lites from User IR slots:** the Model value of a Lite block used to be the
 User IR slot number; it is now the store number. A saved Lite preset stays silent, or plays another stored Lite, until its
@@ -199,17 +202,24 @@ Known behaviour of the store (by design of this version, from the code):
 
 **NAM amp list (`NAM_AMP_LIST`; on in every build with NAM Full and the new screens, F and L, with "Used by NAM Full",
 NAM in violet and the version knob: `build_floor2.nam_features`; `NAM_AMP_LIST=0` with `--mix` builds one without it).** With it,
-Amp > NAM lists the store's captures by name: one entry per store number that holds a healthy Lite or Pedal capture,
-in number order, then the block types as before (NAM A2 Lite, NAM A2 Full, NAM Pedal, NAM Lite 16, NAM Lite 14), so a
-block can still be added with an empty store. Picking an entry inserts its block (A2 Lite, Lite 16, Lite 14 or Pedal,
-by the capture's kind and layer count) and sets its Model to the entry's number, with the IR/NAM filter on or off and
-also over an existing block. Empty, damaged and NAM Full numbers get no entry; a capture without a name shows as
-"Capture <n>". The list view shows a name cut to 16 characters (at a word): the stock's rows copy 17 bytes of a name
+Amp > NAM lists the store's captures by name: one entry per store number that holds a healthy Full, Lite or Pedal
+capture, in number order, then the block types as before (NAM A2 Lite, NAM A2 Full, NAM Pedal, NAM Lite 16, NAM Lite 14), so a
+block can still be added with an empty store. Picking an entry inserts its block and sets its Model to the entry's
+number, with the IR/NAM filter on or off and also over an existing block. A new block, a block of another kind or
+a NAM block on Auto takes the largest version that "Auto NAM Largest" allows and the Floor accepts there, and is on Auto;
+if none of those fits, it takes the largest that "NAM List Largest" allows and stays fixed on it. A fixed block keeps its
+version if the capture has it; if not, it takes the largest the list's setting allows that fits (a Pedal only when there
+is no Lite among them) and stays fixed. In a build without the Version knob a pick takes the largest version that fits.
+A2 Full fits only on path 1 with path 2 empty, Preset Spillover off and enough DSP. An entry is greyed only when no
+version fits. Picking the capture a block plays already, or the joystick wheel back on it, leaves the block on its
+version. "NAM List Largest" (default Same as Auto) leaves out captures that only have larger versions; it never shows
+less than Auto can use. Empty and damaged numbers get
+no entry; a capture without a name shows as "Capture <n>". The list view shows a name cut to 16 characters (at a word): the stock's rows copy 17 bytes of a name
 with no end and add the type, so a longer name showed with stray bytes and "Amp" after it. With Look A the grid's
 cards and the preview show the name cut to 25, and each entry its number's picture (also two captures with one name).
 How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
 
-- The list is written once, after the store's name cache is complete, from a UI tick listener (the UI task, which also
+- The list is written after the store's name cache is complete, and again after a change of either "Largest" setting, from a UI tick listener (the UI task, which also
   runs the browser and its greying pass, so neither is halfway through), and only while the home view is shown and the
   model list is hidden. The entries are copies of the folder's own items with the 16-character name and the store
   number added (the 25-character names in a table of their own);
@@ -222,12 +232,12 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
 - With Look A, its row_name and the preview's name go through the module: a row whose text is one of the list's
   entries (checked against the entry the browser holds) takes that entry's long name and its number's picture; every
   other row is as before. The stock models' names are 16 characters or fewer and look as before.
-- The list is ordered Lite captures, Pedal captures, then the block types.
+- The list is ordered Full and Lite captures, Pedal captures, then the block types.
 - NAM as its own row (with Look A's grid): the builds with `NAM_AMP_LIST=1` take Look A's two parts from
   `m4/look_a_nam.json` (`look_panel.c` built with `-DNAM_RAIL`, `python floor/look_panel.py --nam`; the default parts
   and every build without the switch are unchanged). The rail reads "... Amp+Cab, Amp, NAM, Preamp ...": "NAM" is
   Amp > NAM (category 12, type 2) shown as a row of its own, in Amp's colour and picture. On Amp the bar shows Guitar
-  and Bass; on NAM it shows the tabs Amps (Lite captures), Pedals and Blocks, each only when it has something. The
+  and Bass; on NAM it shows the tabs Amps (Full and Lite captures), Pedals and Blocks, each only when it has something. The
   tabs jump to their part of one list (not a filter), so the stock's chosen index, scrolling and assign stay as they
   are. Every move is made by the stock's own key routine (nothing new is stored in the view or a preset); the
   joystick's turn steps the rail and the tabs as up/down and left/right do (the knobs do not scroll this list); the
@@ -241,6 +251,29 @@ How it works (`floor/amp_list.py`, `m4/amp_list.s`, `docs/FIRMWARE_MAP.md`):
   boot shows after a restart.
 - `auto/amp_list_live.py` is a RAM trial for a Floor running the all-in-one build: reads first, a dry run unless
   `--go`, undone by a restart.
+
+**Version knob (`NAM_VERSION_KNOB`; on in the same builds).** Knob 3 on the second page of a NAM block is **Version**
+(or the Model knob pressed twice, see below):
+Auto, A2 Full, A2 Lite, Lite 16, Lite 14, Pedal (only those the capture has). The Model knob and the Version knob each
+start locked or unlocked as Global Settings > Unbound > NAM Knobs says; a short press on a knob changes its lock.
+
+- **Where it is** ("Version Knob Place": Second Page, the default, or Double Press): with Double Press, pressing the Model
+  knob twice turns it into the Version knob on the first page, and twice again turns it back; the second page then has no
+  Version knob. The knob's name is "Model/Version" with the current one bold, and the padlock is the current one's. A single
+  press then changes the lock about 0.3 s later.
+  It is the Model knob again when you select another block, load a preset or leave the home screen.
+- **Auto:** the Model knob goes through every capture that fits, and the block takes the biggest version that "Auto NAM
+  Largest" allows (default A2 Lite; Pedals always count). When a block goes on or off Auto and keeps its version, a program
+  on USB gets one notice (that of a footswitch's look), so that it can read the preset again.
+- **A version chosen on the knob** stays, and only captures that have it are offered.
+- **Types** ("Version Knob Types", default In Capture): with All, the Version knob goes through every type, also those the
+  capture has not. The number stays and the block is silent until the Model knob goes to a capture of that type. A type the
+  DSP has no room for, and a Full where it is not allowed, are passed over as always.
+- **Picking a capture by name** starts on Auto unless the block is fixed. A capture that only has larger versions than
+  Auto allows comes in fixed.
+- **Assignments** (EXP 1-3, footswitches, MIDI, Variax knobs, snapshots) stay when the version changes, for up to 8
+  controller assignments on the block; a footswitch's own label and colour go back to the default. Picking a capture from
+  the list that changes the block type drops them.
 
 **"Used by NAM Full" on path 2 (`NAM_FULL_NOTE`; on in every build with NAM Full and Look A, F and L, as the amp list;
 `NAM_FULL_NOTE=0` with `--mix` builds one without it).** While the engine lock holds (`floor/fullnam_lock.py`'s "Locked", read only: the Full on DSP 0,

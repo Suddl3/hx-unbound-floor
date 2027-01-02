@@ -1053,9 +1053,13 @@ fd_vinit:
     bx lr
 
 @ fd_src(r0 n, r1 d) -> r0 the source DSP d's pool should hold for number n: 0 nothing, 1 file n, 1 + k version place k.
-@ The per-DSP rule (#76 part 3): no Lite block on the DSP: a Pedal block takes place 4 when stored, else file n (as
-@ before versions); a Pedal beside a Lite block: file n; else the heaviest net every Lite block there plays (A2 Lite 23
-@ layers, Lite 16 16, Lite 14 14: the lightest type present sets the limit), file n first at a tie, else file n.
+@ The per-DSP rule (#76 part 3): a block plays its own type only (the kernels would take a lighter net). One Lite type on
+@ the DSP: file n when it is of that type, else its place, else nothing; a Pedal block beside it: also file n when that is a
+@ Pedal (before the Lite's place), and place 4 where the number has nothing of the Lite's. Several Lite types: one slot a
+@ number, so the heaviest net they all play (A2 Lite 23 layers, Lite 16 16, Lite 14 14: the lightest type present sets the limit),
+@ file n first at a tie, else file n; a Pedal beside them: file n. No Lite block: a Pedal block takes place 4 when stored, else,
+@ as without a NAM block, the heaviest Lite net (place 4 when there is none): ready for the block to come, which then starts
+@ without a read of the card.
 @ "File n" is 0 when the name cache says nothing a Lite block plays, the entry is a version's (T_VER: file n holds
 @ nothing) or it is not read. Keeps r4..r11.
 fd_src:
@@ -1096,20 +1100,32 @@ fd_src:
 1:  ands r1, r5, #7
     bne 3f
     tst r5, #8
-    beq 2f
+    beq 7f                          @ no NAM block: as for an A2 Lite
     tst r2, #(1 << 4)
-    beq 2f
-    movs r0, #5                     @ a Pedal block, no Lite block: place 4
-    pop {r4, r5, pc}
+    itt ne
+    movne r0, #5                    @ a Pedal block, no Lite block: place 4,
+    popne {r4, r5, pc}
+    cmp r3, #3
+    beq 5f                          @ or file n, a Pedal itself; a number without a Pedal's: as for an A2 Lite
+7:  movs r1, #0
+    b 4f
 2:  movs r0, #1                     @ file n, as before versions
     cmp r3, #4
-    it eq
-    moveq r0, #0
-    pop {r4, r5, pc}
-3:  tst r5, #8
-    bne 2b                          @ a Pedal beside a Lite block: file n
+    bne 8f
+    movs r0, #0
+    tst r5, #7
+    bne 8f
+    tst r2, #(1 << 4)
+    it ne
+    movne r0, #5                    @ (no Lite block, a Pedal's net only)
+8:  pop {r4, r5, pc}
+3:  subs r0, r1, #1
+    ands r0, r1                     @ 0: one Lite type
     clz r1, r1
     rsb r1, r1, #31                 @ c: the heaviest class all the Lite blocks here play
+    beq 9f
+    tst r5, #8
+    bne 2b                          @ a Pedal beside several: file n
 4:  cmp r3, r1
     beq 5f
     adds r0, r1, #1
@@ -1124,6 +1140,19 @@ fd_src:
 5:  movs r0, #1
     pop {r4, r5, pc}
 6:  adds r0, r1, #2
+    pop {r4, r5, pc}
+9:  cmp r3, r1                      @ one Lite type: file n, its own
+    beq 5b
+    lsrs r5, r5, #3                 @ 1: a Pedal beside it
+    beq 91f
+    cmp r3, #3
+    beq 5b                          @ file n, the Pedal's
+91: adds r0, r1, #1
+    lsr.w r0, r2, r0
+    lsls r0, r0, #31
+    bne 6b                          @ its place
+    and r5, r5, r2, lsr #4
+    add r0, r5, r5, lsl #2          @ place 4, or nothing
     pop {r4, r5, pc}
 
 @ fd_vset(r0 n, r1 mask): VMASK of n := mask, its VSCAN bit cleared; a change: n stale on both DSPs.

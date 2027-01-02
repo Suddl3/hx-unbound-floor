@@ -1,10 +1,22 @@
 @ amp_list.s: the NAM amp list (env NAM_AMP_LIST=1, amp_list.py). Position independent; the build writes al_data.
 @
-@ The Amp > NAM folder (list (12, 2)) gets one entry per store number that holds a healthy Lite or Pedal capture, named
+@ The Amp > NAM folder (list (12, 2)) gets one entry per store number that holds a healthy capture, named
 @ as the capture, then the block types as they are today. A number's capture is its name cache entry's (file n, or for a
-@ number holding only versions its first OK version); a Full at file n with a Lite or Pedal version (the entry's places
-@ mask, nam_store.TITLE_MASK) is listed as the first of those versions. Picking an entry inserts its block and sets the Model
-@ (parameter 0) to the entry's store number.
+@ number holding only versions its first OK version). The entry knows the number's versions (VERS_AT; the entry's places
+@ mask, nam_store.TITLE_MASK): a Full (file n's; a Full stored as a version plays nowhere yet), its Lite versions, or without
+@ those its Pedal version. Picking an entry inserts the first of them, the Full first, that the firmware takes there, and
+@ sets the Model (parameter 0) to the entry's store number.
+@ With the Auto marks (D_MGET, metro_preset.c; the build writes the words in one with the Version knob and its settings, 0
+@ in another: everything below as above):
+@   The list holds the numbers with a version no larger than Global Settings > Unbound "NAM List / Largest" (never less
+@   than "Auto NAM / Largest" allows; Pedals always); VERS_AT then is every version of the number, its Pedal too. A
+@   setting changed: written again at the next tick with the home view up and nothing waiting (al_again).
+@   A pick for an empty place, a block of another kind or a NAM block on Auto takes the largest version Auto's setting
+@   allows that the firmware takes, and the block is on Auto (mp_mark_set, for the type it became); none of those: the
+@   largest the list's setting allows, fixed (mp_mark_clear). A NAM block that is not on Auto keeps its version where the
+@   number has it; else the first the firmware takes of those the list's setting allows, a Pedal only with no Lite among
+@   them, and it stays fixed (al_wants).
+@   The availability pass asks for the same versions (al_fits).
 @ The order: by group, then by store number. With the kind table (the icon store header's 128 bytes at 2176, one a
 @ store number: 1 amp, 2 amp + cab, 3 pedal, 4 other, 0 not known; above 4 counts as 0): amps (1), amps with cab (2),
 @ pedals (3: a NAM Pedal file with 0 too), then the rest (4, and 0). Without it (no store, a wrong magic, the NAM marker
@@ -19,8 +31,8 @@
 @ al_fill: only with the store's state block valid (FN6C), its name cache complete (TREADY 1), the home view shown and
 @   the model list hidden, and the folder's words as the build left them (its pointer the build's array, its count
 @   the visible block types), and the kind table read (al_kinds). Reads the name cache lock-free (word, name, word again: a change means not now), copies
-@   the anchor item of the capture's kind and layer class into ITEMS (A2 Lite, Lite 16, Lite 14, Pedal: Full, empty,
-@   damaged and unread numbers get none), writes the name cut to 16 characters at +0xe (the stock copies a model's
+@   the anchor item of the smallest of the number's versions into ITEMS (Lite 14, Lite 16, A2 Lite, Pedal, or A2
+@   Full with no other: empty, damaged and unread numbers get none), writes the name cut to 16 characters at +0xe (the stock copies a model's
 @   name for its rows with strncpy(17) and no NUL: a longer one runs into its stack; its own names are 16 at most), the
 @   name cut to 25 into NAMES (26 B an entry, for Look A), and the store number at +0x29 with the tag at +0x2a /
 @   +0x2b (the firmware writes only +0x28 and the word +0x2c). Then the visible block
@@ -33,9 +45,10 @@
 @   for it. A kind changed later (a look) shows after the next restart.
 @ al_assign: the assign stub's word (0x28148a88) names it. Called from one of the browser's three model choices
 @   (the return addresses AL_RET1..3) with a key (+0xc category 12, +0xd sub 2, +0x10 index) on one of our tagged
-@   entries: the stock assignment body with r3 = 0, then the Model is set to the entry's number as a knob turn
+@   entries: the stock assignment body with r3 = 0, for each of the entry's versions until one is taken (a refused one
+@   leaves the block as it was), then the Model is set to the entry's number as a knob turn
 @   (CORE_ADJUST, delta number - current, accel 0). Every other call goes to the stub's old target as it came.
-@   A block that has the entry's block type already (its description's preset id the entry's): no assignment body,
+@   A block that is on that version's block type already (its description's preset id): no assignment body,
 @   only the Model set, as the Model knob does: its controller entries and snapshot rows are kept (the body drops them).
 @   The folder's pointer may be a part of ITEMS while the list is open (Look A's NAM tabs show one kind's entries:
 @   the pointer and the count that part's): al_assign and al_row take the index in the list as it is.
@@ -95,6 +108,7 @@
 .equ KIND_TAB, 2176
 .equ KBUF, 0x29905000               @ 2560 B of free SDRAM between the manifest's buffer and Focus View's picture cache
 .equ KBOUND, 500                    @ ticks the card may be busy before the list goes without the kinds
+.equ VERS_AT, 0x26                  @ an entry's versions, by bit: 0 a Full (file n), 1..3 Lite class 0..2, 4 a Pedal
 .equ KIND_AT, 0x27                  @ an entry's group (1..4) with the kind table, 0 without
 .equ EMMC_READ, 0x1000504D          @ (buffer, sector, count) -> < 0 on error
 .equ TRYLOCK, 0x28156C91            @ (mutex) -> 0 taken, -1 busy (as nam_afb.s)
@@ -148,6 +162,31 @@
 .equ D_PPID, 260
 .equ D_PMODEL, 264
 .equ D_PSTORED, 268
+.equ SYM_TYPE, 0x11                 @ (a block's one model, in the pass's frame)
+.equ PASS_CHECK, 0x2814b7ea | 1     @ the availability pass: the item's cost and the budget check
+.equ D_ANCF, 272                    @ the build's: NAM A2 Full's anchor
+.equ D_GIVE, 280                    @ while the assignment of a capture runs: its number, else 0
+.equ D_FITS, 276                    @ al_fits: the entry the pass asks the Full for, else 0
+.equ D_MCLR, 284                    @ the version knob's: mp_mark_clear (metro_preset.c), 0 none (a build without the marks)
+.equ D_MGET, 288                    @ the build's: mp_mark and mp_mark_set, 0 none (then nothing of Auto here)
+.equ D_MSET, 292
+.equ D_ONA, 296                     @ the build's: "Auto NAM / Largest" and "NAM List / Largest": their pack word value
+.equ D_ONL, 300                     @   addresses, and their fields (lsb, mask, default - min, min, max, default)
+.equ D_FLDA, 304
+.equ D_FLDL, 310
+.equ D_KEY, 316                     @ al_key's answer as the list was written
+.equ D_FLEFT, 320                   @ al_fits: the versions the pass still has to ask for
+.equ BR_MARKS, 0x28050010           @ browse.h struct br_marks: the magic, then +5 model_faded, +6 wheel_faded
+.equ BR_MAGIC, 0x31575242
+.equ V_LITES, 7 << 1                @ VERS_AT's bits
+.equ V_PEDAL, 1 << 4
+.equ V_ALL, 0x1f
+.equ DSP_FULL, 306                  @ the assignment's refusal for want of DSP room, negated
+.equ P_AUTO, 1                      @ a pick's block after it (sp+101): on Auto, fixed; 0 without the marks
+.equ P_FIXED, 2
+.equ P_OFF, 3                       @   fixed, and it was on Auto (or no NAM block)
+.equ EDITOR_NOTICE, 0x280ea059      @ version_knob.s vk_atell: a footswitch's look changed, told to the editor service alone
+.equ SWITCH_CODE, 0xc10e
 .equ STORED_WORD, 0x281EE64C        @ setlist * 128 + preset (focus_emmc.s)
 .equ NEXT, 0x28149581               @ (ctx, block, out 52 B, half) -> < 0 none: the next model's description
 .equ PREV, 0x28149E31
@@ -157,6 +196,106 @@
 
     .text
     .align 2
+@ (first those without an adr of al_data, or with a late one: it reaches 4095 bytes; test_auto_list.py checks each)
+al_field:                           @ r12 a setting's pack word value address, r1 its field (lsb, mask, default - min, min,
+    ldr r12, [r12]                  @ max, default) -> r0 its value, as version_knob.s vk_field (r0, r2, r12)
+    lsrs r0, r12, #27
+    cmp r0, #0xa
+    bne 1f
+    ldrb r0, [r1, #0]
+    lsr r12, r12, r0
+    ldrb r0, [r1, #1]
+    and r0, r0, r12
+    ldrb r2, [r1, #2]
+    eors r0, r2
+    ldrb r2, [r1, #3]
+    add r0, r2
+    ldrb r2, [r1, #4]
+    cmp r0, r2
+    bls 2f
+1:  ldrb r0, [r1, #5]
+2:  bx lr
+
+al_bit:                             @ (an id, a table of five hwords in VERS_AT's order) -> r0 its bit, 0 none (r2, r3)
+    movs r2, #0
+1:  ldrh r3, [r1, r2, lsl #1]
+    cmp r3, r0
+    beq 2f
+    adds r2, #1
+    cmp r2, #5
+    blo 1b
+    movs r0, #0
+    bx lr
+2:  movs r0, #1
+    lsls r0, r2
+    bx lr
+
+al_putname:                         @ (to, from, length): length bytes, then NULs to ROOM + 1
+    movs r3, #0
+1:  movs r12, #0
+    cmp r3, r2
+    it lo
+    ldrblo r12, [r1, r3]
+    strb r12, [r0, r3]
+    adds r3, #1
+    cmp r3, #(ROOM + 1)
+    blo 1b
+    bx lr
+
+al_cutlen:                          @ (name, length, room, cutmin) -> the length cut_name keeps
+    push {r4, r5, lr}
+    cmp r1, r2
+    bls 9f                          @ fits: as it is
+    ldrb r4, [r0, r2]
+    cmp r4, #0x20
+    beq 2f                          @ a word ends at the room
+    subs r5, r2, #1
+1:  ldrb r4, [r0, r5]
+    cmp r4, #0x20
+    beq 3f
+    subs r5, #1
+    cmp r5, r3
+    bhs 1b
+2:  mov r1, r2
+    b 4f
+3:  mov r1, r5                      @ at the last space
+4:  cmp r1, #1                      @ no spaces, dashes, ... at the end of a cut
+    bls 9f
+    subs r5, r1, #1
+    ldrb r4, [r0, r5]
+    adr.w r3, al_trim
+5:  ldrb r12, [r3], #1
+    cmp r12, #0
+    beq 9f
+    cmp r12, r4
+    bne 5b
+    mov r1, r5
+    b 4b
+9:  mov r0, r1
+    pop {r4, r5, pc}
+
+al_search:                          @ in place of NEXT's and PREV's calls of SEARCH: where the block is, in the folder
+    push {r3, r4, r5, lr}
+    sub sp, #8
+    ldrd r4, r5, [sp, #24]          @ the caller's two on the stack
+    strd r4, r5, [sp]
+    ldr r12, =SEARCH
+    blx r12
+    ldr r1, [sp, #8]                @ (category out)
+    ldrb r1, [r1]
+    cmp r1, #12
+    bne 1f
+    ldrb r1, [r4]
+    cmp r1, #2
+    bne 1f
+    adr.w r1, al_data
+    ldr r1, [r1, #D_HERE]
+    subs r1, #1
+    bmi 1f
+    str r1, [r5]
+1:  add sp, #8
+    pop {r3, r4, r5, pc}
+
 al_init:                            @ () -> 0
     push {r4, lr}
     adr.w r4, al_data
@@ -191,18 +330,160 @@ al_tick:                            @ (event, ctx)
     push {r4, lr}
     adr.w r4, al_data
     ldr r0, [r4, #D_STATE]
-    cbnz r0, 1f
+    cbnz r0, 2f
     ldr r0, =APP_STARTED
     ldrb r0, [r0]
     cbz r0, 1f
-    bl al_fill
+3:  bl al_fill
     str r0, [r4, #D_STATE]
 1:  pop {r4, pc}
+2:  cmp r0, #1                      @ written: again when a setting it was written by is another now
+    bne 1b
+    bl al_key
+    ldr r1, [r4, #D_KEY]
+    cmp r0, r1
+    beq 1b
+    bl al_again
+    cmp r0, #0
+    bne 3b
+    pop {r4, pc}
+
+@ al_again() -> r0 1: the folder is the build's again, as before the first fill; 0 not now, nothing changed. As
+@ list_again.s: only with the home view up, the model list hidden, no step of the wheel under way, nothing waiting in
+@ Browsing (a pick waits as its place in the list), the name cache complete, and the folder's words the whole list's.
+al_again:
+    push {r4, r5, r6, lr}
+    adr.w r4, al_data
+    mrs r5, primask
+    cpsid i
+    movs r6, #0
+    ldr r0, =HOME_VIEW
+    ldr r0, [r0]
+    cmp r0, #1
+    bne 9f
+    ldr r0, =MODELS_NODE
+    ldr r0, [r0]
+    lsls r0, r0, #31
+    bne 9f
+    ldr r0, =SB
+    ldr r0, [r0, #TREADY]
+    cmp r0, #1
+    bne 9f
+    ldr r0, [r4, #D_HERE]
+    cbnz r0, 9f
+    ldr r0, =BR_MARKS
+    ldr r1, [r0]
+    ldr r2, =BR_MAGIC
+    cmp r1, r2
+    bne 1f                          @ no Browsing in this build
+    ldrh.w r1, [r0, #5]
+    cbnz r1, 9f
+1:  ldr r12, =FOLDER_PTR
+    ldr r0, [r12]
+    ldr r1, [r12, #CNT_OFF]
+    ldr r2, [r4, #D_ANCHOR]
+    ldr r3, [r4, #D_NTYPES]
+    cmp r0, r2
+    bne 2f
+    cmp r1, r3                      @ (no capture when it was written)
+    beq 3f
+    b 9f
+2:  ldr r2, [r4, #D_ITEMS]
+    cmp r0, r2
+    bne 9f
+    ldr r2, [r4, #D_COUNT]
+    cmp r1, r2
+    bne 9f
+    str r3, [r12, #CNT_OFF]         @ the count first: every reader of the old pointer finds whole items
+    dmb sy
+    ldr r2, [r4, #D_ANCHOR]
+    str r2, [r12]
+3:  str r6, [r4, #D_COUNT]
+    str r6, [r4, #D_PLACED]
+    str r6, [r4, #D_STATE]
+    movs r6, #1
+9:  msr primask, r5
+    mov r0, r6
+    pop {r4, r5, r6, pc}
+
+@ al_key() -> r0 what the two settings allow now: byte 0 Auto's versions, byte 1 the list's (VERS_AT's bits), bit 16 set; 0
+@ without the marks (r0-r3, r12)
+al_key:
+    push {r4, lr}
+    adr.w r3, al_data
+    ldr r0, [r3, #D_MGET]
+    cbz r0, 9f
+    ldr r12, [r3, #D_ONA]
+    add r1, r3, #D_FLDA
+    bl al_field
+    mov r4, r0                      @ 0 A2 Full .. 3 Lite 14
+    ldr r12, [r3, #D_ONL]
+    addw r1, r3, #D_FLDL
+    bl al_field
+    subs r0, #1                     @ 0 Same as Auto, 1 A2 Full .. 4 Lite 14
+    it mi
+    movmi r0, r4
+    cmp r0, r4                      @ never less than Auto's
+    it gt
+    movgt r0, r4
+    movs r2, #V_ALL
+    lsl r1, r2, r0
+    and r1, r1, #V_ALL
+    lsls r2, r4
+    and r0, r2, #V_ALL
+    orr r0, r0, r1, lsl #8
+    orr r0, r0, #0x10000
+9:  pop {r4, pc}
+
+@ al_wants(r0 a number's versions, r1 the block, r2 the version it is on by its bit, 0 no NAM block) -> r0 the versions a pick
+@ tries, the largest first, r1 those after them (fixed), r2 the block after one of r0's (P_AUTO, P_FIXED; 0 without the
+@ marks: r0 as it came) (r3, r12)
+al_wants:
+    push {r4, r5, r6, r7, lr}
+    sub sp, #4
+    mov r4, r0
+    mov r5, r1
+    mov r6, r2
+    movs r7, #0
+    adr.w r3, al_data
+    ldr r3, [r3, #D_MGET]
+    cbz r3, 8f
+    cbz r6, 2f
+    rbit r1, r6
+    clz r1, r1
+    adr.w r2, al_pids
+    ldrh r1, [r2, r1, lsl #1]
+    mov r0, r5
+    blx r3
+    cbnz r0, 2f
+    movs r7, #P_FIXED               @ a NAM block on a version of its own: that one
+    ands r0, r4, r6
+    bne 7f
+    bl al_key                       @ the number has it not: of those no larger than the list's largest as without the
+    ubfx r0, r0, #8, #8             @ marks, a Pedal only with no Lite among them
+    ands r4, r0
+    tst r4, #V_LITES
+    it ne
+    bicne r4, r4, #V_PEDAL
+    b 8f
+2:  movs r7, #P_AUTO
+    bl al_key
+    ubfx r1, r0, #8, #8
+    ands r0, r4                     @ (r4: bits 0..4)
+    ands r1, r4
+    bics r1, r0
+    b 9f
+8:  mov r0, r4
+7:  movs r1, #0
+9:  mov r2, r7
+    add sp, #4
+    pop {r4, r5, r6, r7, pc}
 
 @ al_fill() -> r0: 0 not now, 1 written (or no capture: nothing written), 2 the folder is not the build's
 al_fill:
     push {r4-r11, lr}
-    sub sp, #76                     @ the name (64 B); sp+68 the pass: the group 1..4; sp+72 the entry's group
+    sub sp, #84                     @ the name (64 B); sp+68 the pass: the group 1..4; sp+72 the entry's group; sp+76
+                                    @ its versions; sp+80 what the settings allow (al_key)
     adr.w r8, al_data
     ldr r0, =SB
     ldr r1, [r0]
@@ -232,6 +513,8 @@ al_fill:
     bl al_kinds
     cmp r0, #0
     beq f_not
+    bl al_key
+    str r0, [sp, #80]
     ldr r7, [r8, #D_ITEMS]
     movs r6, #0                     @ entries written
     movs r0, #1
@@ -252,35 +535,59 @@ f_loop:
 f_ok:
     ubfx r0, r9, #2, #2             @ kind - 1: 0 Full, 1 Lite, 2 Pedal
     ubfx r1, r9, #4, #2             @ the layer class: 0, 1 (16), 2 (14)
-    cbnz r0, 9f                     @ a Full at file n: listed by a Lite or Pedal version at its number (the places
-    ldrb r2, [r5, #T_MASK]          @ mask): the first of places 1..3 (its class: place - 1), else place 4
+    ldrb r2, [r5, #T_MASK]          @ the places of its other versions: 1..3 a Lite of class place - 1, 4 a Pedal
     dmb sy
     ldr r3, [r5]                    @ the word again: unchanged, or not now
     cmp r3, r9
     bne f_not
-    ubfx r1, r2, #1, #3
-    cbz r1, 8f
-    rbit r1, r1
-    clz r1, r1
-    movs r0, #1
-    b 9f
-8:  tst r2, #(1 << 4)
-    beq f_next
-    movs r0, #2
-9:  cmp r0, #1
-    bne 1f
-    cmp r1, #3
-    beq f_next
-    add r1, r8, r1, lsl #2
-    ldr r10, [r1, #D_ANC]           @ the Lite anchor of this class
-    movs r3, #1                     @ its group without a kind: amps
-    b 2f
-1:  cmp r0, #2
-    bne f_next                      @ a Full, or another kind
+    cbz r0, 8f
+    cmp r0, #1
+    beq 7f
+    cmp r0, #2
+    bne f_next                      @ another kind
     cmp r1, #0
     bne f_next
-    ldr r10, [r8, #(D_ANC + 12)]    @ the Pedal's
-    movs r3, #3                     @ pedals
+    movs r3, #V_PEDAL               @ file n's version: a Pedal
+    b 9f
+7:  cmp r1, #3                      @ a Lite: its class
+    beq f_next
+    movs r3, #(1 << 1)
+    lsls r3, r1
+    b 9f
+8:  movs r3, #1                     @ a Full
+9:  and r2, r2, #(V_LITES | V_PEDAL)
+    orrs r2, r3                     @ with the number's other versions
+    ldr r0, [sp, #80]
+    cbz r0, 1f
+    ubfx r1, r0, #8, #8
+    ands r1, r2
+    beq f_next                      @ larger than the list's largest, all of them
+    ands r0, r2                     @ those a pick tries first (al_wants)
+    it eq
+    moveq r0, r1
+    b 2f
+1:  cmp r3, #V_PEDAL                @ without the settings: a Pedal at file n that alone, and a Lite hides a Pedal version
+    it eq
+    moveq r2, #V_PEDAL
+    tst r2, #V_LITES
+    it ne
+    bicne r2, r2, #V_PEDAL
+    mov r0, r2
+2:  str r2, [sp, #76]
+    tst r0, #V_LITES                @ the entry's block type: the smallest Lite of them, which fits wherever a larger does
+    it ne                           @ (whether another fits: al_fits), else the Pedal, else the Full
+    bicne r0, r0, #V_PEDAL
+    clz r1, r0
+    rsb r1, r1, #31
+    add r3, r8, r1, lsl #2
+    ldr r10, [r3, #(D_ANC - 4)]
+    cmp r1, #0
+    it eq
+    ldreq r10, [r8, #D_ANCF]
+    movs r3, #1                     @ its group without a kind: amps
+    cmp r1, #4
+    it eq
+    moveq r3, #3                    @ pedals
 2:  cmp r10, #0
     beq f_next
     ldr r0, [r8, #D_KMODE]
@@ -389,6 +696,8 @@ f_cut:                              @ r2 the name's length (on the stack)
     strb r0, [r11, #0x2a]
     movs r0, #TAG1
     strb r0, [r11, #0x2b]
+    ldr r0, [sp, #76]
+    strb r0, [r11, #VERS_AT]
     ldr r0, [r8, #D_KMODE]
     cbz r0, 1f
     ldr r0, [sp, #72]
@@ -406,6 +715,8 @@ f_next:
     str r0, [sp, #68]
     b f_pass
 f_full:
+    ldr r0, [sp, #80]
+    str r0, [r8, #D_KEY]
     movs r0, #1
     cbz r6, f_ret                   @ no capture: the folder as it is
     ldr r10, [r8, #D_ANCHOR]        @ then the block types (the build's visible items, copied)
@@ -431,7 +742,7 @@ f_full:
     str r6, [r8, #D_COUNT]
     movs r0, #1
 f_ret:
-    add sp, #76
+    add sp, #84
     pop {r4-r11, pc}
 f_not:
     movs r0, #0
@@ -502,8 +813,11 @@ k_not:
 
 al_assign:                          @ (ctx, block, key, r3), lr the caller's
     push {r4, r5, r6, r7, r8, lr}
-    sub sp, #96                     @ [sp] accel; sp+8 the query (12 B); sp+20 get_param's out (12 B); sp+32 the
-                                    @ entry's preset id; sp+40 the block's description (52 B)
+    sub sp, #104                    @ [sp] accel; sp+8 the query (12 B); sp+20 get_param's out (12 B); sp+32 a block
+                                    @ type's preset id; sp+40 the block's description (52 B), then a key; sp+96 the
+                                    @ entry's versions still to try; sp+100 those after them, sp+101 the block after
+                                    @ it (P_AUTO ..), sp+102 the version tried
+                                    @ (the frame's size: version_knob.s AL_LR)
     mov r5, r0
     mov r6, r1
     mov r7, r2
@@ -513,6 +827,7 @@ al_assign:                          @ (ctx, block, key, r3), lr the caller's
     str r4, [r0, #D_PLACED]
     str r4, [sp, #4]                @ ours: the body's r3 (no settle: the Model is set below)
     str r4, [sp, #92]               @ not the wheel
+    str r4, [sp, #100]
     ldr r1, [r0, #D_OLDASSIGN]
     str r1, [sp, #36]               @ not ours: the stub's old target
     ldr r0, =AL_RET1
@@ -557,8 +872,20 @@ a_key:
     cmp r0, #TAG1
     bne a_type
     ldrb r4, [r2, #0x29]
-    ldrh r0, [r2, #0xc]
-    str r0, [sp, #32]
+    ldrb r0, [r2, #VERS_AT]
+    ldr r1, =(TITLE - 64)           @ its versions; without the Full when file n is no longer one
+    add r1, r1, r4, lsl #6
+    ldr r1, [r1]
+    lsrs r3, r1, #24
+    cmp r3, #T_TAG
+    bne 2f                          @ (being read again: as listed)
+    and r1, r1, #0xd                @ state bit 0 a capture, kind 1
+    cmp r1, #1
+    beq 2f
+    bics r3, r0, #1
+    it ne
+    movne r0, r3
+2:  str r0, [sp, #96]
     movs r0, #0                     @ the block's description (its model's preset id: bytes 1..4)
     movs r1, #40
 1:  str r0, [sp, r1]
@@ -570,32 +897,131 @@ a_key:
     add r2, sp, #40
     ldr r12, =BLOCK_DESC
     blx r12
+    mov.w r8, #0                    @ r8 the block's preset id, 0 none
     cmp r0, #0
-    blt a_go
+    blt a_which
     ldr r0, [sp, #40]
     lsrs r0, r0, #8
     ldrb r1, [sp, #44]
-    orr r0, r0, r1, lsl #24
-    ldr r1, [sp, #32]
-    cmp r0, r1
-    beq 4f
-    ldr r1, [sp, #92]               @ another type: from the wheel, back on the capture the block plays, nothing (its
-    cbz r1, a_go                    @ knobs and assignments stay); a pick in the list changes the type
-    str r0, [sp, #32]
-    mov r0, r5
+    orr r8, r0, r1, lsl #24
+    mov r0, r5                      @ the capture the block plays already, in any version: nothing (its version, knobs and
     mov r1, r6
     bl al_model
     cmp r0, #0
-    blt a_go
+    blt a_which
     cmp r1, r4
-    bne a_go
-    ldr r0, [sp, #32]
-    bl al_find                      @ (not when the block does not play the capture of that number)
-    cbz r0, a_go
+    bne a_which
+    mov r0, r8
+    bl al_find                      @ assignments stay: another version is the Version knob's)
+    cbz r0, a_which
+    ldr r0, [sp, #92]
+    cbnz r0, 3f                     @ (the wheel: also on a Lite version the number does not have)
+    adr.w r1, al_pids
+    ldr r2, [sp, #96]
+2:  ldrh r3, [r1], #2
+    cmp r3, r8                      @ (al_find: one of them)
+    beq 2f
+    lsrs r2, r2, #1
+    b 2b
+2:  lsls r2, r2, #31
+    bpl a_which
+3:
     movs r7, #0
     b a_ret
-4:  movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
-    b a_num                         @ (no re-assign: its controllers and snapshot rows stay)
+a_which:                            @ the versions to try, and what the block is after it
+    mov r0, r8
+    adr.w r1, al_pids
+    bl al_bit
+    mov r2, r0
+    ldr r0, [sp, #96]
+    mov r1, r6
+    bl al_wants
+    str r0, [sp, #96]
+    strb.w r1, [sp, #100]
+    strb.w r2, [sp, #101]
+a_ver:                              @ the versions in turn, the Full first: the first the firmware takes (its own check, DSP_FULL:
+    ldr r0, [sp, #96]               @ DSP room, the Full's rules); a refused one changes nothing
+    cbnz r0, 3f
+    ldrb.w r0, [sp, #100]           @ none of Auto's: those the list shows beside them, fixed
+    movs r1, #0
+    strb.w r1, [sp, #100]
+    movs r1, #P_OFF
+    strb.w r1, [sp, #101]
+    cbnz r0, 3f
+    movw r7, #DSP_FULL              @ none at all
+    rsbs r7, r7, #0
+    b a_ret
+3:  rbit r1, r0
+    clz r1, r1
+    subs r2, r0, #1
+    ands r2, r0
+    str r2, [sp, #96]               @ those after it
+    adr.w r3, al_pids
+    ldrh r3, [r3, r1, lsl #1]
+    strh.w r3, [sp, #102]
+    ldrb.w r0, [sp, #101]
+    cmp r3, r8
+    bne 1f
+    movs r7, #0                     @ the block is that block type already: the number only, as the Model knob
+    cmp r0, #0                      @ (no re-assign: its controllers and snapshot rows stay)
+    beq a_num
+    b a_mark
+1:  orrs r0, r2
+    beq.w a_go                      @ the last, without the marks: the entry's own block type, by the browser's key
+    movs r0, #0                     @ the key by the model, as the joystick makes it: {0, preset id, -1, 0 ..}
+    str r0, [sp, #40]
+    str r0, [sp, #44]
+    str r0, [sp, #48]
+    str r0, [sp, #52]
+    str r0, [sp, #56]
+    strb.w r3, [sp, #41]
+    lsrs r3, r3, #8
+    strb.w r3, [sp, #42]
+    mvn r0, #0
+    strb.w r0, [sp, #45]
+    strb.w r0, [sp, #46]
+    strb.w r0, [sp, #47]
+    strb.w r0, [sp, #48]
+    mov r0, r5
+    mov r1, r6
+    add r2, sp, #40
+    ldr r3, [sp, #4]
+    adr.w r12, al_data              @ the new block starts on this number (version_knob.s vk_defs)
+    str r4, [r12, #D_GIVE]
+    ldr r12, =BODY
+    blx r12
+    adr.w r12, al_data
+    movs r1, #0
+    str r1, [r12, #D_GIVE]
+    cmn r0, #306                    @ DSP_FULL: the next
+    beq a_ver
+    mov r7, r0
+    cmp r0, #0
+    blt a_ret                       @ (not ready, busy: as the stock)
+a_mark:                             @ on Auto as the version it is now, or not
+    ldrb.w r2, [sp, #101]
+    cmp r2, #P_AUTO
+    bne 1f
+    mov r0, r6
+    ldrh.w r1, [sp, #102]
+    adr.w r12, al_data              @ (r2: 1, on)
+    ldr r12, [r12, #D_MSET]
+    blx r12
+    b a_num
+1:  bl al_byhand
+    ldrb.w r1, [sp, #101]           @ off Auto in the version it has: the core does not tell of that, so a program on USB is
+    ldrh.w r2, [sp, #102]           @ told here (r0 1: the mark is gone)
+    cmp r1, #P_OFF
+    it eq
+    cmpeq r2, r8
+    bne a_num
+    cmp r0, #1
+    bne a_num
+    adr.w r1, al_tnote
+    movw r0, #SWITCH_CODE
+    ldr r12, =EDITOR_NOTICE
+    blx r12
+    b a_num
 a_type:                             @ a block type's entry (r2, its index + 1 in r3)
     ldr r0, [sp, #92]
     cbz r0, a_go
@@ -608,15 +1034,21 @@ a_go:
     mov r1, r6
     mov r2, r7
     cbz r4, 2f
+    adr.w r12, al_data              @ (starts on the number, as above)
+    str r4, [r12, #D_GIVE]
     ldr r3, [sp, #4]                @ ours: the body, as the stub calls it
     ldr r12, =BODY
     b 3f
 2:  mov r3, r8                      @ not ours: the stub's old target, as it came
     ldr r12, [sp, #36]
 3:  blx r12
+    adr.w r12, al_data
+    movs r1, #0
+    str r1, [r12, #D_GIVE]
     mov r7, r0
     cmp r0, #0
     blt a_ret
+    bl al_byhand
     cbnz r4, a_num
     ldr r8, [sp, #92]
     subs r8, r8, #0x100             @ the wheel placed a block type (its index + 1)
@@ -672,12 +1104,21 @@ a_num:
     blx r12
 a_ret:
     mov r0, r7
-    add sp, #96
+    add sp, #104
     pop {r4, r5, r6, r7, r8, pc}
+
+al_byhand:                          @ r6 a block that was given a type by a pick: not on Auto any more (r0-r3, r12)
+    adr.w r12, al_data
+    ldr r12, [r12, #D_MCLR]
+    cmp r12, #0
+    it eq
+    bxeq lr
+    mov r0, r6
+    bx r12
 
 al_jassign:                         @ (ctx, block, key, r3), lr the caller's: the stub 0x28148a8c's jump
     push {r4, r5, r6, r7, r8, lr}
-    sub sp, #96                     @ (al_assign's frame)
+    sub sp, #104                    @ (al_assign's frame)
     mov r5, r0
     mov r6, r1
     mov r7, r2
@@ -691,6 +1132,7 @@ al_jassign:                         @ (ctx, block, key, r3), lr the caller's: th
     str r1, [sp, #4]
     mov.w r1, #0x100
     str r1, [sp, #92]
+    str r4, [sp, #100]
     ldr r0, =WHEEL_RET
     cmp lr, r0
     beq a_key
@@ -702,7 +1144,7 @@ al_jassign:                         @ (ctx, block, key, r3), lr the caller's: th
     blo a_key
 1:  mov r0, r5                      @ any other: on as it came (r2, r3 are)
     mov r1, r6
-    add sp, #96
+    add sp, #104
     pop {r4, r5, r6, r7, r8, lr}
     adr.w r12, al_data
     ldr r12, [r12, #D_OLDJ]
@@ -772,50 +1214,6 @@ p_stock:
     adr.w r12, al_data
     ldr r12, [r12, #D_SPIC]
     bx r12
-
-al_cutlen:                          @ (name, length, room, cutmin) -> the length cut_name keeps
-    push {r4, r5, lr}
-    cmp r1, r2
-    bls 9f                          @ fits: as it is
-    ldrb r4, [r0, r2]
-    cmp r4, #0x20
-    beq 2f                          @ a word ends at the room
-    subs r5, r2, #1
-1:  ldrb r4, [r0, r5]
-    cmp r4, #0x20
-    beq 3f
-    subs r5, #1
-    cmp r5, r3
-    bhs 1b
-2:  mov r1, r2
-    b 4f
-3:  mov r1, r5                      @ at the last space
-4:  cmp r1, #1                      @ no spaces, dashes, ... at the end of a cut
-    bls 9f
-    subs r5, r1, #1
-    ldrb r4, [r0, r5]
-    adr.w r3, al_trim
-5:  ldrb r12, [r3], #1
-    cmp r12, #0
-    beq 9f
-    cmp r12, r4
-    bne 5b
-    mov r1, r5
-    b 4b
-9:  mov r0, r1
-    pop {r4, r5, pc}
-
-al_putname:                         @ (to, from, length): length bytes, then NULs to ROOM + 1
-    movs r3, #0
-1:  movs r12, #0
-    cmp r3, r2
-    it lo
-    ldrblo r12, [r1, r3]
-    strb r12, [r0, r3]
-    adds r3, #1
-    cmp r3, #(ROOM + 1)
-    blo 1b
-    bx lr
 
 al_rowitem:                         @ (row i, its string) -> the entry of ours row i shows, or 0
     push {r4, r5, r6, r7, lr}
@@ -1111,10 +1509,9 @@ al_model:                           @ (ctx, block) -> r0 < 0 none, r1 the block'
     pop {pc}
 
 al_find:                            @ (a block's preset id, its Model) -> the whole list's entry of the capture it plays
-    push {r4, r5, lr}               @ there, 0 none (r1 kept). A number has one entry, with its first version's id; the
-    mov r12, r0                     @ block may be on another (Version knob): the three Lite versions count as one
-    bl al_one
-    mov r5, r12
+    push {r4, r5, lr}               @ there, 0 none (r1 kept). A number has one entry, whichever of its versions the
+    bl al_vers                      @ block is on (a pick, the Version knob)
+    mov r5, r0
     adr.w r12, al_data
     ldr r2, [r12, #D_ITEMS]
     ldr r3, [r12, #D_COUNT]         @ (0: the list is not written)
@@ -1126,15 +1523,14 @@ al_find:                            @ (a block's preset id, its Model) -> the wh
     bne 2f
     ldrb r12, [r2, #0x29]
     cmp r12, r1
-    bne 2f
-    ldrh r12, [r2, #0xc]
-    bl al_one
-    cmp r12, r5
     beq 4f
 2:  adds r2, #ISIZE
     b 1b
+4:  ldrb r12, [r2, #VERS_AT]
+    tst r12, r5
+    bne 5f
 3:  movs r2, #0
-4:  mov r0, r2
+5:  mov r0, r2
     pop {r4, r5, pc}
 
 al_plain:                           @ (preset id) -> the whole list's entry of that block type, 0 none
@@ -1303,34 +1699,93 @@ al_here_ret:
 3:  add sp, #56
     pop {r6, pc}
 
-al_search:                          @ in place of NEXT's and PREV's calls of SEARCH: where the block is, in the folder
-    push {r3, r4, r5, lr}
-    sub sp, #8
-    ldrd r4, r5, [sp, #24]          @ the caller's two on the stack
-    strd r4, r5, [sp]
-    ldr r12, =SEARCH
-    blx r12
-    ldr r1, [sp, #8]                @ (category out)
-    ldrb r1, [r1]
-    cmp r1, #12
-    bne 1f
-    ldrb r1, [r4]
-    cmp r1, #2
-    bne 1f
-    adr.w r1, al_data
-    ldr r1, [r1, #D_HERE]
-    subs r1, #1
-    bmi 1f
-    str r1, [r5]
-1:  add sp, #8
-    pop {r3, r4, r5, pc}
-
-al_one:                             @ r12 a preset id -> r12 the same, A2 Lite's for Lite 16 / 14 (one number's versions)
-    cmp r12, #516
-    it ne
-    cmpne r12, #572
+@ al_fits: in the availability pass, in place of its `strb.w r0, [sp, #0x37]` after the budget check (r0 its answer;
+@ [sp, #0x38] the item; r7 the block, [sp, #0x60] its model: a type byte, then its symbol). An entry of ours fits where one
+@ of the versions a pick there tries does (al_wants; without the marks its own block type's or a Full): those but its own
+@ are asked for by the pass's check once more, each as its block type's item (on path 1 the Full takes less than any other
+@ version, and it has rules of its own). The entry waits in D_FITS meanwhile, the versions left in D_FLEFT: every pass
+@ runs under the core's lock.
+al_fits:
+    adr.w r12, al_data
+    ldr r2, [r12, #D_FITS]
+    cbz r2, 1f
+    str r2, [sp, #0x38]             @ another version's answer: the entry again
+    ldr r3, [r12, #D_FLEFT]
+    cbz r0, 3f
+    b 8f
+1:  ldr r2, [sp, #0x38]
+    ldrh r1, [r2, #0x2a]
+    movw r3, #TAGS
+    cmp r1, r3
+    bne 9f
+    push {r0, r2, r4, lr}
+    ldrh r0, [r2, #0xc]
+    adr.w r1, al_pids
+    bl al_bit
+    mov r4, r0                      @ r4 its own block type's version
+    ldrb.w r0, [sp, #(16 + 0x60)]   @ the block's (its symbol, for the description would wait for the core's lock)
+    cmp r0, #SYM_TYPE
+    ite eq
+    ldreq r0, [sp, #(16 + 0x64)]
+    movne r0, #0
+    adr.w r1, al_syms
+    bl al_bit
+    mov r2, r0
+    mov r1, r7
+    ldr r0, [sp, #4]
+    ldrb r0, [r0, #VERS_AT]
+    bl al_wants
+    orr r3, r0, r1
+    cbnz r2, 2f
+    and r3, r3, #1                  @ without the marks
+    orrs r3, r4
+2:  and r1, r3, r4                  @ 0: no pick there takes its own
+    bics r3, r4
+    pop {r0, r2, r4, lr}
+    cmp r1, #0
     it eq
-    moveq r12, #380
+    moveq r0, #0
+    cbnz r0, 9f
+    adr.w r12, al_data
+3:  cbz r3, 8f                      @ r0 0, r2 the entry, r3 the versions left: the next, the largest first
+    rbit r1, r3
+    clz r1, r1
+    push {r4}
+    subs r4, r3, #1
+    ands r3, r4
+    pop {r4}
+    add r1, r12, r1, lsl #2
+    cmp r1, r12
+    ite eq
+    ldreq r1, [r12, #D_ANCF]
+    ldrne r1, [r1, #(D_ANC - 4)]
+    cmp r1, #0
+    beq 3b
+    str r2, [r12, #D_FITS]
+    str r3, [r12, #D_FLEFT]
+    str r1, [sp, #0x38]
+    ldr pc, =PASS_CHECK
+8:  movs r1, #0
+    str r1, [r12, #D_FITS]
+9:  strb.w r0, [sp, #0x37]
+    bx lr
+
+al_vers:                            @ (a preset id) -> the versions (VERS_AT's bits) a block of it plays: the three Lite
+    adr.w r12, al_pids              @ blocks count as one, 0 another block (r0, r2, r3, r12)
+    movs r2, #0
+1:  ldrh r3, [r12, r2, lsl #1]
+    cmp r3, r0
+    beq 2f
+    adds r2, #1
+    cmp r2, #5
+    blo 1b
+    movs r0, #0
+    bx lr
+2:  movs r0, #1
+    lsls r0, r2
+    tst r0, #(7 << 1)
+    it ne
+    movne r0, #(7 << 1)
     bx lr
 
 al_desc_rest:                       @ the old target where the entry had its stock bytes: those four instructions, on
@@ -1349,6 +1804,14 @@ al_cap:
 al_trim:
     .asciz " -_,/("
     .align 2
-al_data:                            @ the build writes D_ITEMS .. D_ANC + 12, D_NAMES .. D_PON, D_RET4 .. D_OLDJ; the rest run time
-    .space 48 + 0x1c + 16 + 12 + MAXN + 16 + 24
+al_tnote:                           @ its record: {3, the switch}; 0x40 bytes are copied
+    .word 3, 0
+al_pids:                            @ VERS_AT's bits' preset ids: NAM A2 Full, A2 Lite, Lite 16, Lite 14, Pedal
+    .hword 383, 380, 516, 572, 768
+    .align 2
+al_syms:                            @ their symbols (amp_list.SYMBOL_PID)
+    .hword 0x1097, 0x1094, 0x109D, 0x109F, 0x109B
+    .align 2
+al_data:                            @ the build writes D_ITEMS .. D_ANC + 12, D_NAMES .. D_PON, D_RET4 .. D_OLDJ, D_ANCF, D_MGET ..
+    .space 48 + 0x1c + 16 + 12 + MAXN + 16 + 24 + 16 + 36    @ D_FLDL; the rest run time
 al_end:

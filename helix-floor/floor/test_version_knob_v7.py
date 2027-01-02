@@ -358,7 +358,7 @@ class TestEntries(unittest.TestCase):
     def test_footswitch_momentary_comes_back_stubbed_body(self):
         """FS5 (controller 10, switch 4) Momentary and FS1 (controller 6) Latching on the block, EXP 1 too: the type
         bytes are read at the save; after the re-create only FS5 gets 0x280be1c8(fs, 4, 1), after its row's send (T 38);
-        FS1 and EXP 1 get no call; the row's +0x40 byte is left as the assignment made it."""
+        FS1 and EXP 1 get no call; the row's +0x40 byte (the snapshots leave it alone) comes back as it was."""
         rows = [(10, 0, 5, 2, F012, F084, 0, 0, 0, 1), (6, 0, 5, 4), (1, 0, 5, 3)]
         f = version(rows)
         f.u.mem_write(tvk.BASE + f.syms["vk_emask"], struct.pack("<I", 0x3FFC6))
@@ -372,7 +372,7 @@ class TestEntries(unittest.TestCase):
         self.assertEqual(f.typed, [(FS_OBJ, 4, 1, 1)], "FS5 only, after its own row's send")
         self.assertEqual(f.u.mem_read(FS_OBJ + 0x28 + 0x20 * 4, 1)[0], 1)
         fs = f.sent[0][2]
-        self.assertEqual((fs[0x10], fs[0x40]), (10, 0), "the row's +0x40 byte not touched (v7.2)")
+        self.assertEqual((fs[0x10], fs[0x40]), (10, 1), "the row's +0x40 byte as before")
         self.assertEqual(struct.unpack_from("<I", fs, 0x1C)[0], F012)
         self.assertEqual(struct.unpack_from("<I", fs, 0x24)[0], F084)
         c = codes(f)
@@ -437,25 +437,25 @@ class TestEntries(unittest.TestCase):
         self.assertEqual(code[syms["vk_emask"]:syms["vk_emask"] + 4], struct.pack("<I", 6), "EXP 1 and EXP 2")
 
     def test_build_mask(self):
-        """The build writes vk_emask: EXP 1 / 2 and the footswitches by default, NAM_VERSION_KNOB_KEEP narrows it,
+        """The build writes vk_emask: every controller but the snapshots by default, NAM_VERSION_KNOB_KEEP narrows it,
         anything outside KEEP_ALL (the snapshot controller 0x13 among them) is refused."""
-        self.assertEqual(vk.keep_mask({}), 0x3FFC6)
+        self.assertEqual(vk.keep_mask({}), 0x7FFFE)
         self.assertEqual(vk.keep_mask({vk.KEEP_ENV: "0x6"}), 0x6)
         self.assertEqual(vk.keep_mask({vk.KEEP_ENV: "0"}), 0)
-        for bad in ("0x80000", "0x1", "0x38"):
+        for bad in ("0x80000", "0x1", "0x100000"):
             with self.assertRaises(AssertionError):
                 vk.keep_mask({vk.KEEP_ENV: bad})
         code, syms = vk.load()
-        mod, _ = vk.build((0, 0, 0), 1, code, syms, mask=0x46)
+        mod, _ = vk.build((0,) * 5, 1, code, syms, mask=0x46)
         self.assertEqual(struct.unpack_from("<I", mod, syms["vk_emask"])[0], 0x46)
 
     def test_live_tool_knows_this_module(self):
-        """version_knob_live's V15_SYMS is this module's map (a two-knob step 2 image's hooks and words are found by it)."""
+        """version_knob_live's V16_SYMS is this module's map (a two-knob step 2 image's hooks and words are found by it)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto"))
         import version_knob_live as vkl
         code, syms = vk.load()
-        self.assertEqual(vkl.V15_SYMS, {**{k: syms[k] for k in vkl.V15_SYMS if k != "size"}, "size": len(code)})
-        self.assertIs(vkl.IMAGE_SYMS[-1][1], vkl.V15_SYMS)
+        self.assertEqual(vkl.V16_SYMS, {**{k: syms[k] for k in vkl.V16_SYMS if k != "size"}, "size": len(code)})
+        self.assertIs(vkl.IMAGE_SYMS[-1][1], vkl.V16_SYMS)
 
 
 if __name__ == "__main__":

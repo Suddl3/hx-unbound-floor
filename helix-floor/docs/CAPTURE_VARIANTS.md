@@ -50,11 +50,9 @@ CRC and partial-update rules. More code than B for the same result.
 
 ## What a block plays when its version is missing
 
-What the code shows today: `store_read_lite` answers -61 for a file that is not a Lite / Pedal (a Full is AFB's) and -60 for an
-empty one, and `nam_afb.s` clears the DSP's stale bit for a number that is not a Lite. It also treats a kind 2 file with any
-layer byte as a ready Lite, so a Lite block does not check the layer against the block. What a block then sounds like (silent
-or bypassed) was **not** read or run. Suggestion: make a missing version play nothing and show the missing version in the editor's capture list and on the Floor's name line, rather than play
-a different net at the wrong DSP cost. A fallback from a Lite block to the Full's number is not possible (different kernel).
+Nothing. `fd_src` gives a DSP with one Lite type only that type's net, so the block is silent, and its title is the
+empty-slot text. The limit, several Lite types on one DSP, is item 3 of the design below. A fallback from a Lite block to the
+Full's number is not possible (different kernel).
 
 ## Floor side of the settled contract (2026-12-17)
 
@@ -89,7 +87,8 @@ version it can (an A2 Lite block never gets a Lite 14 just because one is stored
 was ruled out.
 
 What the kernels allow (`test_nam_layers.py`, `P_LIM`): an A2 Lite block plays 23, 16 or 14 layers; a Lite 16 plays 16 or
-14; a Lite 14 plays 14 only; a Pedal plays a Pedal only. A lighter net therefore covers every heavier Lite block.
+14; a Lite 14 plays 14 only; a Pedal plays a Pedal only. A lighter net would therefore sound in every heavier Lite block, so the
+feed keeps it away: **a block plays captures of its own type only**, with the one limit of item 3.
 
 Design (Suddl3's per-DSP rule, 2026-12-18: a block's Model can change per snapshot, so the Floor does not read
 Model numbers at all; only the block types each DSP holds). Built 2026-12-18 in `m4/nam_afb.s` (the lite AFB and the
@@ -103,11 +102,17 @@ feed host; the Full-only AFB is byte for byte unchanged) and `store_read_version
 2. **What each DSP holds (TYPES).** One bit per NAM block type on that DSP's path (A2 Lite 380, Lite 16 516, Lite 14
    572, Pedal 768), read every 10 feed ticks from the preset's 32 slots (`PRESET_OBJ`, `BLOCK_DESC`; block id
    10 (i / 8) + i % 8 + 1, path p = DSP p) under the core mutex (try-lock). No Model reads, no snapshots.
-3. **What each DSP gets (`fd_src`).** The lightest Lite type present sets the limit (A2 Lite 23 layers, Lite 16 16,
-   Lite 14 14); per number the heaviest net within it, file n first at a tie. A Pedal alone: place 4 when stored, else
-   file n. A Pedal beside a Lite block: file n (a known limit). No NAM block: file n, so a store without versions
-   behaves exactly as before. PMIR0 / PMIR1 keep what each pool holds; a TYPES change stales every number whose
-   source on a DSP differs from it.
+3. **What each DSP gets (`fd_src`).** One Lite type on the DSP: per number that very type's net, file n first, then its
+   place, else nothing, so the block is silent there. A Pedal block beside it: the Lite type's net, or file n when that is a
+   Pedal; the Pedal's place where the number has nothing for the Lite (one of the two is silent on a number with both).
+   **The limit, several Lite types on one DSP:** a number has one slot a DSP and the feed does not know which block stands on it,
+   so the lightest type present sets the limit (A2 Lite 23 layers, Lite 16 16, Lite 14 14) and the number gets the heaviest
+   net within it, file n first at a tie, else file n: a heavier block there plays a lighter version. No Lite block on the DSP: a Pedal block
+   takes place 4 when stored, or file n when that is a Pedal; otherwise (also with no NAM block there) the pool holds what an A2 Lite block would play,
+   the next lighter version where it has none, or place 4, so a block added later starts without a card read. A new or changed A2 Lite or
+   Lite 16 block on a number with only a lighter version can sound with it until the next type read (at most about 0.15 s).
+   PMIR0 / PMIR1 keep what each pool holds; a TYPES change stales every number whose source on a
+   DSP differs from it.
 4. **Feed.** A step takes the first stale DSP and the other when its source is the same (LSRC: source and DSPs); a
    DSP with another source gets a step of its own next. READ calls `store_read_lite` (file n) or
    `store_read_version(n, place)`. Still one card call or one 0x11 a tick.
@@ -124,8 +129,8 @@ feed host; the Full-only AFB is byte for byte unchanged) and `store_read_version
    the inspector, has an Amp > NAM entry, and the Model knob stops on it, where it showed `<EMPTY>` before. The knob and
    the title (`ir_filter.s` `if_okn`, `nam_title.s`) go by the block's **own** class only (the rule settled 2026-12-21:
    A2 Lite, Lite 16, Lite 14 and Pedal blocks each stop on numbers that hold that very version, at file n or in place
-   1, 2, 3 or 4; a Full on a Full at file n). The feed is wider: a number a preset or HX Edit puts under a heavier Lite
-   block still plays a lighter version, and its title is then the empty-slot text. Every reader reads the word again
+   1, 2, 3 or 4; a Full on a Full at file n). The feed goes by the same rule (item 3): a number without the block's type, from a
+   preset, HX Edit or "Version Knob / Types", is silent, and its title is the empty-slot text. Every reader reads the word again
    after the mask. A version write, delete or
    repair sets the number's dirty bit as well as LDIRTY (still no GEN). The idle path mounts the region read-only
    (gate locked; a blank region is seen from its file 0 and never mounted); with the gate open and the region not
