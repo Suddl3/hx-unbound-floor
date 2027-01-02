@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400" role="img" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<title>How much of a path each NAM block takes</title>
+<desc>Share of what blocks may use on one path: A2 Lite 43 per cent, Lite 16 37 per cent, Lite 14 34 per cent, Pedal 10 per cent. A2 Full takes 1 per cent of path 1 and all of path 2.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c3cad4"/></marker></defs>
+<rect x="0" y="0" width="800" height="400" rx="18" fill="#14171c"/>
+<text x="24" y="42" font-size="26" fill="#ffffff" text-anchor="start" font-weight="700">Share of one path</text>
+<text x="24" y="100" font-size="26" fill="#ffffff" text-anchor="start">A2 Lite</text>
+<rect x="150" y="70" width="620" height="42" rx="8" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<rect x="150" y="70" width="266" height="42" rx="8" fill="#5a48c8" stroke="#a99bff" stroke-width="2"/>
+<text x="162" y="99" font-size="24" fill="#ffffff" text-anchor="start" font-weight="700">43%</text>
+<text x="24" y="164" font-size="26" fill="#ffffff" text-anchor="start">Lite 16</text>
+<rect x="150" y="134" width="620" height="42" rx="8" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<rect x="150" y="134" width="229" height="42" rx="8" fill="#5a48c8" stroke="#a99bff" stroke-width="2"/>
+<text x="162" y="163" font-size="24" fill="#ffffff" text-anchor="start" font-weight="700">37%</text>
+<text x="24" y="228" font-size="26" fill="#ffffff" text-anchor="start">Lite 14</text>
+<rect x="150" y="198" width="620" height="42" rx="8" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<rect x="150" y="198" width="210" height="42" rx="8" fill="#5a48c8" stroke="#a99bff" stroke-width="2"/>
+<text x="162" y="227" font-size="24" fill="#ffffff" text-anchor="start" font-weight="700">34%</text>
+<text x="24" y="292" font-size="26" fill="#ffffff" text-anchor="start">Pedal</text>
+<rect x="150" y="262" width="620" height="42" rx="8" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<rect x="150" y="262" width="62" height="42" rx="8" fill="#5a48c8" stroke="#a99bff" stroke-width="2"/>
+<text x="224" y="291" font-size="24" fill="#ffffff" text-anchor="start" font-weight="700">10%</text>
+<text x="24" y="356" font-size="26" fill="#ffffff" text-anchor="start">A2 Full</text>
+<rect x="150" y="326" width="620" height="42" rx="8" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<rect x="150" y="326" width="620" height="42" rx="8" fill="#5a48c8" stroke="#a99bff" stroke-width="2"/>
+<text x="162" y="355" font-size="24" fill="#ffffff" text-anchor="start" font-weight="700">all of path 2, 1% of path 1</text>
+</svg>

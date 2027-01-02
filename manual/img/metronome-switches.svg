@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 330" width="800" height="330" role="img" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<title>The footswitches while the metronome is open</title>
+<desc>Upper row: FS1 BPM down 1, FS2 BPM up 1, FS3 beats down, FS4 beats up, FS5 level, FS6 tempo display. Lower row: FS7 BPM down 10, FS8 BPM up 10, FS9 accent, FS10 sound, FS11 start, stop, hold to leave, FS12 TAP.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c3cad4"/></marker></defs>
+<rect x="0" y="0" width="800" height="330" rx="18" fill="#14171c"/>
+<rect x="12" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="74" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS1</text>
+<text x="74" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">−1</text>
+<text x="74" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">BPM</text>
+<rect x="142" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="204" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS2</text>
+<text x="204" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">+1</text>
+<text x="204" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">BPM</text>
+<rect x="272" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="334" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS3</text>
+<text x="334" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">−</text>
+<text x="334" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">beats</text>
+<rect x="402" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="464" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS4</text>
+<text x="464" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">+</text>
+<text x="464" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">beats</text>
+<rect x="532" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="594" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS5</text>
+<text x="594" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">Level</text>
+<text x="594" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">hold: quieter</text>
+<rect x="662" y="14" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="724" y="46" font-size="22" fill="#c3cad4" text-anchor="middle">FS6</text>
+<text x="724" y="96" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">Display</text>
+<text x="724" y="136" font-size="19" fill="#c3cad4" text-anchor="middle">tempo, beats</text>
+<rect x="12" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="74" y="200" font-size="22" fill="#c3cad4" text-anchor="middle">FS7</text>
+<text x="74" y="250" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">−10</text>
+<text x="74" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">BPM</text>
+<rect x="142" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="204" y="200" font-size="22" fill="#c3cad4" text-anchor="middle">FS8</text>
+<text x="204" y="250" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">+10</text>
+<text x="204" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">BPM</text>
+<rect x="272" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="334" y="200" font-size="22" fill="#c3cad4" text-anchor="middle">FS9</text>
+<text x="334" y="250" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">Accent</text>
+<text x="334" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">on, off</text>
+<rect x="402" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="464" y="200" font-size="22" fill="#c3cad4" text-anchor="middle">FS10</text>
+<text x="464" y="250" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">Sound</text>
+<text x="464" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">hold: back</text>
+<rect x="532" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#ffd24a" stroke-width="4"/>
+<text x="594" y="200" font-size="22" fill="#ffd24a" text-anchor="middle" font-weight="700">FS11</text>
+<text x="594" y="250" font-size="24" fill="#ffffff" text-anchor="middle" font-weight="700">Start/Stop</text>
+<text x="594" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">hold: leave</text>
+<rect x="662" y="168" width="124" height="146" rx="12" fill="#1f242c" stroke="#5b6675" stroke-width="2"/>
+<text x="724" y="200" font-size="22" fill="#c3cad4" text-anchor="middle">FS12</text>
+<text x="724" y="250" font-size="30" fill="#ffffff" text-anchor="middle" font-weight="700">TAP</text>
+<text x="724" y="290" font-size="19" fill="#c3cad4" text-anchor="middle">tempo</text>
+</svg>
