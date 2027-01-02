@@ -12,7 +12,7 @@ In every builder mix (`NAM_MSG_LOCK=1`, `floor/stage_msg_lock.py`). `NAM_MSG_LOC
   NAM Full's table is 54 KB in one message, 42 to 56 ms.
 - The feed holds the firmware's core lock while it sends. A settings write does not take that one, so its words could land inside a capture's message. The DSP
   then takes them for capture data, and the capture's last words for commands.
-- Stock has the same gap, but sends nothing large once the preset has loaded.
+- Stock has the same gap, but sends nothing large once the preset has loaded. A mix without the store (SPMNLV) has no feed either; the fault is not expected there, and not tried.
 
 ## The fix
 
