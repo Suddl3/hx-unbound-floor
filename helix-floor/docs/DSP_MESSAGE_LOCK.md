@@ -43,6 +43,19 @@ One lock for each DSP, held for a whole message.
 | `main` d9c0908d + the USB fix (mix SMNLFIV) | 5 of 5 |
 | The same + the message lock | **0 of 10** |
 
+**The freeze, Line 6's own:** a setting changed over USB soon after a start can stop the Floor's main program until it is switched off. Up to 150 changes of Headphones
+Monitor a run, each run about a minute after a start:
+
+| Build | Runs that froze |
+|---|---|
+| Stock 3.80.0 | 4 of 10 |
+| `main` d9c0908d + the USB fix | 6 of 10 |
+| The same + the message lock | **0 of 10** |
+
+So the freeze very likely comes from mixed messages too. The lock on stock alone has not been tried.
+
+Also with the lock: NAM Full and NAM A2 Lite by sound as before, the presets unchanged, no click in 20 one-minute playback runs with an editor session.
+
 `main`'s build without that write: 0 of 8. Ten minutes after a start: 0 of 1. The build with the lock also has the USB fix; this branch's own build has not been on a Floor.
 
 ## In an emulator
