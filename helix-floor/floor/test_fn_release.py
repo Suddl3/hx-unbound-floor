@@ -1388,7 +1388,8 @@ for item in plan:
             k = 0
             for step in (["stage_slots2.py"], ["stage_model.py"], ["stage_kernel.py"], ["stage_main.py"], "verify",
                          ["stage_dsp_opt.py", F + "dsp_opt_floor.json"], ["stage_splash.py", F + "splash/unbound_boot.png"],
-                         ["stage_look.py", "--live", live], ["stage_metro.py", "--live", live], ["stage_browse.py"]):
+                         ["stage_look.py", "--live", live], ["stage_metro.py", "--live", live], ["stage_browse.py"],
+                         ["stage_usb_fix.py"]):
                 if step == "verify":
                     os.replace(cur + ".live.json", live)
                     v = g["run"](["tools/l6ia_verify.py", cur])
