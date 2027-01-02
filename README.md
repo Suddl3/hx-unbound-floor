@@ -4,6 +4,8 @@ Custom firmware for the **Line 6 Helix Floor (3.80.0)**, built by patching your 
 
 **[Open the firmware builder](https://suddl3.github.io/hx-unbound-floor/floor-web/)** (Chrome or Edge, on a computer).
 
+**[Read the user manual](manual/README.md)**: quick start, install, NAM, every setting and troubleshooting.
+
 > **Unofficial and experimental.** Not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Installing modified firmware is at your own risk and may void your warranty. No firmware is distributed here, and a built file must never be shared. Rehearse the [recovery](helix-floor/README.md#install-and-recovery) before you install anything.
 
 ## New screens (Look A)
