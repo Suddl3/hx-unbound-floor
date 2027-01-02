@@ -55,6 +55,7 @@ var BASE_ENV = {
   NAM_PC_VOLUME: "1",
   NAM_3BAND_FIX: "1",      // a fault of the stock stereo 3-Band Comp, fixed (stage_3band_fix.py, docs/STOCK_3BAND.md)
   NAM_HDRIVE_FIX: "1",     // a fault of the stock stereo Horizon Drive, fixed (stage_hdrive_fix.py, docs/STOCK_HORIZON_DRIVE.md)
+  NAM_MSG_LOCK: "1",       // one message at a time to each DSP (stage_msg_lock.py, docs/DSP_MESSAGE_LOCK.md)
 };
 var TOGGLE_ENV = {
   pedal: { NAM_PEDAL: "1", NAM_LAYERS: "1" },        // NAM Pedal, NAM Lite 16 and NAM Lite 14
@@ -111,6 +112,7 @@ var SOURCES = [
   "helix-floor/floor/m0_click.py",
   "helix-floor/floor/powercab_vol.py",               // the Powercab volume (every build)
   "helix-floor/floor/browse_settings.py",
+  "helix-floor/floor/stage_msg_lock.py",             // one message at a time to each DSP (every build)
   "helix-floor/floor/stage_browse.py",               // browsing settings (every build)
   "helix-floor/floor/browse.py",
   "helix-floor/floor/browse_prebuilt.py",
@@ -393,7 +395,7 @@ async function build(stock, options) {
     throw new Error("The new screens, NAM Pedal and Lite blocks and the IR/NAM filter, with real-gear names or live look, do not fit in the firmware's free room together without the NAM store: with the store their modules move into the larger space the store build makes, so switch the NAM store on (or one of them off).");
   if (options.full) options = Object.assign({}, options, { store: false });   // NAM Full already includes the NAM store (no C)
   var mix = mixOf(options), n = 0;
-  var total = options.full ? 2 : 12 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
+  var total = options.full ? 2 : 13 + (options.splash ? 1 : 0) + (options.look ? 1 : 0);
   function step(text) { post({ type: "progress", step: ++n, of: total, text: text }); }
   step("Loading Python and the build tools (first time: about a minute)");
   if (!py) await boot();
@@ -462,6 +464,7 @@ async function build(stock, options) {
     if (!live) throw new Error("The build left no addresses for the metronome (no .live.json).");
     stage("Adding the metronome", function (a, b) { return [F + "stage_metro.py", a, b, "--live", "/work/live.json"]; });
     stage("Adding browsing settings", function (a, b) { return [F + "stage_browse.py", a, b]; });
+    stage("One message at a time to each DSP", function (a, b) { return [F + "stage_msg_lock.py", a, b]; });
     step("Packing the firmware file (checks every partition's size)");
     post({ type: "log", text: run(py.toPy([F + "floor_hxf.py", "pack", cur, "/work/out.hxf", "--donor", "/work/stock.hxf"])) });
   }
